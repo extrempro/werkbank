@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PortGroupInput } from "../api";
 import { formOf } from "../plugs";
-import { portProblems, portRows, type PortRow } from "../PortRows";
+import { portInput, portProblems, portRows, type PortRow } from "../PortRows";
 import { findFront } from "./front";
 import { findExtras, findPorts, inOrder, type Hole, type HoleGroup } from "./holes";
 import { cut, isFront, shrink, startCorners } from "./image";
@@ -268,6 +268,90 @@ describe("Bild und Zeilen", () => {
       ["A", "4"],
       ["B", "4"],
     ]);
+  });
+
+  it("behält die LWL-Form der Zeile, wenn das Bild sie offen lässt", () => {
+    const rows = portRows([
+      input({ kind: "lwl", prefix: "A", count: 2 }),
+      input({ kind: "lwl", prefix: "B", count: 4, plug: "SFP" }),
+    ]);
+    // Gefunden wird nur „LWL“; es zählt die passende Anzahl
+    const [found] = likeRows([block(4, { kind: "lwl" })], rows, "vorn");
+    expect(found).toMatchObject({ kind: "lwl", plug: "SFP" });
+    const next = enterGroups([block(4, { kind: "lwl" })], rows, "vorn", "switch");
+    expect(next.rows.map(({ plug }) => plug)).toEqual(["", "SFP"]);
+    expect(next.groups).toMatchObject([{ plug: "SFP", row: 1 }]);
+    // Eine Form auf dem Bild ergänzt die Zeile ohne
+    const drawn = enterGroups([block(2, { kind: "lwl", plug: "LC" })], rows, "vorn", "switch");
+    expect(drawn.rows.map(({ prefix, plug }) => [prefix, plug])).toEqual([
+      ["A", "LC"],
+      ["B", "SFP"],
+    ]);
+    // Unter „Anschlüsse“ geändert oder weggenommen: Der Block folgt
+    for (const plug of ["LC", ""] as const) {
+      const changed = [rows[0]!, { ...rows[1]!, plug }];
+      expect(followed(next.groups, changed)[0]).toMatchObject({ plug });
+    }
+  });
+
+  it("ändert die Form an derselben Zeile, auch zurück auf ohne Angabe", () => {
+    const rows = portRows([
+      input({ kind: "lwl", prefix: "A" }),
+      input({ kind: "lwl", prefix: "B", plug: "SFP" }),
+    ]);
+    const changed = (plug: "QSFP" | "") => block(4, { kind: "lwl", plug, former: 1 });
+    const next = enterGroups([changed("QSFP")], rows, "vorn", "switch");
+    expect(next.rows.map(({ prefix, plug }) => [prefix, plug])).toEqual([
+      ["A", ""],
+      ["B", "QSFP"],
+    ]);
+    const open = enterGroups([changed("")], rows, "vorn", "switch");
+    expect(open.rows.map(({ prefix, plug }) => [prefix, plug])).toEqual([
+      ["A", ""],
+      ["B", ""],
+    ]);
+    expect(open.groups[0]!.row).toBe(1);
+  });
+
+  it("vertauscht beim Wechsel der Form keine Zeilen und kürzt keine andere", () => {
+    const lwl = (prefix: string, plug: PortRow["plug"], count = 4) =>
+      input({ kind: "lwl", prefix, plug, count });
+    const both = portRows([lwl("A", "LC"), lwl("B", "SC")]);
+    const [b, a] = [1, 0].map((former) => block(4, { kind: "lwl", plug: "", former }));
+    const next = enterGroups([b!, a!], both, "vorn", "switch");
+    expect(next.groups.map(({ row }) => row)).toEqual([1, 0]);
+    expect(next.rows.map(({ plug }) => plug)).toEqual(["", ""]);
+    // „B“ hat schon die neue Form, ist aber nicht eingezeichnet
+    const rest = portRows([lwl("A", "LC"), lwl("B", "SC", 8)]);
+    const one = enterGroups(
+      [block(4, { kind: "lwl", plug: "SC", former: 0 })],
+      rest,
+      "vorn",
+      "switch",
+    );
+    expect(one.rows.map(({ prefix, plug, count }) => [prefix, plug, count])).toEqual([
+      ["A", "SC", "4"],
+      ["B", "SC", "8"],
+    ]);
+    const power = portRows([
+      input({ kind: "strom", prefix: "A", plug: "C13" }),
+      input({ kind: "strom", prefix: "B", plug: "C19", count: 8 }),
+    ]);
+    const dose = [block(4, { kind: "strom", plug: "C19", former: 0 })];
+    expect(targetsOf(dose, power, "vorn")[0]?.prefix).toBe("A");
+  });
+
+  it("schickt die Steckerform nur mit, wenn sie zur Art passt", () => {
+    const sent = (kind: string, plug: PortRow["plug"]) =>
+      portInput(portRows([{ ...input({ kind }), plug }]), "switch").map((entry) => [
+        entry.plug,
+        entry.flow,
+      ]);
+    expect(sent("lwl", "LC")).toEqual([["LC", ""]]);
+    expect(sent("lwl", "C13")).toEqual([["", ""]]);
+    expect(sent("kupfer", "LC")).toEqual([["", ""]]);
+    expect(sent("strom", "C13")).toEqual([["C13", "ausgang"]]);
+    expect(sent("strom", "LC")).toEqual([["", ""]]);
   });
 
   it("übernimmt eine neue Art der Zeile und nimmt nie einen gebrauchten Schlüssel", () => {

@@ -6,19 +6,21 @@ import { PortDrawing, PortFormChoice } from "./PortForms";
 
 /** Steckerform einer Zeile unter „Anschlüsse“: Zeichnung und Name, die Auswahl klappt darunter auf */
 export function PlugField({
+  kind,
   plug,
   info,
   onChange,
 }: {
+  kind: "strom" | "lwl";
   plug: Plug;
-  /** Info-Symbol nur an der ersten Stromgruppe */
+  /** Info-Symbol nur an der ersten Gruppe mit Steckerform */
   info: boolean;
   onChange: (plug: Plug) => void;
 }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
-  const form = plug ? formOf({ kind: "strom", plug }) : undefined;
+  const form = plug ? formOf({ kind, plug }) : undefined;
   const pick = (next: Plug) => {
     onChange(next);
     setOpen(false);
@@ -55,7 +57,7 @@ export function PlugField({
       </button>
       {open && (
         <div className="plug-choice">
-          <PortFormChoice power value={form?.key} onPick={(next) => pick(next.plug)} />
+          <PortFormChoice kind={kind} value={form?.key} onPick={(next) => pick(next.plug)} />
           <button type="button" className="button button-ghost" onClick={() => pick("")}>
             Andere Form oder unbekannt
           </button>

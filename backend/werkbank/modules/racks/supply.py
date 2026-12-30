@@ -22,8 +22,32 @@ OUT: Flow = "ausgang"
 FLOWS: dict[str, str] = {IN: "Eingang", OUT: "Ausgang"}
 # Steckerform am Gerät → Richtung: In C13 und C19 steckt ein Verbraucher, in C14 und C20 die
 # Zuleitung
-Plug = Literal["", "C13", "C14", "C19", "C20", "Schuko"]
 PLUGS: dict[str, Flow] = {"C13": OUT, "C14": IN, "C19": OUT, "C20": IN, "Schuko": OUT}
+# Formen bei LWL: Schächte für Module, danach feste Buchsen. Eine Richtung haben sie nicht
+FIBER = "lwl"
+FIBER_SLOTS = ("SFP", "QSFP")
+FIBER_SOCKETS = ("LC", "SC", "ST", "E2000", "MPO")
+Plug = Literal[
+    "", "C13", "C14", "C19", "C20", "Schuko", "SFP", "QSFP", "LC", "SC", "ST", "E2000", "MPO"
+]
+# Steckerform → Art, zu der sie gehört
+PLUG_KINDS: dict[str, str] = {
+    **dict.fromkeys(PLUGS, POWER),
+    **dict.fromkeys((*FIBER_SLOTS, *FIBER_SOCKETS), FIBER),
+}
+
+
+def flow_of(plug: str) -> Flow:
+    """Richtung, die mit der Steckerform feststeht; bei LWL gibt es keine"""
+    return PLUGS.get(plug, "")
+
+
+def not_at_kind(plug: str) -> str:
+    """Warum eine Steckerform nicht zur Art passt"""
+    where = "Stromanschlüssen" if PLUG_KINDS[plug] == POWER else "LWL-Anschlüssen"
+    return f"{plug} gibt es nur an {where}."
+
+
 UPS = "usv"
 # Verteilen Strom: Ihre Anschlüsse können beides sein
 SPREADERS = {"leiste", UPS}

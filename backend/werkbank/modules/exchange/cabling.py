@@ -54,10 +54,18 @@ from werkbank.modules.racks.port_vlans import (
     sites_of,
 )
 from werkbank.modules.racks.ports import PortGroupIn, PortGroupOut, groups_of, port_name
-from werkbank.modules.racks.supply import FLOWS, PLUGS, POWER, Flow, Plug
+from werkbank.modules.racks.supply import (
+    FLOWS,
+    PLUG_KINDS,
+    POWER,
+    Flow,
+    Plug,
+    flow_of,
+    not_at_kind,
+)
 
 PLUG = "Steckerform"
-ONLY_POWER = f"„Stromrichtung“ und „{PLUG}“ gibt es nur an Stromanschlüssen."
+ONLY_POWER = "Eine „Stromrichtung“ gibt es nur an Stromanschlüssen."
 POE = {"liefert": "liefert", "braucht": "braucht"}
 
 UNTAGGED = "VLAN untagged"
@@ -133,7 +141,7 @@ class Ports(RackTable):
         ),
         Column(
             PLUG,
-            f"{', '.join(PLUGS)}; gilt für alle Anschlüsse mit derselben Bezeichnung",
+            f"{', '.join(PLUG_KINDS)}; gilt für alle Anschlüsse mit derselben Bezeichnung",
             keep_empty=True,
         ),
         Column(UNTAGGED, "Nummer; nur bei Switches"),
@@ -227,7 +235,7 @@ class Ports(RackTable):
         if column == "Stromrichtung":
             return choice(text, FLOWS, column) if text else ""
         if column == PLUG:
-            return choice(text, {plug: plug for plug in PLUGS}, column) if text else ""
+            return choice(text, {plug: plug for plug in PLUG_KINDS}, column) if text else ""
         if column == UNTAGGED:
             return (
                 "" if text.casefold() in ("", NO_VLAN) else number(text, 1, VLAN_MAX, column)
@@ -243,16 +251,7 @@ class Ports(RackTable):
             item.values.pop(TAGGED, None)
         _check_vlans(ctx, item)
         _replace_far(ctx, item)
-        if (item.values.get("Stromrichtung") or item.values.get(PLUG)) and merged(item).get(
-            "Art", ""
-        ) not in (
-            "",
-            PORT_TEXT[POWER],
-        ):
-            raise RowError(ONLY_POWER)
-        flow, plug = item.values.get("Stromrichtung"), merged(item).get(PLUG)
-        if flow and plug and flow != (fixed := FLOWS[PLUGS[plug]]):
-            raise RowError(f"{plug} ist immer ein {fixed}.")
+        _check_plug(item)
         if item.before is None:
             return
         for column in ("Gerät", "Anschluss", "Art", "Seite"):
@@ -512,10 +511,23 @@ def _set_flows(
             group.flow = cast("Flow", key_for(found, FLOWS))
 
 
+def _check_plug(item: Item) -> None:
+    """Richtung und Steckerform passen zur Art und zueinander"""
+    kind = merged(item).get("Art", "")
+    flow, plug = item.values.get("Stromrichtung"), item.values.get(PLUG)
+    if flow and kind not in ("", PORT_TEXT[POWER]):
+        raise RowError(ONLY_POWER)
+    if plug and kind not in ("", PORT_TEXT[PLUG_KINDS[plug]]):
+        raise RowError(not_at_kind(plug))
+    plug = merged(item).get(PLUG)
+    if flow and plug and flow != (fixed := FLOWS.get(flow_of(plug), "")):
+        raise RowError(f"{plug} ist immer ein {fixed}." if fixed else ONLY_POWER)
+
+
 def _set_plugs(
     groups: list[PortGroupIn], plugs: dict[str, str], existing: list[PortGroupOut]
 ) -> None:
-    """Die Steckerform, nach denselben Regeln wie die Richtung, die mit ihr feststeht"""
+    """Die Steckerform, nach denselben Regeln wie die Richtung, die bei Strom mit ihr feststeht"""
     by_prefix: dict[str, str] = {}
     for name, plug in plugs.items():
         prefix, _ = split_port(name)
@@ -526,7 +538,7 @@ def _set_plugs(
             )
     for old in existing:
         new = by_prefix.get(old.prefix.lower())
-        if new is None or (old.plug in ("", new) and old.flow in ("", PLUGS[new])):
+        if new is None or (old.plug in ("", new) and old.flow in ("", flow_of(new))):
             continue
         if left := [port.name for port in old.ports if port.name not in plugs]:
             raise RowError(
@@ -535,12 +547,13 @@ def _set_plugs(
             )
     for group in groups:
         if found := by_prefix.get(group.prefix.lower()):
-            if group.kind != POWER:
-                raise RowError(ONLY_POWER)
-            if group.flow and group.flow != PLUGS[found]:
-                raise RowError(f"{found} ist immer ein {FLOWS[PLUGS[found]]}.")
+            if group.kind != PLUG_KINDS[found]:
+                raise RowError(not_at_kind(found))
+            fixed = flow_of(found)
+            if group.flow and group.flow != fixed:
+                raise RowError(f"{found} ist immer ein {FLOWS[fixed]}.")
             group.plug = cast("Plug", found)
-            group.flow = PLUGS[found]
+            group.flow = fixed
 
 
 def _grown(ctx: Context, device_id: int, new: list[Values]) -> list[PortGroupIn]:

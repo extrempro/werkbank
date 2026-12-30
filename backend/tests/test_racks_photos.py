@@ -23,7 +23,7 @@ from werkbank.modules.inventory.models import InventoryMaker, InventoryModel
 from werkbank.modules.racks import photos
 from werkbank.modules.racks.common import lock_racks
 from werkbank.modules.racks.models import RackDevice, RackModel, RackModelPhoto
-from werkbank.modules.racks.photo_layout import at_device
+from werkbank.modules.racks.photo_layout import at_device, fitting
 
 pytestmark = pytest.mark.db
 NONE = {"vorn": None, "hinten": None}
@@ -346,6 +346,22 @@ def test_modules_drawn_as_one_block(world: Pictures) -> None:
     # Ohne Lücke zwischen den Modulen ist die Aufteilung geraten
     draw([0.60 + 0.04 * place for place in range(8)])
     assert shown(*modules) == ({}, True)
+
+
+def test_missing_fiber_form_is_no_contradiction() -> None:
+    def group(kind: str, plug: str) -> dict[str, Any]:
+        return {"kind": kind, "prefix": "X", "count": 1, "side": "vorn", "plug": plug}
+
+    def shown(kind: str, drawn: str, here: str) -> tuple[bool, bool]:
+        layout = [{"prefix": "X", "kind": kind, "plug": drawn, "holes": [[0.1, 0.1, 0.1, 0.1]]}]
+        ports = [group(kind, here)]
+        return bool(fitting(layout, ports, "vorn")), bool(at_device(layout, ports, [], "vorn")[0])
+
+    # Bei LWL ist die Form freiwillig: Wer sie später nachträgt, verliert den Block nicht
+    assert shown("lwl", "", "SFP") == shown("lwl", "SFP", "") == (True, True)
+    assert shown("lwl", "LC", "SFP") == (False, False)
+    assert shown("strom", "", "C13") == (False, False)
+    assert shown("strom", "C13", "") == (False, True)
 
 
 def test_block_is_not_given_to_other_groups_of_the_model() -> None:

@@ -400,8 +400,10 @@ export interface PortGroup {
 
 /** Eingang oder Ausgang bei Strom; leer: nicht angegeben */
 export type Flow = "" | "eingang" | "ausgang";
-/** Steckerform bei Strom; leer: nicht angegeben */
-export type Plug = "" | "C13" | "C14" | "C19" | "C20" | "Schuko";
+/** Steckerform bei Strom und LWL; leer: nicht angegeben */
+export type Plug = "" | PowerPlug | FiberPlug;
+export type PowerPlug = "C13" | "C14" | "C19" | "C20" | "Schuko";
+export type FiberPlug = "SFP" | "QSFP" | "LC" | "SC" | "ST" | "E2000" | "MPO";
 
 export type Poe = "" | "liefert" | "braucht";
 export type PoeStandard = "" | "af" | "at" | "bt";

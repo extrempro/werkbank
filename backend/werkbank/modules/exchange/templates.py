@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from werkbank.modules.exchange.netbox import (
     FLOW_OF,
+    PLUG_LISTS,
     Row,
     Source,
     _plug,
@@ -57,6 +58,7 @@ def template_texts(rows: dict[str, list[Row]]) -> tuple[dict[str, str], set[str]
             )
             if source.kind in FLOW_OF:
                 flows[row["device"], port.prefix].add(FLOW_OF[source.kind])
+            if source.kind in PLUG_LISTS:
                 plugs[row["device"], port.prefix].add(_plug(source.kind, row["type"]))
             group["count"] = max(group.get("count", 0), port.number)
             if (spec := _poe(row, kind))[0]:

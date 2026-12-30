@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Plug } from "../api";
 import { drawFront } from "./drawFront";
 import { findExtras, findPorts, type HoleGroup } from "./holes";
 import { trace } from "./trace";
@@ -97,6 +98,35 @@ describe("Gezeichnete Front", () => {
     expect(calls.filter((name) => name === "restore")).toHaveLength(1);
     // Kein Käfig: Der hätte einen Rahmen
     expect(calls).not.toContain("strokeRect");
+  });
+
+  it("zeichnet jede LWL-Form anders, auch auf dem nachgezeichneten Foto", () => {
+    const front = blank(1060, 100, [40, 40, 40]);
+    const group = (plug: Plug, x: number, count: number): HoleGroup => ({
+      holes: Array.from({ length: count }, (_, at) => ({
+        x: x + at * 0.03,
+        y: 0.3,
+        w: 0.025,
+        h: 0.2,
+      })),
+      rows: 1,
+      kind: "lwl",
+      plug,
+      order: "wechsel",
+    });
+    const plugs = ["SFP", "QSFP", "LC", "SC", "ST", "E2000", "MPO"] as const;
+    const signs = plugs.map((plug) => {
+      calls.length = 0;
+      drawFront(front, [group(plug, 0.1, 4)], "", 1);
+      return calls.join(" ");
+    });
+    // LC und SC unterscheiden sich nur in der Größe
+    expect(new Set(signs).size).toBe(plugs.length - 1);
+    // Zwei Anschlüsse ergeben keine Reihe: Das Foto wird nachgezeichnet, die Buchsen stehen darin
+    calls.length = 0;
+    drawFront(front, [group("LC", 0.1, 2)], "", 1);
+    expect(calls.filter((name) => name === "arc")).toHaveLength(4);
+    expect(texts.filter((text) => /^\d+$/.test(text))).toHaveLength(28);
   });
 
   it("hält runde Lüfter nicht für einzelne Buchsen", () => {
