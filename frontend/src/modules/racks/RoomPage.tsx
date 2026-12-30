@@ -42,6 +42,7 @@ import { DragLabel, RackDrawing } from "./RackDrawing";
 import { useDeviceMove } from "./deviceMove";
 import { useFullScreen } from "./fullScreen";
 import { SIZES, storedSize, storeSize, useRackSize, type Size } from "./rackSize";
+import { NamesToggle } from "./RackLabels";
 import { RackForm } from "./RackForm";
 import { RoomSwitch, type Display } from "./RoomPicker";
 import { RackOrderDialog } from "./RackOrderDialog";
@@ -422,6 +423,7 @@ export function RoomPage({ id }: { id: number }) {
             <div ref={setSlot} className="rack-bar-slot">
               {!cables && (
                 <>
+                  <NamesToggle />
                   {hasPhotos && (
                     <button
                       type="button"

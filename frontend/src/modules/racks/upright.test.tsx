@@ -33,6 +33,7 @@ const server = {
   name: "SRV-1",
   kind: "server",
   kind_text: "Server",
+  active: true,
   unit: 3,
   units: 2,
   side: "vorn",
@@ -40,6 +41,7 @@ const server = {
   can_edit: false,
   photos: { vorn: null, hinten: null },
   stack: null,
+  media: [],
   model: "",
 } as Mounted;
 const view: RackView = {

@@ -2,8 +2,9 @@
 import { CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, type WebGLRenderer } from "three";
 import type { WiredPort } from "../api";
 import { DEVICE_WIDTH, faceOf, NAME, STRIP_WIDTH, stripFaceOf, UNIT } from "../cableLayout";
-import { bodyOf, faceShapes } from "../deviceFace";
-import { isUpright } from "../layout";
+import { bodyOf, faceShapes, FIBRE_BODY, fibrePair, fibreStrip } from "../deviceFace";
+import { isUpright, mediaOf } from "../layout";
+import { cutMiddle } from "../rackNames";
 import { U, type Device3 } from "./space";
 
 /** Dieselben Farben wie `--kabel-…` in styles.css; three.js liest keine CSS-Variablen */
@@ -47,6 +48,16 @@ function box(
   pen.fill();
 }
 
+const dot = (pen: CanvasRenderingContext2D, fill: string, x: number, y: number, r: number) =>
+  box(pen, fill, [x - r, y - r, r * 2, r * 2], r);
+
+/** Was die Seite eines Geräts über das Gerät hinaus braucht */
+export interface FaceLook {
+  artOf: (kind: string) => string;
+  /** Name auf der Blende */
+  names: boolean;
+}
+
 function drawPorts(
   pen: CanvasRenderingContext2D,
   ports: readonly WiredPort[],
@@ -58,19 +69,23 @@ function drawPorts(
     if (spot) {
       const used = port.cable_id !== null;
       const w = Math.max(spot.w - 1, 1);
+      const pair = fibrePair(port.kind, w, spot.h);
       const color = used ? (WIRE_COLORS[artOf(port.kind)] ?? "#8f5bd6") : "#10141a";
+      const core = used ? "#fff" : "#59626f";
+      if (pair) {
+        for (const y of [spot.y - pair.dy, spot.y + pair.dy]) {
+          dot(pen, color, spot.x, y, pair.r);
+          dot(pen, core, spot.x, y, pair.r * 0.4);
+        }
+        continue;
+      }
       box(
         pen,
         color,
         [spot.x - w / 2, spot.y - spot.h / 2, w, spot.h],
         port.kind === "lwl" ? w / 2 : 1.2,
       );
-      box(
-        pen,
-        used ? "#fff" : "#59626f",
-        [spot.x - w / 4, spot.y - spot.h / 4, w / 2, spot.h / 2],
-        0.6,
-      );
+      box(pen, core, [spot.x - w / 4, spot.y - spot.h / 4, w / 2, spot.h / 2], 0.6);
     }
   }
 }
@@ -104,7 +119,7 @@ function stripTexture(
 export function faceTexture(
   spot: Device3,
   front: boolean,
-  artOf: (kind: string) => string,
+  { artOf, names }: FaceLook,
   renderer: WebGLRenderer,
   sharp: number,
 ) {
@@ -117,7 +132,18 @@ export function faceTexture(
   const { canvas, pen } = canvasOf(DEVICE_WIDTH * sharp, height * sharp);
   pen.scale(sharp, sharp);
   box(pen, "#0c0f14", [0, 0, DEVICE_WIDTH, height]);
-  box(pen, bodyOf(device.kind), [0.6, 0.8, DEVICE_WIDTH - 1.2, height - 1.6], 1.8);
+  box(pen, bodyOf(device.kind, mediaOf(device)), [0.6, 0.8, DEVICE_WIDTH - 1.2, height - 1.6], 1.8);
+  const spots = faceOf(own, height);
+  const strip = fibreStrip(
+    mediaOf(device),
+    own.flatMap(({ id, kind }) => {
+      const spot = spots.get(id);
+      return spot ? [{ kind, spot }] : [];
+    }),
+  );
+  if (strip) {
+    box(pen, FIBRE_BODY, [strip.x, 0.8, strip.w, height - 1.6]);
+  }
   const look = {
     width: DEVICE_WIDTH,
     height,
@@ -138,7 +164,10 @@ export function faceTexture(
       );
     }
   }
-  drawPorts(pen, own, faceOf(own, height), artOf);
+  drawPorts(pen, own, spots, artOf);
+  if (!names) {
+    return textureOf(canvas, renderer);
+  }
   const plate = NAME - 12;
   const tall = Math.min(20, height - 3);
   box(pen, "#fff", [9, (height - tall) / 2, plate, tall], 2);
@@ -146,7 +175,7 @@ export function faceTexture(
   pen.font = `600 ${Math.min(14, height * 0.65)}px ${FONT}`;
   pen.textAlign = "center";
   pen.textBaseline = "middle";
-  pen.fillText(device.name, 9 + plate / 2, height / 2 + 0.5, plate - 8);
+  pen.fillText(cutMiddle(device.name, 16), 9 + plate / 2, height / 2 + 0.5, plate - 8);
   return textureOf(canvas, renderer);
 }
 

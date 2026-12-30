@@ -427,6 +427,34 @@ def test_mounting(world: World) -> None:
 
 
 @pytest.mark.db
+def test_panel_media(world: World) -> None:
+    """Nur Patchfelder sagen, ob sie Kupfer, LWL oder beides führen, auch hinten"""
+    world.login(EDITOR)
+    rack = world.rack(units=10)
+
+    def ports(*kinds: str) -> list[dict[str, Any]]:
+        return [
+            {"kind": kind, "prefix": f"P{at}", "count": 2, "side": side, "rows": 1}
+            for at, (kind, side) in enumerate(zip(kinds, ("vorn", "hinten", "vorn"), strict=False))
+        ]
+
+    cases = [
+        ("PF-CU", "patchfeld", ports("kupfer"), ["kupfer"]),
+        ("PF-LWL", "patchfeld", ports("lwl", "lwl"), ["lwl"]),
+        ("PF-MIX", "patchfeld", ports("lwl", "kupfer", "E2000"), ["kupfer", "lwl"]),
+        ("PF-LEER", "patchfeld", [], []),
+        ("SW-1", "switch", ports("kupfer", "lwl"), []),
+    ]
+    for unit, (name, kind, groups, _) in enumerate(cases, start=1):
+        model = {"name": f"{PREFIX} {name}", "kind": kind, "units": 1, "ports": groups}
+        place = {"rack_id": rack, "unit": unit}
+        world.send("post", "/geraete", {"name": name, "new_model": model, "place": place})
+    [view] = world.send("get", f"/raum/{world.rooms['Server']}")["racks"]
+    found = {device["name"]: device["media"] for device in view["devices"]}
+    assert found == {name: media for name, _, _, media in cases}
+
+
+@pytest.mark.db
 def test_area_is_required(world: World) -> None:
     """Auch „Verwalten“ legt nichts ohne Bereich ab, sobald es einen gibt; Älteres bleibt stehen."""
     world.login(ADMIN, "rack-admin")

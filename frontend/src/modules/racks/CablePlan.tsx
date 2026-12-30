@@ -12,8 +12,9 @@ import {
   type Trace,
   type Wire,
 } from "./cableLayout";
-import { bodyOf, faceShapes } from "./deviceFace";
-import { isUpright } from "./layout";
+import { bodyOf, faceShapes, FIBRE_BODY, fibrePair, fibreStrip } from "./deviceFace";
+import { isUpright, mediaOf } from "./layout";
+import { cutMiddle, useNamesShown } from "./rackNames";
 import type { Cassette, TechRoom } from "./api";
 import { roomLabel } from "./parts";
 
@@ -36,32 +37,63 @@ const sizeFor = (pixels: number, max: number, scale: number) => {
   return size * scale >= READABLE ? size : 0;
 };
 
+/** Zwei runde Buchsen übereinander */
+function FibrePair({ spot, r, dy }: { spot: PlacedPort; r: number; dy: number }) {
+  const used = spot.port.cable_id !== null || undefined;
+  return [-dy, dy].map((off) => (
+    <g key={off}>
+      <circle
+        className="cable-port"
+        data-art="lwl"
+        data-belegt={used}
+        cx={spot.x}
+        cy={spot.y + off}
+        r={r}
+      />
+      <circle
+        className="cable-port-core"
+        data-belegt={used}
+        cx={spot.x}
+        cy={spot.y + off}
+        r={r * 0.4}
+      />
+    </g>
+  ));
+}
+
 /** Belegt: Farbe der Art mit hellem Kern. Frei: dunkel. */
 function Port({ spot, chosen }: { spot: PlacedPort; chosen: boolean }) {
   const w = Math.max(spot.w - 1, 1);
   const { h } = spot;
   const round = spot.port.kind === "lwl" ? Math.min(w, h) / 2 : 1.2;
+  const pair = fibrePair(spot.port.kind, w, h);
   return (
     <g>
-      <rect
-        className="cable-port"
-        data-art={artOf(spot.port.kind)}
-        data-belegt={spot.port.cable_id !== null || undefined}
-        x={spot.x - w / 2}
-        y={spot.y - h / 2}
-        width={w}
-        height={h}
-        rx={round}
-      />
-      <rect
-        className="cable-port-core"
-        data-belegt={spot.port.cable_id !== null || undefined}
-        x={spot.x - w / 4}
-        y={spot.y - h / 4}
-        width={w / 2}
-        height={h / 2}
-        rx={0.6}
-      />
+      {pair ? (
+        <FibrePair spot={spot} {...pair} />
+      ) : (
+        <>
+          <rect
+            className="cable-port"
+            data-art={artOf(spot.port.kind)}
+            data-belegt={spot.port.cable_id !== null || undefined}
+            x={spot.x - w / 2}
+            y={spot.y - h / 2}
+            width={w}
+            height={h}
+            rx={round}
+          />
+          <rect
+            className="cable-port-core"
+            data-belegt={spot.port.cable_id !== null || undefined}
+            x={spot.x - w / 4}
+            y={spot.y - h / 4}
+            width={w / 2}
+            height={h / 2}
+            rx={0.6}
+          />
+        </>
+      )}
       {chosen && (
         <rect
           className="cable-frame"
@@ -148,12 +180,18 @@ function Device({
   cassettes: readonly Cassette[] | undefined;
 }) {
   const { device, x, y, h, visible } = spot;
+  // Das gewählte Gerät behält seinen Namen
+  const named = useNamesShown() || selected;
   if (isUpright(device)) {
     return <Strip {...{ spot, ports, quiet, selected, port }} />;
   }
   const size = Math.min(NAME_SIZE, h * 0.65);
   // Eine Schrift dieser Größe ist im Mittel gut halb so breit wie hoch; Längeres wird gestaucht
-  const name = cut(device.name, visible ? Math.floor((PLATE * 1.25) / (size * 0.55)) : 32);
+  const strip = fibreStrip(
+    device.media,
+    ports.map((entry) => ({ kind: entry.port.kind, spot: entry })),
+  );
+  const name = cutMiddle(device.name, visible ? Math.floor((PLATE * 1.25) / (size * 0.55)) : 32);
   const wide = name.length * size * 0.58 > PLATE - 8;
   return (
     <g data-leise={quiet || undefined}>
@@ -165,10 +203,13 @@ function Device({
         width={DEVICE_WIDTH}
         height={h - 1.6}
         rx={1.8}
-        fill={visible ? bodyOf(device.kind) : "none"}
+        fill={visible ? bodyOf(device.kind, device.media) : "none"}
       />
       {visible && (
         <>
+          {strip && (
+            <rect x={strip.x} y={y + 0.8} width={strip.w} height={h - 1.6} fill={FIBRE_BODY} />
+          )}
           <g transform={`translate(${x} ${y})`}>
             {faceShapes(device, {
               width: DEVICE_WIDTH,
@@ -196,27 +237,31 @@ function Device({
           {ports.map((entry) => (
             <Port key={entry.port.id} spot={entry} chosen={entry.port.id === port} />
           ))}
-          <rect
-            className="cable-plate"
-            x={x + 9}
-            y={y + h / 2 - Math.min(20, h - 3) / 2}
-            width={PLATE}
-            height={Math.min(20, h - 3)}
-            rx={2}
-          />
+          {named && (
+            <rect
+              className="cable-plate"
+              x={x + 9}
+              y={y + h / 2 - Math.min(20, h - 3) / 2}
+              width={PLATE}
+              height={Math.min(20, h - 3)}
+              rx={2}
+            />
+          )}
         </>
       )}
-      <text
-        className="cable-device-name"
-        data-verdeckt={!visible || undefined}
-        x={visible ? x + 9 + PLATE / 2 : x + 10}
-        y={y + h / 2}
-        fontSize={size}
-        textLength={visible && wide ? PLATE - 8 : undefined}
-        lengthAdjust="spacingAndGlyphs"
-      >
-        {name}
-      </text>
+      {named && (
+        <text
+          className="cable-device-name"
+          data-verdeckt={!visible || undefined}
+          x={visible ? x + 9 + PLATE / 2 : x + 10}
+          y={y + h / 2}
+          fontSize={size}
+          textLength={visible && wide ? PLATE - 8 : undefined}
+          lengthAdjust="spacingAndGlyphs"
+        >
+          {name}
+        </text>
+      )}
       {selected && (
         <rect
           className="cable-frame"
@@ -312,11 +357,12 @@ export function Names({
   near: ReadonlySet<number> | null;
   scale: number;
 }) {
+  const shown = useNamesShown();
   if (!isSmall(scale)) {
     return null;
   }
   const rackSize = sizeFor(11, 40, scale);
-  const size = sizeFor(9.5, UNIT + 2, scale);
+  const size = shown ? sizeFor(9.5, UNIT + 2, scale) : 0;
   return (
     <g className="cable-names">
       {rackSize > 0 &&
@@ -357,7 +403,9 @@ export function Names({
               )
             );
           }
-          const name = cut(device.name, Math.floor((DEVICE_WIDTH - 20) / (size * 0.6)));
+          // Am Patchfeld bleibt Platz, an dem man Kupfer oder LWL sieht
+          const beside = mediaOf(device).length > 0 ? 100 : 20;
+          const name = cutMiddle(device.name, Math.floor((DEVICE_WIDTH - beside) / (size * 0.6)));
           return (
             visible && (
               <g key={device.id} data-leise={(near !== null && !near.has(device.id)) || undefined}>

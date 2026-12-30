@@ -62,6 +62,8 @@ export interface SceneState {
   trace: Trace | null;
   device: number | null;
   theme: Theme;
+  /** Gerätenamen auf den Blenden */
+  names: boolean;
 }
 interface Cable {
   wire: Wire;
@@ -117,6 +119,7 @@ export class RackScene extends BaseScene {
     if (
       before?.space !== next.space ||
       before.theme !== next.theme ||
+      before.names !== next.names ||
       !sameWires(before.wires, next.wires)
     ) {
       this.rebuild(next);
@@ -131,13 +134,15 @@ export class RackScene extends BaseScene {
     }
   }
 
-  private rebuild({ space, wires, whole, theme }: SceneState) {
+  private rebuild({ space, wires, whole, theme, names }: SceneState) {
     release(this.group);
     this.group = new Group();
     this.scene.add(this.group);
     this.scene.background = new Color(backOf(theme));
     const sharp = sharpFor(space.devices.length);
-    this.devices = space.devices.map((spot) => deviceMesh(spot, this.artOf, this.renderer, sharp));
+    this.devices = space.devices.map((spot) =>
+      deviceMesh(spot, { artOf: this.artOf, names }, this.renderer, sharp),
+    );
     this.signs = signsOf(space, whole);
     this.group.add(
       ...roomShell(space, theme),

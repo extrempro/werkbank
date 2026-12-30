@@ -24,7 +24,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { roomLabel } from "../parts";
 import { bodyOf } from "../deviceFace";
 import { BASE, U, type Device3, type Space } from "./space";
-import { faceTexture, numbersTexture, signOf } from "./textures";
+import { mediaOf } from "../layout";
+import { type FaceLook, faceTexture, numbersTexture, signOf } from "./textures";
 
 export const ACCENT = 0xf2a33a;
 const SIGN = "#1f57c3";
@@ -142,7 +143,7 @@ export function racksAndTray(space: Space, renderer: WebGLRenderer): Object3D[] 
 
 export function deviceMesh(
   spot: Device3,
-  artOf: (kind: string) => string,
+  look: FaceLook,
   renderer: WebGLRenderer,
   sharp: number,
 ): DeviceMesh {
@@ -154,13 +155,13 @@ export function deviceMesh(
   geometry.addGroup(30, 6, 2);
   const material = (options: ConstructorParameters<typeof MeshStandardMaterial>[0]) =>
     new MeshStandardMaterial({ roughness: 0.6, metalness: 0.1, ...options });
-  const side = material({ color: bodyOf(spot.device.kind) });
+  const side = material({ color: bodyOf(spot.device.kind, mediaOf(spot.device)) });
   (side.color as Color).multiplyScalar(0.75);
   const front = spot.device.side === "vorn";
   const mesh = new Mesh<BufferGeometry, MeshStandardMaterial[]>(geometry, [
     side,
-    material({ map: faceTexture(spot, front, artOf, renderer, sharp) }),
-    material({ map: faceTexture(spot, !front, artOf, renderer, sharp) }),
+    material({ map: faceTexture(spot, front, look, renderer, sharp) }),
+    material({ map: faceTexture(spot, !front, look, renderer, sharp) }),
   ]);
   mesh.position.set(...spot.at);
   const frame = new LineSegments(

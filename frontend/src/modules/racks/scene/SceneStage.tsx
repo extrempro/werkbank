@@ -3,6 +3,8 @@ import { portTitle } from "../parts";
 import type { Section, Trace, Wire } from "../cableLayout";
 import { artOf } from "../CablePlan";
 import type { Choice } from "../CableStage";
+import { NamesToggle } from "../RackLabels";
+import { useNamesShown } from "../rackNames";
 import { SceneFrame } from "./SceneFrame";
 import { SceneLost } from "./SceneLost";
 import { RackScene, type Hit3, type Look } from "./RackScene";
@@ -63,12 +65,13 @@ export default function SceneStage({
   const scene = useRef<RackScene | null>(null);
   const [failed, setFailed] = useState(false);
   const theme = useTheme();
+  const names = useNamesShown();
   const space = useMemo(() => spaceOf(sections, exits), [sections, exits]);
   const device = choice.device ?? space.ports.get(choice.port ?? 0)?.device.id ?? null;
 
   useEffect(() => {
-    scene.current?.update({ space, wires, whole, trace, device, theme });
-  }, [space, wires, whole, trace, device, theme]);
+    scene.current?.update({ space, wires, whole, trace, device, theme, names });
+  }, [space, wires, whole, trace, device, theme, names]);
   const onHit = (clientX: number, clientY: number) => {
     const hit = scene.current?.hitAt(clientX, clientY);
     if (hit?.sign) {
@@ -106,6 +109,7 @@ export default function SceneStage({
         textAt={textAt}
         buttons={
           <>
+            <NamesToggle />
             {device !== null && (
               <button
                 type="button"

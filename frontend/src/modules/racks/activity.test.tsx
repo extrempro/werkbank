@@ -256,6 +256,7 @@ describe("Rack-Ansicht", () => {
     const devices: Mounted[] = [
       {
         ...base,
+        media: [],
         id: 1,
         name: "a",
         kind: "sonstiges",
@@ -265,6 +266,7 @@ describe("Rack-Ansicht", () => {
       },
       {
         ...base,
+        media: [],
         id: 2,
         name: "b",
         kind: "sonstiges",

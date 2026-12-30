@@ -211,16 +211,18 @@ export function SceneFrame<T extends BaseScene>({
           <button type="button" className="chip chip-filter" aria-pressed={full} onClick={onFull}>
             Vollbild
           </button>
-          <IconButton
-            icon="minus"
-            label="Verkleinern"
-            onClick={() => sceneRef.current?.zoomBy(0.75)}
-          />
-          <IconButton
-            icon="plus"
-            label="Vergrößern"
-            onClick={() => sceneRef.current?.zoomBy(1.33)}
-          />
+          <div className="cable-zoom">
+            <IconButton
+              icon="minus"
+              label="Verkleinern"
+              onClick={() => sceneRef.current?.zoomBy(0.75)}
+            />
+            <IconButton
+              icon="plus"
+              label="Vergrößern"
+              onClick={() => sceneRef.current?.zoomBy(1.33)}
+            />
+          </div>
         </div>
       </div>
     </>

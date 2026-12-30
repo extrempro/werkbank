@@ -247,6 +247,7 @@ describe("Fotos im Rack", () => {
     photos: { vorn: front, hinten: back },
     model: "",
     stack: null,
+    media: [],
   };
   const rack = { id: 5, name: "A1", units: 4, used: 1, note: "", can_edit: false };
   const room = (photos: Photos) =>

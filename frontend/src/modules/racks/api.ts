@@ -156,7 +156,11 @@ export interface Mounted {
   can_edit: boolean;
   photos: Photos;
   stack: StackRef | null;
+  /** Nur am Patchfeld: was es führt, nach den eingetragenen Anschlüssen */
+  media: Medium[];
 }
+
+export type Medium = "kupfer" | "lwl";
 
 /** Senkrechte Steckdosenleiste an der Seite eines Racks, ohne Höheneinheit */
 export interface Upright {
