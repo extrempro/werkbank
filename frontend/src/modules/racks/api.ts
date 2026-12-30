@@ -798,6 +798,8 @@ export interface RackModel {
   /** Geräte, die seinen Namen tragen */
   devices: number;
   former: FormerModel[];
+  /** alle früheren Namen, klein geschrieben; Geräte können sie noch tragen */
+  old_names: string[];
 }
 
 /** Modell, das in einem anderen aufgegangen ist und sich wieder trennen lässt */
@@ -910,8 +912,33 @@ export interface DeviceInput extends DeviceBase {
   kind: string;
   passive: boolean;
   model: string;
+  /** Gewähltes Modell, geht vor `model`; null: der Text gilt */
+  model_id: number | null;
+  /** Auch die Anschlüsse des Modells übernehmen */
+  model_ports: boolean;
+  /** Prüfwert der gezeigten Vorschau */
+  preview: string;
   units: number;
   half_depth: boolean;
+}
+
+/** Was aus den Anschlüssen eines Geräts wird, wenn es die eines Modells bekommt */
+export interface ModelChange {
+  same: boolean;
+  ports_before: string;
+  ports_after: string;
+  /** andere Bezeichnung, die Kabel bleiben */
+  renamed: { before: string; after: string }[];
+  /** Kabel, die getrennt werden, z. B. „SFP 1 zu SW-2, SFP 1“ */
+  cuts: string[];
+  access_points: string[];
+  /** Kennungen der Anschlüsse, die wegfallen */
+  gone: number[];
+  /** Warum es nicht geht; leer: es geht */
+  problem: string;
+  /** Was gegen die Art des Modells spricht */
+  kind_problem: string;
+  token: string;
 }
 
 export interface InfoInput {
@@ -1047,6 +1074,8 @@ export const fetchPower = (id: number) => getJson<Power>(`${DEVICES}/${id}/strom
 export const createDevice = (input: DeviceCreate): Saved => postJson(DEVICES, input);
 export const updateDevice = (id: number, input: DeviceInput): Saved =>
   putJson(`${DEVICES}/${id}`, input);
+export const previewModel = (id: number, model: number) =>
+  getJson<ModelChange>(`${DEVICES}/${id}/modell/${model}`);
 /** Mit `before` lehnt der Server ab, wenn das Gerät dort nicht mehr sitzt; null: nirgends. */
 export const moveDevice = (
   id: number,

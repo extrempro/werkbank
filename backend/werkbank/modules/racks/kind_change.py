@@ -60,8 +60,11 @@ def _frame_problem(db: Session, row: RackDevice, kind: str) -> Problem | None:
     return None
 
 
-def kind_problem(db: Session, row: RackDevice, kind: str, passive: bool) -> Problem | None:
-    """Was zuerst zu tun ist, bevor das Gerät diese Art bekommt"""
+def kind_problem(
+    db: Session, row: RackDevice, kind: str, passive: bool, network: bool | None = None
+) -> Problem | None:
+    """Was zuerst zu tun ist, bevor das Gerät diese Art bekommt. `network`: ob es danach einen
+    Netzwerkanschluss hat; None: wie jetzt."""
     if kind != row.kind:
         if row.stack_id is not None:
             return Problem(
@@ -79,7 +82,9 @@ def kind_problem(db: Session, row: RackDevice, kind: str, passive: bool) -> Prob
             )
     elif passive == row.passive:
         return None
-    active = is_active(kind, passive=passive, network=has_network(db, row.id))
+    if network is None:
+        network = has_network(db, row.id)
+    active = is_active(kind, passive=passive, network=network)
     return STILL_LINKED if not active and has_addresses(db, row) else None
 
 

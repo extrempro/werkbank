@@ -15,6 +15,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Racks, lange Gerätenamen:** werden bei wenig Platz in der Mitte gekürzt statt am Ende.
 
+## [0.443.0] – 2026-12-30
+
+### Geändert
+
+- **Rack-Geräte, Bearbeiten:** Das Modell wird aus den Rack-Modellen gewählt statt eingetippt (`ModelChoice.tsx`). Art, Höhe, Tiefe und Anschlüsse kommen mit, abwählbar; ohne passendes Rack-Modell bleibt der bisherige Name stehen.
+- **Rack-Geräte, Vorschau zum Modell:** `GET /api/racks/geraete/{id}/modell/{modell}` nennt vorher Kabel und Access Points, die getrennt werden (`model_change.py`). Gleiche Bezeichnung, gleiche Bezeichnung mit anderer Nummer im Stack oder eindeutig gleiche Art und Anzahl: Kabel, Beschriftung und VLANs bleiben.
+
+### Behoben
+
+- **Rack-Geräte:** Wer am Gerät ein anderes Modell eintrug, bekam nur den Namen; Höhe und Anschlüsse blieben die alten. Das lässt sich auch nachholen, wenn der Name schon stimmt.
+
 ## [0.442.0] – 2026-12-30
 
 ### Neu
