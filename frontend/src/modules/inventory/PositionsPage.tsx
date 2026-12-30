@@ -30,6 +30,7 @@ import { useDirty } from "../../components/useDirty";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar } from "../../components/FilterBar";
+import { optionLabel, SavedFilters } from "../../components/SavedFilters";
 import {
   GroupHead,
   groupRuns,
@@ -341,6 +342,11 @@ const EMPTY_POSITION: PositionInput = {
   person_text: "",
   note: "",
 };
+
+const STAFF_LIST_FILTERS = [
+  { value: "fehlt", label: "nicht in der letzten Liste" },
+  { value: "ausserhalb", label: "absichtlich nicht in der Liste" },
+];
 
 const POSITION_REASONS: Record<PositionReason, { label: string; note?: string }> = {
   konto: {
@@ -687,14 +693,71 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
           moreActive={(listFilter === "" ? 0 : 1) + (showHidden ? 1 : 0)}
           onReset={resetFilters}
           extra={<SortGroupFields state={sortGroup} />}
+          saved={
+            <SavedFilters
+              list="stellen"
+              sortGroup={sortGroup}
+              onMessage={setMessage}
+              fields={[
+                {
+                  key: "suche",
+                  label: "Suche",
+                  value: query,
+                  standard: "",
+                  set: setQuery,
+                  text: (value) => `Suche „${value}“`,
+                },
+                {
+                  key: "status",
+                  label: "Filter",
+                  value: filling,
+                  standard: "alle",
+                  set: (value) => setFilling(value as PositionFilter),
+                  text: optionLabel(
+                    POSITION_FILTERS.map((entry) => ({ value: entry.id, label: entry.label })),
+                  ),
+                },
+                {
+                  key: "personalliste",
+                  label: "Personalliste",
+                  value: listFilter,
+                  standard: "",
+                  set: setListFilter,
+                  text: optionLabel(STAFF_LIST_FILTERS),
+                },
+                {
+                  key: "ausgeblendete",
+                  label: "Ausgeblendete",
+                  value: showHidden ? "ja" : "",
+                  standard: "",
+                  set: (value) => setShowHidden(value === "ja"),
+                  text: (value) => (value === "ja" ? "mit ausgeblendeten" : null),
+                },
+                {
+                  key: "grund",
+                  label: "Zu klären",
+                  value: reason,
+                  standard: "",
+                  set: setReason,
+                  text: (value) =>
+                    Object.hasOwn(POSITION_REASONS, value)
+                      ? POSITION_REASONS[value as PositionReason].label
+                      : null,
+                },
+              ]}
+            />
+          }
           more={
             <>
               <label className="filter-field">
                 Personalliste
                 <select value={listFilter} onChange={(event) => setListFilter(event.target.value)}>
                   <option value="">alle</option>
-                  <option value="fehlt">nicht in der letzten Liste</option>
-                  <option value="ausserhalb">absichtlich nicht in der Liste</option>
+                  {STAFF_LIST_FILTERS.map((entry) => (
+                    <option key={entry.value} value={entry.value}>
+                      {entry.label}
+                    </option>
+                  ))}
                 </select>
               </label>
               <label className="check-label">

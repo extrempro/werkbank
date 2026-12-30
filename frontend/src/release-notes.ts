@@ -40,6 +40,27 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.448.0",
+    date: "2026-12-30",
+    summary: "Filter lassen sich unter eigenem Namen speichern.",
+    sections: [
+      {
+        area: "Allgemein",
+        entries: [
+          "Neben den Filtern steht jetzt „Gespeicherte Filter“. Stell Suche und Filter ein, gib ihnen dort einen Namen und hol sie später mit einem Klick zurück, auch an einem anderen Gerät.",
+          "Gespeichert werden auch Sortierung und Gruppierung. Nur du siehst deine Filter, und von selbst stellt sich keiner ein. Sortierung und Gruppierung bleiben wie bisher so, wie du sie zuletzt hattest.",
+          "Das geht bei Tickets, Hardware, Stellen, Arbeitsplätzen, Rechnungen und IP-Adressen.",
+        ],
+        images: [
+          {
+            file: "0.448.0-gespeicherte-filter.webp",
+            alt: "Liste „Hardware“ mit geöffneter Auswahl „Gespeicherte Filter“: zwei gespeicherte Filter mit Namen und darunter, was sie einstellen",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.447.0",
     date: "2026-12-30",
     summary: "Deine Ansichten gelten jetzt auf allen Geräten.",

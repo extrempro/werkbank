@@ -7,6 +7,7 @@ import { Feedback } from "../../components/Feedback";
 import { leaveMessage, usePageMessage } from "../../components/nextMessage";
 import { Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
+import { SavedFilters } from "../../components/SavedFilters";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { MenuButton } from "../../components/MenuButton";
@@ -67,6 +68,15 @@ const FILTERS = [
   "ohne-bereich",
 ] as const;
 type Filter = (typeof FILTERS)[number];
+const FILTER_LABELS: Record<Filter, string> = {
+  alle: "Alle",
+  meine: "Pflege ich",
+  intern: "Intern",
+  oeffentlich: "Öffentlich",
+  hinweis: "Zu klären",
+  eng: "Fast voll",
+  "ohne-bereich": "Ohne Bereich",
+};
 type Sort = "netz" | "name" | "vlan" | "belegung" | "eingetragen";
 type Group = "uebergeordnet" | "keine" | "standort" | "bereich" | "zustaendig" | "art";
 
@@ -484,6 +494,8 @@ export function SubnetsPage() {
   // Darüber steht einmal, wo man die öffentlichen Blöcke pflegt
   const firstBlock = tree ? visible.find((row) => row.block)?.key : undefined;
   const hasAreas = (data?.areas.length ?? 0) > 0;
+  // „Pflege ich“ gibt es nur, wer Bereiche pflegt, aber nicht alle
+  const ownFilter = hasAreas && data !== null && data.own_areas.length > 0 && !data.can_manage;
 
   return (
     <div className="page page-wide">
@@ -562,24 +574,22 @@ export function SubnetsPage() {
             onChange: setFilter,
             options: (
               [
-                ["alle", "Alle"],
-                ...(hasAreas && data.own_areas.length > 0 && !data.can_manage
-                  ? [["meine", "Pflege ich"] as const]
-                  : []),
-                ["intern", "Intern"],
-                ["oeffentlich", "Öffentlich"],
-                ["hinweis", "Zu klären"],
-                ["eng", "Fast voll"],
+                "alle",
+                ...(ownFilter ? (["meine"] as const) : []),
+                "intern",
+                "oeffentlich",
+                "hinweis",
+                "eng",
                 ...(hasAreas &&
                 (filter === "ohne-bereich" ||
                   all.some(withoutArea) ||
                   parents.some((parent) => !parent.area))
-                  ? [["ohne-bereich", "Ohne Bereich"] as const]
+                  ? (["ohne-bereich"] as const)
                   : []),
               ] as const
-            ).map(([value, label]) => ({
+            ).map((value) => ({
               value,
-              label,
+              label: FILTER_LABELS[value],
               // Übergeordnete zählen nur dort mit, wo man sie abarbeitet
               count:
                 all.filter((row) => matchesFilter(row, value)).length +
@@ -611,6 +621,43 @@ export function SubnetsPage() {
           }
           moreActive={site ? 1 : 0}
           extra={<SortGroupFields state={sortGroup} />}
+          saved={
+            <SavedFilters
+              list="netze"
+              sortGroup={sortGroup}
+              onMessage={setMessage}
+              fields={[
+                {
+                  key: "suche",
+                  label: "Suche",
+                  value: search,
+                  standard: "",
+                  set: setSearch,
+                  text: (value) => `Suche „${value}“`,
+                },
+                {
+                  key: "anzeigen",
+                  label: "Anzeigen",
+                  value: filter,
+                  standard: "alle",
+                  set: (value) => setFilter(value as Filter),
+                  text: (value) =>
+                    Object.hasOwn(FILTER_LABELS, value) && (value !== "meine" || ownFilter)
+                      ? FILTER_LABELS[value as Filter]
+                      : null,
+                },
+                {
+                  key: "standort",
+                  label: "Standort",
+                  value: site,
+                  standard: "",
+                  set: setSite,
+                  text: (value) =>
+                    data.sites.find((entry) => String(entry.id) === value)?.name ?? null,
+                },
+              ]}
+            />
+          }
         />
       )}
       {hits.length > 0 && <AddressHits hits={hits} />}

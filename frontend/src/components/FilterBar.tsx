@@ -59,6 +59,8 @@ interface FilterBarProps<T extends string> {
   onReset?: () => void;
   /** Zusätzliches am Ende der Zeile, z. B. ein Verweis. */
   extra?: ReactNode;
+  /** Gespeicherte Filter (`SavedFilters`): rechts neben den Chips, am Handy bei den Knöpfen */
+  saved?: ReactNode;
   /** Ohne eigene Fläche, z. B. oben in einer Liste, die schon eine hat. */
   plain?: boolean;
   /** Status immer als Auswahl unter der Suche, z. B. in einer Liste mit fester Breite, in der
@@ -136,6 +138,7 @@ export function FilterBar<T extends string>({
   moreActive = 0,
   onReset,
   extra,
+  saved,
   plain = false,
   statusSelect = false,
 }: FilterBarProps<T>) {
@@ -207,6 +210,7 @@ export function FilterBar<T extends string>({
           </button>
         )}
         {!phone && more}
+        {(asSelect || !status) && saved}
         {!phone && onReset && (
           <button type="button" className="button button-secondary filter-reset" onClick={onReset}>
             Filter aufheben
@@ -214,18 +218,21 @@ export function FilterBar<T extends string>({
         )}
       </div>
       {!asSelect && status && (
-        <div className="chips filter-chips" role="group" aria-label={status.label}>
-          {status.options.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              className="chip chip-filter"
-              aria-pressed={status.value === option.value}
-              onClick={() => status.onChange(option.value)}
-            >
-              {optionText(option)}
-            </button>
-          ))}
+        <div className="filter-chip-row">
+          <div className="chips filter-chips" role="group" aria-label={status.label}>
+            {status.options.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className="chip chip-filter"
+                aria-pressed={status.value === option.value}
+                onClick={() => status.onChange(option.value)}
+              >
+                {optionText(option)}
+              </button>
+            ))}
+          </div>
+          {saved}
         </div>
       )}
       {sheetShown && (

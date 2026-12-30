@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 30.12.2026 | 0.448.0 | Gespeicherte Filter je Person | `backend/werkbank/main.py`, `backend/migrations/versions/0213_gespeicherte_filter.py`, Versionsdateien | unabhängiger Prüfer; `tests/test_filters.py`, `SavedFilters.test.tsx`, `gespeicherte-filter.spec.ts` |
 | 30.12.2026 | 0.447.0 | Gewählte Ansichten (Sortierung, Schalter) am Konto | `backend/werkbank/main.py`, `backend/migrations/versions/0212_ansichten.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_views.py`, `views.test.ts`, `ansichten.spec.ts` |
 | 30.12.2026 | 0.446.0 | Rack-Geräte: nach dem Ausbauen zurück zum Rack, wieder einbauen, Rücksprung nach Herkunft | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `rackReturn.test.tsx`, `racks-ausbauen.spec.ts` |
 | 30.12.2026 | 0.445.0 | Racks: Kupfer oder LWL am Patchfeld, gekürzte Namen, Schalter „Namen“ | nur Versionsdateien | unabhängiger Prüfer; `tests/test_racks.py`, `rackLabels.test.tsx`, `CableView.test.tsx`, `racks-schilder.spec.ts` |
