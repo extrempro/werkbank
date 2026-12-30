@@ -10,6 +10,16 @@ interface Spot {
   hole: Hole;
 }
 
+/** Gruppen, die auf dem Foto fehlen. Leer auch, wenn dort gar nichts eingezeichnet ist: Dann ist
+ * das Foto nur ein Bild. */
+export const missingOf = ({ layout, unused }: Photo, groups: readonly PortGroup[]) =>
+  layout.length > 0 || unused
+    ? groups.filter(
+        (group) =>
+          !layout.some(({ prefix }) => prefix.toLowerCase() === group.prefix.toLowerCase()),
+      )
+    : [];
+
 /** Welcher Anschluss des Geräts wo auf dem Foto sitzt; der Server liefert nur passende Gruppen */
 function spotsOf(photo: Photo, groups: readonly PortGroup[]): Spot[] {
   return photo.layout.flatMap(({ prefix, holes }) => {
@@ -34,6 +44,8 @@ export function PhotoPanel({
   selected,
   highlight,
   picks,
+  pointed,
+  onPoint,
   onPort,
 }: {
   photo: Photo;
@@ -47,6 +59,9 @@ export function PhotoPanel({
   highlight: number | null;
   /** Gewählte Anschlüsse, solange mehrere gewählt werden; Strom hat keine VLANs */
   picks: ReadonlySet<number> | null;
+  /** Anschluss, auf den die Maus oder der Fokus zeigt, hier oder an den Kacheln */
+  pointed: number | null;
+  onPoint: (port: number | null) => void;
   onPort: (port: Port) => void;
 }) {
   const phone = useMediaQuery(PHONE_QUERY);
@@ -75,6 +90,7 @@ export function PhotoPanel({
             data-port-bild={port.id}
             data-aus={off || undefined}
             data-gewaehlt={(picks ? picks.has(port.id) : port.id === selected) || undefined}
+            data-gezeigt={port.id === pointed || undefined}
             data-vlan={
               (highlight !== null && !powered.has(port.id) && carries(port, highlight)) || undefined
             }
@@ -85,6 +101,8 @@ export function PhotoPanel({
               width: `${w * 100}%`,
               height: `${h * 100}%`,
             }}
+            onMouseEnter={() => onPoint(port.id)}
+            onMouseLeave={() => onPoint(null)}
             // Sonst springt der Fokus zur Seite dahinter, und das schließt die offene Blase
             onMouseDown={(event) => event.preventDefault()}
             onClick={off ? undefined : () => onPort(port)}

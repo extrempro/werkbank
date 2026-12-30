@@ -68,7 +68,7 @@ AREA = Column(
     keep_empty=True,
 )
 READERS = tuple(RACK_ROLES)
-PORT_TEXT = {"kupfer": "Kupfer", "lwl": "LWL", "strom": "Strom"}
+PORT_TEXT = {"kupfer": "Kupfer", "lwl": "LWL", "stacking": "Stacking", "strom": "Strom"}
 ROOM_SEPARATOR = " > "
 
 

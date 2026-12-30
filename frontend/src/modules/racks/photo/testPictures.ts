@@ -31,6 +31,31 @@ export function switchFront(): Pixels {
   }
   return front;
 }
+/** 1 HE von hinten: vier Doppelbuchsen und zwei Kaltgeräte-Eingänge, einer davon hochkant */
+export function switchBack(): Pixels {
+  const back = blank(2120, 200, [170, 175, 180]);
+  for (let index = 0; index < 8; index += 1) {
+    box(back, 300 + (index >> 1) * 150 + (index % 2) * 54, 90, 50, 44, HOLE);
+  }
+  const PIN: Rgb = [215, 218, 222];
+  box(back, 1440, 50, 120, 100, HOLE);
+  for (const [x, y] of [
+    [1500, 85],
+    [1470, 110],
+    [1530, 110],
+  ] as const) {
+    box(back, x - 5, y - 10, 10, 20, PIN);
+  }
+  box(back, 1850, 40, 100, 120, HOLE);
+  for (const [x, y] of [
+    [1885, 100],
+    [1910, 70],
+    [1910, 130],
+  ] as const) {
+    box(back, x - 10, y - 5, 20, 10, PIN);
+  }
+  return back;
+}
 /** Dieselbe Front, frei gestellt auf weißem Grund; links oben bei 170, 300 */
 export function productPhoto(): Pixels {
   const photo = blank(1400, 700);

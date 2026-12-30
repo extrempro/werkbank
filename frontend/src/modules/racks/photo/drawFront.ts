@@ -124,8 +124,21 @@ function around(holes: readonly Hole[]): Hole {
   };
 }
 
-/** Steckerform: Buchsen mit Schlitzen, Eingänge mit Stiften */
+/** Hochkant sitzende Steckerformen werden gedreht gezeichnet, sonst lägen die Stifte falsch */
 function drawPlug(sheet: Sheet, plug: Plug, { x, y, w, h }: Hole) {
+  if (plug === "Schuko" || h < w * 1.1) {
+    drawFlatPlug(sheet, plug, { x, y, w, h });
+    return;
+  }
+  sheet.c.save();
+  sheet.c.translate(x + w / 2, y + h / 2);
+  sheet.c.rotate(Math.PI / 2);
+  drawFlatPlug(sheet, plug, { x: -h / 2, y: -w / 2, w: h, h: w });
+  sheet.c.restore();
+}
+
+/** Steckerform: Buchsen mit Schlitzen, Eingänge mit Stiften */
+function drawFlatPlug(sheet: Sheet, plug: Plug, { x, y, w, h }: Hole) {
   sheet.box(x, y, w, h, 3, DARK);
   const size = Math.min(w, h);
   const cx = x + w / 2;
@@ -189,6 +202,15 @@ function drawCage(sheet: Sheet, { x, y, w, h }: Hole) {
     ],
     "#6b7280",
   );
+}
+
+/** Stacking-Buchse: zwei Öffnungen nebeneinander in einem Rahmen */
+function drawStack(sheet: Sheet, { x, y, w, h }: Hole) {
+  sheet.box(x, y, w, h, 2, "#4b5260");
+  for (const left of [0.05, 0.53]) {
+    sheet.box(x + w * left, y + h * 0.14, w * 0.42, h * 0.72, 1, DARK);
+    sheet.box(x + w * (left + 0.07), y + h * 0.56, w * 0.28, h * 0.12, 1, "#6b7280");
+  }
 }
 
 /** Wo die Nummer eines Anschlusses steht: über ihm, in der unteren Reihe darunter */
@@ -291,6 +313,8 @@ function drawGroup(sheet: Sheet, front: Pixels, group: HoleGroup, marks: readonl
       drawJack(sheet, hole, low);
       sheet.box(x + w * 0.02, lamp, w * 0.18, h * 0.12, 1, GREEN);
       sheet.box(x + w * 0.8, lamp, w * 0.18, h * 0.12, 1, ORANGE);
+    } else if (group.kind === "stacking") {
+      drawStack(sheet, hole);
     } else {
       drawCage(sheet, hole);
     }

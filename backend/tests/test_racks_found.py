@@ -79,6 +79,8 @@ def test_model_from_sockets() -> None:
 def test_labels_only_where_the_number_differs() -> None:
     own = [(n, "kupfer", "", n) for n in range(1, 5)]
     own += [(11, "lwl", "SFP", 1), (12, "lwl", "SFP", 2), (99, "strom", "Netzteil", 1)]
+    # Stacking-Anschlüsse meldet die FortiGate nicht
+    own += [(98, "stacking", "Stack", 1)]
     assert port_labels(_ports(6, 2), own) == {11: "port5", 12: "port6"}
     # Auch wenn die FortiGate nicht sagt, welche für LWL sind
     assert port_labels(_ports(6), own) == {11: "port5", 12: "port6"}

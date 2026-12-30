@@ -605,7 +605,7 @@ export const HELP = {
   },
   "racks.steckerform": {
     term: "Steckerform",
-    text: "C13, C19 und Schuko geben Strom ab, C14 und C20 nehmen ihn auf, daraus ergibt sich die Richtung. Bei anderen Formen wählst du Eingang oder Ausgang selbst.",
+    text: "Stifte heißen Strom rein (Eingang), Schlitze oder Löcher heißen Strom raus (Buchse), daraus ergibt sich die Richtung. Bei anderen Formen wählst du Eingang oder Ausgang selbst.",
     topic: ["it-bestand", "rack-geraet-pflegen"],
   },
   "racks.poe": {

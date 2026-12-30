@@ -23,8 +23,9 @@ PORTS_TEXT = 300
 
 
 def can_have(kind: str) -> bool:
-    """Strom übers Kabel gibt es nicht an LWL- und Stromanschlüssen; eigene Arten dürfen."""
-    return kind not in {"lwl", "strom"}
+    """Strom übers Kabel gibt es nicht an LWL-, Stacking- und Stromanschlüssen; eigene Arten
+    dürfen."""
+    return kind not in {"lwl", "stacking", "strom"}
 
 
 def poe_text(role: str, standard: str) -> str:

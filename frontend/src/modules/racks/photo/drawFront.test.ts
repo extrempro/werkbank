@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { drawFront } from "./drawFront";
-import { findPorts, type HoleGroup } from "./holes";
+import { findExtras, findPorts, type HoleGroup } from "./holes";
 import { trace } from "./trace";
 import { blank, box, colorAt, switchFront } from "./testPictures";
 
@@ -79,6 +79,36 @@ describe("Gezeichnete Front", () => {
     expect(calls.filter((name) => name === "arc")).toHaveLength(6);
     expect(calls.filter((name) => name === "fillRect")).toHaveLength(24);
     expect(texts).toEqual([]);
+  });
+
+  it("dreht hochkant sitzende Stecker und zeichnet Stacking als Doppelbuchse", () => {
+    const front = blank(1060, 100, [40, 40, 40]);
+    const at = (x: number, w: number, h: number) => ({ x, y: 0.2, w, h });
+    const inlet: HoleGroup = {
+      holes: [at(0.8, 0.05, 0.3), at(0.9, 0.03, 0.6)],
+      rows: 1,
+      kind: "strom",
+      plug: "C14",
+      order: "wechsel",
+    };
+    const stack = [0.1, 0.2, 0.3, 0.4].map((x) => at(x, 0.06, 0.25));
+    drawFront(front, [inlet, { ...inlet, holes: stack, kind: "stacking", plug: "" }], "SW", 1);
+    expect(calls.filter((name) => name === "rotate")).toHaveLength(1);
+    expect(calls.filter((name) => name === "restore")).toHaveLength(1);
+    // Kein Käfig: Der hätte einen Rahmen
+    expect(calls).not.toContain("strokeRect");
+  });
+
+  it("hält runde Lüfter nicht für einzelne Buchsen", () => {
+    const front = blank(1060, 100, [170, 170, 170]);
+    for (let y = -15; y <= 15; y += 1) {
+      const half = Math.round(Math.sqrt(225 - y * y));
+      box(front, 500 - half, 50 + y, half * 2, 1, [10, 10, 10]);
+    }
+    box(front, 700, 35, 28, 26, [10, 10, 10]);
+    const { single } = findExtras(front, 1, []);
+    expect(single).toHaveLength(1);
+    expect(single[0]!.x).toBeCloseTo(700 / 1060, 2);
   });
 
   it("behält Flächen und Farben und lässt Kleinkram weg", () => {

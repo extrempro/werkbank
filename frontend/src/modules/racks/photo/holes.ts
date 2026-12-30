@@ -19,8 +19,10 @@ export interface HoleGroup {
   kind: string;
   plug: Plug;
   order: Order;
-  /** Zeile unter „Anschlüsse“ (PortRow.key); null: neue Zeile, fehlt: passende wird gesucht */
-  row?: number | null;
+  /** Zeile unter „Anschlüsse“ (PortRow.key); fehlt: passende wird gesucht */
+  row?: number;
+  /** Zeile vor einem Wechsel der Art: Gibt es keine passende, wird sie umgestellt */
+  former?: number;
 }
 
 /** Nummern wie in der Werkbank: bei zwei Reihen abwechselnd oben und unten */
@@ -265,7 +267,9 @@ export function findExtras(front: Pixels, units: number, groups: readonly HoleGr
   vents = vents.map(norm).filter(free);
   const single = [40, 55, 75]
     .map((level) =>
-      blobs(lum, w, h, level, unit)
+      // Buchsen füllen ihr Rechteck fast aus; runde Lüfter und Knöpfe nicht
+      blobs(lum, w, h, level, unit, PORT_SIZE, 0.82)
+        .filter((b) => b.w > b.h * 0.75 && b.w < b.h * 2.1)
         .map(norm)
         .filter(free)
         .filter(

@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.440.0",
+    date: "2026-12-30",
+    summary:
+      "Fotos von Rack-Modellen bearbeitest du jetzt in einem eigenen Fenster, und am Gerät siehst du auf dem Foto, welcher Anschluss gemeint ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Foto wählen, Zuschnitt prüfen, Anschlüsse prüfen: Das läuft jetzt in einem eigenen Fenster in drei Schritten. „Übernehmen“ trägt die Anschlüsse gleich am Modell ein.",
+          "Auf Rückseiten erkennt die Werkbank Stromeingänge von selbst. Bei Netzwerkanschlüssen fragt sie dort nach der Art, weil sie am Bild kaum zu unterscheiden ist.",
+          "Fehlt etwas, wählst du die Art an einer Zeichnung und klickst im Bild auf den Anschluss. Viele auf einmal nimmst du mit einem Rahmen.",
+          "Steckerformen haben jetzt eine Zeichnung und einen Namen, getrennt nach „Strom rein“ und „Strom raus“.",
+          "Fährst du am Rack-Gerät unten über einen Anschluss, leuchtet er oben auf dem Foto auf, und umgekehrt.",
+          "Zwei Module nebeneinander, z. B. „A“ und „B“, fehlten am Gerät auf dem Foto. Jetzt sind sie da. Fehlt doch etwas, steht unter dem Foto, was und warum.",
+          "Neue Art „Stacking“ für Anschlüsse, die Switches zu einem Stack verbinden. Hattest du dafür eine eigene Art mit diesem Namen, zählt sie jetzt dazu.",
+          "„Gezeichnet“ stellt hochkant sitzende Stecker richtig dar und zeichnet Lüfter nicht mehr als Buchse.",
+        ],
+        images: [
+          {
+            file: "0.440.0-fotofenster.webp",
+            alt: "Fotofenster einer Rückseite: das Bild mit nummerierten Anschlüssen, darunter die Frage nach der Art und eine Karte für die Stromeingänge",
+            caption: "Unten steht, was am Modell eingetragen wird.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.439.0",
     date: "2026-12-30",
     summary: "Der Netzplan zeigt, welche Firewall wirklich selbst ins Internet geht.",

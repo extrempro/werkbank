@@ -4,9 +4,11 @@ Eine Gruppe gehört über ihre Bezeichnung zu den Anschlüssen des Modells; die 
 und Geräte übernehmen sie. Dazu merkt sie sich Art und Steckerform. Der Reihe nach steht je Nummer
 ein Rechteck, als Anteil von Breite und Höhe des Bildes. Ändern sich später die Anschlüsse des
 Modells, zählt eine Gruppe erst wieder, wenn Seite, Anzahl, Art und Form passen: Lieber keine
-Angabe als eine am falschen Anschluss.
+Angabe als eine am falschen Anschluss. Am Gerät gilt etwas mehr, siehe `at_device`.
 """
 
+import re
+from itertools import accumulate, pairwise
 from typing import Annotated, Any, Self
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -36,7 +38,7 @@ class LayoutGroup(BaseModel):
         rounded: list[Hole] = []
         for x, y, width, height in self.holes:
             # Kleine Überstände kommen vom Runden im Browser
-            if min(width, height) < 0.001 or x + width > 1.001 or y + height > 1.001:
+            if min(width, height, 1 - x, 1 - y) < 0.001 or x + width > 1.001 or y + height > 1.001:
                 raise ValueError("Ein Anschluss liegt außerhalb des Bildes.")
             left, top = round(x, 4), round(y, 4)
             rounded.append(
@@ -101,27 +103,100 @@ def _open_plug(port: dict[str, Any], plug: str | None) -> bool:
     return not port.get("plug") and (not flow or flow == PLUGS.get(plug or "", flow))
 
 
-def fitting(
-    layout: list[dict[str, Any]],
-    ports: list[dict[str, Any]],
-    side: str,
-    *,
-    of_device: bool = False,
-) -> list[LayoutOut]:
-    """Nur, was noch zu den Anschlüssen passt. Am Gerät (`of_device`) zählt eine fehlende
-    Steckerform nicht als Widerspruch: Ältere Geräte haben noch keine."""
+def _alike(item: dict[str, Any], port: dict[str, Any], *, of_device: bool = False) -> bool:
+    """Gleiche Art und Steckerform. Am Gerät (`of_device`) zählt eine fehlende Steckerform nicht als
+    Widerspruch: Ältere Geräte haben noch keine."""
+    return port["kind"] == item.get("kind") and (
+        (port.get("plug") or "") == item.get("plug")
+        or (of_device and _open_plug(port, item.get("plug")))
+    )
+
+
+def _by_name(
+    layout: list[dict[str, Any]], ports: list[dict[str, Any]], side: str, *, of_device: bool = False
+) -> dict[int, dict[str, Any]]:
+    """Platz in `layout` → Anschlüsse mit derselben Bezeichnung, soweit alles passt"""
     known = _on_side(ports, side)
-    out = []
-    for item in layout:
+    out = {}
+    for index, item in enumerate(layout):
         port = known.get(item["prefix"].lower())
         if (
             port is not None
             and port["count"] == len(item["holes"])
-            and port["kind"] == item.get("kind")
-            and (
-                (port.get("plug") or "") == item.get("plug")
-                or (of_device and _open_plug(port, item.get("plug")))
-            )
+            and _alike(item, port, of_device=of_device)
         ):
-            out.append(LayoutOut(prefix=item["prefix"], holes=item["holes"]))
+            out[index] = port
     return out
+
+
+def fitting(
+    layout: list[dict[str, Any]], ports: list[dict[str, Any]], side: str
+) -> list[LayoutOut]:
+    """Nur, was noch zu den Anschlüssen des Modells passt"""
+    return [
+        LayoutOut(prefix=layout[index]["prefix"], holes=layout[index]["holes"])
+        for index in _by_name(layout, ports, side)
+    ]
+
+
+def _natural(name: str) -> list[tuple[int, str]]:
+    """„Modul 2“ vor „Modul 10“"""
+    return [(int(part), "") if part.isdecimal() else (0, part) for part in re.split(r"(\d+)", name)]
+
+
+def _in_blocks(holes: list[Hole], counts: list[int]) -> bool:
+    """Sitzen die Anschlüsse in einer Reihe von links nach rechts, mit einer sichtbar größeren
+    Lücke genau dort, wo die nächste Gruppe anfängt? So sehen einzelne Steckmodule aus."""
+    _, top, _, height = holes[0]
+    steps = [after[0] - before[0] for before, after in pairwise(holes)]
+    if min(steps) <= 0 or any(abs(hole[1] - top) > height / 2 for hole in holes):
+        return False
+    starts = set(accumulate(counts[:-1]))
+    wide = [step for place, step in enumerate(steps, 1) if place in starts]
+    near = [step for place, step in enumerate(steps, 1) if place not in starts]
+    return bool(near) and min(wide) > max(near) * 1.5
+
+
+def at_device(
+    layout: list[dict[str, Any]],
+    ports: list[dict[str, Any]],
+    model_ports: list[dict[str, Any]],
+    side: str,
+) -> tuple[list[LayoutOut], bool]:
+    """Lage der Anschlüsse eines Geräts und ob am Foto etwas übrig bleibt, das zu keinem passt.
+
+    Geräte behalten ihre Bezeichnungen, wenn sich das Modell ändert. Was der Name nicht zuordnet,
+    zählt nur in einem Fall trotzdem: Ein Block am Foto besteht sichtbar aus Steckmodulen, und genau
+    diese hat das Gerät als eigene Gruppen. Kennt schon das Modell eine davon, meint es dort andere,
+    nicht eingezeichnete Anschlüsse, es sei denn, der Block heißt wie das erste Modul."""
+    at_model = _on_side(model_ports, side)
+    named = _by_name(layout, ports, side, of_device=True)
+    out = [
+        LayoutOut(prefix=port["prefix"], holes=layout[index]["holes"])
+        for index, port in named.items()
+    ]
+    taken = {port["prefix"].lower() for port in named.values()}
+    free = [port for name, port in _on_side(ports, side).items() if name not in taken]
+    left = [item for index, item in enumerate(layout) if index not in named]
+    unused = False
+    for item in left:
+        modules = [port for port in free if _alike(item, port, of_device=True)]
+        counts = [port["count"] for port in modules]
+        names = [port["prefix"].lower() for port in modules]
+        rivals = [other for other in left if other is not item and other["kind"] == item["kind"]]
+        if (
+            rivals
+            or len(modules) < 2
+            or sum(counts) != len(item["holes"])
+            or names != sorted(names, key=_natural)
+            or (names[0] != item["prefix"].lower() and not at_model.keys().isdisjoint(names))
+            or not _in_blocks(item["holes"], counts)
+        ):
+            unused = True
+            continue
+        starts = [0, *accumulate(counts)]
+        out += [
+            LayoutOut(prefix=port["prefix"], holes=item["holes"][start:end])
+            for port, (start, end) in zip(modules, pairwise(starts), strict=True)
+        ]
+    return out, unused

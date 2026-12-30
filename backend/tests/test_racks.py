@@ -632,16 +632,18 @@ def test_ports(world: World) -> None:
     wanted = [
         {"id": sfp["id"], "kind": "LWL", "prefix": "Port", "count": 6, "side": "hinten"},
         {"kind": "Konsole", "prefix": "Konsole", "count": 1},
+        {"kind": "Stacking", "prefix": "Stack", "count": 2},
     ]
     world.send("put", path, {"groups": wanted})
     after = world.send("get", f"/geraete/{device}")["ports"]
-    assert [g["kind"] for g in after] == ["lwl", "Konsole"]
+    assert [g["kind"] for g in after] == ["lwl", "Konsole", "stacking"]
     first = after[0]["ports"][0]
     assert (first["id"], first["name"], first["label"]) == (port, "Port 1", "Uplink")
     assert len(after[0]["ports"]) == 6
     for bad, code in (
         ([{"kind": "lwl", "count": 1}, {"kind": "strom", "count": 1}], 422),
         ([{"kind": "lwl", "count": 97}], 422),
+        ([{"kind": "Stacking", "count": 2, "poe": {"role": "liefert"}}], 422),
         ([{"kind": "\n", "count": 1}], 422),
         ([{"id": 999_999, "kind": "lwl", "count": 1}], 422),
         ([wanted[0], {**wanted[0], "prefix": "B"}], 422),

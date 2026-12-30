@@ -23,6 +23,7 @@ from werkbank.modules.inventory.models import InventoryMaker, InventoryModel
 from werkbank.modules.racks import photos
 from werkbank.modules.racks.common import lock_racks
 from werkbank.modules.racks.models import RackDevice, RackModel, RackModelPhoto
+from werkbank.modules.racks.photo_layout import at_device
 
 pytestmark = pytest.mark.db
 NONE = {"vorn": None, "hinten": None}
@@ -305,3 +306,64 @@ def test_ports_on_the_photo_at_the_device(world: Pictures) -> None:
     assert put(prefix="Dose", plug="C19") == [""]
     assert put(prefix="Dose", plug="C13", count=2) == [""]
     assert put(prefix="Anders", plug="C13") == [""]
+
+
+def test_modules_drawn_as_one_block(world: Pictures) -> None:
+    """Am Modell steht ein Block aus acht, das Gerät hat dafür zwei Steckmodule A und B."""
+    world.login(ADMIN)
+    model = world.new_model(ports=[{"kind": "lwl", "prefix": "A", "count": 8}])
+    world.upload(model, "vorn", png(800, 80))
+    etag = world.db.scalar(select(RackModelPhoto.etag).filter_by(model_id=model))
+    world.db.rollback()
+    device = world.device("SW-1", model_id=model)
+
+    def draw(places: list[float]) -> list[list[float]]:
+        holes = [[x, 0.2, 0.03, 0.3] for x in places]
+        groups = [{"prefix": "A", "holes": holes}]
+        body = {"photo": etag, "groups": groups}
+        world.send("put", f"/modelle/{model}/foto/vorn/anschluesse", body)
+        return holes
+
+    def shown(*groups: tuple[str, str, int]) -> tuple[dict[str, Any], bool]:
+        body = [{"kind": kind, "prefix": prefix, "count": count} for kind, prefix, count in groups]
+        world.send("put", f"/geraete/{device}/anschluesse", {"groups": body})
+        photo = world.of_device(device)["vorn"]
+        return {group["prefix"]: group["holes"] for group in photo["layout"]}, photo["unused"]
+
+    apart = draw([0.60, 0.64, 0.68, 0.72, 0.82, 0.86, 0.90, 0.94])
+    modules = ("lwl", "A", 4), ("lwl", "B", 4)
+    assert shown(*modules) == ({"A": apart[:4], "B": apart[4:]}, False)
+    # Nur, wenn es keine andere Möglichkeit gibt
+    assert shown(modules[1], modules[0]) == ({}, True)
+    assert shown(modules[0]) == ({}, True)
+    assert shown(("lwl", "A", 3), ("lwl", "B", 5)) == ({}, True)
+    assert shown(*modules, ("lwl", "C", 1)) == ({}, True)
+    assert shown(modules[0], ("kupfer", "B", 4)) == ({}, True)
+    # „Modul 2“ kommt vor „Modul 10“
+    assert shown(("lwl", "Modul 10", 4), ("lwl", "Modul 2", 4)) == ({}, True)
+    split = {"Modul 2": apart[:4], "Modul 10": apart[4:]}
+    assert shown(("lwl", "Modul 2", 4), ("lwl", "Modul 10", 4)) == (split, False)
+    # Ohne Lücke zwischen den Modulen ist die Aufteilung geraten
+    draw([0.60 + 0.04 * place for place in range(8)])
+    assert shown(*modules) == ({}, True)
+
+
+def test_block_is_not_given_to_other_groups_of_the_model() -> None:
+    holes = [[x, 0.2, 0.03, 0.3] for x in (0.1, 0.14, 0.18, 0.22, 0.32, 0.36, 0.40, 0.44)]
+
+    def group(prefix: str, count: int) -> dict[str, Any]:
+        return {"kind": "lwl", "prefix": prefix, "count": count, "side": "vorn", "plug": ""}
+
+    device = [group("A", 4), group("B", 4)]
+
+    def shown(block: str, *model: dict[str, Any]) -> list[str]:
+        layout = [{"prefix": block, "kind": "lwl", "plug": "", "holes": holes}]
+        out, unused = at_device(layout, device, list(model), "vorn")
+        assert unused == (not out)
+        return [entry.prefix for entry in out]
+
+    # A und B stehen am Modell neben dem Block, sind dort also etwas anderes
+    assert shown("X", group("X", 8), *device) == []
+    assert shown("X", group("X", 8)) == ["A", "B"]
+    # Beim Eintragen aus dem Foto wuchs „A“ früher auf acht, „B“ blieb übrig
+    assert shown("A", group("A", 8), group("B", 4)) == ["A", "B"]

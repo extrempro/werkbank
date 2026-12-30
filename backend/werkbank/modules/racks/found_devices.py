@@ -343,7 +343,7 @@ def port_labels(rows: list[Socket], own: list[tuple[int, str, str, int]]) -> dic
     Nur wenn Zahl und Art genau passen, sonst bliebe es geraten.
     `own`: (Kennung, Art, Bezeichnung, Nummer) in der Reihenfolge am Gerät."""
     copper = [port for port in own if port[1] == "kupfer"]
-    light = [port for port in own if port[1] not in ("kupfer", "strom")]
+    light = [port for port in own if port[1] not in ("kupfer", "stacking", "strom")]
     if not rows or len(copper) + len(light) != len(rows):
         return {}
     rows = light_from(rows, len(light))

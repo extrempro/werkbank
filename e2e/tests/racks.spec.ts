@@ -523,18 +523,33 @@ test("Fotos je Modell: hochladen, am Gerät und im Rack ansehen, entfernen", asy
 
   // Hochladen; der Browser verkleinert das Bild
   await page.goto(`/bestand/racks/modelle?auswahl=modell-${id}`);
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Vorderseite").setInputFiles({
+  const dialog = page.getByRole("dialog").first();
+  await dialog
+    .getByRole("region", { name: "Vorderseite" })
+    .getByRole("button", { name: "Foto hinzufügen" })
+    .click();
+  const photoWindow = page.getByRole("dialog", { name: /^Vorderseite/ });
+  await photoWindow.getByLabel(/^Foto wählen/).setInputFiles({
     name: "bild.svg",
     mimeType: "image/svg+xml",
     buffer: Buffer.from("<svg/>"),
   });
   await expect(
-    dialog.getByText("Das geht nur mit PNG, JPEG oder WebP."),
+    photoWindow.getByText("Das geht nur mit PNG, JPEG oder WebP."),
   ).toBeVisible();
-  await dialog
-    .getByLabel("Vorderseite")
+  await expectNoA11yViolations(page);
+  await photoWindow
+    .getByLabel(/^Foto wählen/)
     .setInputFiles("tests/fixtures/modell-vorn.png");
+  await expect(
+    photoWindow.getByRole("button", { name: "Anschlüsse", exact: true }),
+  ).toBeEnabled();
+  // Je nach Fund steht das Fenster beim Zuschnitt oder schon bei den Anschlüssen
+  await photoWindow
+    .getByRole("button", { name: "Anschlüsse", exact: true })
+    .click();
+  await photoWindow.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(photoWindow).toHaveCount(0);
   await expect(dialog.getByAltText("Vorderseite, Vorschau")).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
@@ -637,45 +652,83 @@ test("Produktfoto am Modell: zuschneiden, zeichnen, Anschlüsse zuweisen", async
   const id = (await readModels())[0].id;
 
   // Produktbild mit Rand: Die Werkbank schneidet es zu und findet die Anschlüsse
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("dialog", { name: /bearbeiten$/ });
+  const front = page.getByRole("dialog", { name: /^Vorderseite/ });
+  const back = page.getByRole("dialog", { name: /^Rückseite/ });
   const reopen = () => page.goto(`/bestand/racks/modelle?auswahl=modell-${id}`);
+  const open = (side: string) =>
+    dialog
+      .getByRole("region", { name: side })
+      .getByRole("button", { name: /^Foto (hinzufügen|und Anschlüsse)/ })
+      .click();
   await reopen();
-  await dialog
-    .getByLabel("Vorderseite")
+  await open("Vorderseite");
+  await front
+    .getByLabel(/^Foto wählen/)
     .setInputFiles("tests/fixtures/modell-produktfoto.png");
-  await expect(
-    dialog.getByText("Zugeschnitten und gerade gezogen."),
-  ).toBeVisible();
-  await expect(dialog.getByText("Block 1: 24-mal Kupfer")).toBeVisible();
-  await dialog.getByRole("button", { name: "Ecken anpassen" }).click();
-  await dialog
-    .getByRole("button", { name: /^Ecke links oben/ })
-    .press("Shift+ArrowLeft");
-  await dialog
-    .getByRole("button", { name: /^Ecke links oben/ })
+  await expect(front.getByText("24-mal Kupfer", { exact: true })).toBeVisible();
+  await expect(front.getByText("Trägt am Modell ein:")).toBeVisible();
+  await front.getByRole("button", { name: "Zuschnitt" }).click();
+  const corner = front.getByRole("button", { name: /^Ecke links oben/ });
+  await corner.press("Shift+ArrowLeft");
+  await corner.press("Shift+ArrowRight");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await front.getByRole("button", { name: "Weiter", exact: true }).click();
+  await front.getByRole("button", { name: "Gezeichnet" }).click();
+  await front.getByRole("button", { name: /^24-mal Kupfer/ }).click();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  // Einzeichnen nur mit der Tastatur; Esc beendet es, das Fenster bleibt
+  await front.getByRole("button", { name: /^Weitere Anschlüsse/ }).click();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await front.getByRole("button", { name: /^Schuko-Steckdose/ }).press("Enter");
+  await front.getByRole("button", { name: "Rahmen mit Pfeiltasten" }).click();
+  await front
+    .getByRole("button", { name: /^Rahmen, zweite Ecke/ })
     .press("Shift+ArrowRight");
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
-  await dialog.getByRole("button", { name: "Ecken übernehmen" }).click();
-  await dialog.getByRole("button", { name: "Gezeichnet" }).click();
-  await expect(dialog.getByText("Bild wird vorbereitet …")).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Block hinzufügen" }).click();
-  await dialog.getByLabel("Anzahl", { exact: true }).last().fill("2");
+  await page.keyboard.press("Escape");
+  await expect(front.getByText("Anschlüsse im Bild")).toBeVisible();
+  await front.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(front).toHaveCount(0);
+
+  // Rückseite: Stromeingänge erkannt, die Art der übrigen ist zu bestätigen
+  await open("Rückseite");
+  await back
+    .getByLabel(/^Foto wählen/)
+    .setInputFiles("tests/fixtures/modell-rueckseite.png");
+  await expect(
+    back.getByRole("button", { name: /^2-mal Kaltgeräte-Eingang/ }),
+  ).toBeVisible();
+  await back.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(back.getByText(/^Sag zuerst bei/)).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
-  await dialog.getByRole("button", { name: "Block verwerfen" }).click();
-  await dialog
-    .getByRole("button", { name: "Bei den Anschlüssen eintragen" })
-    .click();
-  await expect(dialog.getByText(/^Alle Blöcke stehen oben/)).toBeVisible();
+  await back.getByRole("button", { name: /^Stacking/ }).click();
+  await back.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(back).toHaveCount(0);
+  const plug = dialog.getByRole("button", { name: /^Steckerform/ });
+  await expect(plug).toContainText("Kaltgeräte-Eingang");
+  await plug.click();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
+  await dialog.getByRole("button", { name: /^Kaltgeräte-Eingang C14/ }).click();
+  await expect(plug).toBeFocused();
   await dialog.getByRole("button", { name: "Änderungen speichern" }).click();
   await expect(page.getByText(`„${model}“ ist gespeichert.`)).toBeVisible();
-  // Lage und Anschlüsse sind gespeichert
+  // Lage und Anschlüsse sind gespeichert, auch zum Weiterbearbeiten
   await reopen();
-  await expect(dialog.getByText("Block 1: 24-mal Kupfer")).toBeVisible();
-  await expect(dialog.getByText("Block 2: 4-mal LWL")).toBeVisible();
+  await expect(dialog.getByText("24-mal Kupfer")).toBeVisible();
+  await expect(dialog.getByText("4-mal LWL")).toBeVisible();
+  await expect(dialog.getByText("4-mal Stacking")).toBeVisible();
+  await open("Rückseite");
+  await expect(
+    back.getByRole("button", { name: /^4-mal Stacking/ }),
+  ).toBeVisible();
+  await back.getByRole("button", { name: "Fotofenster schließen" }).click();
   await dialog.getByRole("button", { name: "Abbrechen" }).last().click();
 
   // Am Gerät: Klick auf einen Anschluss im Foto öffnet die Blase, am Handy nur die Kacheln
@@ -686,13 +739,25 @@ test("Produktfoto am Modell: zuschneiden, zeichnen, Anschlüsse zuweisen", async
   await page.getByLabel("Suchen").fill(name);
   await page.getByRole("link", { name }).click();
   await expect(
-    page.getByRole("img", { name: /^Foto des Modells/ }),
+    page.getByRole("img", { name: /^Foto des Modells.*Vorderseite/ }),
   ).toBeVisible();
   const spots = page.locator("[data-port-bild]");
   if (tagOf(testInfo) === "handy") {
     await expect(spots).toHaveCount(0);
   } else {
-    await expect(spots).toHaveCount(28);
+    await expect(spots).toHaveCount(34);
+    // Kachel und Foto heben sich gegenseitig hervor, auch mit dem Fokus
+    const tile = page.locator(
+      `[data-port="${await spots.nth(4).getAttribute("data-port-bild")}"]`,
+    );
+    await tile.focus();
+    await expect(spots.nth(4)).toHaveAttribute("data-gezeigt");
+    if (tagOf(testInfo) === "desktop") {
+      await spots.nth(5).hover();
+      await expect(spots.nth(4)).not.toHaveAttribute("data-gezeigt");
+      await tile.hover();
+      await expect(spots.nth(4)).toHaveAttribute("data-gezeigt");
+    }
     await spots.nth(2).click();
     await expect(
       page.getByRole("dialog", { name: `${name}, Anschluss 3` }),
