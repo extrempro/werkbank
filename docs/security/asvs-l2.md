@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 30.12.2026 | 0.438.1 | Standorte: Räume beim Einzeichnen nach Art gefärbt | nur Versionsdateien | unabhängiger Prüfer; `planeditor.test.tsx`, `bestand.spec.ts` |
 | 30.12.2026 | 0.438.0 | Racks: Kassettenrahmen, Kassetten beim Verbinden, Kabel durch die Kassette in der Rackansicht | `backend/werkbank/main.py`, `backend/migrations/versions/0208_kassetten.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_racks_cassettes.py`, `cassettePanel.test.tsx`, `racks-kassetten.spec.ts` |
 | 30.12.2026 | 0.437.0 | Rack-Gerät: Anschlüsse auf dem Foto anklicken | nur Versionsdateien | unabhängiger Prüfer; `tests/test_racks_photos.py`, `portBubble.test.tsx`, `racks.spec.ts` |
 | 30.12.2026 | 0.436.0 | Rack-Modelle: Produktfotos zuschneiden und zeichnen, Lage der Anschlüsse auf dem Foto, Steckerform | `backend/migrations/versions/0207_steckerform.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_migration_0207.py`, `tests/test_racks_photos.py`, `tests/test_racks_supply.py`, `photo.test.ts`, `PhotoField.test.tsx`, `drawFront.test.ts`, `photos.test.tsx`, `racks.spec.ts` |

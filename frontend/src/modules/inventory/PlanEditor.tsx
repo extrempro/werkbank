@@ -176,6 +176,8 @@ export function PlanEditor({
   onClose: () => void;
 }) {
   const titleId = useId();
+  // Nur Buchstaben und Ziffern, damit die Kennung in url(#…) gilt
+  const hatchId = useId().replace(/\W/g, "");
   const dialog = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -189,6 +191,8 @@ export function PlanEditor({
   const [hover, setHover] = useState<Pt | null>(null);
   const [guide, setGuide] = useState(NO_GUIDE);
   const [fresh, setFresh] = useState<Shape | null>(null);
+  // Art des neuen Raums: färbt ihn schon vor dem Anlegen
+  const [freshKind, setFreshKind] = useState<RoomKind>("");
   const [snapping, setSnapping] = useState(true);
   // Die Schritte selbst liegen im Ref: Nur die Warteschlange ändert sie, der Reihe nach
   const [steps, setSteps] = useState({ undo: 0, redo: 0 });
@@ -535,6 +539,7 @@ export function PlanEditor({
     setDraft([]);
     setHover(null);
     setFresh(null);
+    setFreshKind("");
     setGuide(NO_GUIDE);
   };
   const pickTool = (next: Tool) => {
@@ -952,9 +957,11 @@ export function PlanEditor({
         rooms.map((entry) => ({ number: entry.number, points: entry.shape.points })),
       )}
       place={narrow ? null : formPlace(fresh.points.map(toScreen), size)}
+      kind={freshKind}
+      onKind={setFreshKind}
       onCancel={dropDraft}
-      onSave={async (name, description, kind) => {
-        const body = { ...bodyOf(name, fresh, rotation, height), description, kind };
+      onSave={async (name, description) => {
+        const body = { ...bodyOf(name, fresh, rotation, height), description, kind: freshKind };
         const next = await enqueue(() => createRoom(floor.id, body));
         apply(next);
         const id = next.rooms.find((room) => room.name === name)?.id ?? null;
@@ -1046,14 +1053,37 @@ export function PlanEditor({
                 />
               )}
             </g>
+            <defs>
+              <pattern
+                id={hatchId}
+                width="9"
+                height="9"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+              >
+                <rect width="3" height="9" className="plan-hatch" />
+              </pattern>
+            </defs>
             {ordered.map(({ room, number, shape }) => {
               const on = room.id === selected;
               // Größe der Schrift in der Zeichenfläche, damit sie bei jedem Zoom in der Ecke sitzt
               const tag = tagSpot(shape.points, [40 / view.scale, 20 / view.scale]);
               const label = toScreen(tag.at);
               return (
-                <g key={room.id} className={on ? "plan-outline plan-outline-on" : "plan-outline"}>
-                  <polygon points={path(shape.points.map(toScreen))} />
+                <g
+                  key={room.id}
+                  className={[
+                    "plan-outline",
+                    room.kind ? "plan-outline-tech" : "",
+                    on ? "plan-outline-on" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                >
+                  <RoomArea
+                    points={path(shape.points.map(toScreen))}
+                    hatch={room.kind ? hatchId : null}
+                  />
                   <text
                     x={label[0] + tag.x * 10}
                     y={label[1] + tag.y * 15}
@@ -1084,10 +1114,17 @@ export function PlanEditor({
                 );
               })}
             {outline.length > 0 && (
-              <polygon
-                className={fresh ? "plan-new" : "plan-new plan-new-open"}
-                points={path(outline.map(toScreen))}
-              />
+              <g
+                className={[
+                  "plan-outline plan-outline-on",
+                  freshKind ? "plan-outline-tech" : "",
+                  fresh ? "" : "plan-outline-open",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                <RoomArea points={path(outline.map(toScreen))} hatch={freshKind ? hatchId : null} />
+              </g>
             )}
             {!fresh &&
               draft.map((point, index) => {
@@ -1319,6 +1356,18 @@ export function PlanEditor({
   );
 }
 
+/** Fläche eines Raums; Technikräume sind wie in der Ansicht zusätzlich schraffiert. */
+function RoomArea({ points, hatch }: { points: string; hatch: string | null }) {
+  return (
+    <>
+      <polygon points={points} />
+      {hatch && (
+        <polygon points={points} className="plan-hatched" style={{ fill: `url(#${hatch})` }} />
+      )}
+    </>
+  );
+}
+
 /** Feinschritt an der Ecke eines Rechtecks; die Reihenfolge der Ecken bleibt. */
 function moveRectCorner(points: readonly Pt[], index: number, to: Pt): Pt[] {
   const fixed = points[(index + 2) % 4];
@@ -1349,18 +1398,21 @@ function formPlace(points: readonly Pt[], size: { width: number; height: number 
 function NewRoomForm({
   suggestion,
   place,
+  kind,
+  onKind,
   onSave,
   onCancel,
 }: {
   suggestion: string;
   /** Stelle im Grundriss; null: im Bereich darunter */
   place: { left: number; top?: number; bottom?: number } | null;
-  onSave: (name: string, description: string, kind: RoomKind) => Promise<unknown>;
+  kind: RoomKind;
+  onKind: (kind: RoomKind) => void;
+  onSave: (name: string, description: string) => Promise<unknown>;
   onCancel: () => void;
 }) {
   const [name, setName] = useState(suggestion);
   const [description, setDescription] = useState("");
-  const [kind, setKind] = useState<RoomKind>("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -1379,7 +1431,7 @@ function NewRoomForm({
     }
     setBusy(true);
     setError(null);
-    onSave(name.trim(), description.trim(), kind).catch((problem: unknown) => {
+    onSave(name.trim(), description.trim()).catch((problem: unknown) => {
       setBusy(false);
       setError(errorText(problem, "Der Raum konnte nicht angelegt werden."));
     });
@@ -1410,7 +1462,7 @@ function NewRoomForm({
         info={<InfoTip term="racks.raumart" />}
         value={kind}
         options={ROOM_KIND_OPTIONS}
-        onChange={setKind}
+        onChange={onKind}
       />
       <Field label="Nutzung oder Beschreibung">
         {(control) => (
