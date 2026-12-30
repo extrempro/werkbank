@@ -31,6 +31,7 @@ import {
 import { ListChoice } from "../../components/ListChoice";
 import { errorText } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
+import { optionLabel, SavedFilters } from "../../components/SavedFilters";
 import { Link } from "../../components/Link";
 import { MenuButton } from "../../components/MenuButton";
 import { PersonName } from "../../components/PersonName";
@@ -839,6 +840,63 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
           moreActive={(kindId === null ? 0 : 1) + (warranty === "" ? 0 : 1)}
           onReset={resetFilters}
           extra={<SortGroupFields state={sortGroup} />}
+          saved={
+            <SavedFilters
+              list="hardware"
+              sortGroup={sortGroup}
+              onMessage={setMessage}
+              fields={[
+                {
+                  key: "suche",
+                  label: "Suche",
+                  value: query,
+                  standard: "",
+                  set: setQuery,
+                  text: (value) => `Suche „${value}“`,
+                },
+                {
+                  key: "status",
+                  label: "Status",
+                  value: state,
+                  standard: "aktiv",
+                  set: (value) => setState(value as HardwareFilter),
+                  text: optionLabel(
+                    STATES.map((entry) => ({ value: entry.id, label: entry.label })),
+                  ),
+                },
+                {
+                  key: "art",
+                  label: "Art",
+                  value: kindId === null ? "" : String(kindId),
+                  standard: "",
+                  set: (value) => setKindId(value ? Number(value) : null),
+                  text: (value) =>
+                    master
+                      ? (master.kinds.find((kind) => String(kind.id) === value)?.name ?? null)
+                      : undefined,
+                },
+                {
+                  key: "garantie",
+                  label: "Garantie",
+                  value: warranty,
+                  standard: "",
+                  set: (value) => setWarranty(value as WarrantyFilter),
+                  text: optionLabel(WARRANTY_FILTERS, "Garantie "),
+                },
+                {
+                  key: "grund",
+                  label: "Zu klären",
+                  value: reason,
+                  standard: "",
+                  set: setReason,
+                  text: (value) =>
+                    Object.hasOwn(DEVICE_REASONS, value)
+                      ? DEVICE_REASONS[value as keyof typeof DEVICE_REASONS].label
+                      : null,
+                },
+              ]}
+            />
+          }
           more={
             <>
               <label className="filter-field">

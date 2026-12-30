@@ -21,6 +21,7 @@ from werkbank.modules.network.responsible import (
     check_department,
     clear_responsible,
     department_names,
+    require_department,
     responsible_text,
 )
 from werkbank.modules.racks.access_point_links import release_devices
@@ -94,7 +95,10 @@ def _target(db: Session, access: NetAccess, body: RackBulk | DeviceBulk) -> str:
         check_area(db, access, body.value)
         return area_name(db, body.value) or "ohne Bereich"
     if body.action == "abteilung":
-        check_department(db, body.value)
+        if isinstance(body, DeviceBulk):
+            require_department(db, body.value)
+        else:
+            check_department(db, body.value)
         return department_names(db)[body.value] if body.value is not None else "ohne"
     if body.action == "rolle":
         check_role(db, body.value)

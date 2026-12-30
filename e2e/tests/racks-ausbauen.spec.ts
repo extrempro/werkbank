@@ -5,7 +5,14 @@ import {
   expectNoA11yViolations,
   loginAs,
 } from "./helpers";
-import { cleanUp, headers, ownRoom, post, type Named } from "./raeume";
+import {
+  cleanUp,
+  headers,
+  ownRoom,
+  post,
+  postDevice,
+  type Named,
+} from "./raeume";
 import { test } from "./shared";
 
 // Legt Racks ohne Bereich an: Das geht nur, solange es keinen gibt
@@ -50,7 +57,7 @@ async function wiredRack(page: Page, tag: string) {
     [`server-${tag}`, "Server, 2 HE", 1],
     [`switch-${tag}`, "Switch", 40],
   ] as const) {
-    await post(page, "/api/racks/geraete", {
+    await postDevice(page, {
       name,
       model_id: models.find((entry) => entry.name.startsWith(model))!.id,
       place: place(unit),

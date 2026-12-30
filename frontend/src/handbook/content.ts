@@ -131,6 +131,7 @@ export const AREAS: readonly Area[] = [
                   "Meldungen nach einer Aktion, zum Beispiel „gespeichert“ oder ein Fehler, erscheinen unten in der Mitte des Bildschirms, am Handy über der Leiste unten. So siehst du sie auch auf langen Seiten. Erfolgsmeldungen verschwinden nach ein paar Sekunden von selbst, solange die Maus nicht darauf steht; Fehler bleiben stehen, bis du sie mit „×“ schließt.",
                   "In Tabellen öffnet ein Klick irgendwo in die Zeile die Einzelheiten, nicht nur der Klick auf den Titel. Knöpfe und Links in der Zeile behalten ihre eigene Aktion. Mit Strg (am Mac Cmd) oder der mittleren Maustaste öffnest du eine Zeile in einem neuen Tab, wenn sie zu einer eigenen Seite führt. Markierst du Text in einer Zeile, zum Beispiel eine IP-Adresse, öffnet sich nichts.",
                   "Über Listen stehen Suche und Filter. Am Computer und Tablet wählst du den Status mit den Knöpfen darunter, „Filter aufheben“ setzt alles zurück. Auf dem Handy wählst du den Status aus einer Liste; die übrigen Filter öffnest du mit „Weitere Filter“, die Zahl daran zeigt, wie viele gesetzt sind. Sortieren und Gruppieren stehen hinter „Ansicht“; darunter siehst du, wie die Liste gerade geordnet ist. Auf dem Handy steht jeder Eintrag als eigene Karte untereinander.",
+                  "„Gespeicherte Filter“ gibt es bei Tickets, Hardware, Stellen, Arbeitsplätzen, Rechnungen und IP-Adressen. Stell Suche, Filter, Sortierung und Gruppierung ein und wähle dort „Aktuellen Filter speichern“. Später holst du alles mit einem Klick auf den Namen zurück, auch an einem anderen Gerät. Veränderst du danach etwas, steht „geändert“ am Knopf; du kannst den Filter dann ändern oder einen neuen speichern. Mit Stift und Papierkorb benennst du um und löschst. Nur du siehst deine Filter, und von selbst stellt sich keiner ein.",
                 ],
               },
               {
@@ -4257,6 +4258,7 @@ export const AREAS: readonly Area[] = [
                   "Sobald es einen Bereich gibt, ist er Pflicht, auch wenn du ältere Einträge bearbeitest. DNS-Zonen und öffentliche IPs haben keinen.",
                   "Bist du in genau einem Bereich Mitglied, ist er schon gewählt, auch beim Import. Bei mehreren stehen deine oben. Bei einem neuen Gerät ist der Bereich seines Racks vorgeschlagen.",
                   "Die zuständige Abteilung folgt dem Bereich, bis du sie selbst wählst. Änderst du sie am Bereich, bleibt sie bei vorhandenen Einträgen, wie sie ist.",
+                  "Bei Rack-Geräten ist die zuständige Abteilung Pflicht, sobald in den Stammdaten welche stehen. Trag sie am Bereich ein, dann ist sie bei jedem neuen Gerät schon gewählt.",
                   "Aus einem Bereich herausnehmen kannst du nichts, nur in einen anderen verschieben. Löschen lässt er sich erst, wenn nichts mehr dazugehört.",
                 ],
               },
@@ -4926,7 +4928,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Seriennummer, Rolle und Bereich stehen unter „Weitere Angaben“. Dort legst du das Gerät auf Wunsch auch in der Hardware-Liste an. Was nicht mehr ins Rack passt, ist gesperrt und gekennzeichnet.",
+                text: "Seriennummer, Rolle, Bereich und zuständige Abteilung stehen unter „Weitere Angaben“. Die Abteilung ist Pflicht: Steht am Bereich eine, ist sie schon gewählt, sonst ist „Weitere Angaben“ gleich offen. Dort legst du das Gerät auf Wunsch auch in der Hardware-Liste an. Was nicht mehr ins Rack passt, ist gesperrt und gekennzeichnet.",
               },
               { kind: "heading", text: "Über die Liste der Rack-Geräte" },
               {

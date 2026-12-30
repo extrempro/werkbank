@@ -5,7 +5,7 @@ import {
   isPhone,
   loginAs,
 } from "./helpers";
-import { cleanUp, headers, ownRoom, type Named } from "./raeume";
+import { cleanUp, headers, ownRoom, type Named, postDevice } from "./raeume";
 import { test } from "./shared";
 
 // Legt Racks und Geräte ohne Bereich an: Das geht nur, solange es keinen gibt
@@ -70,7 +70,7 @@ async function roomWithPanels(page: Page, tag: string) {
     ["kupfer", [ports("kupfer", 24)]],
   ];
   for (const [at, [name, groups]] of panels.entries()) {
-    await send(page, "post", "/api/racks/geraete", {
+    await postDevice(page, {
       name: `haus-a-raum-01-${tag}-${name}`,
       new_model: {
         name: `Modell ${tag} ${name}`,

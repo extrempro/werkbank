@@ -6,6 +6,7 @@ import {
   openPage,
   personId,
 } from "./helpers";
+import { postDevice } from "./raeume";
 
 const ORIGIN = "http://localhost:8080";
 
@@ -62,7 +63,7 @@ test("Suche findet Rack-Geräte und die Doku-Seiten, die sie einbinden, je nach 
   const { models } = (await (
     await page.request.get("/api/racks/modelle")
   ).json()) as { models: { id: number; name: string }[] };
-  await post("/api/racks/geraete", {
+  await postDevice(page, {
     name: `${word} Switch`,
     model_id: models.find((entry) => entry.name.startsWith("Switch"))!.id,
   });

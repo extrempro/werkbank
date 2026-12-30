@@ -67,6 +67,54 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.449.0",
+    date: "2026-12-30",
+    summary: "Bei Rack-Geräten steht jetzt immer dabei, welche Abteilung zuständig ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Bei Rack-Geräten ist die zuständige Abteilung jetzt Pflicht, sobald in den Stammdaten Abteilungen stehen.",
+          "Steht am Bereich eine Abteilung, ist sie schon gewählt. Eintragen lässt sie sich unter „Verwaltung“, „Pflegebereiche“.",
+          "Geräte ohne Abteilung bleiben, wie sie sind, bis jemand ihre Angaben bearbeitet. Mehrere auf einmal änderst du in der Liste über „Bearbeiten“ und „Zuständige Abteilung“.",
+        ],
+        images: [
+          {
+            file: "0.449.0-abteilung-vorher.webp",
+            alt: "Neues Gerät: Die zuständige Abteilung ist freiwillig, auch „keine Abteilung“ steht zur Wahl",
+            label: "Vorher",
+          },
+          {
+            file: "0.449.0-abteilung-nachher.webp",
+            alt: "Neues Gerät: Die zuständige Abteilung ist ein Pflichtfeld, die des Bereichs ist schon gewählt",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.448.0",
+    date: "2026-12-30",
+    summary: "Filter lassen sich unter eigenem Namen speichern.",
+    sections: [
+      {
+        area: "Allgemein",
+        entries: [
+          "Neben den Filtern steht jetzt „Gespeicherte Filter“. Stell Suche und Filter ein, gib ihnen dort einen Namen und hol sie später mit einem Klick zurück, auch an einem anderen Gerät.",
+          "Gespeichert werden auch Sortierung und Gruppierung. Nur du siehst deine Filter, und von selbst stellt sich keiner ein. Sortierung und Gruppierung bleiben wie bisher so, wie du sie zuletzt hattest.",
+          "Das geht bei Tickets, Hardware, Stellen, Arbeitsplätzen, Rechnungen und IP-Adressen.",
+        ],
+        images: [
+          {
+            file: "0.448.0-gespeicherte-filter.webp",
+            alt: "Liste „Hardware“ mit geöffneter Auswahl „Gespeicherte Filter“: zwei gespeicherte Filter mit Namen und darunter, was sie einstellen",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.447.0",
     date: "2026-12-30",
     summary: "Deine Ansichten gelten jetzt auf allen Geräten.",

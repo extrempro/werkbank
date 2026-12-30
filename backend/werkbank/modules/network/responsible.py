@@ -88,6 +88,14 @@ def check_department(db: Session, department_id: int | None) -> None:
         raise HTTPException(status_code=422, detail="Diese Abteilung gibt es nicht.")
 
 
+def require_department(db: Session, department_id: int | None) -> None:
+    """Rack-Geräte brauchen eine zuständige Abteilung, sobald es in den Stammdaten eine gibt.
+    Der Server ergänzt sie nicht: Die Vorauswahl über den Bereich steht sichtbar in der Maske."""
+    if department_id is None and db.scalar(select(InventoryDepartment.id).limit(1)) is not None:
+        raise HTTPException(status_code=422, detail="Bitte die zuständige Abteilung wählen.")
+    check_department(db, department_id)
+
+
 def assign_department(row: Assigned, department_id: int | None) -> None:
     """Neue zuständige Abteilung; erst eine Änderung löst eine ältere Stelle ab."""
     if row.department_id != department_id:

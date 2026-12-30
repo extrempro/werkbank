@@ -14,7 +14,15 @@ import {
   loginAs,
   openPage,
 } from "./helpers";
-import { cleanUp, headers, ownRoom, post, type Named } from "./raeume";
+import {
+  chooseDepartment,
+  cleanUp,
+  headers,
+  ownRoom,
+  post,
+  type Named,
+  postDevice,
+} from "./raeume";
 import { test } from "./shared";
 
 // Legt Racks ohne Bereich an: Das geht nur, solange es keinen gibt
@@ -76,18 +84,7 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
   // Vorschlag: Präfix und nächste freie Nummer, frei änderbar
   await expect(rackForm.getByLabel(/^Name/)).toHaveValue(/\d{3,}$/);
   await rackForm.getByLabel(/^Name/).fill(`R ${tag}`);
-  const departmentCard = rackForm.getByRole("radio", {
-    name: department,
-    exact: true,
-  });
-  if (await departmentCard.count()) {
-    await departmentCard.check();
-  } else {
-    await rackForm.getByPlaceholder("Name der Abteilung …").fill(department);
-    await rackForm
-      .getByRole("option", { name: department, exact: true })
-      .click();
-  }
+  await chooseDepartment(rackForm, department);
   await rackForm.getByLabel(/^Höheneinheiten/).fill("12");
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
@@ -114,8 +111,9 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
   await fresh.getByRole("button", { name: /^Patchfeld, 24 Kupfer/ }).click();
   await form.getByLabel(/^Name/).fill(`feld-${tag}`);
   await form.getByLabel(/^Unterste Höheneinheit/).fill("12");
-  await form.getByText("Weitere Angaben").click();
+  // Ohne Bereich ist keine Abteilung vorausgewählt: „Weitere Angaben“ ist dafür schon offen
   await expect(form.getByLabel(/^Seriennummer/)).toBeVisible();
+  await chooseDepartment(form, department);
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   await form.getByRole("button", { name: "Einbauen, noch eins davon" }).click();
@@ -134,7 +132,7 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
   const models = (await (
     await page.request.get("/api/racks/modelle")
   ).json()) as { models: Named[] };
-  await post(page, "/api/racks/geraete", {
+  await postDevice(page, {
     name: `frei-${tag}`,
     model_id: models.models.find((entry) => entry.name.startsWith("Switch"))!
       .id,
@@ -224,7 +222,7 @@ test("Rack-Geräte und Modelle: suchen, ausbauen, löschen, nur lesen", async ({
   const models = (await (
     await page.request.get("/api/racks/modelle")
   ).json()) as { models: Named[] };
-  await post(page, "/api/racks/geraete", {
+  await postDevice(page, {
     name: `switch-${tag}`,
     model_id: models.models.find((entry) => entry.name.startsWith("Switch"))!
       .id,
@@ -358,7 +356,7 @@ test("Rolle für Rack-Geräte: in den Stammdaten pflegen, am Gerät und für meh
   ).json()) as { models: Named[] };
   const model = models.find((entry) => entry.name.startsWith("Switch"))!.id;
   for (const letter of ["a", "b"]) {
-    await post(page, "/api/racks/geraete", {
+    await postDevice(page, {
       name: `switch-${letter}-${tag}`,
       model_id: model,
     });
@@ -605,7 +603,7 @@ test("Fotos je Modell: hochladen, am Gerät und im Rack ansehen, entfernen", asy
       racks: { rack: Named }[];
     }
   ).racks[0].rack.id;
-  await post(page, "/api/racks/geraete", {
+  await postDevice(page, {
     name: `switch-${tag}`,
     model_id: id,
     place: { rack_id: rack, unit: 2 },
@@ -764,7 +762,7 @@ test("Produktfoto am Modell: zuschneiden, zeichnen, Anschlüsse zuweisen", async
   // Am Gerät: Klick auf einen Anschluss im Foto öffnet die Blase, am Handy nur die Kacheln
   const name = `switch-zuschnitt-${tagOf(testInfo)}`;
   await cleanUp(page, name);
-  await post(page, "/api/racks/geraete", { name, model_id: id });
+  await postDevice(page, { name, model_id: id });
   await page.goto("/bestand/racks/geraete");
   await page.getByLabel("Suchen").fill(name);
   await page.getByRole("link", { name }).click();
@@ -837,7 +835,7 @@ test("IP-Adressen am Gerät: vergeben mit Zweck, zuordnen, lösen", async ({
   const models = (await (
     await page.request.get("/api/racks/modelle")
   ).json()) as { models: Named[] };
-  await post(page, "/api/racks/geraete", {
+  await postDevice(page, {
     name: `switch-${tag}`,
     model_id: models.models.find((entry) => entry.name.startsWith("Switch"))!
       .id,
@@ -942,7 +940,7 @@ async function twoRooms(page: Page, tag: string, rooms: string[]) {
       ] as const
     ).entries()) {
       const device = `${kind}${index}-${tag}`;
-      await post(page, "/api/racks/geraete", {
+      await postDevice(page, {
         name: device,
         model_id: model(start),
         place: { rack_id: rack, unit: 11 + unit },
@@ -985,7 +983,7 @@ test("VLANs an Anschlüssen: für mehrere eintragen, hervorheben, vom VLAN zum S
   const models = (await (
     await page.request.get("/api/racks/modelle")
   ).json()) as { models: Named[] };
-  await post(page, "/api/racks/geraete", {
+  await postDevice(page, {
     name: `switch-${tag}`,
     model_id: models.models.find((entry) => entry.name.startsWith("Switch"))!
       .id,
@@ -1268,8 +1266,10 @@ test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", a
     .getByRole("button", { name: new RegExp(`feld0-${tag}, Anschluss 1`) })
     .click();
   const cables = page.getByRole("region", { name: "Kabel im Raum" });
+  // Mit „Von“ am Anfang: Der Satz für Screenreader nennt denselben Weg und kommt mal früher, mal
+  // später
   await expect(
-    cables.getByText(new RegExp(`bis switch1-${tag}`)),
+    cables.getByText(new RegExp(`^Von .* bis switch1-${tag}`)),
   ).toBeVisible();
   await expect(
     drawing.getByText(new RegExp(`R1 ${tag}`)).last(),
@@ -1571,7 +1571,7 @@ test("Halbe Höheneinheiten eintragen und Geräte im Rack ziehen", async ({
   const model = models.find((entry) => entry.units === 1)!;
   const names = [`oben ${tag}`, `unten ${tag}`];
   for (const [index, name] of names.entries()) {
-    await post(page, "/api/racks/geraete", {
+    await postDevice(page, {
       name,
       model_id: model.id,
       place: { rack_id: racks[0], unit: index === 0 ? 12 : 3 },
@@ -1691,7 +1691,7 @@ test("Switch-Stack: anlegen über zwei Räume, im Rack und in der Liste sehen, a
     [2, 0, 3],
     [3, 1, 5],
   ]) {
-    await post(page, "/api/racks/geraete", {
+    await postDevice(page, {
       name: `sw-${number}-${tag}`,
       model_id: model,
       place: {

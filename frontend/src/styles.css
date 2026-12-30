@@ -14045,6 +14045,145 @@ td > .budget-row-actions {
   white-space: nowrap;
 }
 
+.filter-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-3);
+}
+
+/* Gespeicherte Filter (components/SavedFilters.tsx) */
+.saved-filters {
+  max-width: 100%;
+}
+
+.saved-filters > .button {
+  max-width: 100%;
+  min-height: 44px;
+}
+
+.saved-label {
+  overflow: hidden;
+  max-width: 15rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saved-changed {
+  padding: var(--abstand-0) var(--abstand-2);
+  border-radius: 999px;
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+  font-size: 0.8125rem;
+}
+
+.saved-filters .drop-button-panel {
+  width: 400px;
+  padding: var(--abstand-2);
+}
+
+/* Der Kasten der Liste schneidet sonst ab, was unten über ihn hinausragt: bei wenigen Treffern */
+.panel:has(> .filter-bar .saved-filters .drop-button-panel),
+.panel.filter-bar:has(.saved-filters .drop-button-panel) {
+  overflow: visible;
+}
+
+.saved-panel {
+  display: grid;
+  gap: var(--abstand-2);
+  min-width: 0;
+}
+
+.saved-list {
+  display: grid;
+  gap: var(--abstand-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.saved-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+  border-radius: 8px;
+}
+
+.saved-list li[data-active] {
+  background: var(--farbe-auswahl);
+}
+
+.saved-list .row-actions {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.saved-item {
+  display: grid;
+  flex: 1;
+  gap: var(--abstand-0);
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--abstand-2) var(--abstand-3);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--farbe-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.saved-item:hover {
+  background: var(--farbe-auswahl);
+}
+
+.saved-name {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.saved-sub {
+  color: var(--farbe-text-mittel);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.saved-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-2);
+  padding: var(--abstand-3);
+}
+
+.saved-foot p,
+.saved-parts p {
+  margin: 0;
+}
+
+.saved-list + .saved-foot {
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.saved-parts ul {
+  margin: var(--abstand-1) 0 0;
+  padding-left: var(--abstand-5);
+}
+
+.drop-button-sheet .sheet:has(.saved-panel) {
+  height: auto;
+  max-height: 86dvh;
+}
+
+.drop-button-sheet .saved-panel {
+  padding: var(--abstand-2);
+  overflow-y: auto;
+}
+
 .filter-bar-phone .filter-row {
   flex-wrap: wrap;
 }

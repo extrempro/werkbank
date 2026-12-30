@@ -14,6 +14,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Anschlüsse ändern:** „Entfernen“ steht jetzt oben rechts in der Zeile, neben den Pfeilen.
 
+## [0.449.0] – 2026-12-30
+
+### Geändert
+
+- **Rack-Geräte, zuständige Abteilung ist Pflicht:** sobald es in den Stammdaten eine gibt (`require_department`, sonst 422), beim Anlegen, bei gefundenen Geräten und beim Bearbeiten. Vorausgewählt ist die des Bereichs, auch an älteren Geräten ohne Abteilung. Die Mehrfachbearbeitung trägt sie bei Geräten nicht mehr aus. Der Import vorhandener Geräte geht ohne weiter, an Racks und Netzen bleibt sie freiwillig.
+- **`CLAUDE.md`:** Regel „Sortieren und Gruppieren“ an 0.447.0 angepasst: Die Wahl wird je Person am Konto gemerkt, nicht mehr nur im Browser.
+
+## [0.448.0] – 2026-12-30
+
+### Neu
+
+- **Gespeicherte Filter:** In Tickets, Hardware, Stellen, Arbeitsplätze, Rechnungen und Netze lassen sich Suche, Filter, Sortierung und Gruppierung unter einem eigenen Namen speichern, bewusst wählen, ändern, umbenennen und löschen (`components/SavedFilters.tsx`, `FilterBar` mit `saved`, `GET|POST /api/filter`, `PUT|DELETE /api/filter/{id}`, `core/filters.py`, Tabelle `saved_filters`, Migration 0213). Jede Person sieht nur ihre eigenen, auf allen Geräten; von selbst stellt sich nie ein Filter ein.
+
 ## [0.447.0] – 2026-12-30
 
 ### Geändert

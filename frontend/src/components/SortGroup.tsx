@@ -48,6 +48,10 @@ export interface SortGroup<S extends string, G extends string> {
   /** Weicht die Wahl von der Vorgabe ab? */
   changed: boolean;
   reset: () => void;
+  /** Vorgabe der Liste, Sortierung als Text wie in der Adresse */
+  standard: { sort: string; group: G };
+  /** Beides auf einmal, z. B. aus einem gespeicherten Filter; Unbekanntes wird zur Vorgabe */
+  choose: (sort: string, group: string) => void;
 }
 
 const SORT_PARAM = "sortierung";
@@ -143,6 +147,12 @@ export function useSortGroup<S extends string, G extends string>({
     toggle: (key) => apply({ key, up: sort.key === key ? !sort.up : true }, group),
     changed: sort.key !== defaultSort.key || sort.up !== defaultSort.up || group !== defaultGroup,
     reset: () => apply(defaultSort, defaultGroup),
+    standard: { sort: sortText(defaultSort), group: defaultGroup },
+    choose: (nextSort, nextGroup) =>
+      apply(
+        parseSort(nextSort, sorts) ?? defaultSort,
+        groups.find((option) => option.key === nextGroup)?.key ?? defaultGroup,
+      ),
   };
 }
 

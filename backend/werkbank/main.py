@@ -19,6 +19,7 @@ from werkbank.core.branding import router as branding_router
 from werkbank.core.catchup import router as catchup_router
 from werkbank.core.color_themes import router as color_themes_router
 from werkbank.core.csrf import OriginCheckMiddleware
+from werkbank.core.filters import router as filters_router
 from werkbank.core.hidden_chars import HiddenCharsMiddleware
 from werkbank.core.navigation import router as navigation_router
 from werkbank.core.notifications import router as notifications_router
@@ -307,6 +308,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(search_router)
     app.include_router(navigation_router)
     app.include_router(views_router)
+    app.include_router(filters_router)
     app.include_router(tasks_router)
     app.include_router(push_router)
     app.include_router(notifications_router)

@@ -4,7 +4,7 @@ import {
   expectNoA11yViolations,
   loginAs,
 } from "./helpers";
-import { cleanUp, headers, type Named } from "./raeume";
+import { cleanUp, postDevice, type Named } from "./raeume";
 import { test } from "./shared";
 
 // Legt ein Gerät ohne Bereich an: Das geht nur, solange es keinen gibt
@@ -23,15 +23,10 @@ test("Anschlüsse ordnen: Pfeile, Ziehen, bleibt nach dem Neuladen", async ({
   const { models } = (await (
     await page.request.get("/api/racks/modelle")
   ).json()) as { models: Named[] };
-  const made = await page.request.post("/api/racks/geraete", {
-    headers,
-    data: {
-      name: `switch-${tag}`,
-      model_id: models.find((entry) => entry.name === "Switch, 48 Ports")!.id,
-    },
+  const { id } = await postDevice(page, {
+    name: `switch-${tag}`,
+    model_id: models.find((entry) => entry.name === "Switch, 48 Ports")!.id,
   });
-  expect(made.ok()).toBe(true);
-  const { id } = (await made.json()) as { id: number };
   await page.goto(`/bestand/racks/geraete/${id}`);
   const ports = page.getByRole("dialog");
   const names = ports.getByLabel("Bezeichnung");
