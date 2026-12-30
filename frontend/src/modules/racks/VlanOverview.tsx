@@ -154,6 +154,7 @@ export function VlanOverview({
         return (
           <tr
             key={port.id}
+            data-port-zeile={port.id}
             data-klaeren={off ? true : undefined}
             {...rowLink({ onOpen: () => onPort(port) })}
           >

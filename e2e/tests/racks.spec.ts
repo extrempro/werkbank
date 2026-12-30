@@ -188,11 +188,14 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
     .getByRole("button", { name: /^Kupfer .*1, frei, Weg zeigen$/ })
     .first()
     .click();
-  await expect(
-    page.getByText("An diesem Anschluss steckt kein Kabel."),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Anschluss bearbeiten" }).click();
-  const label = page.getByRole("dialog");
+  const bubble = page.getByRole("dialog", {
+    name: `server-${tag}, NIC 1`,
+  });
+  await expect(bubble.getByText("Frei, hier steckt kein Kabel.")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await bubble.getByRole("button", { name: "Beschriften" }).click();
+  const label = page.getByRole("dialog", { name: /^Kupfer .*1$/ });
   await label.getByLabel(/Beschriftung/).fill("Uplink");
   await label.getByLabel("PoE", { exact: true }).selectOption("braucht");
   await label.getByLabel(/Standard/).selectOption("at");
@@ -201,6 +204,8 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
   await expect(page.getByText("Der Anschluss ist gespeichert.")).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
+  await page.keyboard.press("Escape");
+  await expect(bubble).toHaveCount(0);
   await page.getByRole("link", { name: "Im Rack zeigen" }).click();
   await expect(
     page.getByRole("link", { name: new RegExp(`server-${tag}`) }),
@@ -438,6 +443,50 @@ test("Rolle für Rack-Geräte: in den Stammdaten pflegen, am Gerät und für meh
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   await cleanUp(page, tag);
+});
+
+test("Kabelnummern: Vorgabe je Art ändern", async ({ page }) => {
+  await loginAs(page, MANAGE, "Rita Rack");
+  await page.goto("/bestand/racks/modelle");
+  const numbers = page.getByRole("region", { name: /^Kabelnummern/ });
+  await expect(
+    numbers.getByText(/^Das nächste Kabel heißt LWL-/),
+  ).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Kabelnummern ändern" });
+  const power = dialog
+    .getByRole("group", { name: "Strom" })
+    .getByRole("checkbox", { name: "Nummern vergeben" });
+  const save = async () => {
+    await dialog.getByRole("button", { name: "Änderungen speichern" }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  const open = () =>
+    numbers.getByRole("button", { name: "Kabelnummern ändern" }).click();
+  await open();
+  await power.check();
+  const prefix = dialog.getByRole("textbox", { name: "Präfix von Strom" });
+  await prefix.fill("cu-");
+  await dialog.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(
+    dialog.getByText(/Das Präfix hat schon/).first(),
+  ).toBeInViewport();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await prefix.fill("ST-");
+  await save();
+  await expect(numbers.getByText(/^Das nächste Kabel heißt ST-/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await open();
+  await power.uncheck();
+  await save();
+  await expect(numbers.getByText("Ohne Nummer")).toBeVisible();
+
+  // Wer nicht verwaltet, sieht sie nur
+  await loginAs(page, ["Racks.Reader"], "Lea Liest");
+  await page.goto("/bestand/racks/modelle");
+  await expect(numbers.getByText("Ohne Nummer")).toBeVisible();
+  await expect(numbers.getByRole("button", { name: /ändern/ })).toHaveCount(0);
 });
 
 test("Fotos je Modell: hochladen, am Gerät und im Rack ansehen, entfernen", async ({
@@ -816,6 +865,9 @@ test("VLANs an Anschlüssen: für mehrere eintragen, hervorheben, vom VLAN zum S
   await single.getByRole("radio", { name: /^alle/ }).check();
   await single.getByRole("button", { name: "Speichern" }).click();
   await expect(single).toBeHidden();
+  await expect(
+    page.getByRole("dialog", { name: /Anschluss 3$/ }),
+  ).toBeVisible();
   await expect(page.getByText("alle VLANs", { exact: true })).toBeVisible();
 
   // Farbe des VLANs ändern, sie gilt auch am Anschluss
@@ -935,22 +987,52 @@ test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", a
   await page
     .getByRole("button", { name: /^Kupfer .*1, frei, Weg zeigen$/ })
     .first()
+    .scrollIntoViewIfNeeded();
+  const scrolled = () => page.evaluate(() => window.scrollY);
+  const before = await scrolled();
+  await page
+    .getByRole("button", { name: /^Kupfer .*1, frei, Weg zeigen$/ })
+    .first()
     .click();
+  const bubble = page.getByRole("dialog", {
+    name: `switch0-${tag}, Anschluss 1`,
+    exact: true,
+  });
+  // Die Blase steht am Anschluss, die Seite bleibt stehen
+  await expect(bubble.getByRole("button", { name: "Verbinden" })).toBeVisible();
+  await expect(bubble).toBeInViewport({ ratio: 1 });
+  expect(await scrolled()).toBe(before);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
   const connect = async (target: string) => {
     const dialog = page.getByRole("dialog", { name: /verbinden$/ });
     await dialog.getByRole("radio", { name: new RegExp(target) }).check();
+    // Das Gerät am anderen Ende steht mit seinen Anschlüssen da, der erste freie ist gewählt
     await expect(
-      dialog.getByText("Anschluss 1", { exact: true }),
-    ).toBeVisible();
+      dialog.getByRole("button", { name: /^Kupfer .*1, frei/ }).first(),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(dialog.getByText(/^Gewählt: Anschluss 1/)).toBeVisible();
+    const number = await dialog
+      .getByText(/^Das Kabel bekommt die Nummer/)
+      .locator("strong")
+      .innerText();
+    expect(number).toMatch(/^CU-\d{4,}$/);
     await expectNoA11yViolations(page);
     await expectControlsApart(page);
     await dialog.getByRole("button", { name: "Verbinden" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByText("Das Kabel ist eingetragen.")).toBeVisible();
+    await expect(
+      page.getByText(`Das Kabel ${number} ist eingetragen.`),
+    ).toBeVisible();
+    return number;
   };
-  await page.getByRole("button", { name: "Verbinden", exact: true }).click();
-  await connect(`feld0-${tag}`);
+  await bubble.getByRole("button", { name: "Verbinden" }).click();
+  const first = await connect(`feld0-${tag}`);
+  await expect(bubble.getByText(`Kabel ${first}`)).toBeVisible();
+  // Die Prüfung im Fenster hat nach oben gescrollt; dort bleibt die Seite
+  expect(await scrolled()).toBe(0);
   const way = page.getByRole("region", { name: /^Weg ab/ });
+  await bubble.getByRole("button", { name: "Ganzer Weg" }).click();
   await expect(way.getByRole("heading", { level: 3 })).toHaveCount(2);
   await way.getByRole("button", { name: "Hier weiter verbinden" }).click();
   // Der erste Switch liefert kein PoE: nur ein Hinweis, verbinden geht trotzdem
@@ -969,10 +1051,12 @@ test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", a
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 
-  // Die Adresse trägt den Anschluss: Nach dem Neuladen steht der Weg wieder im Blick
+  // Die Adresse trägt den Anschluss: Nach dem Neuladen steht die Blase wieder da
   await page.reload();
-  await expect(way.getByText(new RegExp(`bis switch1-${tag}`))).toBeVisible();
-  await expect(way).toBeInViewport();
+  await expect(
+    bubble.getByText(new RegExp(`bis switch1-${tag}`)),
+  ).toBeVisible();
+  await expect(bubble).toBeInViewport({ ratio: 1 });
 
   // Raumansicht mit Kabeln: derselbe Weg gezeichnet, das Ziel-Rack hinter dem Trenner
   const { id: firstRoom } = drawn.find((entry) => entry.name === rooms[0])!;
@@ -1074,6 +1158,7 @@ test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", a
   await page
     .getByRole("button", { name: /verbunden mit .*, Weg zeigen$/ })
     .click();
+  await bubble.getByRole("button", { name: "Ganzer Weg" }).click();
 
   // Belegung der festen Leitung
   await way.getByRole("link", { name: `S ${tag}` }).click();
@@ -1097,7 +1182,7 @@ test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", a
   await page
     .getByRole("button", { name: `switch0-${tag}, Anschluss 1` })
     .click();
-  const sheet = page.getByRole("dialog", { name: /^Patchkabel switch0/ });
+  const sheet = page.getByRole("dialog", { name: `Patchkabel ${first}` });
   await expect(
     sheet.getByRole("link", { name: new RegExp(`^switch1-${tag}`) }),
   ).toBeVisible();
@@ -1120,8 +1205,9 @@ test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", a
   await page
     .getByRole("button", { name: /verbunden mit .*, Weg zeigen$/ })
     .click();
+  await page.getByRole("button", { name: "Ganzer Weg" }).click();
   await expect(way.getByRole("heading", { level: 3 })).toHaveCount(2);
-  await expect(way.getByRole("button", { name: "Kabel trennen" })).toHaveCount(
+  await expect(page.getByRole("button", { name: "Kabel trennen" })).toHaveCount(
     0,
   );
 
@@ -1131,12 +1217,10 @@ test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", a
   await page
     .getByRole("button", { name: /verbunden mit .*, Weg zeigen$/ })
     .click();
-  await way.getByRole("button", { name: "Kabel trennen" }).click();
+  await bubble.getByRole("button", { name: "Kabel trennen" }).click();
   await confirmDialog(page, "Kabel trennen");
   await expect(page.getByText("Das Kabel ist getrennt.")).toBeVisible();
-  await expect(
-    way.getByText("An diesem Anschluss steckt kein Kabel."),
-  ).toBeVisible();
+  await expect(bubble.getByText("Frei, hier steckt kein Kabel.")).toBeVisible();
 
   await loginAs(page, ALL, "Rita Rack");
   await cleanUp(page, tag);

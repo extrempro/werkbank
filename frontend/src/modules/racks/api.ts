@@ -429,6 +429,8 @@ export interface Power {
 export interface FreePorts {
   kind_text: string;
   room: string;
+  /** Nummer, die das Kabel voraussichtlich bekommt; leer: Diese Art hat keine */
+  number: string;
   devices: {
     id: number;
     name: string;
@@ -436,6 +438,30 @@ export interface FreePorts {
     place: string;
     ports: { id: number; name: string; label: string; leads_to: string; poe: string }[];
   }[];
+}
+
+/** Vorgabe, wie neue Kabel heißen, je Art */
+export interface CableNumbers {
+  ranges: {
+    kind: string;
+    kind_text: string;
+    on: boolean;
+    prefix: string;
+    digits: number;
+    next: number;
+    /** So heißt das nächste Kabel */
+    example: string;
+  }[];
+  can_edit: boolean;
+}
+
+export interface CableNumberInput {
+  kind: string;
+  on: boolean;
+  prefix: string;
+  digits: number;
+  /** null: Der Zähler bleibt, wie er ist */
+  next: number | null;
 }
 
 export interface RunEnd {
@@ -921,8 +947,16 @@ export const fetchFreePorts = (port: number) =>
 /** Hinweis, wenn PoE beim Verbinden nicht passt; leer: alles in Ordnung */
 export const checkPoe = (port: number, other: number) =>
   getJson<{ hint: string }>(`${BASE}/anschluesse/${port}/poe?other=${other}`);
-export const connectPorts = (port: number, other: number, label: string): Saved =>
-  postJson(`${BASE}/kabel`, { port_id: port, other_id: other, label });
+/** `label` null: Der Server vergibt die nächste Nummer; leer: ohne Bezeichnung */
+export const connectPorts = (port: number, other: number, label: string | null) =>
+  postJson<{ id: number; label: string }>(`${BASE}/kabel`, {
+    port_id: port,
+    other_id: other,
+    label,
+  });
+export const fetchCableNumbers = () => getJson<CableNumbers>(`${BASE}/kabelnummern`);
+export const saveCableNumbers = (ranges: CableNumberInput[]) =>
+  putJson<CableNumbers>(`${BASE}/kabelnummern`, { ranges });
 export const renameCable = (id: number, label: string): Saved =>
   putJson(`${BASE}/kabel/${id}`, { label });
 export const fetchCables = () => getJson<Cables>(`${BASE}/kabel`);
