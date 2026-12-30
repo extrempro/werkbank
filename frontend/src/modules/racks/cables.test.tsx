@@ -6,6 +6,7 @@ import {
   parseRunPath,
   type Cable,
   type CableEnd,
+  type DeviceDetail,
   type FreePorts,
   type Panel,
   type PortGroup,
@@ -82,6 +83,7 @@ const way: Way = {
 const free: FreePorts = {
   kind_text: "LWL",
   room: "1.02",
+  number: "LWL-0007",
   devices: [
     {
       id: 40,
@@ -140,6 +142,23 @@ const group = (ids: number[], used: number[] = [], kind = "LWL"): PortGroup => (
     vlan_all: false,
   })),
 });
+
+/** SW-2 mit allen Anschlüssen: SFP 3 ist belegt, Kupfer passt nicht */
+const target = {
+  device: { id: 40, name: "SW-2" },
+  ports: [
+    { ...group([80, 81], [], "Kupfer"), kind: "kupfer" },
+    {
+      ...group([71, 72, 74]),
+      ports: group([71, 72, 74]).ports.map((port, index) => ({
+        ...port,
+        name: `SFP ${port.number}`,
+        connected: index === 2 ? "PF-9, Anschluss 1" : "",
+      })),
+    },
+    { ...group([90], [], "Strom"), kind: "strom" },
+  ],
+} as unknown as DeviceDetail;
 
 interface Call {
   method: string;
@@ -242,7 +261,8 @@ describe("Weg eines Anschlusses", () => {
     const calls = serve({
       "GET /api/racks/anschluesse/1": way,
       "GET /api/racks/anschluesse/3/freie": free,
-      "POST /api/racks/kabel": { id: 2 },
+      "GET /api/racks/geraete/40": target,
+      "POST /api/racks/kabel": { id: 2, label: "LWL-0008" },
     });
     const changed = show();
     expect(await screen.findByText("Von SW-1, Anschluss 1 bis PF-2, Anschluss 3.")).toBeVisible();
@@ -263,15 +283,74 @@ describe("Weg eines Anschlusses", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading")).toHaveTextContent("PF-2, Anschluss 3 verbinden");
     fireEvent.click(await within(dialog).findByRole("radio", { name: /SW-2/ }));
-    // Der erste freie ist vorgeschlagen
-    expect(within(dialog).getByRole("radio", { name: /SFP 1/ })).toBeChecked();
-    fireEvent.click(within(dialog).getByRole("radio", { name: /SFP 2/ }));
-    fireEvent.change(within(dialog).getByLabelText(/Bezeichnung/), { target: { value: "L-002" } });
+    // Das ganze Gerät steht da, der erste freie Anschluss ist vorgeschlagen
+    const tile = (name: string) => within(dialog).getByRole("button", { name });
+    const first = await within(dialog).findByRole("button", { name: "LWL SFP 1, frei" });
+    expect(first).toHaveAttribute("aria-pressed", "true");
+    expect(tile("LWL SFP 3, belegt, verbunden mit PF-9, Anschluss 1")).toBeDisabled();
+    expect(tile("Kupfer 1, passt nicht zu diesem Anschluss")).toBeDisabled();
+    expect(within(dialog).getByText(/2 von 3 frei/)).toBeVisible();
+    expect(within(dialog).queryByText(/Strom/)).toBeNull();
+    fireEvent.click(tile("LWL SFP 2, frei"));
+    expect(within(dialog).getByText(/^Gewählt:/)).toHaveTextContent("Gewählt: SFP 2, Uplink");
+    // Die Nummer vergibt der Server, vielleicht schon die übernächste
+    expect(within(dialog).getByText("LWL-0007")).toBeVisible();
+    expect(within(dialog).queryByLabelText(/Bezeichnung/)).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Verbinden" }));
     await waitFor(() =>
-      expect(sent(calls, "POST")?.body).toEqual({ port_id: 3, other_id: 72, label: "L-002" }),
+      expect(sent(calls, "POST")?.body).toEqual({ port_id: 3, other_id: 72, label: null }),
     );
+    await waitFor(() =>
+      expect(changed).toHaveBeenCalledWith("Das Kabel LWL-0008 ist eingetragen."),
+    );
+  });
+
+  it.each([
+    ["ändert die Nummer", "L-002", "L-002"],
+    ["lässt sie weg", "", ""],
+    ["behält sie nach „Ändern“", "LWL-0007", null],
+  ])("%s, auch ohne die Kacheln des Geräts", async (_, typed, label) => {
+    const calls = serve({
+      "GET /api/racks/anschluesse/1": way,
+      "GET /api/racks/anschluesse/3/freie": free,
+      "POST /api/racks/kabel": { id: 2, label: typed },
+    });
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) =>
+      input === "/api/racks/geraete/40"
+        ? Promise.resolve(new Response("{}", { status: 500 }))
+        : answer(input, init),
+    );
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Hier weiter verbinden" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(await within(dialog).findByRole("radio", { name: /SW-2/ }));
+    expect(await within(dialog).findByRole("radio", { name: /SFP 1/ })).toBeChecked();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Nummer ändern" }));
+    const field = within(dialog).getByLabelText(/Bezeichnung/);
+    expect(field).toHaveValue("LWL-0007");
+    fireEvent.change(field, { target: { value: typed } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Verbinden" }));
+    await waitFor(() =>
+      expect(sent(calls, "POST")?.body).toEqual({ port_id: 3, other_id: 71, label }),
+    );
+  });
+
+  it("fragt ohne Vorgabe für diese Art nach der Bezeichnung", async () => {
+    const calls = serve({
+      "GET /api/racks/anschluesse/1": way,
+      "GET /api/racks/anschluesse/3/freie": { ...free, number: "" },
+      "GET /api/racks/geraete/40": target,
+      "POST /api/racks/kabel": { id: 2, label: "" },
+    });
+    const changed = show();
+    fireEvent.click(await screen.findByRole("button", { name: "Hier weiter verbinden" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(await within(dialog).findByRole("radio", { name: /SW-2/ }));
+    expect(within(dialog).getByLabelText(/Bezeichnung/)).toHaveValue("");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Verbinden" }));
     await waitFor(() => expect(changed).toHaveBeenCalledWith("Das Kabel ist eingetragen."));
+    expect(sent(calls, "POST")?.body).toEqual({ port_id: 3, other_id: 71, label: "" });
   });
 
   it("sagt am Weg und beim Verbinden, wenn PoE nicht passt, sperrt aber nichts", async () => {
@@ -284,6 +363,7 @@ describe("Weg eines Anschlusses", () => {
         stops: [stop(1, "SW-1", { poe: "liefert", poe_standard: "af" }), ...stops.slice(1)],
       },
       "GET /api/racks/anschluesse/3/freie": free,
+      "GET /api/racks/geraete/40": target,
       "GET /api/racks/anschluesse/3/poe?other=71": { hint: "Hinweis für SFP 1" },
       "GET /api/racks/anschluesse/3/poe?other=72": { hint: "" },
     });
@@ -293,10 +373,10 @@ describe("Weg eines Anschlusses", () => {
     fireEvent.click(screen.getByRole("button", { name: "Hier weiter verbinden" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(await within(dialog).findByRole("radio", { name: /SW-2/ }));
-    expect(await within(dialog).findByRole("status")).toHaveTextContent("Hinweis für SFP 1");
+    expect(await within(dialog).findByText(/Hinweis für SFP 1/)).toHaveRole("status");
     expect(within(dialog).getByRole("button", { name: "Verbinden" })).toBeEnabled();
-    fireEvent.click(within(dialog).getByRole("radio", { name: /SFP 2/ }));
-    await waitFor(() => expect(within(dialog).queryByRole("status")).toBeNull());
+    fireEvent.click(await within(dialog).findByRole("button", { name: "LWL SFP 2, frei" }));
+    await waitFor(() => expect(within(dialog).queryByText(/Hinweis für/)).toBeNull());
   });
 
   it("trennt erst nach Rückfrage", async () => {

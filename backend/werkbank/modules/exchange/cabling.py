@@ -644,7 +644,7 @@ class Cables(RackTable):
             for device, port in (CABLE_ENDS.a, CABLE_ENDS.b)
         ]
         connect = cables.ConnectIn(port_id=ends[0], other_id=ends[1], label=label)
-        return cables.connect(ctx.request, connect, ctx.user, ctx.db)["id"]
+        return cables.connect(ctx.request, connect, ctx.user, ctx.db).id
 
 
 # --- Feste Leitungen --------------------------------------------------------------------------

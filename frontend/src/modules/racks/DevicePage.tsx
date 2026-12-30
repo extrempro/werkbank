@@ -7,6 +7,7 @@ import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
+import { DetailSheet } from "../../components/DetailSheet";
 import { useReviewSelection } from "../../components/ReviewSheet";
 import { tabIds, Tabs, type TabItem } from "../../components/Tabs";
 import { RACK_DEVICES_PATH } from "../../navigation";
@@ -37,7 +38,9 @@ import { DevicePower } from "./DevicePower";
 import { DeviceStack } from "./DeviceStack";
 import { placeText } from "./DevicesPage";
 import { vlans as vlanCount } from "../network/VlanForms";
+import { columnsOf } from "./layout";
 import { SIDE_NAMES } from "./ModelPhotos";
+import { PortBubble } from "./PortBubble";
 import { Hints } from "./parts";
 import { DeviationPanel, PortNet, TileNet, VlanLegend } from "./PortNet";
 import { PortVlansForm } from "./PortVlans";
@@ -51,17 +54,7 @@ import { poeSummary, poeText } from "./poe";
 
 const FLOW_NAMES = { eingang: "Eingang", ausgang: "Ausgang" };
 
-/** Paare übereinander: 1 oben, 2 darunter, wie bei Switches mit zwei Reihen */
-function columnsOf(group: PortGroup): Port[][] {
-  const size = Math.max(1, group.rows);
-  const out: Port[][] = [];
-  for (let index = 0; index < group.ports.length; index += size) {
-    out.push(group.ports.slice(index, index + size));
-  }
-  return out;
-}
-
-/** Anschlüsse einer Seite als Kacheln; ein Klick zeigt den Weg. Was steckt oder beschriftet ist,
+/** Anschlüsse einer Seite als Kacheln; ein Klick öffnet die Blase daneben. Was steckt oder beschriftet ist,
  *  steht zusätzlich als Text darunter. */
 function PortPanel({
   side,
@@ -82,7 +75,7 @@ function PortPanel({
   /** Name des Geräts, für den Bildtext */
   device: string;
   groups: PortGroup[];
-  /** Anschluss, dessen Weg gerade zu sehen ist */
+  /** Anschluss, dessen Blase gerade offen ist */
   selected: number | null;
   /** An mindestens einem Anschluss ist ein VLAN eingetragen; sonst zeigen die Kacheln nichts dazu */
   withVlans: boolean;
@@ -90,7 +83,7 @@ function PortPanel({
   vlans: readonly PortVlan[];
   /** VLAN, dessen Anschlüsse hervorgehoben sind */
   highlight: number | null;
-  /** Gewählte Anschlüsse, solange mehrere gewählt werden; null: Ein Klick zeigt den Weg */
+  /** Gewählte Anschlüsse, solange mehrere gewählt werden; null: Ein Klick öffnet die Blase */
   picks: ReadonlySet<number> | null;
   /** Anschlüsse, an denen der Switch anders eingestellt ist als eingetragen */
   differs: ReadonlySet<number>;
@@ -160,6 +153,7 @@ function PortPanel({
                         key={port.id}
                         type="button"
                         className={withVlans && !strom ? "port-tile port-tile-vlan" : "port-tile"}
+                        data-port={port.id}
                         data-art={group.kind}
                         data-belegt={port.connected ? true : undefined}
                         data-beschriftet={port.label || port.access_point ? true : undefined}
@@ -247,8 +241,10 @@ export function DevicePage({ id }: { id: number }) {
   const wantedVlan = Number(useSearchParam("vlan")) || null;
   /** „Mehrere wählen“ ist an; `vlanEdit`: Anschlüsse, deren VLANs gerade im Fenster offen sind */
   const [picking, setPicking] = useState(false);
-  /** Nach einem Wechsel der Reiter bleibt der Fokus dort, der offene Weg holt ihn nicht */
-  const [quietWay, setQuietWay] = useState(false);
+  /** In der VLAN-Liste gewählt: Dann steht die Blase dort */
+  const [fromList, setFromList] = useState(false);
+  /** Anschluss, dessen ganzer Weg als Blatt offen ist */
+  const [wayOf, setWayOf] = useState<number | null>(null);
   const [vlanEdit, setVlanEdit] = useState<Port[] | null>(null);
   const pickable = useMemo(
     () => (picking && detail ? vlanPorts(detail.ports).map((port) => port.id) : []),
@@ -386,17 +382,27 @@ export function DevicePage({ id }: { id: number }) {
     setPicking(false);
   };
   const picked = vlanPorts(detail.ports).filter((entry) => selection.has(entry.id));
-  const shownEntry = vlanPorts(detail.ports).find((entry) => entry.id === shownPort);
+  const shownEntry = detail.ports
+    .flatMap((group) => group.ports)
+    .find((entry) => entry.id === shownPort);
+  const netEntry = vlanPorts(detail.ports).find((entry) => entry.id === shownPort);
   const highlight = detail.vlans.some((vlan) => vlan.id === wantedVlan) ? wantedVlan : null;
   const setHighlight = (vlan: number | null) =>
     replaceParams({ vlan: vlan === null ? "" : String(vlan) });
   const withVlans = vlanPorts(detail.ports).some(hasVlans);
-  /** Klick auf Kachel oder Zeile: den Weg zeigen, bei „Mehrere wählen“ an- und abwählen */
-  const onPort = (entry: Port) => {
+  const closePort = () => {
+    setWayOf(null);
+    replaceParams({ anschluss: "" });
+  };
+  /** Klick auf Kachel oder Zeile: Blase auf und wieder zu, bei „Mehrere wählen“ an- und abwählen */
+  const onPort = (entry: Port, list: boolean) => {
     if (picking) {
       selection.toggle(entry.id, !selection.has(entry.id));
+    } else if (entry.id === shownPort && list === fromList) {
+      closePort();
     } else {
-      setQuietWay(false);
+      setFromList(list);
+      setWayOf(null);
       replaceParams({ anschluss: String(entry.id) });
     }
   };
@@ -406,6 +412,16 @@ export function DevicePage({ id }: { id: number }) {
     setRound((current) => current + 1);
   };
   const fail = (text: string) => setMessage({ kind: "alert", text });
+  /** Was die Blase und der ganze Weg gemeinsam haben */
+  const wayProps = (id: number) => ({
+    round,
+    onLabel: () => open(`port-${id}`),
+    onVlans: canSetVlans && netEntry ? () => editVlans([netEntry]) : undefined,
+    net: netEntry && (withVlans || deviations.length > 0) && (
+      <PortNet port={netEntry} vlans={detail.vlans} read={read} onDecide={decide} />
+    ),
+    onChanged: refresh,
+  });
 
   // Bei USV und Leiste ist der Strom die Hauptsache, sonst eine Angabe zum Gerät
   const showsPower = device.kind === "usv" || device.kind === "leiste";
@@ -465,8 +481,8 @@ export function DevicePage({ id }: { id: number }) {
         tabs={TABS}
         value={tab}
         onChange={(value) => {
-          setQuietWay(true);
-          replaceParams({ reiter: value === "anschluesse" ? "" : value });
+          setWayOf(null);
+          replaceParams({ reiter: value === "anschluesse" ? "" : value, anschluss: "" });
         }}
       />
       <div
@@ -516,7 +532,7 @@ export function DevicePage({ id }: { id: number }) {
                 <p className="small">
                   {picking
                     ? "Klick alle Anschlüsse an, die dieselben VLANs bekommen sollen."
-                    : "Klick einen Anschluss an, dann siehst du, wohin er führt. Gefüllt: Hier steckt ein Kabel."}
+                    : "Klick einen Anschluss an, dann siehst du, was dort steckt, und kannst verbinden. Gefüllt: Hier steckt ein Kabel."}
                 </p>
               )}
               {detail.vlans.length > 0 && (
@@ -535,7 +551,7 @@ export function DevicePage({ id }: { id: number }) {
                   highlight={highlight}
                   differs={new Set(openDeviations.map((row) => row.id))}
                   picks={picking ? new Set(selection.ids) : null}
-                  onPort={onPort}
+                  onPort={(entry) => onPort(entry, false)}
                 />
               ))}
               {picking && (
@@ -563,29 +579,30 @@ export function DevicePage({ id }: { id: number }) {
                 </SelectionBar>
               )}
             </section>
-            {shownPort !== null && (
-              <WayPanel
-                key={shownPort}
-                portId={shownPort}
-                round={round}
-                quiet={quietWay}
-                onClose={() => replaceParams({ anschluss: "" })}
-                onLabel={() => open(`port-${shownPort}`)}
-                onVlans={canSetVlans && shownEntry ? () => editVlans([shownEntry]) : undefined}
-                net={
-                  shownEntry &&
-                  (withVlans || deviations.length > 0) && (
-                    <PortNet port={shownEntry} vlans={detail.vlans} read={read} onDecide={decide} />
-                  )
-                }
-                onChanged={refresh}
+            {shownEntry && !picking && (
+              <PortBubble
+                key={`${shownEntry.id}-${fromList}`}
+                port={shownEntry}
+                device={device.name}
+                fromList={fromList}
+                {...wayProps(shownEntry.id)}
+                onClose={closePort}
+                onWay={() => setWayOf(shownEntry.id)}
+                onError={fail}
               />
+            )}
+            {shownEntry && wayOf === shownEntry.id && (
+              <DetailSheet label="Ganzer Weg" onClose={() => setWayOf(null)}>
+                <div className="detail-body">
+                  <WayPanel portId={shownEntry.id} {...wayProps(shownEntry.id)} />
+                </div>
+              </DetailSheet>
             )}
             <VlanOverview
               detail={detail}
               highlight={highlight}
               deviations={openDeviations}
-              onPort={onPort}
+              onPort={(entry) => onPort(entry, true)}
               onEdit={editVlans}
               onHighlight={setHighlight}
             />

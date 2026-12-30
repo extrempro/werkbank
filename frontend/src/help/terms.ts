@@ -568,6 +568,11 @@ export const HELP = {
     text: "Alle Stationen vom einen Ende bis zum anderen, auch durch Patchfelder und feste Leitungen in andere Räume. An einem Switch oder Server endet der Weg.",
     topic: ["it-bestand", "rack-kabel"],
   },
+  "racks.kabelnummer": {
+    term: "Kabelnummer",
+    text: "Neue Kabel bekommen beim Verbinden die nächste Nummer, Kupfer und LWL zählen getrennt. Klebst du sie auf das Kabel, findest du es hier wieder.",
+    topic: ["it-bestand", "rack-kabel"],
+  },
   "racks.stromweg": {
     term: "Stromversorgung",
     text: "Welche Geräte an einer USV hängen, auch über Steckdosenleisten. Die Werkbank liest das aus den eingetragenen Stromkabeln.",

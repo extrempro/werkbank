@@ -19,7 +19,7 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.network.responsible import Ref
 from werkbank.modules.network.service import plain_text
-from werkbank.modules.racks import supply
+from werkbank.modules.racks import cable_numbers, supply
 from werkbank.modules.racks.common import (
     CABLES,
     DbId,
@@ -51,6 +51,7 @@ from werkbank.modules.racks.poe import GIVES, NEEDS, mismatch, poe_text, stronge
 from werkbank.modules.racks.ports import PortGroupOut, RunRef, kind_text, port_name
 
 router = APIRouter(prefix="/api/racks")
+router.include_router(cable_numbers.router)
 PATCH = "patchfeld"
 # So viele Stationen zeigt der Weg in jede Richtung; mehr hat kein echtes Kabel
 MAX_STOPS = 40
@@ -558,6 +559,8 @@ class FreeDevice(BaseModel):
 class FreeOut(BaseModel):
     kind_text: str
     room: str
+    # Nummer, die das Kabel voraussichtlich bekommt; leer: Diese Art hat keine
+    number: str
     devices: list[FreeDevice]
 
 
@@ -646,6 +649,7 @@ def free_ports(port_id: DbId, user: Reader, db: DbDep) -> FreeOut:
     return FreeOut(
         kind_text=kind_text(start.kind),
         room=room.name if room else "",
+        number=cable_numbers.next_number(db, start.kind),
         devices=list(devices.values()),
     )
 
@@ -680,9 +684,22 @@ class CableIn(BaseModel):
         return _clean_label(value)
 
 
-class ConnectIn(CableIn):
+class ConnectIn(BaseModel):
     port_id: DbId
     other_id: DbId
+    # null: Die Werkbank vergibt die nächste Nummer; leer: ohne Bezeichnung
+    label: str | None = Field(default=None, max_length=40)
+
+    @field_validator("label")
+    @classmethod
+    def clean_label(cls, value: str | None) -> str | None:
+        return None if value is None else _clean_label(value)
+
+
+class ConnectOut(BaseModel):
+    id: int
+    # Wie das Kabel heißt, auch wenn inzwischen jemand die angekündigte Nummer bekommen hat
+    label: str
 
 
 def _text(ref: PortRef, label: str) -> str:
@@ -713,7 +730,7 @@ def log_ends(
 
 
 @router.post("/kabel")
-def connect(request: Request, body: ConnectIn, user: Reader, db: DbDep) -> dict[str, int]:
+def connect(request: Request, body: ConnectIn, user: Reader, db: DbDep) -> ConnectOut:
     def checked() -> list[PortRef]:
         access = maintainer(db, user)
         ends = [_port(db, body.port_id), _port(db, body.other_id)]
@@ -729,11 +746,16 @@ def connect(request: Request, body: ConnectIn, user: Reader, db: DbDep) -> dict[
         raise invalid("Ein Kabel braucht zwei verschiedene Anschlüsse.")
     if problem := join_problem(db, start, other):
         raise conflict(problem)
-    cable = lay_cable(db, user, start, other, body.label)
+    if body.label is None:
+        label = cable_numbers.take_number(db, user, start.kind)
+    else:
+        label = body.label
+        cable_numbers.check_number(db, label)
+    cable = lay_cable(db, user, start, other, label)
     log_ends(db, user, [([start, other], None, cable.label)])
     _audit(db, request, user, "verbunden", cable, [start, other])
     db.commit()
-    return {"id": cable.id}
+    return ConnectOut(id=cable.id, label=cable.label)
 
 
 def join_problem(db: Session, start: PortRef, other: PortRef, free: Collection[int] = ()) -> str:
@@ -800,6 +822,7 @@ def rename_cable(
     cable, ends = _own_cable(db, user, cable_id)
     before = cable.label
     if before != body.label:
+        cable_numbers.check_number(db, body.label, cable.id)
         cable.label = body.label
         log_ends(db, user, [(ends, before, body.label)])
         _audit(db, request, user, "geaendert", cable, ends, vorher=before)

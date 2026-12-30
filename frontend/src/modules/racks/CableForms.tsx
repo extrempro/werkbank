@@ -13,6 +13,7 @@ import {
   PORTS_MAX,
   renameCable,
   renameRun,
+  type DeviceDetail,
   type FreePorts,
   type Panel,
   type Run,
@@ -23,25 +24,29 @@ import { EditDialog, useSave } from "./DeviceForms";
 import { firstFree, freeRuns, lineOf, type PanelPort } from "./layout";
 import { countOf, portTitle, TextField } from "./parts";
 import { POE_WAY_OUT } from "./poe";
+import { TargetPorts } from "./TargetPorts";
 
-const CABLE_HINT = "Was auf dem Kabel steht, z. B. „L-001“.";
+const CABLE_HINT = "Was auf dem Kabel steht, z. B. „CU-0001“.";
 
-/** Kabel vom gewählten Anschluss zu einem freien im selben Raum. */
+/** Kabel vom gewählten Anschluss zu einem freien im selben Raum; das Gerät dort steht mit allen
+ *  Anschlüssen da. */
 export function ConnectForm({
   port,
   onSaved,
   onCancel,
 }: {
   port: WayStop;
-  onSaved: () => void;
+  /** mit der Rückmeldung, darin der Name des Kabels */
+  onSaved: (message: string) => void;
   onCancel: () => void;
 }) {
   const [free, setFree] = useState<FreePorts | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [device, setDevice] = useState("");
   const [other, setOther] = useState("");
-  const [label, setLabel] = useState("");
-  const state = useSave(onSaved);
+  /** null: Die Werkbank vergibt die Nummer */
+  const [label, setLabel] = useState<string | null>(null);
+  const state = useSave(() => undefined);
   const dirty = useDirty([device, other, label]);
   const { port_id: portId } = port;
   useEffect(() => {
@@ -73,10 +78,26 @@ export function ConnectForm({
     };
   }, [portId, other]);
 
+  const [target, setTarget] = useState<{ id: string; detail: DeviceDetail | null } | null>(null);
+  useEffect(() => {
+    if (!device) {
+      return;
+    }
+    let active = true;
+    fetchDevice(Number(device)).then(
+      (detail) => active && setTarget({ id: device, detail }),
+      // Dann tut es die Auswahlliste
+      () => active && setTarget({ id: device, detail: null }),
+    );
+    return () => {
+      active = false;
+    };
+  }, [device]);
+
   const chosen = free?.devices.find((entry) => String(entry.id) === device);
   const pick = (id: string) => {
     setDevice(id);
-    // Meist ist es der nächste freie; ändern geht im Feld darunter
+    // Meist ist es der nächste freie; ändern geht am Gerät darunter
     const ports = free?.devices.find((entry) => String(entry.id) === id)?.ports ?? [];
     setOther(ports[0] ? String(ports[0].id) : "");
   };
@@ -85,16 +106,21 @@ export function ConnectForm({
     : !other
       ? [{ id: "kabel-anschluss", label: "Anschluss", text: "Wähl den Anschluss dort." }]
       : [];
+  const number = free?.number ?? "";
+  // Unverändert gelassen: Der Server vergibt sie, auch wenn sie inzwischen vergeben ist
+  const sent = number && (label === null || label.trim() === number) ? null : (label ?? "").trim();
+  const done = ({ label: name }: { label: string }) =>
+    onSaved(name ? `Das Kabel ${name} ist eingetragen.` : "Das Kabel ist eingetragen.");
+  const loaded = target?.id === device ? target : null;
   const none = free?.devices.length === 0;
   return (
     <EditDialog
       title={`${portTitle(port.device, port.port)} verbinden`}
-      narrow
       dirty={dirty}
       state={state}
       action={none || failed ? null : "Verbinden"}
       onSubmit={() =>
-        state.save(problems, () => connectPorts(port.port_id, Number(other), label.trim()))
+        state.save(problems, () => connectPorts(portId, Number(other), sent).then(done))
       }
       onCancel={onCancel}
     >
@@ -131,7 +157,17 @@ export function ConnectForm({
             value={device}
             onChange={pick}
           />
-          {chosen && (
+          {chosen && !loaded && <p role="status">Anschlüsse werden geladen …</p>}
+          {chosen && loaded?.detail && (
+            <TargetPorts
+              detail={loaded.detail}
+              free={chosen}
+              from={portId}
+              value={other}
+              onChange={setOther}
+            />
+          )}
+          {chosen && loaded && !loaded.detail && (
             <ListChoice
               key={chosen.id}
               id="kabel-anschluss"
@@ -156,14 +192,30 @@ export function ConnectForm({
               {power.hint} {POE_WAY_OUT}
             </p>
           )}
-          <TextField
-            label="Bezeichnung des Kabels (freiwillig)"
-            wide
-            hint={CABLE_HINT}
-            max={40}
-            value={label}
-            onChange={setLabel}
-          />
+          {number && label === null ? (
+            <p className="cable-number field-wide">
+              <span>
+                Das Kabel bekommt die Nummer <strong>{number}</strong>.
+              </span>
+              <button
+                type="button"
+                className="button button-ghost"
+                aria-label="Nummer ändern"
+                onClick={() => setLabel(number)}
+              >
+                Ändern
+              </button>
+            </p>
+          ) : (
+            <TextField
+              label="Bezeichnung des Kabels (freiwillig)"
+              wide
+              hint={number ? "Lass das Feld leer, wenn das Kabel keine Nummer hat." : CABLE_HINT}
+              max={40}
+              value={label ?? ""}
+              onChange={setLabel}
+            />
+          )}
         </>
       )}
     </EditDialog>

@@ -318,6 +318,7 @@ interface Call {
 function serve(given: Record<string, unknown>): Call[] {
   const answers: Record<string, unknown> = {
     "GET /api/racks/strecken": { runs: [] },
+    "GET /api/racks/kabelnummern": { ranges: [], can_edit: false },
     ...given,
   };
   const calls: Call[] = [];
@@ -1093,9 +1094,10 @@ describe("Rack-Geräte", () => {
     expect(screen.queryByText("Verwaltungsadresse")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Anschlüsse" }));
     fireEvent.click(screen.getByRole("button", { name: "Kupfer 2, frei, Weg zeigen" }));
-    expect(await screen.findByText("An diesem Anschluss steckt kein Kabel.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Anschluss bearbeiten" }));
-    const dialog = await screen.findByRole("dialog");
+    const bubble = await screen.findByRole("dialog", { name: "server-01, Anschluss 2" });
+    expect(within(bubble).getByText("Frei, hier steckt kein Kabel.")).toBeInTheDocument();
+    fireEvent.click(await within(bubble).findByRole("button", { name: "Beschriften" }));
+    const dialog = await screen.findByRole("dialog", { name: "Kupfer 2" });
     fireEvent.change(within(dialog).getByLabelText(/Beschriftung/), { target: { value: "NAS" } });
     expect(within(dialog).queryByLabelText(/Standard/)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText("PoE"), { target: { value: "liefert" } });
@@ -1244,16 +1246,17 @@ describe("Rack-Geräte", () => {
     expect(screen.getByText("1 belegt, 1 frei")).toBeInTheDocument();
   });
 
-  it("lässt den Fokus beim Wechsel der Reiter dort, auch mit offenem Weg", async () => {
+  it("lässt den Fokus beim Wechsel der Reiter dort, auch mit offener Blase", async () => {
     window.history.replaceState(null, "", "/bestand/racks/geraete/21?anschluss=52");
     serve({ "GET /api/racks/geraete/21": detail, "GET /api/racks/anschluesse/52": way });
     render(<DevicePage id={21} />);
-    await screen.findByText("An diesem Anschluss steckt kein Kabel.");
+    await screen.findByText("Frei, hier steckt kein Kabel.");
     fireEvent.click(screen.getByRole("tab", { name: "Verlauf" }));
+    expect(window.location.search).toBe("?reiter=verlauf");
     const back = screen.getByRole("tab", { name: "Verlauf" });
     back.focus();
     fireEvent.keyDown(back, { key: "Home" });
-    await screen.findByText("An diesem Anschluss steckt kein Kabel.");
+    expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(screen.getByRole("tab", { name: "Anschlüsse" })).toHaveFocus());
   });
 
