@@ -153,7 +153,10 @@ export function ErrorSummary({
               href={`#${problem.id}`}
               onClick={(event) => {
                 event.preventDefault();
-                document.getElementById(problem.id)?.focus();
+                const field = document.getElementById(problem.id);
+                // In einem zugeklappten Bereich käme der Fokus nicht an
+                field?.closest("details")?.setAttribute("open", "");
+                field?.focus();
               }}
             >
               {problem.label}

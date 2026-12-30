@@ -16,6 +16,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Export und Import der Anschlüsse:** neue Spalte „Steckerform“ hinter „Stromrichtung“. Dateien ohne sie lassen sich weiter einlesen.
 
+## [0.435.0] – 2026-12-30
+
+### Geändert
+
+- **Rackansicht, freier Platz:** Ein Suchfeld ersetzt die Vorfragen und findet Rack-Geräte ohne Rack, freie Geräte aus dem IT-Bestand und Modelle, getrennt nach „Vorhandenes Gerät einbauen“ und „Neues Gerät anlegen“ (`PlaceSearch.tsx`). Danach bleiben Name, Höheneinheit und Seite, alles Weitere ist zugeklappt.
+- **Namensvorschlag:** Neue Geräte bekommen den nächsten Namen nach dem Vorbild ähnlicher Geräte (`naming.ts`).
+- **„Einbauen, noch eins davon“** behält das Modell und geht zum nächsten freien Platz.
+
+### Behoben
+
+- **Fehlerkasten in Masken:** Ein Link auf ein Feld in einem zugeklappten Bereich klappt diesen auf.
+- **Suchfeld in Masken:** Die Lupe liegt nicht mehr über dem Text, und zum Leeren gibt es nur noch ein Symbol.
+
 ## [0.434.0] – 2026-12-30
 
 ### Neu
