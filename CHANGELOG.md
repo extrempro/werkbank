@@ -14,7 +14,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Geändert
 
-- **„Räume bearbeiten“, kleine Räume:** Der Grundriss fährt bei kleinen Räumen von selbst heran, der Zoom reicht bis 24-fach. Einrasten greift höchstens 0,8 % der Planbreite weit und nie weiter als knapp die halbe Größe des gezeichneten Raums.
+- **„Räume bearbeiten“, kleine Räume:** Der Grundriss fährt bei kleinen Räumen von selbst heran, der Zoom reicht bis 24-fach. Beim Zeichnen greift Einrasten nie weiter als knapp die halbe Größe dessen, was schon aufgezogen ist.
 - **Kleinste Größe eines Raums:** 0,3 % statt 1 % je Seite, in der Oberfläche und in `POST`/`PUT /api/inventory/…/rooms`; bei Räumen mit Ecken eine Fläche von 0,04 statt 0,1 (Prozent mal Prozent).
 
 ## [0.438.1] – 2026-12-30

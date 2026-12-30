@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { needsFlag, placeFlags, type Px } from "./planFlags";
+import { needsFlag, placeFlags, rememberLast, type Px } from "./planFlags";
 
 const size = { width: 900, height: 400 };
 const small = (id: number, x: number, y: number) => ({
@@ -46,5 +46,17 @@ describe("Fähnchen kleiner Technikräume", () => {
     const flat = { width: 300, height: 120 };
     expect(placeFlags([room], rest, flat, true).get(1)?.y).toBeLessThan(0);
     expect(placeFlags([room], rest, flat).get(1)?.y).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("rememberLast", () => {
+  it("rechnet nur neu, wenn sich etwas ändert", () => {
+    let runs = 0;
+    const work = rememberLast((list: number[]) => {
+      runs += 1;
+      return list.length;
+    });
+    expect([work([1, 2]), work([1, 2]), work([1])]).toEqual([2, 2, 1]);
+    expect(runs).toBe(2);
   });
 });

@@ -24,7 +24,7 @@ import {
   type RoomRect,
 } from "./api";
 import { tagSpot } from "./planGeometry";
-import { NARROW, needsFlag, placeFlags, type Flag, type Px } from "./planFlags";
+import { NARROW, needsFlag, placeFlags, rememberLast, type Flag, type Px } from "./planFlags";
 import { roomPlaces } from "./RoomList";
 
 /** Platz eines Arbeitsplatzes im Grundriss, in Prozent der Etage. */
@@ -168,6 +168,7 @@ export function PlanView({
     document.addEventListener("pointerdown", close, true);
     return () => document.removeEventListener("pointerdown", close, true);
   }, [touchTip, openSpot]);
+  const [flagsFor] = useState(() => rememberLast(roomFlags));
   // Breite auf dem Bildschirm; 0, solange sie nicht bekannt ist
   const [wide, setWide] = useState(0);
   const measured = flagsAround !== undefined;
@@ -245,7 +246,7 @@ export function PlanView({
   const numberOf = (room: Room) => splitRoomName(room.name)?.number ?? room.name;
   const flags =
     flagsAround && wide > 0
-      ? roomFlags(
+      ? flagsFor(
           floor.rooms.map((room) => ({
             id: room.id,
             tech: Boolean(room.kind),
@@ -318,6 +319,8 @@ export function PlanView({
         const selected = room.id === selectedId || highlighted.includes(room.id);
         const flag = flags.get(room.id);
         const corner = inPixels(rect);
+        // Das Fähnchen misst ab der Innenkante, Technikräume ohne Ecken haben 2 px Rand
+        const edge = shape ? 0 : 2;
         return (
           <div
             key={room.id}
@@ -373,8 +376,8 @@ export function PlanView({
                 <span
                   className={narrow ? "plan-flag plan-flag-narrow" : "plan-flag"}
                   style={{
-                    left: flag.x - corner.x,
-                    top: flag.y - corner.y,
+                    left: flag.x - corner.x - edge,
+                    top: flag.y - corner.y - edge,
                     width: flag.w,
                     height: flag.h,
                   }}

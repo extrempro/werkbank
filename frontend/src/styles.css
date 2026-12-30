@@ -10369,6 +10369,11 @@ td > .budget-row-actions {
   stroke-width: 2px;
 }
 
+/* Ohne Bild liegt die Linie auf der Fläche der Seite, die im dunklen Thema dunkel ist */
+.plan-box:not(:has(> .plan-image)) .plan-flag-lines line {
+  stroke: var(--farbe-technik);
+}
+
 .plan-placing .plan-flag,
 .plan-placing .plan-flag-lines {
   opacity: 0.45;

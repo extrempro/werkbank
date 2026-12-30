@@ -18,6 +18,25 @@ export const needsFlag = (room: Px, text: string) =>
 const overlap = (a: Px, b: Px, pad = 0) =>
   Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) + pad) *
   Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) + pad);
+/** Weiter als so viele Pixel steht kein Fähnchen vom Raum weg */
+const GAPS = [10, 22, 38, 58, 82, 110];
+const REACH = 118;
+
+/**
+ * Merkt sich das letzte Ergebnis: Zeigen mit der Maus oder Ziehen zeichnet den Grundriss oft neu,
+ * ohne dass sich an den Räumen etwas ändert.
+ */
+export function rememberLast<A extends unknown[], R>(work: (...args: A) => R) {
+  let last: { key: string; result: R } | null = null;
+  return (...args: A): R => {
+    const key = JSON.stringify(args);
+    if (last?.key !== key) {
+      last = { key, result: work(...args) };
+    }
+    return last.result;
+  };
+}
+
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 
 export function placeFlags(
@@ -44,8 +63,8 @@ export function placeFlags(
 type Rooms = readonly { id: number; box: Px; text: string }[];
 function tryOrder(
   order: Rooms,
-  rooms: Rooms,
-  avoid: readonly { box: Px; weight: number }[],
+  allRooms: Rooms,
+  allAvoid: readonly { box: Px; weight: number }[],
   size: { width: number; height: number },
   narrow: boolean,
 ) {
@@ -58,9 +77,21 @@ function tryOrder(
       over = narrow ? 26 : 0,
       cx = box.x + box.w / 2,
       cy = box.y + box.h / 2;
+    // Nur was in Reichweite liegt, kann stören
+    const near = {
+      x: box.x - REACH - w,
+      y: box.y - REACH - h,
+      w: box.w + 2 * (REACH + w),
+      h: box.h + 2 * (REACH + h),
+    };
+    const rooms = allRooms.filter((other) => overlap(near, other.box, 1) > 0);
+    const avoid = allAvoid.filter((entry) => overlap(near, entry.box, 1) > 0);
     let best: Flag | null = null,
       low = Infinity;
-    for (const gap of [10, 22, 38, 58, 82, 110])
+    for (const gap of GAPS) {
+      const far = gap * (narrow ? 4 : 1.2);
+      // Weiter weg wird es nur teurer
+      if (far >= low) break;
       for (let step = 0; step < 24; step += 1) {
         const a = (step / 24) * 2 * Math.PI;
         const x = cx + Math.cos(a) * (box.w / 2 + gap + w / 2) - w / 2,
@@ -75,10 +106,11 @@ function tryOrder(
           end[0],
           end[1],
         ] as const;
-        let cost = gap * (narrow ? 4 : 1.2) + Math.abs(Math.sin(2 * a)) * 6;
+        let cost = far + Math.abs(Math.sin(2 * a)) * 6;
         for (const other of done.values()) cost += overlap(at, other, 6) > 0 ? 1e4 : 0;
         for (const other of rooms) cost += overlap(at, other.box, 2) > 0 ? 900 : 0;
         for (const entry of avoid) cost += (overlap(at, entry.box, 2) / (w * h)) * entry.weight;
+        if (cost >= low) continue;
         for (const entry of avoid)
           cost += entry.weight > 1000 && through(line, entry.box) ? 400 : 0;
         for (const other of lines) cost += cross(line, other) ? 500 : 0;
@@ -89,6 +121,7 @@ function tryOrder(
           best = { ...at, line };
         }
       }
+    }
     total += best ? low : 1e5;
     if (best) {
       done.set(id, best);

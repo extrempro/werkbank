@@ -183,6 +183,18 @@ describe("Grundriss: kleine Technikräume", () => {
     await waitFor(() => expect(out()).toBeEnabled());
     rerender(zoomed(null));
     await waitFor(() => expect(out()).toBeDisabled());
+    // Danach ein großer Raum: so weit heraus, dass er ganz zu sehen ist, und zurück wie gehabt
+    rerender(zoomed({ id: 20, ...small }));
+    await waitFor(() => expect(out()).toBeEnabled());
+    fireEvent.click(out());
+    rerender(zoomed({ id: 23, x: 10, y: 10, w: 45, h: 45 }));
+    await waitFor(() => expect(out()).toBeDisabled());
+    // Von Hand gezoomt, während ein Raum gewählt ist: „Alle Räume“ führt trotzdem zurück
+    rerender(zoomed({ id: 20, ...small }));
+    await waitFor(() => expect(out()).toBeEnabled());
+    fireEvent.click(out());
+    rerender(zoomed(null));
+    await waitFor(() => expect(out()).toBeDisabled());
     // Groß genug: Die Ansicht bleibt
     rerender(zoomed({ id: 22, x: 10, y: 10, w: 20, h: 20 }));
     await new Promise((done) => setTimeout(done, 50));

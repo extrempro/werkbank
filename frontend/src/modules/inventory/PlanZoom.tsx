@@ -31,8 +31,14 @@ export function PlanZoom({
   // Stelle des Grundrisses, die beim Vergrößern unter dem Zeiger bleibt
   const anchor = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
 
-  // Von selbst herangefahren: Beim Schließen des Raums geht es zurück zum ganzen Grundriss
-  const auto = useRef(false);
+  // Vor der Auswahl war der ganze Grundriss zu sehen: Beim Schließen des Raums geht es dorthin zurück
+  const home = useRef(true);
+  const target = useRef(focus);
+  useEffect(() => {
+    target.current = focus;
+  });
+  // Zoomstand für die Anzeige, erst nach der Fahrt, damit er nicht dutzendfach vorgelesen wird
+  const [settled, setSettled] = useState(1);
   const running = useRef(0);
   const zoomTo = useCallback((next: number, clientX?: number, clientY?: number) => {
     const box = frame.current;
@@ -41,7 +47,9 @@ export function PlanZoom({
       return;
     }
     window.cancelAnimationFrame(running.current);
-    auto.current = false;
+    if (!target.current) {
+      home.current = value === 1;
+    }
     const bounds = box.getBoundingClientRect();
     const left = clientX === undefined ? bounds.width / 2 : clientX - bounds.left;
     const top = clientY === undefined ? bounds.height / 2 : clientY - bounds.top;
@@ -53,6 +61,7 @@ export function PlanZoom({
     };
     current.current = value;
     setZoom(value);
+    setSettled(value);
   }, []);
 
   useLayoutEffect(() => {
@@ -95,14 +104,12 @@ export function PlanZoom({
       }
       if (t < 1) {
         running.current = window.requestAnimationFrame(step);
+      } else {
+        setSettled(to.zoom);
       }
     };
     running.current = window.requestAnimationFrame(step);
   }, []);
-  const target = useRef(focus);
-  useEffect(() => {
-    target.current = focus;
-  });
   const focusId = focus === undefined ? undefined : (focus?.id ?? null);
   useEffect(() => {
     const box = frame.current;
@@ -111,8 +118,7 @@ export function PlanZoom({
       return;
     }
     if (!room) {
-      if (auto.current) {
-        auto.current = false;
+      if (home.current && current.current > 1) {
         ride({ x: 0, y: 0, zoom: 1 });
       }
       return;
@@ -128,15 +134,20 @@ export function PlanZoom({
       top + h * now <= box.clientHeight;
     const readable = Math.min(w, h) * now >= READABLE;
     if (readable && inside) {
+      // Eine Fahrt zum vorigen Raum nicht zu Ende führen
+      window.cancelAnimationFrame(running.current);
+      setSettled(now);
       return;
     }
     const fit = Math.min((box.clientWidth * SHARE) / w, (box.clientHeight * SHARE) / h);
+    // Groß genug: Zoom behalten oder so weit heraus, dass der ganze Raum zu sehen ist
     const zoomTarget = readable
-      ? now
+      ? w * now <= box.clientWidth && h * now <= box.clientHeight
+        ? now
+        : Math.max(1, Math.min(now, fit))
       : Math.min(MAX_ZOOM, Math.max(1, fit, READABLE / Math.min(w, h)));
     const keep = (middle: number) =>
       Math.min(1 - 1 / zoomTarget, Math.max(0, middle / 100 - 0.5 / zoomTarget));
-    auto.current = auto.current || now === 1;
     ride({ x: keep(room.x + room.w / 2), y: keep(room.y + room.h / 2), zoom: zoomTarget });
   }, [focusId, ride]);
   useEffect(() => () => window.cancelAnimationFrame(running.current), []);
@@ -212,7 +223,7 @@ export function PlanZoom({
         />
         {large && (
           <span className="small" role="status">
-            {Math.round(zoom * 100)} %
+            {Math.round(settled * 100)} %
           </span>
         )}
       </div>

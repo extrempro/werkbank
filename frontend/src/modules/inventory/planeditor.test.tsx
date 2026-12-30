@@ -517,6 +517,24 @@ describe("Räume einzeichnen", () => {
     expect(flags()).toHaveLength(0);
   });
 
+  it("holt einen Raum aus dem Auswahlfeld ins Bild, auch wenn er groß ist", () => {
+    floor = {
+      ...floor,
+      rooms: [...floor.rooms, room(3, "0.13", { x: 90, y: 90, w: 2, h: 2, kind: "verteiler" })],
+    };
+    render(<Editor />);
+    const choose = (value: string) =>
+      fireEvent.change(screen.getByLabelText("Raum"), { target: { value } });
+    choose("3");
+    choose("1");
+    const spots = (canvas().querySelector(".plan-outline-on polygon")?.getAttribute("points") ?? "")
+      .split(/[ ,]/)
+      .map(Number);
+    expect(spots).toHaveLength(8);
+    expect(Math.min(...spots)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...spots)).toBeLessThanOrEqual(1024);
+  });
+
   it("schließt mit Esc Schritt für Schritt und speichert vorher", async () => {
     const onClose = vi.fn();
     render(<Editor onClose={onClose} />);
