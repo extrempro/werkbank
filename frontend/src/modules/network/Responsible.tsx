@@ -39,17 +39,19 @@ export function Responsible({
 export const responsibleGroup = (value: SubnetResponsible | null) =>
   value ? (value.department?.name ?? `Stelle ${value.position}`) : "Niemand zuständig";
 
+/** Für den Filter „Ohne Abteilung“; eine ältere Stelle zählt nicht als Abteilung */
+export const lacksDepartment = (value: SubnetResponsible | null) => !value?.department;
+
 /** Zuständige als Texte für die Suche */
 export const responsibleWords = (value: SubnetResponsible | null) =>
   value ? [value.department?.name ?? "", value.position, value.name] : [];
 
-/** Zuständige Abteilung wählen; ohne Abteilungen in den Stammdaten gibt es nichts zu wählen. */
+/** Zuständige Abteilung wählen (Pflicht); ohne Abteilungen in den Stammdaten gibt es nichts zu wählen. */
 export function DepartmentField({
   value,
   departments,
   former = null,
   note = null,
-  required = false,
   id,
   error = null,
   onChange,
@@ -60,8 +62,6 @@ export function DepartmentField({
   former?: SubnetResponsible | null;
   /** Woher die Vorauswahl kommt */
   note?: string | null;
-  /** Bei Rack-Geräten Pflicht, sonst freiwillig */
-  required?: boolean;
   id?: string;
   error?: string | null;
   onChange: (value: string) => void;
@@ -73,10 +73,9 @@ export function DepartmentField({
   return (
     <ListChoice
       id={id}
-      label={required ? "Zuständige Abteilung" : "Zuständige Abteilung (freiwillig)"}
-      required={required}
+      label="Zuständige Abteilung"
+      required
       error={error}
-      none={required ? undefined : "keine Abteilung"}
       hint={
         position
           ? `Bisher ist die Stelle ${position} eingetragen. Eine Abteilung löst sie ab.`

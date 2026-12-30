@@ -274,6 +274,10 @@ describe("Liste mit übergeordneten Netzen", () => {
       target: { value: "Gebäude B" },
     });
     fireEvent.click(submit);
+    // Die Abteilung ist Pflicht
+    expect(within(dialog).getAllByText("Wähl eine Abteilung.").length).toBeGreaterThan(0);
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Abteilung A" }));
+    fireEvent.click(submit);
     await waitFor(() =>
       expect(window.location.pathname).toBe("/bestand/netz/netze/uebergeordnet/5"),
     );
@@ -283,7 +287,7 @@ describe("Liste mit übergeordneten Netzen", () => {
       note: "",
       area_id: 1,
       site_id: null,
-      department_id: null,
+      department_id: 3,
     });
   });
 });

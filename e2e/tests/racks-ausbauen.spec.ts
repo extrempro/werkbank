@@ -12,6 +12,7 @@ import {
   post,
   postDevice,
   type Named,
+  postOwned,
 } from "./raeume";
 import { test } from "./shared";
 
@@ -42,7 +43,7 @@ async function wiredRack(page: Page, tag: string) {
     data: { ...room, kind: "serverraum" },
     headers,
   });
-  await post(page, "/api/racks/rack", {
+  await postOwned(page, "/api/racks/rack", {
     room_id: room.id,
     name: `R ${tag}`,
     units: 42,

@@ -5,7 +5,14 @@ import {
   expectNoA11yViolations,
   loginAs,
 } from "./helpers";
-import { cleanUp, headers, ownRoom, type Named, postDevice } from "./raeume";
+import {
+  cleanUp,
+  headers,
+  ownRoom,
+  type Named,
+  postDevice,
+  postOwned,
+} from "./raeume";
 import { test } from "./shared";
 
 // Legt Racks und Geräte ohne Bereich an: Das geht nur, solange es keinen gibt
@@ -88,20 +95,14 @@ test("Kassettenrahmen: einsetzen, zuordnen, verbinden, im Rack sehen, trennen", 
     h: 30,
     kind: "verteiler",
   });
-  const rack = await send(page, "post", "/api/racks/rack", {
+  const rack = await postOwned(page, "/api/racks/rack", {
     room_id: room.id,
     name: `R ${tag}`,
     units: 12,
   });
   const at = (unit: number) => ({ rack_id: rack.id, unit, side: "vorn" });
   const panel = await deviceOf(page, `pf-${tag}`, "patchfeld", 24, at(10));
-  const frame = await deviceOf(
-    page,
-    `kr-${tag}`,
-    "kassettenrahmen",
-    0,
-    at(9),
-  );
+  const frame = await deviceOf(page, `kr-${tag}`, "kassettenrahmen", 0, at(9));
   const swit = await deviceOf(page, `sw-${tag}`, "switch", 24, at(8));
   const [pf, sw] = [
     await portsOf(page, panel.id),
@@ -152,9 +153,7 @@ test("Kassettenrahmen: einsetzen, zuordnen, verbinden, im Rack sehen, trennen", 
   await expectControlsApart(page);
 
   // Am Switch verbinden: Die Kassette zum Anschluss ist vorgeschlagen
-  await page.goto(
-    `/bestand/racks/geraete/${swit.id}?anschluss=${sw[1]}`,
-  );
+  await page.goto(`/bestand/racks/geraete/${swit.id}?anschluss=${sw[1]}`);
   await page.getByRole("button", { name: "Verbinden" }).first().click();
   const connect = page.getByRole("dialog", { name: /Anschluss 2 verbinden$/ });
   await connect.getByRole("radio", { name: new RegExp(`pf-${tag}`) }).check();

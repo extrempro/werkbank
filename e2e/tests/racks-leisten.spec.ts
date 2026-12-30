@@ -4,7 +4,14 @@ import {
   expectNoA11yViolations,
   loginAs,
 } from "./helpers";
-import { cleanUp, headers, ownRoom, type Named, postDevice } from "./raeume";
+import {
+  cleanUp,
+  headers,
+  ownRoom,
+  type Named,
+  postDevice,
+  postOwned,
+} from "./raeume";
 import { test } from "./shared";
 
 // Modelle bleiben nach dem Test stehen: „Server, 2 HE“ gibt es darum hier nicht (racks.spec.ts).
@@ -82,7 +89,7 @@ test("Senkrechte Steckdosenleiste: einbauen, ansehen, Stromweg bis zur USV", asy
     h: 30,
     kind: "serverraum",
   });
-  const rack = await send(page, "post", "/api/racks/rack", {
+  const rack = await postOwned(page, "/api/racks/rack", {
     room_id: room.id,
     name: `R ${tag}`,
     units: 24,

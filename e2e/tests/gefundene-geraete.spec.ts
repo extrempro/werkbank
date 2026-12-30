@@ -12,6 +12,7 @@ import {
   ownRoom,
   post,
   type Named,
+  postOwned,
 } from "./raeume";
 import { test } from "./shared";
 
@@ -40,7 +41,7 @@ async function rackIn(page: Page, tag: string) {
     data: { name: room.name, x: 10, y: 10, w: 30, h: 30, kind: "verteiler" },
   });
   expect(kind.ok()).toBe(true);
-  await post(page, "/api/racks/rack", {
+  await postOwned(page, "/api/racks/rack", {
     room_id: room.id,
     name: `R ${tag}`,
     units: 24,

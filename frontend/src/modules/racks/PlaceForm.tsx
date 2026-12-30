@@ -60,7 +60,7 @@ import {
   ownerIn,
   ownerInput,
   ownerOf,
-  deviceOwnerProblems,
+  ownerProblems,
   TextField,
   type Owner,
 } from "./parts";
@@ -289,7 +289,7 @@ function PlaceMask({ lists, rackId, round, onSaved, onStale, onCancel }: MaskPro
         : clicked;
   const mount = { ...own, unit: own.unit ?? (near === null ? null : heText(near)) };
   const name = typed ?? suggestedName(choice, devices, rack);
-  const missing = deviceOwnerProblems(extras.owner, racks);
+  const missing = ownerProblems(extras.owner, racks);
 
   const save = (more: boolean) => {
     if (!choice || busy) {
@@ -766,7 +766,6 @@ function MoreFields({
           onChange={(next) => set({ role: next })}
         />
         <OwnerFields
-          device
           owner={owner}
           rights={racks}
           problems={problems}

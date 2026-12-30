@@ -223,8 +223,13 @@ export function GroupedList<
   /** Suche der Seite, wenn mehrere Listen sie teilen; ohne Angabe hat die Liste ihre eigene */
   search?: readonly [string, (value: string) => void];
   searchIn: (row: T) => (string | null | undefined)[];
-  /** der erste zeigt alles */
-  filters: readonly { value: string; label: string; test: (row: T) => boolean }[];
+  /** Der erste zeigt alles. Mit `ifAny` steht er nur zur Wahl, solange er etwas findet */
+  filters: readonly {
+    value: string;
+    label: string;
+    test: (row: T) => boolean;
+    ifAny?: boolean;
+  }[];
   sorts: readonly SortDef<T, S>[];
   start: { sort: SortState<S>; group: G };
   groups: readonly GroupDef<T, G>[];
@@ -415,11 +420,17 @@ export function GroupedList<
                 label: "Anzeigen",
                 value: filter,
                 onChange: setFilter,
-                options: filters.map((entry) => ({
-                  value: entry.value,
-                  label: entry.label,
-                  count: rows.filter(entry.test).length,
-                })),
+                options: filters
+                  .map(({ value, label, test, ifAny }) => ({
+                    value,
+                    label,
+                    count: rows.filter(test).length,
+                    ifAny,
+                  }))
+                  // Der gewählte bleibt, auch wenn der letzte Treffer gerade erledigt ist:
+                  // sonst stünde ohne Zutun wieder die ganze Liste da
+                  .filter(({ value, count, ifAny }) => !ifAny || count > 0 || value === filter)
+                  .map(({ value, label, count }) => ({ value, label, count })),
               }
             : undefined
         }

@@ -19,6 +19,7 @@ import { locationPath, type Floor } from "../inventory/api";
 import { PlanView } from "../inventory/PlanView";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { HistoryList } from "../network/HistoryList";
+import type { Chosen } from "../network/ownArea";
 import {
   deleteRack,
   devicePath,
@@ -243,7 +244,7 @@ export function RoomPage({ id }: { id: number }) {
   const phone = useMediaQuery(PHONE_QUERY);
   const [preset, setPreset] = useState<Preset | null>(null);
   const [message, setMessage] = usePageMessage();
-  const [created, setCreated] = useState<{ round: number; notice: string | null }>({
+  const [created, setCreated] = useState<{ round: number; notice: string | null; kept?: Chosen }>({
     round: 0,
     notice: null,
   });
@@ -686,11 +687,12 @@ export function RoomPage({ id }: { id: number }) {
           rights={lists}
           room={id}
           notice={created.notice}
+          kept={created.kept}
           onCancel={close}
-          onSaved={(saved, next) => {
+          onSaved={(saved, next, kept) => {
             const done = `Rack ${saved.name} ist angelegt.`;
             if (next) {
-              setCreated({ round: created.round + 1, notice: done });
+              setCreated({ round: created.round + 1, notice: done, kept });
             } else {
               close();
               setMessage({ kind: "status", text: done });

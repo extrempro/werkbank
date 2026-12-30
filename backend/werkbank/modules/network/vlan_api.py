@@ -35,7 +35,7 @@ from werkbank.modules.network.ips import (
     lock_nets,
 )
 from werkbank.modules.network.models import VLAN_MAX, NetSubnet, NetVlan
-from werkbank.modules.network.responsible import Ref, check_department, department_names
+from werkbank.modules.network.responsible import Ref, department_names, require_department
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.network.subnets import (
     FOREIGN,
@@ -331,6 +331,7 @@ def _apply_picks(
     """Legt die gewählten VLANs an. `lock_nets` hält der Aufrufer, gespeichert ist es erst mit
     seinem `commit`."""
     _check_area(access_of(db, user), body.area_id)
+    require_department(db, body.department_id)
     _check_placement(db, body)
     gone = {"firewall": "steht nicht mehr in der Firewall", "switches": "meldet kein Switch mehr"}
     numbers = Numbers(db, user)
@@ -496,6 +497,7 @@ def create_vlan(request: Request, body: VlanIn, user: Reader, db: DbDep) -> dict
     _maintainer(db, user)
     lock_nets(db)
     _check_area(access_of(db, user), body.area_id)
+    require_department(db, body.department_id)
     _check_placement(db, body)
     check_number(db, body.number, body.site_id)
     row = NetVlan(
@@ -560,6 +562,15 @@ def _devices(db: Session, row: NetVlan) -> tuple[list[VlanDeviceOut], list[VlanD
 def update_vlan(
     request: Request, vlan_id: ItemId, body: VlanIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
+    _own(db, user, vlan_id)
+    require_department(db, body.department_id)
+    return change_vlan(request, vlan_id, body, user, db)
+
+
+def change_vlan(
+    request: Request, vlan_id: int, body: VlanIn, user: CurrentUser, db: Session
+) -> dict[str, int]:
+    """Auch für den Import: Dort behalten vorhandene VLANs ihre Abteilung, auch keine."""
     row, access = _own(db, user, vlan_id)
     if body.area_id is None or body.area_id != row.area_id:
         _check_area(access, body.area_id)
@@ -666,7 +677,7 @@ def _bulk_target(db: Session, access: NetAccess, body: VlanBulk, sites: dict[int
         _check_placement(db, Placement(site_id=body.value))
         return sites.get(body.value or 0, EVERYWHERE)
     if body.action == "abteilung":
-        check_department(db, body.value)
+        require_department(db, body.value)
         return department_names(db).get(body.value or 0, "ohne")
     return ""
 

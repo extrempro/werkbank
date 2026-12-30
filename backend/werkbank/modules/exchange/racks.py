@@ -424,7 +424,7 @@ class Racks(RackTable):
         )
         if item.id is None:
             return racks.create_rack(ctx.request, body, ctx.user, ctx.db)["id"]
-        return racks.update_rack(ctx.request, item.id, body, ctx.user, ctx.db)["id"]
+        return racks.change_rack(ctx.request, item.id, body, ctx.user, ctx.db)["id"]
 
 
 RACKS = Racks()
