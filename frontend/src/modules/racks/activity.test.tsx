@@ -35,6 +35,7 @@ const device = (id: number, name: string, more: Partial<Device> = {}): Device =>
   place: null,
   maintenance_until: null,
   linked: false,
+  serial: "",
   hints: [],
   poe_gives: 0,
   poe_needs: 0,

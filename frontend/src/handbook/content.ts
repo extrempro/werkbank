@@ -4890,12 +4890,12 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Tipp im Rack auf den freien Platz. Rack, Höheneinheit und Seite stehen damit schon fest.",
-                  "Such unter „Was kommt hier rein?“ nach Name, Modell, Art oder Seriennummer. Enter nimmt den ersten Treffer.",
+                  "Such unter „Was kommt hier rein?“ nach Name, Modell, Art oder Seriennummer. Enter nimmt den ersten Treffer, sobald die Suche fertig ist.",
                   "Blauer Kasten „Vorhandenes Gerät einbauen“: Rack-Geräte, die noch nirgends eingebaut sind und die du bearbeiten darfst. Ab zwei Zeichen findest du dort auch Geräte aus dem IT-Bestand.",
                   "Türkiser Kasten „Neues Gerät anlegen“: Wähl das Modell, die häufigsten stehen oben. Fehlt es, leg es mit „Neues Modell“ gleich mit an.",
                   "Prüf bei einem neuen Gerät den Namen. Gibt es schon ähnliche Geräte, zählt der Vorschlag deren Namen weiter.",
                   "Prüf den Platz im Rack daneben, am Handy darunter, und klick bei Bedarf auf einen anderen. Ist es am angetippten Platz zu eng, ist der nächste passende gewählt.",
-                  "„Einbauen“ schließt das Fenster. „Einbauen, noch eins davon“ behält das Modell und geht zum nächsten freien Platz, gut für mehrere gleiche Geräte.",
+                  "„Einbauen“ schließt das Fenster. „Einbauen, noch eins davon“ behält das Modell und geht zum nächsten freien Platz, gut für mehrere gleiche Geräte. Bei einem vorhandenen Gerät oder neuen Modell heißt der Knopf „Einbauen, dann nächstes“ und führt zurück zur Suche.",
                 ],
               },
               {

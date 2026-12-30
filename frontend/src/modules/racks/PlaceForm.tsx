@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { errorText } from "../../api";
+import { ApiError, errorText } from "../../api";
 import { CreatedNote } from "../../components/CreateActions";
 import {
   ErrorSummary,
@@ -154,6 +154,13 @@ export function PlaceForm({
       rackId={preset.rack}
       round={state.round}
       onCancel={onCancel}
+      onStale={() =>
+        // Klappt es nicht, bleibt der bisherige Stand; die Meldung des Servers steht schon da
+        load().then(
+          (lists) => setState((now) => now && { ...now, lists }),
+          () => undefined,
+        )
+      }
       onSaved={(id, text, next) => {
         if (!next) {
           onDone(id, text);
@@ -207,11 +214,13 @@ interface MaskProps {
   round: Round;
   /** next: Das Fenster bleibt für das nächste Gerät offen. */
   onSaved: (id: number, text: string, next: Round | null) => void;
+  /** Jemand war schneller: Listen neu laden, die Eingaben bleiben. */
+  onStale: () => void;
   onCancel: () => void;
 }
 
 // Bleibt zusammen: Alle Werte hängen an der Wahl, dem Platz und dem Rack zugleich
-function PlaceMask({ lists, rackId, round, onSaved, onCancel }: MaskProps) {
+function PlaceMask({ lists, rackId, round, onSaved, onStale, onCancel }: MaskProps) {
   const { racks, devices, catalog, kinds } = lists;
   const found = racks.racks.find((entry) => entry.id === rackId);
   const rack = { id: rackId, name: found?.name ?? "" };
@@ -242,6 +251,8 @@ function PlaceMask({ lists, rackId, round, onSaved, onCancel }: MaskProps) {
         },
   );
   const [clicked, setClicked] = useState(round.unit);
+  const [search, setSearch] = useState("");
+  const [stand, setStand] = useState(0);
   const [wanted, setWanted] = useState<Mount>({
     rack: String(rackId),
     unit: null,
@@ -263,7 +274,7 @@ function PlaceMask({ lists, rackId, round, onSaved, onCancel }: MaskProps) {
         : null;
   const { size, kind } = shapeOf(choice, model, fresh ? draft : null);
   const own = mountFor(wanted, kind);
-  const sight = useRackView(own, racks.racks);
+  const sight = useRackView(own, racks.racks, stand);
   const free = freeIn(sight, own, size);
   // Bis jemand den Platz ändert: der angetippte, sonst der nächste passende
   const near =
@@ -327,6 +338,10 @@ function PlaceMask({ lists, rackId, round, onSaved, onCancel }: MaskProps) {
       (problem: unknown) => {
         setFailure(errorText(problem, "Das Gerät ließ sich nicht einbauen."));
         setBusy(false);
+        if (problem instanceof ApiError && problem.status === 409) {
+          setStand(stand + 1);
+          onStale();
+        }
       },
     );
   };
@@ -346,6 +361,8 @@ function PlaceMask({ lists, rackId, round, onSaved, onCancel }: MaskProps) {
     setChoice(null);
     setProblems([]);
     setFailure(null);
+    // Ein selbst gewählter Platz gilt auch für das nächste
+    setClicked(heOf(wanted.unit ?? "", 0.5) ?? clicked);
     setWanted({ ...wanted, unit: null });
   };
 
@@ -386,7 +403,7 @@ function PlaceMask({ lists, rackId, round, onSaved, onCancel }: MaskProps) {
             fixed
             lead={
               <>
-                <Chosen choice={choice} model={model} onBack={back} />
+                <Chosen choice={choice} model={model} busy={busy} onBack={back} />
                 <RequiredNote />
                 {choice.kind === "bestand" && (
                   <StockModel
@@ -460,6 +477,8 @@ function PlaceMask({ lists, rackId, round, onSaved, onCancel }: MaskProps) {
             catalog={catalog}
             view={sight.view}
             rack={rack.name}
+            text={search}
+            onText={setSearch}
             onChoose={choose}
           />
           {sight.view ? (
@@ -565,10 +584,12 @@ function Spot({
 function Chosen({
   choice,
   model,
+  busy,
   onBack,
 }: {
   choice: Choice;
   model: RackModel | null;
+  busy: boolean;
   onBack: () => void;
 }) {
   const way = wayOf(choice);
@@ -591,7 +612,7 @@ function Chosen({
             .join(" · ")}
         </p>
       </div>
-      <button type="button" className="button button-secondary" onClick={onBack}>
+      <button type="button" className="button button-secondary" disabled={busy} onClick={onBack}>
         Andere Wahl
       </button>
     </div>

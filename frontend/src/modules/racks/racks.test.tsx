@@ -150,6 +150,7 @@ const device: Device = {
   place: { rack_id: 11, rack: "A1", unit: 2, side: "vorn", edge: "", room },
   maintenance_until: "2027-02-01",
   linked: true,
+  serial: "",
   hints: ["Im IT-Bestand inzwischen vergeben."],
   poe_gives: 1,
   poe_needs: 0,
@@ -1064,6 +1065,54 @@ describe("Raum mit Racks", () => {
       expect(within(dialog).getByRole("button", { name: /^switch-05/ })).toBeEnabled();
     });
 
+    it("findet ein Gerät ohne Rack über seine Seriennummer", async () => {
+      const { dialog } = await start([{ ...loose, serial: "BSP-77" }]);
+      search(dialog, "bsp-77");
+      expect(within(dialog).getByRole("button", { name: /^switch-05/ })).toHaveTextContent(
+        "Seriennummer BSP-77",
+      );
+      expect(await within(dialog).findByText("1 vorhandenes Gerät, 0 Modelle")).toBeVisible();
+    });
+
+    it("behält Platz und Suchtext bei „Andere Wahl“", async () => {
+      const { dialog } = await start([loose]);
+      search(dialog, "switch");
+      click(dialog, /^Switch 24/);
+      fireEvent.change(unitOf(dialog), { target: { value: "8" } });
+      click(dialog, "Andere Wahl");
+      expect(within(dialog).getByLabelText("Was kommt hier rein?")).toHaveValue("switch");
+      click(dialog, /^switch-05/);
+      expect(unitOf(dialog)).toHaveValue("8");
+    });
+
+    it("lädt das Rack neu, wenn der Platz inzwischen belegt ist", async () => {
+      const { dialog } = await start([loose]);
+      const before = vi.mocked(fetch);
+      const paths: string[] = [];
+      const answer = (body: unknown, status = 200) =>
+        Promise.resolve(new Response(JSON.stringify(body), { status }));
+      let reject: () => void = () => undefined;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((input: string, init?: RequestInit) => {
+          paths.push(input);
+          return init?.method === "PUT"
+            ? new Promise<Response>((resolve) => {
+                reject = () => void answer({ detail: "Dort sitzt server-09." }, 409).then(resolve);
+              })
+            : before(input, init);
+        }),
+      );
+      click(dialog, /^switch-05/);
+      click(dialog, "Einbauen");
+      expect(within(dialog).getByRole("button", { name: "Andere Wahl" })).toBeDisabled();
+      reject();
+      expect(await within(dialog).findByText("Dort sitzt server-09.")).toBeVisible();
+      await waitFor(() => expect(paths).toContain("/api/racks/raum/5"));
+      expect(paths).toContain("/api/racks/geraete");
+      expect(unitOf(dialog)).toHaveValue("4");
+    });
+
     it("geht zur Suche zurück und behält den eingetragenen Namen", async () => {
       const { dialog } = await start([loose]);
       click(dialog, /^Switch 24/);
@@ -1101,7 +1150,7 @@ describe("nextName", () => {
       named(3, "pf-a1-09", null, "anderes"),
       named(4, "PF-B1-05", at(2, "B1")),
     ];
-    expect(nextName(field, devices, a1)).toBe("PF-A1-10");
+    expect(nextName(field, devices, a1)).toBe("PF-A1-03");
   });
 
   it("beginnt neu, wenn der Name eines anderen Racks darin steht", () => {
@@ -1109,6 +1158,25 @@ describe("nextName", () => {
     expect(nextName(field, devices, a1)).toBe("PF-A1-01");
     // „1“ steckt nur zufällig in „X100-“
     expect(nextName(field, [named(1, "X100-04", at(2, "1"))], a1)).toBe("X100-05");
+    expect(nextName(field, [named(1, "pf-b1-04", at(2, "B1"))], a1)).toBe("pf-A1-01");
+  });
+
+  it("zählt nicht am Namen des Racks weiter", () => {
+    const there = named(1, "usv-rack-001", at(2, "rack-001"));
+    const rack5 = { id: 5, name: "rack-005" };
+    expect(nextName(field, [there], rack5)).toBe("usv-rack-005");
+    expect(nextName(field, [there, named(2, "usv-rack-005", null, "x")], rack5)).toBe("");
+    expect(nextName(field, [there], { id: 2, name: "rack-001" })).toBe("");
+    // Ein Rack „01“ sagt nichts: Das ist die Nummer des Geräts
+    expect(nextName(field, [named(1, "PF-01", at(2, "01"))], a1)).toBe("PF-02");
+  });
+
+  it("kommt mit großen Zahlen und langen Namen zurecht", () => {
+    const next = (name: string) => nextName(field, [named(1, name, null)], a1);
+    expect(next("SW1999999")).toBe("SW2000000");
+    expect(next("AP-00999999")).toBe("AP-01000000");
+    expect(next("SN12345678901")).toBe("");
+    expect(next(`${"x".repeat(79)}9`)).toBe("");
   });
 
   it("richtet sich sonst nach der Art in diesem Rack und schlägt ohne Vorbild nichts vor", () => {

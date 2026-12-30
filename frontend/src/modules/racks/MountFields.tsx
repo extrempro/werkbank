@@ -38,7 +38,8 @@ export interface RackSight {
   failed: boolean;
 }
 
-export function useRackView(mount: Mount, racks: readonly Rack[]): RackSight {
+/** `stand` hochzählen lädt den Raum neu, z. B. wenn der Platz inzwischen belegt ist. */
+export function useRackView(mount: Mount, racks: readonly Rack[], stand = 0): RackSight {
   const rack = racks.find((entry) => String(entry.id) === mount.rack);
   const roomId = rack?.room.id;
   // Ohne Racks: Der Raum ließ sich nicht laden
@@ -55,7 +56,7 @@ export function useRackView(mount: Mount, racks: readonly Rack[]): RackSight {
     return () => {
       active = false;
     };
-  }, [roomId]);
+  }, [roomId, stand]);
   const loaded = roomId !== undefined && views?.room === roomId;
   const view = (loaded && views.racks.find((entry) => entry.rack.id === rack?.id)) || null;
   return { view, failed: loaded && !view };

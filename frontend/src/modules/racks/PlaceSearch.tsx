@@ -108,7 +108,8 @@ function Hits({
   hits,
   all,
   rack,
-  unit,
+  one,
+  many,
   onChoose,
 }: {
   title?: string;
@@ -117,15 +118,27 @@ function Hits({
   all: boolean;
   /** Name des Racks */
   rack: string;
-  unit: string;
+  one: string;
+  many: string;
   onChoose: (choice: Choice) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
   const shown = all || open ? hits : hits.slice(0, SHOWN);
+  const rest = hits.length - shown.length;
+  const showAll = () => {
+    setOpen(true);
+    // Der Knopf verschwindet: weiter beim ersten Eintrag, der dazukam
+    window.setTimeout(() =>
+      list.current
+        ?.querySelector<HTMLElement>(`li:nth-child(n + ${SHOWN + 1}) button:enabled`)
+        ?.focus(),
+    );
+  };
   return (
     <>
       {title && <h4>{title}</h4>}
-      <ul>
+      <ul ref={list}>
         {shown.map((hit) => (
           <li key={hit.key}>
             <button
@@ -144,13 +157,9 @@ function Hits({
           </li>
         ))}
       </ul>
-      {shown.length < hits.length && (
-        <button
-          type="button"
-          className="button button-ghost button-dense"
-          onClick={() => setOpen(true)}
-        >
-          Weitere {hits.length - shown.length} {unit} anzeigen
+      {rest > 0 && (
+        <button type="button" className="button button-ghost button-dense" onClick={showAll}>
+          {rest === 1 ? `1 weiteres ${one} anzeigen` : `Weitere ${rest} ${many} anzeigen`}
         </button>
       )}
     </>
@@ -179,11 +188,13 @@ function hitsFor(query: string, devices: Device[], catalog: Catalog, view: RackV
   }
   const loose = devices
     .filter((entry) => !entry.place && entry.can_edit)
-    .filter((entry) => match(entry.name, entry.kind_text, entry.model))
+    .filter((entry) => match(entry.name, entry.kind_text, entry.model, entry.serial))
     .map((device): Hit => ({
       key: `geraet-${device.id}`,
       label: device.name,
-      detail: [sizeText(device), device.model].filter(Boolean).join(" · "),
+      detail: [sizeText(device), device.model, device.serial && `Seriennummer ${device.serial}`]
+        .filter(Boolean)
+        .join(" · "),
       fits: fitsIn(view, device),
       choice: { kind: "geraet", device },
     }));
@@ -200,12 +211,18 @@ function hitsFor(query: string, devices: Device[], catalog: Catalog, view: RackV
   return { loose, models };
 }
 
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** So viele liefert der Server höchstens aus dem IT-Bestand */
+const STOCK_MAX = 20;
+
 /** Ein Suchfeld für alles, was in das Rack kommen kann, darunter die beiden Wege. */
 export function PlaceSearch({
   devices,
   catalog,
   view,
   rack,
+  text,
+  onText,
   onChoose,
 }: {
   devices: Device[];
@@ -213,9 +230,11 @@ export function PlaceSearch({
   view: RackView | null;
   /** Name des Racks */
   rack: string;
+  /** Suchtext; bleibt bei „Andere Wahl“ stehen */
+  text: string;
+  onText: (text: string) => void;
   onChoose: (choice: Choice) => void;
 }) {
-  const [text, setText] = useState("");
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Nach dem Fenster, das beim Öffnen seine Überschrift anwählt
@@ -267,18 +286,29 @@ export function PlaceSearch({
         id="platz-suche"
         placeholder="Name, Modell, Art oder Seriennummer …"
         value={text}
-        onChange={setText}
+        onChange={onText}
       />
+      <p className="small" role="status">
+        {answer
+          ? `${count(loose.length + stock.length, "vorhandenes Gerät", "vorhandene Geräte")}, ${count(models.length, "Modell", "Modelle")}`
+          : "Wird gesucht …"}
+      </p>
       <WayBox
         way="vorhanden"
         title="Vorhandenes Gerät einbauen"
         text="Gibt es schon, sitzt aber noch in keinem Rack."
       >
         {loose.length > 0 && (
-          <Hits title="Rack-Geräte ohne Rack" unit="Geräte" hits={loose} {...shared} />
+          <Hits title="Rack-Geräte ohne Rack" one="Gerät" many="Geräte" hits={loose} {...shared} />
         )}
         {stock.length > 0 && (
-          <Hits title="Aus dem IT-Bestand" unit="Geräte" hits={stock} {...shared} />
+          <Hits title="Aus dem IT-Bestand" one="Gerät" many="Geräte" hits={stock} {...shared} />
+        )}
+        {stock.length >= STOCK_MAX && (
+          <p className="small">
+            Aus dem IT-Bestand stehen hier höchstens {STOCK_MAX}. Tipp mehr ein, um sie
+            einzugrenzen.
+          </p>
         )}
         {answer?.failed && (
           <p className="small" role="alert">
@@ -289,15 +319,9 @@ export function PlaceSearch({
           <p className="small">Es gibt kein Rack-Gerät ohne Rack, das du bearbeiten darfst.</p>
         )}
         {!query && <p className="small">Geräte aus dem IT-Bestand findest du über die Suche.</p>}
-        {query && !answer && (
-          <p className="small" role="status">
-            IT-Bestand wird durchsucht …
-          </p>
-        )}
+        {query && !answer && <p className="small">IT-Bestand wird durchsucht …</p>}
         {query && answer && !answer.failed && loose.length + stock.length === 0 && (
-          <p className="small" role="status">
-            Kein vorhandenes Gerät zu „{query}“.
-          </p>
+          <p className="small">Kein vorhandenes Gerät zu „{query}“.</p>
         )}
       </WayBox>
       <WayBox
@@ -314,7 +338,7 @@ export function PlaceSearch({
         }
       >
         {models.length > 0 ? (
-          <Hits unit="Modelle" hits={models} {...shared} />
+          <Hits one="Modell" many="Modelle" hits={models} {...shared} />
         ) : (
           <>
             <p>{query ? `Kein Modell zu „${query}“.` : "Es gibt noch kein Modell."}</p>

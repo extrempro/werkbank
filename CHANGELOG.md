@@ -14,6 +14,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Behoben
 
+- **Fehlerkasten in Masken:** Ein Link auf ein Feld in einem zugeklappten Bereich klappt diesen auf.
 - **Suchfeld in Masken:** Die Lupe liegt nicht mehr über dem Text, und zum Leeren gibt es nur noch ein Symbol.
 
 ## [0.431.0] – 2026-12-30
