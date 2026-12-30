@@ -62,6 +62,7 @@ EXCEPTIONS: dict[str, set[str]] = {
         nav_entries notification_channels notification_kinds notification_marks
         notification_mutes notifications push_subscriptions tool_history tool_prefs
         ticket_nav_prefs ticket_recent ticket_achievement_events ticket_achievement_profiles
+        user_views
         """
     ),
     "Eigene Szenarien im ACL-Simulator: nur dort und nur für die eigene Person": _names(

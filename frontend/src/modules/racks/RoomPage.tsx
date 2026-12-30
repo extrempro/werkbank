@@ -14,6 +14,7 @@ import { MenuButton } from "../../components/MenuButton";
 import { useModal } from "../../components/nav/useModal";
 import { INVENTORY_LOCATIONS_PATH, RACKS_PATH } from "../../navigation";
 import { navigate, setLeaveGuard, useSearchParam } from "../../router";
+import { readView, saveView } from "../../views";
 import { locationPath, type Floor } from "../inventory/api";
 import { PlanView } from "../inventory/PlanView";
 import { replaceParams } from "../monitoring/fortigate/params";
@@ -89,21 +90,8 @@ function RoomPlan({
 
 type Look = "fotos" | "schema";
 const LOOK_KEY = "werkbank-rack-darstellung";
-const storedLook = (): Look => {
-  try {
-    return window.localStorage.getItem(LOOK_KEY) === "schema" ? "schema" : "fotos";
-  } catch {
-    return "fotos";
-  }
-};
-
-const storeLook = (value: Look) => {
-  try {
-    window.localStorage.setItem(LOOK_KEY, value);
-  } catch {
-    // Ohne Speicher gilt die Wahl bis zum Verlassen der Seite
-  }
-};
+const storedLook = (): Look => (readView(LOOK_KEY) === "schema" ? "schema" : "fotos");
+const storeLook = (value: Look) => saveView(LOOK_KEY, value);
 
 /**
  * Kopf in einer Zeile, damit die Racks früh beginnen; seltene Aktionen hinter „mehr“. Der Name des

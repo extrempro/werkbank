@@ -346,6 +346,18 @@ class NavEntry(Base):
     used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class UserView(Base):
+    """Gewählte Ansicht einer Person, z. B. die Sortierung einer Liste (core/views.py)."""
+
+    __tablename__ = "user_views"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    value: Mapped[str] = mapped_column(String(200))
+
+
 class BackupRun(Base):
     """Ein Lauf der Datensicherung (Zeitplan, Verwaltung oder Kommando).
 
