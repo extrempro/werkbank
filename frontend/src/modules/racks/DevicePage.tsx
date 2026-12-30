@@ -21,6 +21,7 @@ import {
   fetchRacks,
   roomPath,
   type Catalog,
+  type Device,
   type DeviceDetail,
   type Photo,
   type Port,
@@ -40,11 +41,12 @@ import { DevicePower } from "./DevicePower";
 import { DeviceStack } from "./DeviceStack";
 import { placeText } from "./DevicesPage";
 import { vlans as vlanCount } from "../network/VlanForms";
-import { columnsOf } from "./layout";
+import { columnsOf, edgeText, unitText } from "./layout";
 import { SIDE_NAMES } from "./ModelPhotos";
 import { missingOf, PhotoPanel } from "./PhotoPanel";
 import { PortBubble, type PortSource } from "./PortBubble";
 import { Hints } from "./parts";
+import { backToRack, leaveRemoved, useRoomOrigin } from "./rackReturn";
 import { DeviationPanel, PortNet, TileNet, VlanLegend } from "./PortNet";
 import { PortVlansForm } from "./PortVlans";
 import { carries, hasVlans, portSpan, tileParts, vlanPorts, vlanWords } from "./portVlans";
@@ -288,6 +290,7 @@ export function DevicePage({ id }: { id: number }) {
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [ask, confirmDialog] = useConfirm();
   const selected = useSearchParam("auswahl");
+  const origin = useRoomOrigin();
   const tab = tabOf(useSearchParam("reiter"), selected);
   const shownPort = Number(useSearchParam("anschluss")) || null;
   const wantedVlan = Number(useSearchParam("vlan")) || null;
@@ -420,7 +423,11 @@ export function DevicePage({ id }: { id: number }) {
           () => {
             setLeaveGuard(null);
             leaveMessage(`${device.name} ist gelöscht.`);
-            navigate(RACK_DEVICES_PATH);
+            navigate(
+              origin && place
+                ? roomPath(place.room.id, { rack: place.rack_id, from: origin.from })
+                : RACK_DEVICES_PATH,
+            );
           },
           (problem: unknown) =>
             setMessage({
@@ -429,6 +436,21 @@ export function DevicePage({ id }: { id: number }) {
             }),
         ),
     );
+  /** Zurück zum Rack: Dort steht die Meldung mit „Wieder einbauen“ */
+  const removed = (from: NonNullable<Device["place"]>, lost: string) => {
+    close();
+    const { rack_id, unit, side, edge } = from;
+    const seat = unit === null ? edgeText(from) : unitText(unit, device.units);
+    leaveRemoved({
+      id: device.id,
+      name: device.name,
+      units: device.units,
+      place: { rack_id, unit, side, edge },
+      where: `Rack ${from.rack}, ${seat}`,
+      lost,
+    });
+    navigate(roomPath(from.room.id, { rack: rack_id, from: origin?.from }));
+  };
   const port = detail.ports
     .flatMap((group) => group.ports.map((entry) => ({ port: entry, group })))
     .find((entry) => `port-${entry.port.id}` === selected);
@@ -487,7 +509,11 @@ export function DevicePage({ id }: { id: number }) {
 
   return (
     <div className="page page-wide">
-      <BackLink to={RACK_DEVICES_PATH}>Rack-Geräte</BackLink>
+      {origin && place ? (
+        <BackLink to={backToRack(device.id, place, origin)}>Rack {place.rack}</BackLink>
+      ) : (
+        <BackLink to={RACK_DEVICES_PATH}>Rack-Geräte</BackLink>
+      )}
       <header className="page-head project-head">
         <div>
           <p className="module-label">
@@ -732,12 +758,14 @@ export function DevicePage({ id }: { id: number }) {
           onSaved={saved("Das Gerät ist gespeichert.")}
         />
       )}
-      {needsLists && lists && selected === "platz" && (
+      {/* Am Rahmen erst mit den Kassetten: Sonst fehlten deren Kabel in der Rückfrage */}
+      {needsLists && lists && selected === "platz" && (!isFrame || frame || frameFailed) && (
         <MoveForm
           {...formProps}
           cables={cables}
           racks={lists.racks}
           onSaved={saved("Der Platz ist gespeichert.")}
+          onRemoved={removed}
         />
       )}
       {canEdit && selected === "infos" && (

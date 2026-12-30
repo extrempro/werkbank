@@ -33,12 +33,14 @@ export function Strips({
   side,
   at,
   highlighted = null,
+  linkTo = devicePath,
 }: {
   strips: readonly Strip[];
   /** Seite, von der man auf das Rack schaut */
   side: Side;
   at: Edge;
   highlighted?: number | null;
+  linkTo?: (id: number) => string;
 }) {
   const here = strips.filter((strip) => edgeFrom(strip, side) === at);
   if (here.length === 0) {
@@ -56,7 +58,7 @@ export function Strips({
             data-rueckseite={back || undefined}
           >
             <Link
-              to={devicePath(strip.id)}
+              to={linkTo(strip.id)}
               className="rack-strip"
               title={strip.name}
               aria-current={highlighted === strip.id ? "true" : undefined}
@@ -84,6 +86,8 @@ export function RackDrawing({
   side,
   highlighted,
   photos = false,
+  freed = null,
+  linkTo = devicePath,
   onFree,
   drag = null,
   onGrab,
@@ -94,6 +98,10 @@ export function RackDrawing({
   highlighted: number | null;
   /** Fotos der Modelle zeigen, wo es welche gibt */
   photos?: boolean;
+  /** Platz, aus dem eben ein Gerät ausgebaut wurde */
+  freed?: { unit: number; units: number } | null;
+  /** Adresse eines Geräts; die Rackansicht hängt an, wohin „Zurück“ führt */
+  linkTo?: (id: number) => string;
   /** Freien Platz gewählt; ohne Angabe nur zum Ansehen */
   onFree?: (unit: number) => void;
   /** Gerät, das gerade gezogen wird, auch aus einem anderen Rack */
@@ -124,7 +132,7 @@ export function RackDrawing({
   }
   return (
     <div className="rack-frame" data-rack-rahmen={rack.id} data-zieht={drag ? "" : undefined}>
-      <Strips strips={upright} side={side} at="links" highlighted={highlighted} />
+      <Strips strips={upright} side={side} at="links" highlighted={highlighted} linkTo={linkTo} />
       <div className="rack-units" aria-hidden="true" style={rows}>
         {Array.from({ length: rack.units }, (_, index) => (
           <span key={index} data-he={rack.units - index}>
@@ -161,7 +169,7 @@ export function RackDrawing({
                   onDragStart={own ? (event) => event.preventDefault() : undefined}
                 >
                   <Link
-                    to={devicePath(device.id)}
+                    to={linkTo(device.id)}
                     className="rack-device"
                     aria-current={highlighted === device.id ? "true" : undefined}
                   >
@@ -218,6 +226,11 @@ export function RackDrawing({
             );
           })}
         </ol>
+        {freed && !drag && (
+          <div className="rack-slots rack-places" style={rows} aria-hidden="true">
+            <span className="rack-freed" style={place(freed.unit, freed.units)} />
+          </div>
+        )}
         {drag && (
           <div className="rack-slots rack-places" style={rows} aria-hidden="true">
             {fits.map(({ from, to }) => (
@@ -231,7 +244,7 @@ export function RackDrawing({
           </div>
         )}
       </div>
-      <Strips strips={upright} side={side} at="rechts" highlighted={highlighted} />
+      <Strips strips={upright} side={side} at="rechts" highlighted={highlighted} linkTo={linkTo} />
     </div>
   );
 }

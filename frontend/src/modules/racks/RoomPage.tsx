@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ApiError, errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
 import { useConfirm } from "../../components/ConfirmDialog";
-import { Feedback } from "../../components/Feedback";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { usePageMessage } from "../../components/nextMessage";
 import { Segmented } from "../../components/Field";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
@@ -20,11 +20,13 @@ import { replaceParams } from "../monitoring/fortigate/params";
 import { HistoryList } from "../network/HistoryList";
 import {
   deleteRack,
+  devicePath,
   fetchOpenFloor,
   fetchRackHistory,
   fetchRacks,
   fetchRoom,
   FROM_LOCATIONS,
+  moveDevice,
   roomPath,
   runPath,
   type Rack,
@@ -42,6 +44,7 @@ import { DragLabel, RackDrawing } from "./RackDrawing";
 import { useDeviceMove } from "./deviceMove";
 import { useFullScreen } from "./fullScreen";
 import { SIZES, storedSize, storeSize, useRackSize, type Size } from "./rackSize";
+import { deviceFromRoom, isOne, useRemoved, type Removed } from "./rackReturn";
 import { RackForm } from "./RackForm";
 import { RoomSwitch, type Display } from "./RoomPicker";
 import { RackOrderDialog } from "./RackOrderDialog";
@@ -210,13 +213,30 @@ function RackHead({ rack, onEdit }: { rack: Rack; onEdit: () => void }) {
   );
 }
 
+const freedIn = (removed: Removed | null, rack: number) =>
+  removed && removed.place.rack_id === rack && removed.place.unit !== null
+    ? { unit: removed.place.unit, units: removed.units }
+    : null;
+
+/** Nach dem Ausbauen: was frei wurde, was getrennt ist und wie es zurückgeht */
+const removedMessage = (removed: Removed, onBack: () => void): FeedbackMessage => ({
+  kind: "status",
+  text: `${removed.name} ist ausgebaut. Frei ist jetzt ${removed.where}.${
+    removed.lost &&
+    ` ${removed.lost} ${isOne(removed.lost) ? "ist getrennt und kommt" : "sind getrennt und kommen"} beim Wiedereinbauen nicht zurück.`
+  }`,
+  action: { label: "Wieder einbauen", onClick: onBack },
+  link: { label: "Gerät öffnen", to: devicePath(removed.id) },
+});
+
 /** IT-Bestand › Racks › ein Raum: seine Racks von vorn oder hinten. */
 export function RoomPage({ id }: { id: number }) {
   const [data, setData] = useState<RoomData | null>(null);
   const [lists, setLists] = useState<RacksData | null>(null);
   const [failed, setFailed] = useState<"fehlt" | "fehler" | null>(null);
   const [round, setRound] = useState(0);
-  const [picked, setPicked] = useState<Side | null>(null);
+  const [removed, setRemoved] = useRemoved();
+  const [picked, setPicked] = useState<Side | null>(removed?.place.side ?? null);
   const [look, setLook] = useState<Look>(storedLook);
   const [size, setSize] = useState<Size>(storedSize);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
@@ -241,9 +261,12 @@ export function RoomPage({ id }: { id: number }) {
   const port = Number(useSearchParam("anschluss")) || null;
   const from = useSearchParam("von") === FROM_LOCATIONS ? FROM_LOCATIONS : undefined;
   const view = useRef<HTMLDivElement>(null);
-  const { drag, start } = useDeviceMove(data?.racks ?? [], view, setMessage, () =>
-    setRound((current) => current + 1),
-  );
+  const reload = () => {
+    // Der frei gewordene Platz kann danach belegt sein
+    setRemoved(null);
+    setRound((current) => current + 1);
+  };
+  const { drag, start } = useDeviceMove(data?.racks ?? [], view, setMessage, reload);
 
   useEffect(() => {
     let active = true;
@@ -297,8 +320,13 @@ export function RoomPage({ id }: { id: number }) {
       : focusRack
         ? document.getElementById(`rack-${focusRack}`)
         : null;
+    // Nach dem Ausbauen zählt der frei gewordene Platz, in hohen Racks weit unter dem Namen
+    const freed = device ? null : view.current?.querySelector<HTMLElement>(".rack-freed");
     target?.focus({ preventScroll: true });
-    target?.scrollIntoView?.({ block: device ? "center" : "start", inline: "center" });
+    (freed ?? target)?.scrollIntoView?.({
+      block: device || freed ? "center" : "start",
+      inline: "center",
+    });
   }, [loaded, shown, device, focusRack, cables]);
 
   const wanted = data?.racks.flatMap(fittedIn).find((entry) => entry.id === device);
@@ -338,7 +366,6 @@ export function RoomPage({ id }: { id: number }) {
   const hasPhotos = data.racks.some((entry) =>
     entry.devices.some((row) => row.photos.vorn ?? row.photos.hinten),
   );
-  const reload = () => setRound((current) => current + 1);
   const open = (value: string) => replaceParams({ auswahl: value });
   const close = () => {
     setPreset(null);
@@ -351,6 +378,23 @@ export function RoomPage({ id }: { id: number }) {
     setPicked(null);
     replaceParams({ geraet: String(shownId), rack: "" });
     setMessage({ kind: "status", text });
+  };
+  const putBack = ({ id: back, name, place, where }: Removed) => {
+    setRemoved(null);
+    // Ausdrücklich „war nicht eingebaut“: Hat es inzwischen jemand eingebaut, bleibt das so
+    void moveDevice(back, place, null).then(
+      () => {
+        showDevice(back, `${name} sitzt wieder in ${where}.`);
+        reload();
+      },
+      (problem: unknown) => {
+        setMessage({
+          kind: "alert",
+          text: errorText(problem, `${name} ließ sich nicht wieder einbauen.`),
+        });
+        reload();
+      },
+    );
   };
   const deviceCreated = (saved: number, name: string, next: boolean) => {
     reload();
@@ -535,6 +579,8 @@ export function RoomPage({ id }: { id: number }) {
                       side={side}
                       highlighted={device}
                       photos={look === "fotos"}
+                      freed={freedIn(removed, rack.id)}
+                      linkTo={(entry) => deviceFromRoom(entry, { from })}
                       drag={drag}
                       onGrab={(event, moved) => start(event, moved, rack.id)}
                       onFree={
@@ -660,7 +706,13 @@ export function RoomPage({ id }: { id: number }) {
       )}
       {drag && <DragLabel drag={drag} racks={data.racks} />}
       {confirmDialog}
-      <Feedback message={message} onClose={() => setMessage(null)} />
+      <Feedback
+        message={message ?? (removed && removedMessage(removed, () => putBack(removed)))}
+        onClose={() => {
+          setMessage(null);
+          setRemoved(null);
+        }}
+      />
     </div>
   );
 }
