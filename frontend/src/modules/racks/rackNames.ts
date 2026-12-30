@@ -32,7 +32,10 @@ export function showNames(next: boolean) {
 
 /** Das Ende unterscheidet die Geräte, darum fehlt bei Platzmangel die Mitte */
 export const TAIL = 9;
-export const isLong = (name: string) => name.length > 16;
+export const isLong = (name: string) => name.length > TAIL + 3;
+
+/** Neben Schildern wird es schon mit mittellangen Namen eng, ohne erst ab 17 Zeichen */
+export const needsRoom = (name: string, tags: number) => name.length > (tags > 0 ? 8 : 16);
 
 export function cutMiddle(name: string, length: number): string {
   if (name.length <= length) {

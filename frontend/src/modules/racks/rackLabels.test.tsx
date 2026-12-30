@@ -76,13 +76,21 @@ describe("Lange Namen", () => {
     expect(name.firstElementChild).toHaveTextContent(LONG);
     expect(screen.getByRole("link", { name: new RegExp(LONG) })).toBeInTheDocument();
     expect(name.lastElementChild).toHaveTextContent("k02-pf-42");
-    expect(screen.getByRole("link")).toHaveAttribute("title", LONG);
+    expect(name).toHaveAttribute("title", LONG);
     expect(slots()).toHaveAttribute("data-lange-namen");
   });
 
   it("lassen kurze, wie sie sind", () => {
     show(mounted(1, "pf-1", []));
-    expect(screen.getByRole("link")).not.toHaveAttribute("title");
+    expect(document.querySelector(".rack-name-long")).toBeNull();
+    expect(slots()).not.toHaveAttribute("data-lange-namen");
+  });
+
+  it("bekommen neben Schildern schon früher Platz als ohne", () => {
+    show(mounted(1, "schrank02-31", ["kupfer", "lwl"]));
+    expect(slots()).toHaveAttribute("data-lange-namen");
+    cleanup();
+    show(mounted(1, "schrank02-31", []));
     expect(slots()).not.toHaveAttribute("data-lange-namen");
   });
 
@@ -103,7 +111,7 @@ describe("Schalter „Namen“", () => {
     fireEvent.click(screen.getByRole("button", { name: "Namen", pressed: true }));
     expect(screen.getByRole("button", { name: "Namen", pressed: false })).toBeVisible();
     expect(slots()).toHaveAttribute("data-namen", "aus");
-    expect(screen.getByRole("link", { name: /pf-1/ })).toHaveAttribute("title", "pf-1");
+    expect(screen.getByRole("link", { name: /pf-1/ })).toBeInTheDocument();
     expect(window.localStorage.getItem("werkbank-rack-namen")).toBe("aus");
   });
 });

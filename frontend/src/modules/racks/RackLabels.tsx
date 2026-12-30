@@ -18,7 +18,7 @@ export function NamesToggle() {
 /** Name am Gerät; wird es eng, kürzt styles.css den vorderen Teil und das Ende bleibt */
 export function RackName({ name }: { name: string }) {
   return isLong(name) ? (
-    <span className="rack-device-name rack-name-long">
+    <span className="rack-device-name rack-name-long" title={name}>
       {/* In zwei Teilen vorgelesen stünde mitten im Namen eine Pause */}
       <span className="visually-hidden">{name}</span>
       <span aria-hidden="true">{name.slice(0, -TAIL)}</span>

@@ -33664,6 +33664,12 @@ tr[data-art="uebergeordnet"] > th {
   fill: var(--kabel);
 }
 
+/* Auf dem petrolfarbenen Gehäuse hebt erst der dunkle Rand eine belegte LWL-Buchse ab */
+.cable-port[data-belegt][data-art="lwl"] {
+  stroke: #10141a;
+  stroke-width: 1.2;
+}
+
 .cable-port-core {
   fill: #59626f;
 }
@@ -34182,6 +34188,11 @@ tr[data-art="uebergeordnet"] > th {
   min-width: 0;
 }
 
+.rack-name-long > [aria-hidden] {
+  /* Ein Leerzeichen an der Trennstelle bleibt stehen */
+  white-space: pre;
+}
+
 .rack-name-long > :nth-child(2) {
   overflow: hidden;
   min-width: 0;
@@ -34203,6 +34214,21 @@ tr[data-art="uebergeordnet"] > th {
   }
 
   .rack-slots:not([data-namen]) li[data-medium] .rack-device-kind {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Neben einem langen Namen reicht das Schild auch im breiteren Rack */
+@container (max-width: 520px) {
+  .rack-slots[data-lange-namen] li[data-medium] .rack-device {
+    position: relative;
+  }
+
+  .rack-slots[data-lange-namen] li[data-medium] .rack-device-kind {
     position: absolute;
     width: 1px;
     height: 1px;

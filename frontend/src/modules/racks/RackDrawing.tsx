@@ -12,7 +12,7 @@ import {
   type Upright,
 } from "./api";
 import { edgeFrom, rackRows, slotsOf, splitUnits, startIn, unitText } from "./layout";
-import { isLong, useNamesShown } from "./rackNames";
+import { needsRoom, useNamesShown } from "./rackNames";
 import { MediaTags, RackName } from "./RackLabels";
 import { dropUnits, type Drag } from "./rackDrag";
 
@@ -139,7 +139,9 @@ export function RackDrawing({
         <ol
           className="rack-slots"
           data-namen={names ? undefined : "aus"}
-          data-lange-namen={(names && devices.some(({ name }) => isLong(name))) || undefined}
+          data-lange-namen={
+            (names && devices.some(({ name, media }) => needsRoom(name, media.length))) || undefined
+          }
           style={rows}
           aria-label={`Rack ${rack.name} von ${side}, von oben nach unten`}
         >
@@ -169,7 +171,6 @@ export function RackDrawing({
                   <Link
                     to={devicePath(device.id)}
                     className="rack-device"
-                    title={!names || isLong(device.name) ? device.name : undefined}
                     aria-current={highlighted === device.id ? "true" : undefined}
                   >
                     {photo && (

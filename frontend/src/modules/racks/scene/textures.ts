@@ -74,10 +74,23 @@ function drawPorts(
       const core = used ? "#fff" : "#59626f";
       if (pair) {
         for (const y of [spot.y - pair.dy, spot.y + pair.dy]) {
-          dot(pen, color, spot.x, y, pair.r);
+          if (used) {
+            // Hebt die Farbe vom petrolfarbenen Gehäuse ab
+            dot(pen, "#10141a", spot.x, y, pair.r + 0.6);
+          }
+          dot(pen, color, spot.x, y, used ? pair.r - 0.6 : pair.r);
           dot(pen, core, spot.x, y, pair.r * 0.4);
         }
         continue;
+      }
+      if (used && port.kind === "lwl") {
+        const edge = [
+          spot.x - w / 2 - 0.6,
+          spot.y - spot.h / 2 - 0.6,
+          w + 1.2,
+          spot.h + 1.2,
+        ] as const;
+        box(pen, "#10141a", [...edge], w / 2 + 0.6);
       }
       box(
         pen,
