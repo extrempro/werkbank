@@ -579,7 +579,9 @@ describe("Alle Kabel", () => {
     // Die feste Leitung zählt in beiden Bereichen
     fireEvent.click(screen.getByRole("tab", { name: /^Feste Leitungen/ }));
     expect(texts()).toHaveLength(1);
-    fireEvent.change(screen.getByLabelText("Standort"), { target: { value: "ohne" } });
+    // Ein Link auf etwas, das es hier nicht gibt, zeigt nichts statt alles
+    cleanup();
+    await open("/bestand/racks/kabel?standort=ohne");
     expect(screen.getByText("Nichts passt zu Suche und Filter.")).toBeTruthy();
   });
 
