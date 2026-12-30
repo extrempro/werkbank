@@ -32,12 +32,24 @@ export function personId(name: string): string {
   return worker === 0 ? id : `${id}-w${worker}`;
 }
 
-/** Anmeldung über den Test-Login (nur in der Testumgebung aktiv). */
+/** Gewählte Ansichten am Konto (Sortierung, Schalter der Racks und Grundrisse) */
+export const VIEWS_API = "**/api/ansichten";
+
+/**
+ * Anmeldung über den Test-Login (nur in der Testumgebung aktiv).
+ *
+ * Viele Tests teilen sich eine Person. Damit die Sortierung aus dem einen nicht im nächsten gilt,
+ * merkt sich hier nur der Browser die Ansichten; `ansichten.spec.ts` prüft sie mit dem Server.
+ */
 export async function loginAs(
   page: Page,
   roles: string[],
   name = "Erika Beispiel",
 ) {
+  await page.context().unroute(VIEWS_API);
+  await page
+    .context()
+    .route(VIEWS_API, (route) => route.fulfill({ json: { werte: {} } }));
   const response = await page.request.post("/auth/test-login", {
     data: { oid: personId(name), name, roles },
     headers: { Origin: new URL(BASE_URL).origin },

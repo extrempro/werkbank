@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.447.0] – 2026-12-30
+
+### Geändert
+
+- **Ansichten am Konto:** Sortierung und Gruppierung aller Listen, „Stacks zusammen zeigen“, „Fotos“ und „Namen“ bei den Racks, Räume oder alle Racks, die Schalter im Grundriss und die Ansicht des Standortbaums gelten je Person auf allen Geräten (`GET|PUT /api/ansichten`, `core/views.py`, `views.ts`, Tabelle `user_views`, Migration 0212). Die bisherige Wahl aus dem Browser wird übernommen. Breiten, Größen, Darstellung und Filter bleiben, wie sie waren.
+
 ## [0.446.0] – 2026-12-30
 
 ### Geändert

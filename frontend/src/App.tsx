@@ -7,6 +7,7 @@ import { UpdateBanner } from "./components/UpdateBanner";
 import { parseConfirmPath } from "./modules/inventory/issuesApi";
 import { ConfirmIssuePage } from "./pages/ConfirmIssuePage";
 import { LoginPage } from "./pages/LoginPage";
+import { loadViews } from "./views";
 
 type State =
   | { status: "loading" }
@@ -29,7 +30,9 @@ function SignedInApp() {
   useEffect(() => {
     let active = true;
     fetchMe()
-      .then((me) => {
+      .then(async (me) => {
+        // Vor der ersten Seite: Listen lesen ihre Sortierung nur beim Öffnen
+        await loadViews(me?.user_id);
         if (active) {
           setPersonalColorTheme(me?.color_theme ?? null);
           setState(me ? { status: "ready", me } : { status: "anonymous" });
