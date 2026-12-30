@@ -85,6 +85,7 @@ const noPhotos = { vorn: null, hinten: null };
 const server: Mounted = {
   model: "",
   stack: null,
+  media: [],
   photos: noPhotos,
   id: 21,
   name: "server-01",
@@ -100,6 +101,7 @@ const server: Mounted = {
 const panel: Mounted = {
   model: "",
   stack: null,
+  media: [],
   photos: noPhotos,
   id: 22,
   name: "PF-1",

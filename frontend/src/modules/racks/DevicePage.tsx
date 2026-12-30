@@ -33,7 +33,7 @@ import {
 import { CassettePanel, useFrame } from "./CassettePanel";
 import { countText, FRAME } from "./cassettes";
 import { DeviceAddresses } from "./DeviceAddresses";
-import { DeviceForm, InfoForm, LabelForm, MoveForm, pluggedPorts, PortsForm } from "./DeviceForms";
+import { DeviceForm, InfoForm, LabelForm, MoveForm, cableCount, PortsForm } from "./DeviceForms";
 import { DeviceHead } from "./DeviceHead";
 import { DeviceHistory } from "./DeviceHistory";
 import { DeviceInfos } from "./DeviceInfos";
@@ -405,7 +405,7 @@ export function DevicePage({ id }: { id: number }) {
     setRound((current) => current + 1);
   };
   const cables =
-    pluggedPorts(detail) + (frame?.cassettes ?? []).filter((entry) => entry.cable_id).length;
+    cableCount(detail) + (frame?.cassettes ?? []).filter((entry) => entry.cable_id).length;
   const own = isFrame ? "Kassetten" : "Anschlüssen";
   const parts = cables > 0 ? `${own}, Kabeln` : own;
   const remove = () =>
@@ -445,6 +445,7 @@ export function DevicePage({ id }: { id: number }) {
       id: device.id,
       name: device.name,
       units: device.units,
+      half_depth: device.half_depth,
       place: { rack_id, unit, side, edge },
       where: `Rack ${from.rack}, ${seat}`,
       lost,
@@ -766,6 +767,7 @@ export function DevicePage({ id }: { id: number }) {
           racks={lists.racks}
           onSaved={saved("Der Platz ist gespeichert.")}
           onRemoved={removed}
+          onStale={() => setRound((current) => current + 1)}
         />
       )}
       {canEdit && selected === "infos" && (

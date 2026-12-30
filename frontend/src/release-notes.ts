@@ -40,6 +40,62 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.446.0",
+    date: "2026-12-30",
+    summary: "Nach dem Ausbauen eines Geräts bist du wieder beim Rack.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Baust du ein Gerät aus, landest du bei dem Rack, aus dem es kam. Der frei gewordene Platz ist kurz hervorgehoben.",
+          "In der Meldung stehen „Wieder einbauen“, das setzt das Gerät zurück an seinen alten Platz, und „Gerät öffnen“.",
+          "Hängen noch Kabel oder ein Access Point am Gerät, fragt „Ausbauen“ vorher nach. Getrennte Kabel kommen beim Wiedereinbauen nicht zurück.",
+          "Hast du ein Gerät aus dem Rack geöffnet, führt „Zurück“ dorthin und nicht mehr zur Liste. Das gilt auch, wenn du das Gerät löschst.",
+        ],
+        images: [
+          {
+            file: "0.446.0-ausbauen-vorher.webp",
+            label: "Vorher",
+            alt: "Nach dem Ausbauen steht die Seite des Geräts da, mit „nicht eingebaut“ und der Meldung „Der Platz ist gespeichert.“",
+          },
+          {
+            file: "0.446.0-ausbauen-nachher.webp",
+            label: "Nachher",
+            alt: "Nach dem Ausbauen steht das Rack da, der frei gewordene Platz ist grün umrandet, darunter die Meldung mit „Wieder einbauen“ und „Gerät öffnen“",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.445.0",
+    date: "2026-12-30",
+    summary: "Am Rack siehst du jetzt sofort, ob ein Patchfeld Kupfer oder LWL ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Patchfelder tragen im Rack ein Schild „Kupfer“ oder „LWL“, bei beidem beide. LWL ist dazu petrol gefärbt, auch bei „Kabel“ und „3D“.",
+          "Woher es das weiß: aus den Anschlüssen, die am Patchfeld eingetragen sind. Fehlt das Schild, trag sie dort nach.",
+          "Lange Gerätenamen kürzt die Werkbank jetzt in der Mitte, das Ende bleibt lesbar. Den ganzen Namen siehst du, wenn du darauf zeigst.",
+          "Mit dem neuen Knopf „Namen“ blendest du die Gerätenamen aus. Das gilt für „Racks“, „Kabel“ und „3D“, und der Browser merkt es sich.",
+        ],
+        images: [
+          {
+            file: "0.445.0-patchfelder-vorher.webp",
+            alt: "Rack mit Patchfeldern, die alle gleich aussehen; lange Namen enden mit drei Punkten",
+            label: "Vorher",
+          },
+          {
+            file: "0.445.0-patchfelder-nachher.webp",
+            alt: "Dasselbe Rack mit Schildern „Kupfer“ und „LWL“, das LWL-Feld petrol; bei langen Namen bleibt das Ende stehen",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.444.0",
     date: "2026-12-30",
     summary: "Bei LWL-Anschlüssen kannst du jetzt angeben, welche Form sie haben.",

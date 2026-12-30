@@ -150,9 +150,12 @@ export function EditDialog({
   );
 }
 
-/** Anschlüsse, an denen ein Kabel steckt */
-export const pluggedPorts = (detail: DeviceDetail) =>
-  detail.ports.flatMap((group) => group.ports).filter((port) => port.connected).length;
+/** Kabel an den Anschlüssen; eins zwischen zwei eigenen Anschlüssen (Patchfeld) zählt nur einmal */
+export const cableCount = ({ device, ports }: DeviceDetail) => {
+  const plugged = ports.flatMap((group) => group.ports).filter((port) => port.connected);
+  const own = plugged.filter((port) => port.connected.startsWith(`${device.name}, `)).length;
+  return plugged.length - Math.floor(own / 2);
+};
 
 interface EditProps {
   detail: DeviceDetail;
@@ -348,6 +351,7 @@ export function MoveForm({
   cables,
   onSaved,
   onRemoved,
+  onStale,
   onCancel,
 }: EditProps & {
   racks: RacksData;
@@ -355,6 +359,8 @@ export function MoveForm({
   cables: number;
   /** Ausgebaut; `lost` nennt, was dabei getrennt wurde */
   onRemoved: (place: NonNullable<Device["place"]>, lost: string) => void;
+  /** Ausbauen ging nicht: Vielleicht sitzt das Gerät inzwischen woanders */
+  onStale: () => void;
 }) {
   const { device } = detail;
   const { place } = device;
@@ -379,7 +385,11 @@ export function MoveForm({
     const run = () =>
       state.save(
         [],
-        () => moveDevice(device.id, null, { rack_id, unit, side, edge }),
+        () =>
+          moveDevice(device.id, null, { rack_id, unit, side, edge }).catch((problem: unknown) => {
+            onStale();
+            throw problem;
+          }),
         () => onRemoved(from, lost),
       );
     if (!lost) {

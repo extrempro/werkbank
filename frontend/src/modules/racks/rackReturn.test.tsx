@@ -4,7 +4,7 @@ import type { Device, DeviceDetail, Mounted, Rack, RoomData } from "./api";
 import { DevicePage } from "./DevicePage";
 import { deviceFromRoom, isOne, lostText } from "./rackReturn";
 import { RoomPage } from "./RoomPage";
-import { usePath } from "../../router";
+import { navigate, usePath } from "../../router";
 
 const room = {
   id: 5,
@@ -269,6 +269,34 @@ describe("Ausbauen", () => {
     fireEvent.click(await removeButton());
     expect(await screen.findByText(/hat inzwischen jemand umgesetzt/)).toBeVisible();
     expect(window.location.pathname).toBe("/bestand/racks/geraete/21");
+    const loads = vi.mocked(fetch).mock.calls.filter(([path]) => path === "/api/racks/geraete/21");
+    expect(loads.length).toBeGreaterThan(1);
+  });
+
+  it("zählt ein Kabel zwischen zwei eigenen Anschlüssen einmal", async () => {
+    serve(detailOf([port(1, "server-01, 2"), port(2, "server-01, 1")]));
+    show("/bestand/racks/geraete/21");
+    fireEvent.click(await removeButton());
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Am Gerät hängt noch 1 Kabel.");
+  });
+
+  it("zeigt den Platz nur von der Seite, auf der das Gerät zu sehen war", async () => {
+    serve(detailOf([], { ...device, half_depth: true, place: { ...place, side: "hinten" } }));
+    show("/bestand/racks/geraete/21");
+    fireEvent.click(await removeButton());
+    await waitFor(() => expect(document.querySelector(".rack-freed")).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Vorn" }));
+    expect(document.querySelector(".rack-freed")).toBeNull();
+  });
+
+  it("lässt die Adresse einer inzwischen geöffneten Seite in Ruhe", async () => {
+    serve(detailOf([]));
+    show("/bestand/racks/geraete/21");
+    fireEvent.click(await removeButton());
+    fireEvent.click(await screen.findByRole("button", { name: "Wieder einbauen" }));
+    act(() => navigate("/bestand/racks/geraete"));
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(window.location.search).toBe("");
   });
 
   it("sagt, wenn sich das Gerät nicht wieder einbauen lässt", async () => {

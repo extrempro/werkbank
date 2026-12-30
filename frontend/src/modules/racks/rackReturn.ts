@@ -44,6 +44,7 @@ export interface Removed {
   id: number;
   name: string;
   units: number;
+  half_depth: boolean;
   place: { rack_id: number; unit: number | null; side: Side; edge: Edge | "" };
   /** Ort in Worten, z. B. „Rack A1, HE 2 bis 3“ */
   where: string;

@@ -4,6 +4,30 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.446.0] – 2026-12-30
+
+### Geändert
+
+- **Rack-Geräte, Ausbauen:** Danach öffnet sich der Raum mit dem Rack, aus dem das Gerät kam (`rackReturn.ts`). Der frei gewordene Platz ist hervorgehoben, die Meldung bietet „Wieder einbauen“ am alten Platz und „Gerät öffnen“. Hängen noch Kabel oder Access Points am Gerät, fragt „Ausbauen“ vorher nach.
+- **Rack-Geräte, „Zurück“ und Löschen:** Aus der Rackansicht geöffnet, führen beide zum Rack zurück, auch in die Ansicht mit Kabeln oder in 3D (`?von=rack`), sonst wie bisher zur Liste.
+- **Meldungen:** Neben dem Knopf kann ein Link zum Eintrag stehen (`link` in `Feedback.tsx`).
+
+### Behoben
+
+- **Rack-Geräte, Ausbauen:** Hat inzwischen jemand anderes das Gerät umgesetzt, bleibt dessen Stand.
+- **Rack-Geräte, Umsetzen:** Ein Kabel zwischen zwei Anschlüssen desselben Patchfelds zählt im Hinweis nur einmal.
+
+## [0.445.0] – 2026-12-30
+
+### Neu
+
+- **Racks, Kupfer oder LWL am Patchfeld:** In der Rackansicht trägt ein Patchfeld ein Schild „Kupfer“, „LWL“ oder beide, auch auf dem Foto; LWL-Felder sind petrol. „Kabel“ und „3D“ zeichnen sie ebenso (`RackLabels.tsx`, `deviceFace.ts`). `GET /api/racks/raum/{id}` liefert dafür je Gerät `media` aus den eingetragenen Anschlüssen.
+- **Racks, Schalter „Namen“:** blendet die Gerätenamen aus, eine Wahl für „Racks“, „Kabel“ und „3D“, im Browser gemerkt (`rackNames.ts`).
+
+### Geändert
+
+- **Racks, lange Gerätenamen:** werden bei wenig Platz in der Mitte gekürzt statt am Ende.
+
 ## [0.444.0] – 2026-12-30
 
 ### Neu

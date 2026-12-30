@@ -47,7 +47,7 @@ async function wiredRack(page: Page, tag: string) {
   const { models } = await read<{ models: Named[] }>("/api/racks/modelle");
   const place = (unit: number) => ({ rack_id: rack, unit, side: "vorn" });
   for (const [name, model, unit] of [
-    [`server-${tag}`, "Server, 2 HE", 3],
+    [`server-${tag}`, "Server, 2 HE", 1],
     [`switch-${tag}`, "Switch", 40],
   ] as const) {
     await post(page, "/api/racks/geraete", {
@@ -100,9 +100,16 @@ test("Ausbauen: zurück zum Rack, freier Platz hervorgehoben, wieder einbauen", 
   // Im Raum: Platz ohne Scrollen zu sehen, Meldung mit beiden Wegen
   await expect(page).toHaveURL(new RegExp(`/raum/${room}\\?rack=`));
   const toast = page.locator(".feedback");
-  await expect(toast).toContainText("HE 3 bis 4");
+  await expect(toast).toContainText("HE 1 bis 2");
   await expect(toast).toContainText("1 Kabel ist getrennt");
-  await expect(page.locator(".rack-freed")).toBeInViewport();
+  // Auch ganz unten im Rack liegt die Meldung nicht über dem Platz
+  await expect
+    .poll(async () => {
+      const place = (await page.locator(".rack-freed").boundingBox())!;
+      const over = (await toast.boundingBox())!;
+      return place.y > 0 && place.y + place.height <= over.y;
+    })
+    .toBe(true);
   await expect(inRack).toHaveCount(0);
   await expect(toast.getByRole("link", { name: "Gerät öffnen" })).toBeVisible();
   await expectNoA11yViolations(page);
