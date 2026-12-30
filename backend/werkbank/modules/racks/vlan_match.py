@@ -145,6 +145,18 @@ class _Index:
         return next(iter(found)) if len(found) == 1 else None
 
 
+def _slots(reads: Iterable[ReadPort], index: _Index) -> dict[str, int]:
+    """Gelesener Name → Anschluss bei einem Switch mit Einschüben: „3/4“ ist dort Anschluss 4 in
+    Einschub 3. Es zählt nur der ganze Name, und die eigenen Anschlüsse müssen mehrere der Nummern
+    davor tragen: Sonst ist es eher ein Stack, den hier niemand angelegt hat."""
+    out = {}
+    for read in reads:
+        found = index.names.get(norm(read.name), set())
+        if member_of(read.name) is not None and len(found) == 1:
+            out[read.name] = next(iter(found))
+    return out if len({member_of(name) for name in out}) > 1 else {}
+
+
 def match_ports(
     reads: list[ReadPort],
     own: Iterable[OwnPort],
@@ -164,6 +176,8 @@ def match_ports(
     index = {device_id: _Index(rows) for device_id, rows in ports.items()}
     # Meldet die Quelle mehrere Mitglieder, ist das hier kein einzelner Switch
     single = next(iter(ports), None) if members_of(reads) <= 1 else None
+    alone = not members and single is None and len(index) == 1
+    slots = _slots(reads, next(iter(index.values()))) if alone else {}
     for read in reads:
         if names[read.name] > 1:
             # Zweimal derselbe Name: Welcher Stand gilt, ist offen
@@ -181,7 +195,7 @@ def match_ports(
             device_id = members.get(number) if number is not None else None
         else:
             device_id = single
-        found = index[device_id].find(read.name) if device_id in index else None
+        found = index[device_id].find(read.name) if device_id in index else slots.get(read.name)
         if found is None or found in fixed:
             out.loose.append(read)
         else:

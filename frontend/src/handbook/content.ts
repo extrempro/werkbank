@@ -4202,7 +4202,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Was heißt „nicht zugeordnet“?",
-                    "Nummer und Beschriftung des Anschlusses waren nicht eindeutig. Ordne ihn auf der Seite des Switches bei den „Geräteinfos“ unter „VLANs lesen aus“ einmal von Hand zu.",
+                    "Nummer und Beschriftung des Anschlusses waren nicht eindeutig. Ordne ihn auf der Seite des Switches bei den „Geräteinfos“ unter „VLANs lesen aus“ einmal von Hand zu. Anschlüsse in einem Einschub, etwa „3/4“ oder „A1“, erkennt die Werkbank nur, wenn sie hier genauso heißen.",
                   ],
                   ["Wie nehme ich einen Switch ganz aus?", "Wähl als Quelle „Nichts lesen“."],
                 ],

@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.451.0",
+    date: "2026-12-30",
+    summary: "Gelesene VLANs kommen auch bei Switches mit Einschüben an.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Behoben: Bei einem Switch mit Einschüben (Anschlüsse wie „1/1“, „2/1“ und „3/4“) blieben alle gelesenen VLANs „nicht zugeordnet“. Heißen die Anschlüsse in der Werkbank genauso, werden sie jetzt erkannt.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.447.0",
     date: "2026-12-30",
     summary: "Deine Ansichten gelten jetzt auf allen Geräten.",
