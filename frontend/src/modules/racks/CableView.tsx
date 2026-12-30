@@ -282,7 +282,7 @@ function CableTools({
                 aria-pressed={!off.includes(art)}
                 onClick={() => toggle(art)}
               >
-                {PORT_KINDS[art] ?? "eigene Arten"}
+                {PORT_KINDS[art] ?? "andere Arten"}
               </button>
             ))}
             <InfoTip term="racks.kabelverlauf" />
@@ -301,7 +301,7 @@ function CableTools({
                       checked={!off.includes(art)}
                       onChange={() => toggle(art)}
                     />
-                    {PORT_KINDS[art] ?? "eigene Arten"}
+                    {PORT_KINDS[art] ?? "andere Arten"}
                   </label>
                 ))}
                 <InfoTip term="racks.kabelverlauf" />

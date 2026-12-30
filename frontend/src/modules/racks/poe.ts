@@ -19,7 +19,7 @@ const SHORT: Record<PoeStandard, string> = {
 };
 
 /** Strom übers Kabel gibt es nicht an LWL- und Stromanschlüssen. */
-export const canHavePoe = (portKind: string) => portKind !== "lwl" && portKind !== "strom";
+export const canHavePoe = (portKind: string) => !["lwl", "stacking", "strom"].includes(portKind);
 
 /** Zur Wahl je Gerät: Ein Patchfeld liefert nichts, die Angabe gilt dort dem Gerät dahinter. */
 export const poeChoices = (deviceKind: string): [Poe, string][] =>

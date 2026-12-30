@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.modules.inventory.models import InventoryHardware
 from werkbank.modules.racks.models import RackDevice, RackModel, RackModelPhoto
-from werkbank.modules.racks.photo_layout import LayoutOut, fitting
+from werkbank.modules.racks.photo_layout import LayoutOut, at_device, fitting
 from werkbank.modules.racks.ports import PortGroupOut
 
 
@@ -23,6 +23,8 @@ class PhotoOut(BaseModel):
     height: int
     # Wo welcher Anschluss sitzt; nur, was noch zu den Anschlüssen des Modells passt
     layout: list[LayoutOut] = []
+    # Am Gerät: Auf dem Foto ist etwas eingezeichnet, das zu keinem seiner Anschlüsse passt
+    unused: bool = False
 
 
 class PhotosOut(BaseModel):
@@ -31,7 +33,7 @@ class PhotosOut(BaseModel):
 
 
 def photos_of_models(
-    db: Session, ports: dict[int, list[dict[str, Any]]] | None = None, *, of_device: bool = False
+    db: Session, ports: dict[int, list[dict[str, Any]]] | None = None
 ) -> dict[int, PhotosOut]:
     """Kennung des Modells → Fotos, ohne die Bilder selbst zu laden. Mit `ports` (Anschlüsse je
     Modell) kommt auch mit, wo sie auf dem Foto sitzen."""
@@ -49,9 +51,7 @@ def photos_of_models(
             url=f"/api/racks/modelle/{model_id}/foto/{side}?v={etag}",
             width=width,
             height=height,
-            layout=fitting(layout, ports.get(model_id, []), side, of_device=of_device)
-            if ports is not None
-            else [],
+            layout=fitting(layout, ports.get(model_id, []), side) if ports is not None else [],
         )
         setattr(out.setdefault(model_id, PhotosOut()), side, photo)
     return out
@@ -104,4 +104,14 @@ def photos_of_device(
     if model is None:
         return PhotosOut()
     ports = [{**group.model_dump(exclude={"ports"}), "count": len(group.ports)} for group in groups]
-    return photos_of_models(db, {model: ports}, of_device=True).get(model, PhotosOut())
+    out = photos_of_models(db).get(model, PhotosOut())
+    rows = db.execute(
+        select(RackModelPhoto.side, RackModelPhoto.layout, RackModel.ports)
+        .join(RackModel, RackModel.id == RackModelPhoto.model_id)
+        .where(RackModel.id == model)
+    ).all()
+    for side, layout, model_ports in rows:
+        photo: PhotoOut | None = getattr(out, side)
+        if photo is not None:
+            photo.layout, photo.unused = at_device(layout, ports, model_ports, side)
+    return out

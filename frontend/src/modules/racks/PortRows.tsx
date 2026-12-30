@@ -16,7 +16,8 @@ import {
 import { PoeFields } from "./PoeFields";
 import { canHavePoe, numbersValid, PATCH, type PoeChoice } from "./poe";
 import { countOf, TextField } from "./parts";
-import { FLOW_OF, PLUGS } from "./plugs";
+import { PlugField } from "./PlugField";
+import { FLOW_OF } from "./plugs";
 
 const OWN = "eigene";
 /** Verteilen Strom, wie der Server */
@@ -45,12 +46,25 @@ type Group = Omit<PortGroupInput, "poe"> & {
   poe: { role: PoeChoice; standard: PoeStandard; ports: string } | null;
 };
 
+/** „Stacking“ gab es früher nur als eigene Art, damals mit der Schreibweise von Hand */
+export function rowKind(kind: string) {
+  const known = kind.toLowerCase();
+  return Object.hasOwn(PORT_KINDS, known)
+    ? { kind: known, custom: "" }
+    : { kind: OWN, custom: kind };
+}
+/** Schlüssel für eine neue Zeile. Nie ein gebrauchter: Sonst bekäme sie, was auf dem Foto noch zu
+ * einer gelöschten gehört. Gespeicherte Zeilen zählen ab 0. */
+let lastKey = 1000;
+export function newKey() {
+  lastKey += 1;
+  return lastKey;
+}
 export const portRows = (groups: readonly Group[]): PortRow[] =>
   groups.map((group, index) => ({
     key: index,
     id: group.id,
-    kind: group.kind in PORT_KINDS ? group.kind : OWN,
-    custom: group.kind in PORT_KINDS ? "" : group.kind,
+    ...rowKind(group.kind),
     prefix: group.prefix,
     count: String(group.count),
     side: group.side,
@@ -110,6 +124,13 @@ export function portProblems(rows: readonly PortRow[], deviceKind: string): Prob
         id: `port-poe-${row.key}`,
         label,
         text: `Trag für PoE Nummern von 1 bis ${count} ein, zum Beispiel 1-24, 40.`,
+      });
+    }
+    if (index === GROUPS_MAX) {
+      found.push({
+        id: `port-name-${row.key}`,
+        label,
+        text: `Mehr als ${GROUPS_MAX} Zeilen gehen nicht. Nimm welche weg oder fass gleiche zusammen.`,
       });
     }
     const name = row.prefix.trim().toLocaleLowerCase("de");
@@ -177,11 +198,10 @@ export function PortRows({
   const change = (key: number, values: Partial<PortRow>) =>
     onChange(rows.map((row) => (row.key === key ? { ...row, ...values } : row)));
   const add = () => {
-    const key = Math.max(-1, ...rows.map((row) => row.key)) + 1;
     onChange([
       ...rows,
       {
-        key,
+        key: newKey(),
         id: null,
         kind: rows.length === 0 ? "kupfer" : "strom",
         custom: "",
@@ -280,28 +300,11 @@ export function PortRows({
               )}
             </Field>
             {row.kind === "strom" && (
-              <Field
-                label="Steckerform"
-                info={firstPower === index && <InfoTip term="racks.steckerform" />}
-              >
-                {(control) => (
-                  <select
-                    {...control}
-                    value={row.plug}
-                    onChange={(event) => {
-                      const plug = event.target.value as Plug;
-                      change(row.key, { plug, flow: FLOW_OF[plug] || row.flow });
-                    }}
-                  >
-                    <option value="">ohne Angabe</option>
-                    {Object.entries(PLUGS).map(([key, text]) => (
-                      <option key={key} value={key}>
-                        {text}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </Field>
+              <PlugField
+                plug={row.plug}
+                info={firstPower === index}
+                onChange={(plug) => change(row.key, { plug, flow: FLOW_OF[plug] || row.flow })}
+              />
             )}
             {/* Mit der Steckerform steht die Richtung fest */}
             {row.kind === "strom" && !row.plug && (

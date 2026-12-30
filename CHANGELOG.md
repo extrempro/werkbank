@@ -17,6 +17,25 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **„Räume bearbeiten“, kleine Räume:** Der Grundriss fährt bei kleinen Räumen von selbst heran, der Zoom reicht bis 24-fach. Beim Zeichnen greift Einrasten nie weiter als knapp die halbe Größe dessen, was schon aufgezogen ist.
 - **Kleinste Größe eines Raums:** 0,3 % statt 1 % je Seite, in der Oberfläche und in `POST`/`PUT /api/inventory/…/rooms`; bei Räumen mit Ecken eine Fläche von 0,04 statt 0,1 (Prozent mal Prozent).
 
+## [0.440.0] – 2026-12-30
+
+### Neu
+
+- **Anschlüsse, Art „Stacking“:** feste Art neben Kupfer, LWL und Strom; was als eigene Art so hieß, zählt dazu (Migration 0209). Import, Export und „Aus NetBox holen“ kennen sie.
+- **Rack-Modelle, Fotos:** Kaltgeräte-Eingänge (C14) auf Rückseiten werden erkannt (`inlets.ts`), Doppelbuchsen zählen als ein Stacking-Anschluss. Hinten fragt die Werkbank nach der Art der Netzwerkanschlüsse.
+- **Rack-Geräte, Anschlüsse:** Maus oder Fokus auf einer Kachel hebt den Anschluss auf dem Foto hervor, die Maus auf dem Foto die Kachel. Fehlen Anschlüsse auf dem Foto, steht darunter, welche und warum (`PhotoPanel.tsx`, `DevicePage.tsx`).
+- **Fotofenster:** Blöcke mit einer großen Lücke lassen sich teilen, etwa zwei Steckmodule nebeneinander; stehen sie am Modell schon als eigene Zeilen, geschieht das von selbst (`likeRows` in `layout.ts`).
+
+### Geändert
+
+- **Rack-Modelle, Fotos:** eigenes Fenster mit den Schritten Foto, Zuschnitt und Anschlüsse (`PhotoWindow.tsx`), am Modell nur noch eine Karte je Seite. Anschlüsse einzeichnen per Klick, mit einem Rahmen oder mit den Pfeiltasten. „Übernehmen“ trägt sie selbst in die Zeilen ein; „Gehört zu“ und „Bei den Anschlüssen eintragen“ entfallen.
+- **Steckerform:** Auswahl mit Zeichnung und Namen, getrennt nach „Strom rein“ und „Strom raus“ (`PortForms.tsx`).
+
+### Behoben
+
+- **Rack-Geräte, Foto:** Zwei Steckmodule mit eigener Bezeichnung (z. B. „A“ und „B“) fehlten auf dem Foto, wenn sie am Modell als ein Block eingezeichnet waren (`at_device` in `photo_layout.py`).
+- **„Gezeichnet“:** Hochkant sitzende Stecker sind richtig gedreht, runde Lüfter gelten nicht mehr als Buchse.
+
 ## [0.439.0] – 2026-12-30
 
 ### Geändert

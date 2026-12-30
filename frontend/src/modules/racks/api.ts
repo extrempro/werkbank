@@ -25,6 +25,7 @@ export const ROOM_KINDS: Record<RoomKind, string> = {
 export const PORT_KINDS: Record<string, string> = {
   kupfer: "Kupfer",
   lwl: "LWL",
+  stacking: "Stacking",
   strom: "Strom",
 };
 export interface Photo {
@@ -33,6 +34,8 @@ export interface Photo {
   height: number;
   /** Wo welcher Anschluss sitzt; nur am Modell und an seinem Gerät, sonst leer */
   layout: LayoutGroup[];
+  /** Am Gerät: Auf dem Foto ist etwas eingezeichnet, das zu keinem seiner Anschlüsse passt */
+  unused?: boolean;
 }
 /** Lage der Anschlüsse mit dieser Bezeichnung, je Nummer: links, oben, Breite, Höhe als Anteil */
 export interface LayoutGroup {

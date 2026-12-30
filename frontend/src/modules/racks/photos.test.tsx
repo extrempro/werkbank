@@ -1,7 +1,7 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Catalog, Mounted, Photos, RackModel, RoomData } from "./api";
-import { switchFront } from "./photo/testPictures";
+import { blank, switchFront } from "./photo/testPictures";
 import { ModelsPage } from "./ModelsPage";
 import { fillsPlace } from "./RackDrawing";
 import { RoomPage } from "./RoomPage";
@@ -12,6 +12,7 @@ vi.mock("./photo/image", async (original) => ({
   ...(await original<object>()),
   readPixels: read,
   encodePixels: encode,
+  paint: vi.fn(),
 }));
 
 const front = { url: "/api/racks/modelle/3/foto/vorn?v=1", width: 800, height: 80, layout: [] };
@@ -66,8 +67,23 @@ function serve(answer: Answer): string[] {
   return calls;
 }
 const changes = (calls: string[]) => calls.filter((call) => !call.startsWith("GET"));
-const choose = (label: RegExp, file: File) =>
-  fireEvent.change(screen.getByLabelText(label), { target: { files: [file] } });
+type Title = "Vorderseite" | "Rückseite";
+const card = (title: Title) => within(screen.getByRole("region", { name: title }));
+const photoWindow = (title: Title) =>
+  within(screen.getByRole("dialog", { name: new RegExp(`^${title}`) }));
+/** Fotofenster öffnen und eine Datei wählen */
+const choose = (title: Title, file: File) => {
+  fireEvent.click(card(title).getByRole("button", { name: /^Foto (hinzufügen|und Anschlüsse)/ }));
+  fireEvent.change(photoWindow(title).getByLabelText(/^Foto wählen/), {
+    target: { files: [file] },
+  });
+};
+const apply = async (title: Title) => {
+  const button = await photoWindow(title).findByRole("button", { name: "Übernehmen" });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+  await waitFor(() => expect(card(title).getByAltText(`${title}, Vorschau`)).toBeInTheDocument());
+};
 const SMALL = { data: new Blob(["klein"], { type: "image/webp" }), width: 800, height: 80 };
 const picture = new File(["x"], "switch.png", { type: "image/png" });
 
@@ -100,8 +116,14 @@ describe("Fotos am Modell", () => {
     expect(await screen.findByText("mit Foto von vorn")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Foto der Vorderseite entfernen" }));
     expect(screen.getByText("Wird beim Speichern entfernt.")).toBeInTheDocument();
-    choose(/^Rückseite/, picture);
-    expect(await screen.findByAltText("Rückseite, Vorschau")).toBeInTheDocument();
+    choose("Rückseite", picture);
+    await photoWindow("Rückseite").findByRole("button", { name: "Übernehmen" });
+    // Hinten ist die Art geraten: Erst nach der Antwort geht es weiter
+    fireEvent.click(photoWindow("Rückseite").getByRole("button", { name: "Übernehmen" }));
+    for (const kind of ["Kupfer", "LWL"]) {
+      fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${kind} (RJ|SFP)`) }));
+    }
+    await apply("Rückseite");
     expect(changes(calls)).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Änderungen speichern" }));
     expect(await screen.findByText("„Switch 24“ ist gespeichert.")).toBeInTheDocument();
@@ -109,6 +131,7 @@ describe("Fotos am Modell", () => {
       "PUT /api/racks/modelle/3",
       "DELETE /api/racks/modelle/3/foto/vorn",
       "PUT /api/racks/modelle/3/foto/hinten",
+      "PUT /api/racks/modelle/3/foto/hinten/anschluesse",
     ]);
   });
 
@@ -117,40 +140,40 @@ describe("Fotos am Modell", () => {
     serve(() => ({ body: catalog }));
     render(<ModelsPage />);
     await screen.findByText("Fotos (freiwillig)");
-    choose(/^Rückseite/, new File(["<svg/>"], "bild.svg", { type: "image/svg+xml" }));
+    const again = (file: File) =>
+      fireEvent.change(screen.getByLabelText(/^Foto wählen/), { target: { files: [file] } });
+    choose("Rückseite", new File(["<svg/>"], "bild.svg", { type: "image/svg+xml" }));
     expect(await screen.findByText("Das geht nur mit PNG, JPEG oder WebP.")).toBeInTheDocument();
     read.mockRejectedValueOnce(new Error("kaputt"));
-    choose(/^Rückseite/, picture);
+    again(picture);
     expect(await screen.findByText("Das Bild lässt sich nicht lesen.")).toBeInTheDocument();
+    read.mockResolvedValueOnce(blank(800, 16));
+    again(picture);
+    expect(await screen.findByText("Das Bild ist zu klein oder zu schmal.")).toBeInTheDocument();
+    fireEvent.click(photoWindow("Rückseite").getByRole("button", { name: "Abbrechen" }));
     expect(screen.queryByAltText("Rückseite, Vorschau")).toBeNull();
   });
 
-  it("wartet auf das Verkleinern, und die letzte Wahl gilt", async () => {
+  it("sperrt die Knöpfe, solange ein Bild entsteht", async () => {
     window.history.replaceState(null, "", "/?auswahl=modell-3");
     serve(() => ({ body: catalog }));
     render(<ModelsPage />);
-    await screen.findByText("Fotos (freiwillig)");
-    const finish: ((image: unknown) => void)[] = [];
-    encode.mockImplementation(() => new Promise((resolve) => finish.push(resolve)));
-    const submit = () => screen.getByRole("button", { name: "Änderungen speichern" });
-    choose(/^Rückseite/, picture);
+    fireEvent.click(await screen.findByRole("button", { name: "Foto der Vorderseite entfernen" }));
+    choose("Vorderseite", picture);
     expect(screen.getByText("Bild wird vorbereitet …")).toBeInTheDocument();
-    expect(submit()).toBeDisabled();
-    await waitFor(() => expect(finish).toHaveLength(1));
-    choose(/^Rückseite/, new File(["y"], "zweites.png", { type: "image/png" }));
-    await waitFor(() => expect(finish).toHaveLength(2));
-    finish[1]?.({ ...SMALL, preview: "data:,zwei" });
-    expect(await screen.findByAltText("Rückseite, Vorschau")).toHaveAttribute("src", "data:,zwei");
-    await act(async () => {
-      finish[0]?.({ ...SMALL, preview: "data:,eins" });
-      await Promise.resolve();
-    });
-    expect(screen.getByAltText("Rückseite, Vorschau")).toHaveAttribute("src", "data:,zwei");
-    expect(submit()).toBeEnabled();
-
-    encode.mockResolvedValue({ ...SMALL, height: 16, preview: "data:,schmal" });
-    choose(/^Rückseite/, picture);
+    expect(screen.getByLabelText(/^Foto wählen/)).toBeDisabled();
+    let finish: (image: unknown) => void = () => undefined;
+    encode.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    const button = await screen.findByRole("button", { name: "Übernehmen" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    await waitFor(() => expect(encode).toHaveBeenCalled());
+    expect(button).toBeDisabled();
+    finish({ ...SMALL, height: 16, preview: "data:,schmal" });
     expect(await screen.findByText("Das Bild ist zu klein oder zu schmal.")).toBeInTheDocument();
+    encode.mockResolvedValue({ ...SMALL, preview: "data:,gut" });
+    await apply("Vorderseite");
+    expect(screen.getByAltText("Vorderseite, Vorschau")).toHaveAttribute("src", "data:,gut");
   });
 
   it("nimmt ein schon entferntes Foto als erledigt und behält den Fokus", async () => {
@@ -186,8 +209,8 @@ describe("Fotos am Modell", () => {
     fireEvent.change(await screen.findByLabelText(/^Name des Modells/), {
       target: { value: "Switch 48" },
     });
-    choose(/^Vorderseite/, picture);
-    await screen.findByAltText("Vorderseite, Vorschau");
+    choose("Vorderseite", picture);
+    await apply("Vorderseite");
     save();
     expect(
       await screen.findByText(/Das Modell ist gespeichert, ein Foto aber nicht/),

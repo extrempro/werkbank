@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PortGroupInput } from "../api";
-import { portRows } from "../PortRows";
+import { formOf } from "../plugs";
+import { portProblems, portRows, type PortRow } from "../PortRows";
 import { findFront } from "./front";
 import { findExtras, findPorts, inOrder, type Hole, type HoleGroup } from "./holes";
 import { cut, isFront, shrink, startCorners } from "./image";
@@ -8,15 +9,19 @@ import {
   allEntered,
   blockOf,
   enterGroups,
-  fromKindKey,
-  kindKey,
+  followed,
+  gapsOf,
   layoutOf,
-  rowName,
+  likeRows,
+  linesOf,
+  parted,
   savedLayouts,
   targetsOf,
 } from "./layout";
+import { findInlets } from "./inlets";
+import { guessCount, pairsOf, searchPorts, shownUnits, snap } from "./search";
 import { sizeFor, straighten, wholeOf, type Corners } from "./pixels";
-import { blank, box, colorAt, productPhoto, switchFront } from "./testPictures";
+import { blank, box, colorAt, productPhoto, switchBack, switchFront } from "./testPictures";
 
 const line = (count: number, x = 0): Hole[] =>
   Array.from({ length: count }, (_, index) => ({ x: x + index * 0.02, y: 0.2, w: 0.015, h: 0.3 }));
@@ -156,6 +161,69 @@ describe("Anschlüsse im Foto", () => {
   });
 });
 
+describe("Rückseite", () => {
+  const c14 = formOf({ kind: "strom", plug: "C14" })!;
+  const near = (hole: Hole, x: number, y: number) => {
+    expect(Math.abs((hole.x + hole.w / 2) * 2120 - x)).toBeLessThan(10);
+    expect(Math.abs((hole.y + hole.h / 2) * 200 - y)).toBeLessThan(10);
+  };
+
+  it("findet Kaltgeräte-Eingänge an ihren drei Stiften, quer und hochkant", () => {
+    const [flat, upright, ...more] = findInlets(switchBack(), 1);
+    expect(more).toEqual([]);
+    near(flat!, 1500, 100);
+    near(upright!, 1900, 100);
+    expect(flat!.w * 2120).toBeGreaterThan(flat!.h * 200);
+    expect(upright!.h * 200).toBeGreaterThan(upright!.w * 2120);
+    expect(findInlets(switchFront(), 1)).toEqual([]);
+  });
+
+  it("fasst Doppelbuchsen zusammen und fragt nach der Art", () => {
+    const found = searchPorts(switchBack(), 1, "hinten", "switch");
+    expect(found.map(({ kind, plug, holes, check }) => [kind, plug, holes.length, check])).toEqual([
+      ["stacking", "", 4, true],
+      ["strom", "C14", 2, undefined],
+    ]);
+    // Bei Servern nur Strom: Gitter sehen Anschlüssen zu ähnlich
+    expect(searchPorts(switchBack(), 1, "hinten", "server")).toHaveLength(1);
+    // Vorn keine Stromsuche und keine Nachfrage
+    const front = searchPorts(switchFront(), 1, "vorn", "switch");
+    expect(front.map(({ kind, check }) => [kind, check])).toEqual([
+      ["kupfer", false],
+      ["lwl", false],
+    ]);
+    expect(pairsOf(line(4))).toBeNull();
+    expect(pairsOf(line(3))).toBeNull();
+  });
+
+  it("rastet beim Klick ein und nimmt sonst die übliche Größe", () => {
+    const back = switchBack();
+    near(snap(back, 1, [1505 / 2120, 0.45], c14), 1500, 100);
+    const copper = formOf({ kind: "kupfer", plug: "" })!;
+    const front = switchFront();
+    const hole = snap(front, 1, [310 / 1060, 0.3], copper);
+    expect([hole.x * 1060, hole.y * 100, hole.w * 1060, hole.h * 100].map(Math.round)).toEqual([
+      300, 16, 28, 26,
+    ]);
+    // Neben jeder Öffnung, am Rand: bleibt im Bild
+    const free = snap(front, 1, [0, 0], copper);
+    expect([free.x, free.y]).toEqual([0, 0]);
+    expect(free.w * 1060).toBeCloseTo((15 / 44.45) * 100, 0);
+  });
+
+  it("schätzt Anzahl und Reihen aus dem Rahmen, auch an senkrechten Leisten", () => {
+    const copper = formOf({ kind: "kupfer", plug: "" })!;
+    const frame = { x: 0.28, y: 0.1, w: 0.41, h: 0.8 };
+    expect(guessCount(switchFront(), 1, frame, copper)).toEqual({ rows: 2, count: 24 });
+    expect(shownUnits(blank(1060, 100), 1)).toBe(1);
+    // 50 mm breit und einen Meter hoch
+    const strip = blank(50, 1000);
+    expect(shownUnits(strip, 1)).toBeCloseTo(1000 / 44.45, 1);
+    const all = { x: 0.1, y: 0, w: 0.8, h: 0.6 };
+    expect(guessCount(strip, shownUnits(strip, 1), all, c14)).toEqual({ rows: 1, count: 21 });
+  });
+});
+
 describe("Bild und Zeilen", () => {
   const rows = portRows([
     input({ count: 24, rows: 2 }),
@@ -166,15 +234,96 @@ describe("Bild und Zeilen", () => {
   it("ordnet nach Seite, Art, Steckerform und Anzahl zu", () => {
     const groups = [block(4, { kind: "lwl" }), block(24)];
     expect(targetsOf(groups, rows, "vorn").map((row) => row?.key)).toEqual([1, 0]);
-    expect(targetsOf([block(4, { row: null })], rows, "vorn")).toEqual([null]);
     const power = (plug: "C13" | "C19") => [block(4, { kind: "strom", plug })];
     expect(targetsOf(power("C13"), rows, "hinten")[0]?.key).toBe(2);
     expect(targetsOf(power("C19"), rows, "hinten")).toEqual([null]);
-    expect(rowName(rows[2]!)).toBe("4-mal C13");
-    expect(fromKindKey(kindKey({ kind: "strom", plug: "C19" }))).toEqual({
-      kind: "strom",
-      plug: "C19",
+    // Ohne Steckerform passt eine Zeile, wenn die Richtung stimmt; das Bild ergänzt sie
+    const open = [{ ...rows[2]!, plug: "" as const }];
+    expect(targetsOf(power("C19"), open, "hinten")[0]?.key).toBe(2);
+    expect(targetsOf([block(1, { kind: "strom", plug: "C14" })], open, "hinten")).toEqual([null]);
+  });
+
+  it("teilt Steckmodule nebeneinander, wenn die Zeilen so aufgeteilt sind", () => {
+    const modules = block(8, {
+      kind: "lwl",
+      holes: [0, 1, 2, 3, 6, 7, 8, 9].map((at) => ({
+        x: 0.5 + at * 0.03,
+        y: 0.3,
+        w: 0.02,
+        h: 0.4,
+      })),
     });
+    const lwl = (prefix: string, count: number) => input({ kind: "lwl", prefix, count });
+    const sizes = (...groups: ReturnType<typeof lwl>[]) =>
+      likeRows([modules], portRows(groups), "vorn").map(({ holes }) => holes.length);
+    expect(gapsOf(modules)).toEqual([4]);
+    expect(sizes(lwl("", 16), lwl("A", 4), lwl("B", 4))).toEqual([4, 4]);
+    expect(sizes(lwl("A", 8))).toEqual([8]);
+    expect(sizes(lwl("A", 3), lwl("B", 5))).toEqual([8]);
+    expect(sizes()).toEqual([8]);
+    // Von Hand geteilt: Der erste behält die Zeile, der zweite findet seine
+    const rows = portRows([lwl("A", 8), lwl("B", 4)]);
+    const next = enterGroups(parted({ ...modules, row: 0 }, [4]), rows, "vorn", "switch");
+    expect(next.rows.map(({ prefix, count }) => [prefix, count])).toEqual([
+      ["A", "4"],
+      ["B", "4"],
+    ]);
+  });
+
+  it("übernimmt eine neue Art der Zeile und nimmt nie einen gebrauchten Schlüssel", () => {
+    const { groups, rows: mine } = enterGroups([block(4)], [], "vorn", "switch");
+    const changed = [{ ...mine[0]!, kind: "lwl" }];
+    expect(followed(groups, changed)[0]).toMatchObject({ kind: "lwl", row: mine[0]!.key });
+    const again = enterGroups([block(2)], [], "vorn", "switch");
+    expect(again.rows[0]!.key).not.toBe(mine[0]!.key);
+    expect(layoutOf(groups, [{ ...again.rows[0]!, kind: "strom" }], "vorn")).toEqual([]);
+  });
+
+  it("gibt den Platz einer gelöschten oder verschobenen Zeile keiner anderen", () => {
+    const [a, b] = portRows([
+      input({ kind: "lwl", prefix: "A" }),
+      input({ kind: "lwl", prefix: "B" }),
+    ]) as [PortRow, PortRow];
+    const drawn = [block(4, { kind: "lwl", row: a.key })];
+    expect(layoutOf(drawn, [a, b], "vorn")).toMatchObject([{ prefix: "A" }]);
+    for (const rows of [[b], [{ ...a, side: "hinten" as const }, b]]) {
+      expect(layoutOf(drawn, rows, "vorn")).toEqual([]);
+      expect(allEntered(drawn, rows, "vorn")).toBe(false);
+    }
+  });
+
+  it("kürzt lange Arten für die Bezeichnung und warnt vor zu vielen Zeilen", () => {
+    const own = [1, 2].map(() => block(4, { kind: "Glasfaser Spezialmodul XY" }));
+    const { rows } = enterGroups(own, [], "vorn", "switch");
+    expect(rows.map(({ prefix }) => prefix)).toEqual([
+      "Glasfaser Spezialm",
+      "Glasfaser Spezialm B",
+    ]);
+    const many = portRows(Array.from({ length: 13 }, (_, at) => input({ prefix: `P${at}` })));
+    expect(portProblems(many.slice(1), "switch")).toEqual([]);
+    expect(portProblems(many, "switch")).toMatchObject([
+      { text: expect.stringMatching(/^Mehr als 12 Zeilen/) as string },
+    ]);
+  });
+
+  it("erkennt zwei Reihen auch bei einzeln gesetzten Anschlüssen", () => {
+    const at = (x: number, y: number) => ({ x, y, w: 0.02, h: 0.3 });
+    expect(linesOf([at(0.1, 0.1), at(0.1, 0.5), at(0.13, 0.1)])).toBe(2);
+    expect(linesOf([at(0.1, 0.1), at(0.13, 0.12)])).toBe(1);
+    // Senkrechte Leiste
+    expect(linesOf([at(0.1, 0.1), at(0.1, 0.5)])).toBe(1);
+  });
+
+  it("stellt die Zeile um, wenn sich die Art eines Blocks ändert", () => {
+    const before = enterGroups([block(4, { kind: "lwl" })], [], "hinten", "switch");
+    expect(before.rows).toMatchObject([{ kind: "lwl", prefix: "SFP" }]);
+    const { row, ...changed } = { ...before.groups[0]!, kind: "stacking" };
+    const next = enterGroups([{ ...changed, former: row }], before.rows, "hinten", "switch");
+    expect(next.rows).toMatchObject([{ kind: "stacking", prefix: "Stack", count: "4" }]);
+    // Eine eigene Bezeichnung bleibt
+    const named = [{ ...before.rows[0]!, prefix: "Uplink" }];
+    const kept = enterGroups([{ ...changed, former: row }], named, "hinten", "switch");
+    expect(kept.rows).toMatchObject([{ kind: "stacking", prefix: "Uplink" }]);
   });
 
   it("speichert nur, was zur Zeile passt, und bleibt im Bild", () => {
@@ -195,14 +344,14 @@ describe("Bild und Zeilen", () => {
 
   it("trägt Blöcke ein: vorhandene Zeile angepasst, Rest als neue", () => {
     const next = enterGroups(
-      [block(22, { rows: 2 }), block(2, { kind: "strom", plug: "C20", row: null }), block(3)],
+      [block(22, { rows: 2 }), block(2, { kind: "strom", plug: "C20" }), block(3)],
       rows,
       "vorn",
       "switch",
     );
     expect(next.rows[0]).toMatchObject({ count: "22", rows: 2, prefix: "" });
     expect(next.rows.slice(3)).toMatchObject([
-      { kind: "strom", prefix: "C20", plug: "C20", flow: "eingang", side: "vorn" },
+      { kind: "strom", prefix: "Netzteil", plug: "C20", flow: "eingang", side: "vorn" },
       { kind: "kupfer", prefix: "Port", count: "3" },
     ]);
     expect(allEntered(next.groups, next.rows, "vorn")).toBe(true);

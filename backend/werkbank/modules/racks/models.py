@@ -46,7 +46,12 @@ KINDS: dict[str, str] = {
     "sonstiges": "Sonstiges",
 }
 # Art eines Anschlusses; jede andere Bezeichnung ist eine eigene Art
-PORT_KINDS: dict[str, str] = {"kupfer": "Kupfer (RJ45)", "lwl": "LWL", "strom": "Strom"}
+PORT_KINDS: dict[str, str] = {
+    "kupfer": "Kupfer (RJ45)",
+    "lwl": "LWL",
+    "stacking": "Stacking",
+    "strom": "Strom",
+}
 SIDES: dict[str, str] = {"vorn": "vorn", "hinten": "hinten"}
 # Seitlich neben den Höheneinheiten; so gemeint, wie man es sieht, wenn man vor der Seite des Racks
 # steht, an der die Leiste hängt. Leer: Das Gerät sitzt in Höheneinheiten

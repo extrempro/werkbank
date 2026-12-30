@@ -1,38 +1,26 @@
-import { useState } from "react";
-import { Field } from "../../../components/Field";
+import { useEffect, useRef, useState, type ComponentProps, type PointerEvent } from "react";
+import { Segmented } from "../../../components/Field";
 import { Icon } from "../../../components/Icon";
-import { PORTS_MAX, type Plug, type Side } from "../api";
-import { countOf, TextField } from "../parts";
-import type { PortRow } from "../PortRows";
-import { PLUGS } from "../plugs";
+import { PORTS_MAX } from "../api";
+import type { PortForm } from "../plugs";
+import { PortDrawing, PortFormChoice } from "../PortForms";
 import { clickedAt, Handle } from "./Handle";
-import { inOrder, type Hole, type HoleGroup, type Order } from "./holes";
-import {
-  allEntered,
-  blockOf,
-  enterGroups,
-  fromKindKey,
-  groupName,
-  kindKey,
-  rowName,
-  targetsOf,
-} from "./layout";
-import type { Point } from "./pixels";
+import type { Hole } from "./holes";
+import { blockOf, linesOf, parted } from "./layout";
+import { PhotoPicture } from "./PhotoPicture";
+import type { Pixels, Point } from "./pixels";
+import { PortCard } from "./PortCard";
+import { blockWith, guessCount, holds, shownUnits, snap, type Block } from "./search";
+import { soon, type Look } from "./work";
 
-const ORDERS: [Order, string][] = [
-  ["wechsel", "abwechselnd, oben zuerst"],
-  ["unten", "abwechselnd, unten zuerst"],
-  ["reihen", "Reihe für Reihe"],
-];
-const KINDS: [string, string][] = [
-  ["kupfer", "Kupfer"],
-  ["lwl", "LWL"],
-  ...Object.keys(PLUGS).map((plug): [string, string] => [`strom:${plug}`, `Strom ${plug}`]),
-  ["strom", "Strom, andere Form"],
-];
 const COLORS = 4;
-/** So groß muss ein neuer Block mindestens sein, als Anteil des Bildes */
-const FRAME_MIN = 0.01;
+/** Ein kürzerer Zug ist ein Klick; in Bildpunkten des Fotos */
+const DRAG_MIN = [24, 14] as const;
+/** Rahmen für die Tastatur, am Anfang in der Mitte */
+const START: [Point, Point] = [
+  [0.4, 0.3],
+  [0.6, 0.7],
+];
 
 const place = (hole: Hole) => ({
   left: `${hole.x * 100}%`,
@@ -46,454 +34,471 @@ const boxOf = ([a, b]: readonly [Point, Point]): Hole => ({
   w: Math.abs(a[0] - b[0]),
   h: Math.abs(a[1] - b[1]),
 });
+const inside = ([x, y]: Point): Point => [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))];
 
-function Marks({ holes, color }: { holes: readonly Hole[]; color: number }) {
-  return holes.map((hole, index) => (
-    <span
-      key={index}
-      className="photo-port"
-      data-color={color % COLORS}
-      style={place(hole)}
-      aria-hidden="true"
-    >
-      <span>{index + 1}</span>
-    </span>
-  ));
+/** Was gerade eingezeichnet wird */
+interface Setting {
+  form: PortForm;
+  /** Block, in den die Anschlüsse kommen; null: noch keiner */
+  target: number | null;
+  /** Rahmen mit zwei Griffen, für die Tastatur */
+  corners: [Point, Point] | null;
 }
 
-function KindSelect({
-  value,
-  about,
-  onChange,
-}: {
-  value: { kind: string; plug: Plug };
-  about?: string;
-  onChange: (value: { kind: string; plug: Plug }) => void;
-}) {
-  const key = kindKey(value);
-  return (
-    <Field label="Art">
-      {(control) => (
-        <select
-          {...control}
-          aria-label={about && `Art von ${about}`}
-          value={key}
-          onChange={(event) => onChange(fromKindKey(event.target.value))}
-        >
-          {KINDS.map(([kind, text]) => (
-            <option key={kind} value={kind}>
-              {text}
-            </option>
-          ))}
-          {/* Eigene Art aus einer Zeile, z. B. „Konsole“ */}
-          {!KINDS.some(([kind]) => kind === key) && <option value={key}>{groupName(value)}</option>}
-        </select>
-      )}
-    </Field>
-  );
+/** Zeichnung aus dem Foto; sie entsteht nach jeder Änderung neu, bis dahin bleibt die letzte */
+function useDrawing(wanted: boolean, blocks: readonly Block[], front: Pixels, make: () => Pixels) {
+  const [drawn, setDrawn] = useState<Pixels | null>(null);
+  const latest = useRef(make);
+  useEffect(() => {
+    latest.current = make;
+  });
+  useEffect(() => {
+    let current = true;
+    if (wanted) {
+      void soon().then(() => current && setDrawn(latest.current()));
+    }
+    return () => {
+      current = false;
+    };
+  }, [wanted, blocks, front]);
+  return wanted ? drawn : null;
 }
 
-/** Einen Anschluss umnummerieren oder vom Bild nehmen */
-function OnePort({
-  group,
-  number,
-  onNumber,
+/** Neue Anschlüsse in den gewählten Block oder als neuer; ab da kommen weitere dazu */
+function withPorts(
+  blocks: readonly Block[],
+  { form, target }: Setting,
+  holes: Hole[],
+  rows: number,
+  frame?: Hole,
+): { blocks: Block[]; id: number } {
+  const into = blocks.find((block) => block.id === target);
+  if (into) {
+    const all = [...into.holes, ...holes].slice(0, PORTS_MAX);
+    const next: Block = {
+      ...into,
+      holes: all,
+      rows: Math.max(into.rows, linesOf(all)),
+      order: "eigene",
+      frame: undefined,
+    };
+    return { blocks: blocks.map((block) => (block === into ? next : block)), id: into.id };
+  }
+  const { kind, plug } = form;
+  const order = frame ? "wechsel" : "eigene";
+  const block = blockWith({ kind, plug, rows, order, holes, frame });
+  return { blocks: [...blocks, block], id: block.id };
+}
+
+/** Was gewählt ist und was sich an den Blöcken ändert. Verschwindet dabei der gedrückte Knopf, geht
+ * der Fokus zur Überschrift. */
+function useEditing({
+  front,
+  units,
+  blocks,
+  asked,
+  onStop,
   onChange,
-}: {
-  group: HoleGroup;
-  /** ab 1 */
-  number: number;
-  onNumber: (number: number) => void;
-  onChange: (holes: Hole[]) => void;
-}) {
-  const [target, setTarget] = useState("");
-  const wanted = countOf(target, group.holes.length);
-  const swap = () => {
-    const holes = [...group.holes];
-    [holes[number - 1], holes[wanted! - 1]] = [holes[wanted! - 1]!, holes[number - 1]!];
-    onChange(holes);
-    onNumber(wanted!);
-    setTarget("");
+}: Pick<
+  ComponentProps<typeof PhotoPorts>,
+  "front" | "units" | "blocks" | "asked" | "onStop" | "onChange"
+>) {
+  const ratio = front.width / front.height;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const checking = blocks.find((block) => block.check)?.id ?? null;
+  const [picked, setPicked] = useState(checking);
+  const [number, setNumber] = useState<number | null>(null);
+  const [setting, setSetting] = useState<Setting | null>(null);
+  const [palette, setPalette] = useState(false);
+  // Nach „Übernehmen“ klappt auf, was noch zu prüfen ist
+  const shown = picked ?? (asked ? checking : null);
+
+  const pick = (id: number | null, port: number | null = null) => {
+    setPicked(id);
+    setNumber(port);
   };
-  return (
-    <div className="photo-port-edit">
-      <Field label="Anschluss" className="narrow">
-        {(control) => (
-          <select
-            {...control}
-            value={number}
-            onChange={(event) => onNumber(Number(event.target.value))}
-          >
-            {group.holes.map((_, index) => (
-              <option key={index} value={index + 1}>
-                {groupName(group)} {index + 1}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
-      <TextField label="Tauschen mit Nummer" numeric max={2} value={target} onChange={setTarget} />
-      <div className="actions">
-        <button
-          type="button"
-          className="button button-secondary"
-          disabled={wanted === undefined || wanted === number}
-          onClick={swap}
-        >
-          Tauschen
-        </button>
-        <button
-          type="button"
-          className="button button-secondary button-danger"
-          onClick={() => {
-            onNumber(Math.max(1, Math.min(number, group.holes.length - 1)));
-            onChange(group.holes.filter((_, index) => index !== number - 1));
-          }}
-        >
-          Vom Bild nehmen
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function GroupRow({
-  group,
-  index,
-  target,
-  rows,
-  onChange,
-  onRemove,
-}: {
-  group: HoleGroup;
-  index: number;
-  /** Zeile unter „Anschlüsse“, zu der er gehört */
-  target: PortRow | null;
-  /** Zeilen dieser Seite */
-  rows: readonly PortRow[];
-  onChange: (group: HoleGroup) => void;
-  onRemove: () => void;
-}) {
-  const about = `Block ${index + 1}`;
-  return (
-    <li>
-      <p className="photo-group-head">
-        <span className="photo-group-color" data-color={index % COLORS} aria-hidden="true" />
-        <strong>
-          {about}: {group.holes.length}-mal {groupName(group)}
-        </strong>
-      </p>
-      <KindSelect
-        value={group}
-        about={about}
-        onChange={(value) => onChange({ ...group, ...value, row: undefined })}
-      />
-      {group.rows === 2 && (
-        <Field label="Zählt">
-          {(control) => (
-            <select
-              {...control}
-              aria-label={`Zählweise von ${about}`}
-              value={group.order}
-              onChange={(event) => {
-                const order = event.target.value as Order;
-                onChange({ ...group, order, holes: inOrder(group.holes, order) });
-              }}
-            >
-              {ORDERS.map(([key, text]) => (
-                <option key={key} value={key}>
-                  {text}
-                </option>
-              ))}
-              {group.order === "eigene" && <option value="eigene">wie eingestellt</option>}
-            </select>
-          )}
-        </Field>
-      )}
-      <Field label="Gehört zu">
-        {(control) => (
-          <select
-            {...control}
-            aria-label={`Zeile von ${about}`}
-            value={target?.key ?? ""}
-            onChange={(event) =>
-              onChange({ ...group, row: event.target.value ? Number(event.target.value) : null })
-            }
-          >
-            <option value="">neue Zeile</option>
-            {rows.map((row) => (
-              <option key={row.key} value={row.key}>
-                {rowName(row)}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
-      <button
-        type="button"
-        className="button button-secondary"
-        aria-label={`${about} entfernen`}
-        onClick={onRemove}
-      >
-        Entfernen
-      </button>
-      {target && Number(target.count) !== group.holes.length && (
-        <p className="small photo-group-note">
-          Im Bild sind es {group.holes.length}, in der Zeile stehen {target.count || "keine"}.
-        </p>
-      )}
-    </li>
-  );
-}
-
-/** Neuer Block: Rahmen über zwei Ecken, gezogen, geklickt oder mit den Pfeiltasten */
-interface Adding {
-  corners: [Point, Point];
-  count: string;
-  rows: number;
-  kind: string;
-  plug: Plug;
-}
-const START: [Point, Point] = [
-  [0.3, 0.25],
-  [0.6, 0.75],
-];
-
-function AddForm({
-  value,
-  onChange,
-  onDone,
-  onCancel,
-}: {
-  value: Adding;
-  onChange: (value: Adding) => void;
-  onDone: () => void;
-  onCancel: () => void;
-}) {
-  const frame = boxOf(value.corners);
-  return (
-    <div className="photo-port-edit">
-      <p className="field-hint">
-        Zieh den Rahmen im Bild so, dass er alle gleichen Anschlüsse umschließt.
-      </p>
-      <TextField
-        label="Anzahl"
-        numeric
-        max={2}
-        value={value.count}
-        onChange={(count) => onChange({ ...value, count })}
-      />
-      <KindSelect value={value} onChange={(kind) => onChange({ ...value, ...kind })} />
-      <Field label="Reihen">
-        {(control) => (
-          <select
-            {...control}
-            value={value.rows}
-            onChange={(event) => onChange({ ...value, rows: Number(event.target.value) })}
-          >
-            <option value={1}>eine</option>
-            <option value={2}>zwei</option>
-          </select>
-        )}
-      </Field>
-      <div className="actions">
-        <button
-          type="button"
-          className="button button-secondary"
-          disabled={
-            countOf(value.count, PORTS_MAX) === undefined || Math.min(frame.w, frame.h) < FRAME_MIN
-          }
-          onClick={onDone}
-        >
-          Block übernehmen
-        </button>
-        <button type="button" className="button button-ghost" onClick={onCancel}>
-          Block verwerfen
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/** Anschlüsse auf dem Foto: welcher sitzt wo, und zu welcher Zeile gehören sie */
-export function PhotoPorts({
-  image,
-  side,
-  deviceKind,
-  groups,
-  rows,
-  onChange,
-  onRows,
-}: {
-  /** Adresse des Bildes */
-  image: string;
-  side: Side;
-  deviceKind: string;
-  groups: readonly HoleGroup[];
-  rows: readonly PortRow[];
-  onChange: (groups: HoleGroup[]) => void;
-  onRows: (rows: PortRow[]) => void;
-}) {
-  /** Breite zu Höhe des Bildes */
-  const [ratio, setRatio] = useState(10);
-  const [adding, setAdding] = useState<Adding | null>(null);
-  const [picked, setPicked] = useState<{ group: number; number: number } | null>(null);
-  const targets = targetsOf(groups, rows, side);
-  const change = (index: number, next: HoleGroup | null) =>
-    onChange(groups.flatMap((group, at) => (at !== index ? [group] : next ? [next] : [])));
-  const block = (value: Adding) =>
-    blockOf(boxOf(value.corners), countOf(value.count, PORTS_MAX) ?? 1, value.rows, ratio);
-  const corner = (index: number, point: Point) =>
-    setAdding(
-      (current) =>
-        current && {
-          ...current,
-          corners: current.corners.map((old, at) => (at === index ? point : old)) as [Point, Point],
-        },
-    );
-  const click = ([x, y]: Point) => {
-    if (adding) {
-      const far = adding.corners.map((point) => Math.hypot(point[0] - x, point[1] - y));
-      corner(far[0]! < far[1]! ? 0 : 1, [x, y]);
+  const begin = (form: PortForm, target: number | null = null) => {
+    setSetting({ form, target, corners: null });
+    setPalette(false);
+    pick(null);
+  };
+  const end = () => {
+    pick(setting?.target ?? null);
+    setSetting(null);
+    heading.current?.focus();
+  };
+  useEffect(() => {
+    onStop(setting ? end : null);
+    return () => onStop(null);
+  });
+  const add = (holes: Hole[], rows: number, frame?: Hole) => {
+    const next = withPorts(blocks, setting!, holes, rows, frame);
+    onChange(next.blocks);
+    return next.id;
+  };
+  const addFrame = (frame: Hole) => {
+    const { count, rows } = guessCount(front, shownUnits(front, units), frame, setting!.form);
+    const id = add(blockOf(frame, count, rows, ratio), rows, frame);
+    setSetting(null);
+    pick(id);
+    heading.current?.focus();
+  };
+  const addPort = (point: Point) => {
+    if (blocks.some((block) => block.holes.some((hole) => holds(hole, point)))) {
       return;
     }
-    groups.forEach((group, index) => {
-      const at = group.holes.findIndex(
-        (hole) => x >= hole.x && x <= hole.x + hole.w && y >= hole.y && y <= hole.y + hole.h,
-      );
-      if (at >= 0) {
-        setPicked({ group: index, number: at + 1 });
-      }
-    });
+    const id = add([snap(front, shownUnits(front, units), point, setting!.form)], 1);
+    setSetting({ ...setting!, target: id });
   };
-  const chosen = picked ? groups[picked.group] : undefined;
-  const selected = picked ? chosen?.holes[picked.number - 1] : undefined;
+  const change = (id: number, next: Partial<Block> | null) => {
+    onChange(
+      blocks.flatMap((block) => (block.id !== id ? [block] : next ? [{ ...block, ...next }] : [])),
+    );
+    if (next?.check === false) {
+      // Beantwortet: gleich weiter zum Nächsten, das noch zu prüfen ist
+      pick(blocks.find((block) => block.check && block.id !== id)?.id ?? id);
+      heading.current?.focus();
+    }
+    if (!next) {
+      pick(null);
+      heading.current?.focus();
+    }
+  };
+  const part = (id: number, at: readonly number[]) => {
+    onChange(
+      blocks.flatMap((block) =>
+        block.id === id
+          ? parted({ ...block, order: "eigene", frame: undefined }, at).map(blockWith)
+          : [block],
+      ),
+    );
+    pick(null);
+    heading.current?.focus();
+  };
+  return {
+    heading,
+    checking,
+    shown,
+    number,
+    setNumber,
+    setting,
+    setSetting,
+    palette,
+    setPalette,
+    pick,
+    begin,
+    end,
+    addFrame,
+    addPort,
+    change,
+    part,
+  };
+}
+
+/** Schritt „Anschlüsse“: das Bild mit Nummern, eine Karte je Art und das Einzeichnen */
+export function PhotoPorts({
+  front,
+  units,
+  blocks,
+  look,
+  canDraw,
+  drawing,
+  asked,
+  onStop,
+  onLook,
+  onChange,
+}: {
+  front: Pixels;
+  units: number;
+  blocks: Block[];
+  look: Look;
+  /** Aus dem gespeicherten Foto entsteht keine Zeichnung: Es ist vielleicht schon eine */
+  canDraw: boolean;
+  drawing: () => Pixels;
+  /** „Übernehmen“ wurde gedrückt, solange etwas zu prüfen ist */
+  asked: boolean;
+  /** meldet, womit Esc das Einzeichnen beendet; null: Es wird nichts eingezeichnet */
+  onStop: (end: (() => void) | null) => void;
+  onLook: (look: Look) => void;
+  onChange: (blocks: Block[]) => void;
+}) {
+  const ratio = front.width / front.height;
+  const editing = useEditing({ front, units, blocks, asked, onStop, onChange });
+  const { heading, checking, shown, number, setNumber, setting, setSetting } = editing;
+  const { palette, setPalette, pick, begin, end, addFrame, addPort, change, part } = editing;
+  const drawn = useDrawing(look === "zeichnung", blocks, front, drawing);
+  const target = blocks.find((block) => block.id === setting?.target);
   return (
-    <section className="photo-ports" aria-label="Anschlüsse auf dem Bild">
-      <p className="form-label">Anschlüsse auf dem Bild</p>
-      <p className="form-hint">
-        {groups.length > 0
-          ? "Die Nummern zeigen, welcher Anschluss wo sitzt. Klick auf einen, um seine Nummer zu ändern."
-          : "Noch keine. Füg sie als Block hinzu, oder lass das Bild ohne Anschlüsse."}
-      </p>
-      <div className="photo-stage" onClick={(event) => click(clickedAt(event))}>
-        <img
-          src={image}
-          alt=""
-          draggable={false}
-          onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) =>
-            setRatio(naturalWidth / Math.max(1, naturalHeight))
-          }
-        />
-        {groups.map((group, index) => (
-          <Marks key={index} holes={group.holes} color={index} />
-        ))}
-        {selected && !adding && (
-          <span className="photo-port-picked" style={place(selected)} aria-hidden="true" />
-        )}
-        {adding && (
-          <>
-            <span
-              className="photo-port-frame"
-              style={place(boxOf(adding.corners))}
-              aria-hidden="true"
-            />
-            <Marks holes={block(adding)} color={groups.length} />
-            {adding.corners.map((point, index) => (
-              <Handle
-                key={index}
-                label={index === 0 ? "Rahmen, erste Ecke" : "Rahmen, zweite Ecke"}
-                point={point}
-                low={index === 1}
-                step={[0.002, 0.01]}
-                onMove={(next) => corner(index, next)}
-              />
-            ))}
-          </>
+    <div className="photo-ports">
+      <div className="photo-ports-head">
+        <h3 ref={heading} tabIndex={-1}>
+          {setting
+            ? `${setting.form.name} einzeichnen`
+            : checking !== null
+              ? "Stimmt das so?"
+              : blocks.length > 0
+                ? "Anschlüsse im Bild"
+                : "Welche Anschlüsse sind zu sehen?"}
+        </h3>
+        {canDraw && (
+          <Segmented<Look>
+            compact
+            label="Darstellung"
+            value={look}
+            options={[
+              { value: "foto", label: "Foto" },
+              { value: "zeichnung", label: "Gezeichnet" },
+            ]}
+            onChange={onLook}
+          />
         )}
       </div>
-      {picked && chosen && selected && !adding && (
-        <OnePort
-          group={chosen}
-          number={picked.number}
-          onNumber={(number) => setPicked({ ...picked, number })}
-          onChange={(holes) =>
-            change(picked.group, holes.length > 0 ? { ...chosen, holes, order: "eigene" } : null)
-          }
-        />
-      )}
-      {groups.length > 0 && (
-        <ul className="photo-groups">
-          {groups.map((group, index) => (
-            <GroupRow
-              key={index}
-              group={group}
-              index={index}
-              target={targets[index] ?? null}
-              rows={rows.filter((row) => row.side === side)}
-              onChange={(next) => change(index, next)}
-              onRemove={() => {
-                setPicked(null);
-                change(index, null);
-              }}
-            />
-          ))}
-        </ul>
-      )}
-      {adding ? (
-        <AddForm
-          value={adding}
-          onChange={setAdding}
-          onCancel={() => setAdding(null)}
-          onDone={() => {
-            const { rows: lines, kind, plug } = adding;
-            onChange([
-              ...groups,
-              { holes: block(adding), rows: lines, kind, plug, order: "wechsel" },
-            ]);
-            setAdding(null);
-          }}
+      <Stage
+        pixels={drawn ?? front}
+        blocks={blocks}
+        picked={shown}
+        number={number}
+        setting={setting}
+        onPick={pick}
+        onPort={addPort}
+        onFrame={addFrame}
+        onCorners={(corners) => setSetting({ ...setting!, corners })}
+      />
+      {setting ? (
+        <SettingBar
+          setting={setting}
+          count={target?.holes.length ?? 0}
+          onFrame={() => setSetting({ ...setting, corners: START })}
+          onTake={() => addFrame(boxOf(setting.corners!))}
+          onDone={end}
         />
       ) : (
-        <div className="actions">
-          <button
-            type="button"
-            className="button button-secondary with-icon"
-            onClick={() => {
-              setPicked(null);
-              setAdding({
-                corners: START,
-                count: "8",
-                rows: 2,
-                ...fromKindKey(side === "hinten" ? "strom:C13" : "kupfer"),
-              });
-            }}
-          >
-            <Icon name="plus" small />
-            Block hinzufügen
-          </button>
-          {groups.length > 0 && !allEntered(groups, rows, side) && (
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => {
-                const next = enterGroups(groups, rows, side, deviceKind);
-                onRows(next.rows);
-                onChange(next.groups);
-              }}
-            >
-              Bei den Anschlüssen eintragen
-            </button>
+        <>
+          {blocks.length > 0 && (
+            <ul className="photo-cards">
+              {blocks.map((block, index) => (
+                <PortCard
+                  key={block.id}
+                  block={block}
+                  color={index % COLORS}
+                  open={shown === block.id}
+                  number={shown === block.id ? number : null}
+                  ratio={ratio}
+                  onToggle={() => pick(shown === block.id ? null : block.id)}
+                  onNumber={setNumber}
+                  onChange={(next) => change(block.id, next)}
+                  onMore={(form) => begin(form, block.id)}
+                  onPart={(at) => part(block.id, at)}
+                />
+              ))}
+            </ul>
           )}
-        </div>
+          {palette || blocks.length === 0 ? (
+            <section className="photo-palette" aria-label="Was willst du einzeichnen?">
+              <PortFormChoice onPick={begin} />
+              {blocks.length > 0 && (
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="button button-ghost"
+                    onClick={() => {
+                      setPalette(false);
+                      heading.current?.focus();
+                    }}
+                  >
+                    Doch nichts einzeichnen
+                  </button>
+                </div>
+              )}
+            </section>
+          ) : (
+            <div className="actions">
+              <button
+                type="button"
+                className="button button-secondary with-icon"
+                onClick={() => {
+                  setPalette(true);
+                  pick(null);
+                  heading.current?.focus();
+                }}
+              >
+                <Icon name="plus" small />
+                Weitere Anschlüsse einzeichnen
+              </button>
+            </div>
+          )}
+        </>
       )}
-      {groups.length > 0 && (
-        <p className="small" role="status">
-          {allEntered(groups, rows, side)
-            ? "Alle Blöcke stehen oben unter „Anschlüsse“."
-            : "Noch nicht alle Blöcke passen zu den Zeilen oben unter „Anschlüsse“. Nur passende werden mitgespeichert."}
-        </p>
+    </div>
+  );
+}
+
+/** Das Bild mit den Nummern. Beim Einzeichnen: Klick setzt einen Anschluss, Ziehen einen Rahmen */
+function Stage({
+  pixels,
+  blocks,
+  picked,
+  number,
+  setting,
+  onPick,
+  onPort,
+  onFrame,
+  onCorners,
+}: {
+  pixels: Pixels;
+  blocks: readonly Block[];
+  picked: number | null;
+  number: number | null;
+  setting: Setting | null;
+  onPick: (id: number, number: number) => void;
+  onPort: (point: Point) => void;
+  onFrame: (frame: Hole) => void;
+  onCorners: (corners: [Point, Point]) => void;
+}) {
+  const stage = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<[Point, Point] | null>(null);
+  const corners = setting?.corners;
+  const drawing = setting !== null && !corners;
+  const at = (event: PointerEvent<HTMLElement>) => inside(clickedAt(event));
+  const drop = (event: PointerEvent<HTMLElement>) => {
+    if (!drag) {
+      return;
+    }
+    setDrag(null);
+    const end = at(event);
+    const frame = boxOf([drag[0], end]);
+    const wide = frame.w * pixels.width > DRAG_MIN[0] && frame.h * pixels.height > DRAG_MIN[1];
+    if (wide) {
+      onFrame(frame);
+    } else {
+      onPort(end);
+    }
+  };
+  const click = (point: Point) => {
+    for (const block of blocks) {
+      const index = block.holes.findIndex((hole) => holds(hole, point));
+      if (index >= 0) {
+        onPick(block.id, index + 1);
+        return;
+      }
+    }
+  };
+  const frame = corners ?? drag;
+  const framing = Boolean(corners);
+  // Der Knopf „Rahmen mit Pfeiltasten setzen“ ist weg; weiter geht es an der ersten Ecke
+  useEffect(() => {
+    if (framing) {
+      stage.current?.querySelector("button")?.focus();
+    }
+  }, [framing]);
+  return (
+    <div
+      ref={stage}
+      className="photo-stage photo-ports-stage"
+      data-setting={drawing || undefined}
+      onClick={setting ? undefined : (event) => click(clickedAt(event))}
+      // Der Fokus bleibt beim Einzeichnen auf „Fertig“, statt mit dem Klick verloren zu gehen
+      onMouseDown={drawing ? (event) => event.preventDefault() : undefined}
+      onPointerDown={(event) => {
+        if (drawing && event.button === 0) {
+          event.currentTarget.setPointerCapture?.(event.pointerId);
+          setDrag([at(event), at(event)]);
+        }
+      }}
+      onPointerMove={(event) => drag && setDrag([drag[0], at(event)])}
+      onPointerUp={drop}
+      onPointerCancel={() => setDrag(null)}
+    >
+      <PhotoPicture pixels={pixels} label="Zugeschnittenes Foto" />
+      {blocks.map((block, index) =>
+        block.holes.map((hole, port) => (
+          <span
+            key={`${block.id}-${port}`}
+            className="photo-port"
+            data-color={index % COLORS}
+            data-faint={(picked !== null && picked !== block.id) || undefined}
+            data-picked={(picked === block.id && number === port + 1) || undefined}
+            style={place(hole)}
+            aria-hidden="true"
+          >
+            <span>{port + 1}</span>
+          </span>
+        )),
       )}
-    </section>
+      {frame && (
+        <span className="photo-port-frame" style={place(boxOf(frame))} aria-hidden="true" />
+      )}
+      {corners?.map((point, index) => (
+        <Handle
+          key={index}
+          label={index === 0 ? "Rahmen, erste Ecke" : "Rahmen, zweite Ecke"}
+          point={point}
+          low={index === 1}
+          step={[0.002, 0.01]}
+          onMove={(next) => onCorners(index === 0 ? [next, corners[1]] : [corners[0], next])}
+        />
+      ))}
+    </div>
+  );
+}
+
+function SettingBar({
+  setting: { form, corners },
+  count,
+  onFrame,
+  onTake,
+  onDone,
+}: {
+  setting: Setting;
+  /** schon gesetzte Anschlüsse */
+  count: number;
+  onFrame: () => void;
+  onTake: () => void;
+  onDone: () => void;
+}) {
+  const done = useRef<HTMLButtonElement>(null);
+  // Die Auswahl der Art ist gerade verschwunden
+  useEffect(() => done.current?.focus(), []);
+  const frame = corners && boxOf(corners);
+  return (
+    <div className="photo-setting">
+      <PortDrawing art={form.key} />
+      <p role="status">
+        {corners ? (
+          "Schieb die beiden Ecken so, dass der Rahmen alle gleichen Anschlüsse umschließt. Die Anzahl stellst du danach ein."
+        ) : (
+          <>
+            <strong>Klick im Bild auf jeden Anschluss.</strong> Sind es viele nebeneinander, zieh
+            einen Rahmen um alle.
+          </>
+        )}
+        {count > 0 && ` Auf dem Bild: ${count}.`}
+      </p>
+      <div className="actions">
+        {corners ? (
+          <button
+            key="nehmen"
+            type="button"
+            className="button button-primary"
+            disabled={!frame || Math.min(frame.w, frame.h) < 0.01}
+            onClick={onTake}
+          >
+            Rahmen nehmen
+          </button>
+        ) : (
+          <button key="rahmen" type="button" className="button button-secondary" onClick={onFrame}>
+            Rahmen mit Pfeiltasten setzen
+          </button>
+        )}
+        <button
+          ref={done}
+          type="button"
+          className={corners ? "button button-ghost" : "button button-primary"}
+          onClick={onDone}
+        >
+          {corners ? "Abbrechen" : "Fertig"}
+        </button>
+      </div>
+    </div>
   );
 }
