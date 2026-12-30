@@ -126,6 +126,17 @@ describe("Topologie in 3D", () => {
     expect(last().site).toBe("2");
   });
 
+  it("nennt am Zeiger, wie groß ein Gebäude ist, und was ein Klick auf einen Abschnitt tut", () => {
+    show(bigNet(2, 2, 20));
+    const area = screen.getByRole("region", { name: /^3D-Ansicht/ });
+    fake.hit = { site: "1" };
+    fireEvent.pointerMove(area, { pointerType: "mouse", buttons: 0 });
+    expect(screen.getByText(/^Gebäude 1, 3 Abschnitte, \d+ Geräte$/)).toBeInTheDocument();
+    fake.hit = { zone: "1-Abschnitt 1" };
+    fireEvent.pointerMove(area, { pointerType: "mouse", buttons: 0 });
+    expect(screen.getByText(/Abschnitt 1 hervorheben$/)).toBeInTheDocument();
+  });
+
   it("zeigt nie eine leere Ansicht: andere Etage, Ort nach dem Neuladen weg", () => {
     const { rerender } = show(bigNet(2, 2, 20));
     fireEvent.change(screen.getByLabelText("Etage"), { target: { value: "3" } });
