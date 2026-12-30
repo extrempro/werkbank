@@ -34,6 +34,7 @@ import {
   unitText,
 } from "./layout";
 import { ModelsPage } from "./ModelsPage";
+import { nextName } from "./naming";
 import { heOf } from "./parts";
 import { groupPoe, numbersText, numbersValid, poeSummary } from "./poe";
 import { portInput, portProblems, portRows } from "./PortRows";
@@ -819,36 +820,7 @@ describe("Raum mit Racks", () => {
     });
   });
 
-  it("legt auf einem freien Platz gleich ein Gerät an, wenn keins ohne Rack da ist", async () => {
-    const calls = serve({
-      "GET /api/racks/raum/5": roomData,
-      "GET /api/racks": racksData,
-      "GET /api/racks/geraete": devicesData,
-      "GET /api/racks/modelle": catalog,
-      "POST /api/racks/geraete": { id: 24 },
-    });
-    render(<RoomPage id={5} />);
-    fireEvent.click(await screen.findByRole("button", { name: /HE 4 bis 9 frei/ }));
-    fireEvent.click(await screen.findByRole("radio", { name: /Switch 24/ }));
-    const dialog = screen.getByRole("dialog");
-    expect(within(dialog).queryByText("Was baust du ein?")).toBeNull();
-    fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: "switch-01" } });
-    expect(await within(dialog).findByText("Frei für diese Größe: 1, 4 bis 9.")).toBeVisible();
-    expect(within(dialog).getByLabelText(/Unterste Höheneinheit/)).toHaveValue("4");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Gerät anlegen" }));
-    await waitFor(() => expect(sent(calls, "POST")).toBeDefined());
-    expect(sent(calls, "POST")?.body).toMatchObject({
-      name: "switch-01",
-      model_id: 61,
-      new_model: null,
-      hardware_id: null,
-      inventory: null,
-      place: { rack_id: 11, unit: 4, side: "vorn" },
-      area_id: 1,
-    });
-  });
-
-  describe("freier Platz mit Geräten ohne Rack", () => {
+  describe("freier Platz", () => {
     const loose: Device = {
       ...device,
       id: 30,
@@ -857,7 +829,11 @@ describe("Raum mit Racks", () => {
       place: null,
       hints: [],
     };
-    const start = async (devices: Device[], unit = /HE 4 bis 9 frei/) => {
+    const start = async (
+      devices: Device[] = [],
+      unit = /HE 4 bis 9 frei/,
+      more: Record<string, unknown> = {},
+    ) => {
       const calls = serve({
         "GET /api/racks/raum/5": roomData,
         "GET /api/racks": racksData,
@@ -865,13 +841,72 @@ describe("Raum mit Racks", () => {
         "GET /api/racks/modelle": catalog,
         "PUT /api/racks/geraete/30/platz": { id: 30 },
         "POST /api/racks/geraete": { id: 24 },
+        ...more,
       });
       render(<RoomPage id={5} />);
       fireEvent.click(await screen.findByRole("button", { name: unit }));
-      await screen.findByText("Was baust du ein?");
-      const dialog = screen.getByRole("dialog", { name: "Gerät einbauen" });
+      await screen.findByLabelText("Was kommt hier rein?");
+      const dialog = screen.getByRole("dialog", { name: "In Rack A1 einbauen" });
+      await within(dialog).findByRole("region", { name: "Rack A1" });
       return { calls, dialog };
     };
+    const search = (dialog: HTMLElement, text: string) => {
+      const field = within(dialog).getByLabelText("Was kommt hier rein?");
+      fireEvent.change(field, { target: { value: text } });
+      return field;
+    };
+    const click = (dialog: HTMLElement, name: string | RegExp) =>
+      fireEvent.click(within(dialog).getByRole("button", { name }));
+    const unitOf = (dialog: HTMLElement) => within(dialog).getByLabelText(/Unterste Höheneinheit/);
+    const way = (dialog: HTMLElement, name: string) =>
+      within(within(dialog).getByRole("region", { name }));
+
+    it("legt ein Gerät nach Modell an: Platz, Bereich und Rack stehen schon fest", async () => {
+      const { calls, dialog } = await start();
+      expect(within(dialog).queryByRole("button", { name: "Einbauen" })).toBeNull();
+      click(dialog, /^Switch 24/);
+      expect(within(dialog).getByText(/^Neues Gerät · /)).toBeVisible();
+      expect(within(dialog).queryByLabelText(/^Rack/, { selector: "input" })).toBeNull();
+      click(dialog, "Einbauen");
+      expect(
+        (await within(dialog).findAllByText("Gib dem Gerät einen Namen.")).length,
+      ).toBeGreaterThan(0);
+      expect(sent(calls, "POST")).toBeUndefined();
+      fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: "switch-01" } });
+      expect(unitOf(dialog)).toHaveValue("4");
+      expect(within(dialog).getByText("keine Rolle · Bereich Haustechnik")).toBeVisible();
+      click(dialog, "Einbauen");
+      expect(await screen.findByText("switch-01 ist in Rack A1 eingebaut.")).toBeVisible();
+      expect(sent(calls, "POST")?.body).toMatchObject({
+        name: "switch-01",
+        model_id: 61,
+        new_model: null,
+        hardware_id: null,
+        inventory: null,
+        place: { rack_id: 11, unit: 4, side: "vorn" },
+        area_id: 1,
+      });
+    });
+
+    it("schlägt den nächsten Namen vor und bleibt für noch eins davon offen", async () => {
+      const model = catalog.models.find((entry) => entry.id === 61)!;
+      const like = { ...loose, model: model.name, kind: model.kind };
+      const { calls, dialog } = await start([like], /HE 4 bis 9 frei/);
+      click(dialog, /^Switch 24/);
+      expect(within(dialog).getByLabelText(/^Name/)).toHaveValue("switch-06");
+      fireEvent.change(unitOf(dialog), { target: { value: "8" } });
+      fireEvent.change(within(dialog).getByLabelText(/^Seriennummer/), {
+        target: { value: "BSP-1" },
+      });
+      click(dialog, "Einbauen, noch eins davon");
+      expect(await screen.findByText("switch-06 ist eingebaut.")).toBeVisible();
+      expect(sent(calls, "POST")?.body).toMatchObject({ name: "switch-06", serial: "BSP-1" });
+      // Dasselbe Modell, gleich darunter; die Seriennummer gehört nur zum ersten
+      const again = screen.getByRole("dialog");
+      await waitFor(() => expect(unitOf(again)).toHaveValue("7"));
+      expect(within(again).getByText(/^Neues Gerät · /)).toBeVisible();
+      expect(within(again).getByLabelText(/^Seriennummer/)).toHaveValue("");
+    });
 
     it("baut ein vorhandenes ein und bietet nur eigene ohne Rack an", async () => {
       const { calls, dialog } = await start([
@@ -879,15 +914,12 @@ describe("Raum mit Racks", () => {
         { ...loose, id: 31, name: "fremd-01", can_edit: false },
         loose,
       ]);
-      expect(within(dialog).queryByRole("radio", { name: /server-01|fremd-01/ })).toBeNull();
-      fireEvent.click(within(dialog).getByRole("button", { name: "Einbauen" }));
-      expect((await within(dialog).findAllByText("Wähl ein Gerät.")).length).toBeGreaterThan(0);
-      expect(sent(calls, "PUT")).toBeUndefined();
-      fireEvent.click(within(dialog).getByRole("radio", { name: /switch-05/ }));
-      await waitFor(() =>
-        expect(within(dialog).getByLabelText(/Unterste Höheneinheit/)).toHaveValue("4"),
-      );
-      fireEvent.click(within(dialog).getByRole("button", { name: "Einbauen" }));
+      const known = way(dialog, "Vorhandenes Gerät einbauen");
+      expect(known.getAllByRole("button")).toHaveLength(1);
+      click(dialog, /^switch-05/);
+      expect(unitOf(dialog)).toHaveValue("4");
+      expect(within(dialog).queryByText("Weitere Angaben")).toBeNull();
+      click(dialog, "Einbauen");
       expect(await screen.findByText("switch-05 ist in Rack A1 eingebaut.")).toBeVisible();
       expect(sent(calls, "PUT")?.path).toBe("/api/racks/geraete/30/platz");
       expect(sent(calls, "PUT")?.body).toMatchObject({
@@ -897,59 +929,110 @@ describe("Raum mit Racks", () => {
       });
     });
 
-    it("schlägt nach dem Wechsel der Seite neu vor und fragt nicht grundlos nach", async () => {
+    it("findet Geräte aus dem IT-Bestand samt Modell", async () => {
+      const { calls, dialog } = await start([], /HE 4 bis 9 frei/, {
+        "GET /api/racks/auswahl/hardware?q=BSP-3": [
+          { id: 77, label: "nas-01", detail: "Seriennummer BSP-3", model_id: 61 },
+        ],
+      });
+      search(dialog, "BSP-3");
+      expect(within(dialog).getByText("IT-Bestand wird durchsucht …")).toBeVisible();
+      fireEvent.click(await within(dialog).findByRole("button", { name: /^nas-01/ }));
+      expect(within(dialog).getByLabelText(/^Name/)).toHaveValue("nas-01");
+      expect(within(dialog).queryByLabelText(/^Seriennummer/)).toBeNull();
+      click(dialog, "Einbauen");
+      await waitFor(() => expect(sent(calls, "POST")).toBeDefined());
+      expect(sent(calls, "POST")?.body).toMatchObject({
+        name: "nas-01",
+        model_id: 61,
+        hardware_id: 77,
+        inventory: null,
+        serial: "",
+      });
+    });
+
+    it("legt ein neues Modell mit dem gesuchten Namen an, auch per Enter", async () => {
+      const { calls, dialog } = await start();
+      const fresh = way(dialog, "Neues Gerät anlegen");
+      expect(fresh.getByRole("button", { name: "Neues Modell" })).toBeVisible();
+      const field = search(dialog, "Quantum 9");
+      expect(fresh.queryByRole("button", { name: "Neues Modell" })).toBeNull();
+      // Solange der IT-Bestand noch antworten kann, tut Enter nichts
+      fireEvent.keyDown(field, { key: "Enter" });
+      expect(within(dialog).queryByLabelText(/^Name/)).toBeNull();
+      expect(
+        await within(dialog).findByText("Kein vorhandenes Gerät zu „Quantum 9“."),
+      ).toBeVisible();
+      expect(fresh.getByRole("button", { name: "Modell „Quantum 9“ anlegen" })).toBeVisible();
+      fireEvent.keyDown(field, { key: "Enter" });
+      expect(within(dialog).getByLabelText(/^Name des Modells/)).toHaveValue("Quantum 9");
+      fireEvent.change(within(dialog).getByLabelText(/^Name des Geräts/), {
+        target: { value: "q-01" },
+      });
+      click(dialog, "Einbauen");
+      await waitFor(() => expect(sent(calls, "POST")).toBeDefined());
+      expect(sent(calls, "POST")?.body).toMatchObject({
+        name: "q-01",
+        model_id: null,
+        new_model: { name: "Quantum 9" },
+      });
+    });
+
+    it("sagt, wenn sich der IT-Bestand nicht durchsuchen lässt", async () => {
+      const { dialog } = await start();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() => Promise.resolve(new Response("{}", { status: 500 }))),
+      );
+      search(dialog, "switch");
+      expect(
+        await within(dialog).findByText("Der IT-Bestand ließ sich nicht durchsuchen."),
+      ).toBeVisible();
+      expect(within(dialog).getByRole("button", { name: /^Switch 24/ })).toBeEnabled();
+    });
+
+    it("schlägt nach dem Wechsel der Seite neu vor", async () => {
       const { dialog } = await start([{ ...loose, half_depth: true }], /HE 10 frei, hinten PF-1/);
-      const unit = () => within(dialog).getByLabelText(/Unterste Höheneinheit/);
-      fireEvent.click(within(dialog).getByRole("radio", { name: /switch-05/ }));
-      await waitFor(() => expect(unit()).toHaveValue("10"));
-      fireEvent.click(within(dialog).getByRole("button", { name: "vorhandenes Gerät" }));
-      expect(screen.queryByRole("button", { name: "Verlassen" })).toBeNull();
-      fireEvent.click(within(dialog).getByRole("button", { name: "hinten" }));
-      await waitFor(() => expect(unit()).toHaveValue("9"));
+      click(dialog, /^switch-05/);
+      expect(unitOf(dialog)).toHaveValue("10");
+      click(dialog, "hinten");
+      await waitFor(() => expect(unitOf(dialog)).toHaveValue("9"));
     });
 
     it("nimmt den nächsten Platz, wenn es am angetippten zu eng ist", async () => {
       const { dialog } = await start([{ ...loose, units: 3 }], /HE 1 frei/);
-      fireEvent.click(within(dialog).getByRole("radio", { name: /switch-05/ }));
-      await waitFor(() =>
-        expect(within(dialog).getByLabelText(/Unterste Höheneinheit/)).toHaveValue("4"),
-      );
+      click(dialog, /^switch-05/);
+      expect(unitOf(dialog)).toHaveValue("4");
     });
 
     it("zeigt das Rack daneben und nimmt den angeklickten Platz", async () => {
       const { calls, dialog } = await start([{ ...loose, units: 2 }]);
-      const pick = await within(dialog).findByRole("region", { name: "Rack A1" });
-      expect(within(pick).getByRole("list")).toHaveTextContent("server-01");
-      expect(pick.querySelector("[data-platz]")).toBeNull();
-      fireEvent.click(within(dialog).getByRole("radio", { name: /switch-05/ }));
+      const pick = () => within(dialog).getByRole("region", { name: "Rack A1" });
+      expect(within(pick()).getByRole("list")).toHaveTextContent("server-01");
+      // Schon vor der Wahl lässt sich die Stelle ändern
+      expect(pick().querySelector(".rack-target")).toHaveTextContent("hierHE 4");
+      fireEvent.click(pick().querySelector('[data-platz="6"]')!);
+      click(dialog, /^switch-05/);
+      expect(unitOf(dialog)).toHaveValue("6");
       // HE 2 und 3 sind belegt, HE 1 allein ist zu niedrig
-      await waitFor(() => expect(pick.querySelectorAll("[data-platz]")).toHaveLength(6));
-      expect(pick.querySelector('[data-platz="1"]')).toBeNull();
-      const top = pick.querySelector('[data-platz="9"]')!;
+      await waitFor(() => expect(pick().querySelectorAll("[data-platz]")).toHaveLength(6));
+      expect(pick().querySelector('[data-platz="1"]')).toBeNull();
+      const top = pick().querySelector('[data-platz="9"]')!;
       fireEvent.mouseEnter(top);
-      expect(pick.querySelector(".rack-pick-hover")).toHaveTextContent("HE 8 bis 9");
+      expect(pick().querySelector(".rack-pick-hover")).toHaveTextContent("HE 8 bis 9");
       fireEvent.click(top);
-      expect(within(dialog).getByLabelText(/Unterste Höheneinheit/)).toHaveValue("8");
-      expect(pick.querySelector(".rack-target")).toHaveTextContent("switch-05HE 8 bis 9");
-      fireEvent.click(within(dialog).getByRole("button", { name: "Einbauen" }));
+      expect(unitOf(dialog)).toHaveValue("8");
+      expect(pick().querySelector(".rack-target")).toHaveTextContent("switch-05HE 8 bis 9");
+      click(dialog, "Einbauen");
       await waitFor(() =>
         expect(sent(calls, "PUT")?.body).toMatchObject({ place: { rack_id: 11, unit: 8 } }),
       );
     });
 
-    it("behält den Platz, der vor der Wahl des Geräts eingetragen ist", async () => {
-      const { dialog } = await start([loose]);
-      const unit = within(dialog).getByLabelText(/Unterste Höheneinheit/);
-      expect(unit).toHaveValue("4");
-      fireEvent.change(unit, { target: { value: "7" } });
-      fireEvent.click(within(dialog).getByRole("radio", { name: /switch-05/ }));
-      expect(within(dialog).getByLabelText(/Unterste Höheneinheit/)).toHaveValue("7");
-    });
-
     it("macht Platz für halbe Höheneinheiten", async () => {
       const { dialog } = await start([{ ...loose, units: 0.5 }]);
-      fireEvent.click(within(dialog).getByRole("radio", { name: /switch-05/ }));
-      const pick = await within(dialog).findByRole("region", { name: "Rack A1" });
+      click(dialog, /^switch-05/);
+      const pick = within(dialog).getByRole("region", { name: "Rack A1" });
       await waitFor(() => expect(pick.querySelector(".rack-target")).not.toBeNull());
       const rows = [...pick.querySelectorAll<HTMLElement>(".rack-units, .rack-slots")].map(
         (part) => part.style.gridTemplateRows,
@@ -973,25 +1056,65 @@ describe("Raum mit Racks", () => {
       expect(screen.getByLabelText(/Unterste Höheneinheit/)).toBeVisible();
     });
 
-    it("kennzeichnet, was nicht mehr ins Rack passt", async () => {
+    it("sperrt, was nicht mehr ins Rack passt", async () => {
       const { dialog } = await start([loose, { ...loose, id: 32, name: "gross-01", units: 8 }]);
-      const fits = within(dialog).getByRole("radio", { name: /switch-05/ });
-      const big = within(dialog).getByRole("radio", { name: /gross-01/ });
-      expect(big.closest("label")).toHaveTextContent("passt nicht in Rack A1");
-      expect(fits.closest("label")).not.toHaveTextContent("passt nicht");
+      const big = within(dialog).getByRole("button", { name: /^gross-01/ });
+      expect(big).toBeDisabled();
+      expect(big).toHaveTextContent("passt nicht in Rack A1");
+      expect(within(dialog).getByRole("button", { name: /^switch-05/ })).toBeEnabled();
     });
 
-    it("wechselt zum Anlegen und zurück", async () => {
+    it("geht zur Suche zurück und behält den eingetragenen Namen", async () => {
       const { dialog } = await start([loose]);
-      fireEvent.click(within(dialog).getByRole("button", { name: "neues Gerät" }));
-      const back = await screen.findByRole("button", { name: "vorhandenes Gerät" });
-      expect(screen.getByRole("dialog", { name: "Gerät anlegen" })).toBeInTheDocument();
-      // Eingetragenes geht nicht ohne Nachfrage verloren
-      fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "switch-09" } });
-      fireEvent.click(back);
-      fireEvent.click(await screen.findByRole("button", { name: "Verlassen" }));
-      expect(await screen.findByRole("dialog", { name: "Gerät einbauen" })).toBeInTheDocument();
+      click(dialog, /^Switch 24/);
+      fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: "core-01" } });
+      click(dialog, "Andere Wahl");
+      click(dialog, "Neues Modell");
+      expect(within(dialog).getByLabelText(/^Name des Geräts/)).toHaveValue("core-01");
     });
+  });
+});
+
+describe("nextName", () => {
+  const at = (rack_id: number, rackName: string) => ({ ...device.place!, rack_id, rack: rackName });
+  const named = (
+    id: number,
+    name: string,
+    place: Device["place"],
+    model = "PF",
+    kind = "patchfeld",
+  ) => ({
+    ...device,
+    id,
+    name,
+    place,
+    model,
+    kind,
+  });
+  const field = { name: "PF", kind: "patchfeld" };
+  const a1 = { id: 1, name: "A1" };
+
+  it("zählt in diesem Rack weiter, lässt vergebene Nummern aus und behält Nullen", () => {
+    const devices = [
+      named(1, "PF-A1-01", at(1, "A1")),
+      named(2, "PF-A1-02", at(1, "A1")),
+      named(3, "pf-a1-09", null, "anderes"),
+      named(4, "PF-B1-05", at(2, "B1")),
+    ];
+    expect(nextName(field, devices, a1)).toBe("PF-A1-10");
+  });
+
+  it("beginnt neu, wenn der Name eines anderen Racks darin steht", () => {
+    const devices = [named(1, "PF-B1-04", at(2, "B1"))];
+    expect(nextName(field, devices, a1)).toBe("PF-A1-01");
+    // „1“ steckt nur zufällig in „X100-“
+    expect(nextName(field, [named(1, "X100-04", at(2, "1"))], a1)).toBe("X100-05");
+  });
+
+  it("richtet sich sonst nach der Art in diesem Rack und schlägt ohne Vorbild nichts vor", () => {
+    const devices = [named(1, "patch7", at(1, "A1"), "Alt"), named(2, "ohne Nummer", null)];
+    expect(nextName(field, devices, a1)).toBe("patch8");
+    expect(nextName({ name: "Neu", kind: "server" }, devices, a1)).toBe("");
   });
 });
 

@@ -640,23 +640,13 @@ export function RoomPage({ id }: { id: number }) {
       )}
       {data.can_create && selected === "geraet" && preset && (
         <PlaceForm
-          key={`platz-${created.round}`}
-          preset={created.round > 0 ? { ...preset, unit: undefined } : preset}
-          view={data.racks.find((entry) => entry.rack.id === preset.rack) ?? null}
-          notice={created.notice}
-          onCancel={close}
-          onCreated={deviceCreated}
-          onMounted={(mounted, target) => {
-            const seat = data.racks.find((entry) => entry.rack.id === target);
-            if (seat) {
-              showDevice(mounted.id, `${mounted.name} ist in Rack ${seat.rack.name} eingebaut.`);
-            } else {
-              // Im Fenster ein Rack in einem anderen Raum gewählt
-              close();
-              setMessage({ kind: "status", text: `${mounted.name} ist eingebaut.` });
-            }
+          preset={preset}
+          onChanged={reload}
+          onDone={(shownId, text) => {
+            showDevice(shownId, text);
             reload();
           }}
+          onCancel={close}
         />
       )}
       {data.can_create && selected === "geraet" && !preset && (
