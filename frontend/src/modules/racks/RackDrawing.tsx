@@ -162,6 +162,7 @@ export function RackDrawing({
                   data-passiv={!device.active || undefined}
                   data-rueckseite={back || undefined}
                   data-foto={photo ? true : undefined}
+                  data-langer-name={(names && needsRoom(device.name, 0)) || undefined}
                   data-medium={device.media.join("-") || undefined}
                   data-stack={(stack !== null && device.stack?.id === stack) || undefined}
                   data-gezogen={drag?.device.id === device.id || undefined}

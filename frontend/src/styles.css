@@ -34248,7 +34248,7 @@ tr[data-art="uebergeordnet"] > th {
   }
 }
 
-/* Im schmalen Rack mit langen Namen geht der Name vor: Schild als Kürzel, Art nur vorgelesen */
+/* Im schmalen Rack mit langen Namen geht der Name vor: Schild als Kürzel, Art neben langen Namen nur vorgelesen */
 @container (max-width: 420px) {
   .rack-slots[data-lange-namen] .rack-device {
     position: relative;
@@ -34267,7 +34267,8 @@ tr[data-art="uebergeordnet"] > th {
     display: inline;
   }
 
-  .rack-slots[data-lange-namen] :is(.rack-medium-long, .rack-device-kind) {
+  .rack-slots[data-lange-namen] .rack-medium-long,
+  .rack-slots li[data-langer-name] .rack-device-kind {
     position: absolute;
     width: 1px;
     height: 1px;
