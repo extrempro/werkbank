@@ -20,6 +20,43 @@ export async function post(page: Page, path: string, data: unknown) {
   expect(response.ok(), `${path}: ${response.status()}`).toBe(true);
 }
 
+/**
+ * Rack-Gerät anlegen, mit einer zuständigen Abteilung, sobald es eine gibt. Andere Tests legen
+ * nebenher Abteilungen an: Kommt die erste genau dazwischen, gilt der zweite Versuch.
+ */
+export async function postDevice(
+  page: Page,
+  data: Record<string, unknown>,
+): Promise<{ id: number }> {
+  const known = async () =>
+    (
+      (await (await page.request.get("/api/racks")).json()) as {
+        departments: Named[];
+      }
+    ).departments;
+  const send = async () => {
+    let departments = await known();
+    if (!departments.length) {
+      // Ohne Recht im IT-Bestand bleibt es dabei, dann ist sie auch nicht nötig
+      await page.request.post("/api/inventory/departments", {
+        headers,
+        data: { name: "Abteilung für Geräte" },
+      });
+      departments = await known();
+    }
+    return page.request.post("/api/racks/geraete", {
+      headers,
+      data: { department_id: departments[0]?.id ?? null, ...data },
+    });
+  };
+  let response = await send();
+  if (response.status() === 422) {
+    response = await send();
+  }
+  expect(response.ok(), `Gerät: ${await response.text()}`).toBe(true);
+  return (await response.json()) as { id: number };
+}
+
 /** Reste eines früheren Laufs entfernen: feste Leitungen, Geräte, Racks (je Profil eigene Namen). */
 export async function cleanUp(page: Page, tag: string) {
   const runs = (await (

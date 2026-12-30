@@ -4,7 +4,7 @@ import {
   expectNoA11yViolations,
   loginAs,
 } from "./helpers";
-import { cleanUp, headers, ownRoom, type Named } from "./raeume";
+import { cleanUp, headers, ownRoom, type Named, postDevice } from "./raeume";
 import { test } from "./shared";
 
 // Modelle bleiben nach dem Test stehen: „Server, 2 HE“ gibt es darum hier nicht (racks.spec.ts).
@@ -46,7 +46,7 @@ async function powered(
     await page.request.get("/api/racks/modelle")
   ).json()) as { models: Named[] };
   const known = models.find((entry) => entry.name === model);
-  const { id } = await send(page, "post", "/api/racks/geraete", {
+  const { id } = await postDevice(page, {
     name,
     ...(known
       ? { model_id: known.id }

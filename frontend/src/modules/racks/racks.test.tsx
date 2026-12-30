@@ -843,6 +843,11 @@ describe("Raum mit Racks", () => {
   });
 
   describe("freier Platz", () => {
+    // Am Bereich steht die Abteilung, die ein neues Gerät braucht
+    const withDepartment = {
+      ...racksData,
+      own_areas: [{ ...area, member: true, department_id: 3 }],
+    };
     const loose: Device = {
       ...device,
       id: 30,
@@ -858,7 +863,7 @@ describe("Raum mit Racks", () => {
     ) => {
       const calls = serve({
         "GET /api/racks/raum/5": roomData,
-        "GET /api/racks": racksData,
+        "GET /api/racks": withDepartment,
         "GET /api/racks/geraete": { ...devicesData, devices },
         "GET /api/racks/modelle": catalog,
         "PUT /api/racks/geraete/30/platz": { id: 30 },
@@ -896,7 +901,9 @@ describe("Raum mit Racks", () => {
       expect(sent(calls, "POST")).toBeUndefined();
       fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: "switch-01" } });
       expect(unitOf(dialog)).toHaveValue("4");
-      expect(within(dialog).getByText("keine Rolle · Bereich Haustechnik")).toBeVisible();
+      expect(
+        within(dialog).getByText("keine Rolle · Bereich Haustechnik · zuständig Abteilung A"),
+      ).toBeVisible();
       click(dialog, "Einbauen");
       expect(await screen.findByText("switch-01 ist in Rack A1 eingebaut.")).toBeVisible();
       expect(sent(calls, "POST")?.body).toMatchObject({
@@ -907,7 +914,24 @@ describe("Raum mit Racks", () => {
         inventory: null,
         place: { rack_id: 11, unit: 4, side: "vorn" },
         area_id: 1,
+        department_id: 3,
       });
+    });
+
+    it("verlangt die Abteilung, wenn am Bereich keine steht", async () => {
+      const { calls, dialog } = await start([], /HE 4 bis 9 frei/, { "GET /api/racks": racksData });
+      click(dialog, /^Switch 24/);
+      // Was fehlt, ist gleich zu sehen und nicht zugeklappt
+      const choice = within(dialog).getByRole("group", { name: /^Zuständige Abteilung/ });
+      expect(choice).toBeVisible();
+      expect(within(choice).queryByRole("radio", { name: "keine Abteilung" })).toBeNull();
+      fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: "switch-01" } });
+      click(dialog, "Einbauen");
+      expect(within(dialog).getAllByText("Wähl eine Abteilung.").length).toBeGreaterThan(0);
+      expect(sent(calls, "POST")).toBeUndefined();
+      fireEvent.click(within(choice).getByRole("radio", { name: "Abteilung B" }));
+      click(dialog, "Einbauen");
+      await waitFor(() => expect(sent(calls, "POST")?.body).toMatchObject({ department_id: 4 }));
     });
 
     it("schlägt den nächsten Namen vor und bleibt für noch eins davon offen", async () => {
@@ -1308,6 +1332,40 @@ describe("Pflicht zum Bereich", () => {
     fireEvent.click(pick(/noch nicht einbauen/));
     fireEvent.click(pick(/Rack A1/));
     expect(pick("IT").checked && pick(second).checked).toBe(true);
+  });
+
+  it("wählt an einem älteren Gerät ohne Abteilung die des Bereichs vor", async () => {
+    const calls = serve({
+      "GET /api/racks/geraete/21": { ...detail, device: { ...device, responsible: null } },
+      "GET /api/racks": more,
+      "GET /api/racks/modelle": catalog,
+      "PUT /api/racks/geraete/21": detail,
+    });
+    render(<DevicePage id={21} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByRole("radio", { name: "Abteilung A" })).toBeChecked();
+    expect(dialog.getByText(/Vorausgewählt, weil sie am Bereich „Haustechnik“/)).toBeVisible();
+    fireEvent.click(dialog.getByRole("button", { name: "Änderungen speichern" }));
+    await waitFor(() => expect(sent(calls, "PUT")?.body).toMatchObject({ department_id: 3 }));
+  });
+
+  it("lässt eine eingetragene Abteilung beim Bearbeiten stehen", async () => {
+    serve({
+      "GET /api/racks/geraete/21": {
+        ...detail,
+        device: {
+          ...device,
+          responsible: { ...rack.responsible, department: { id: 4, name: "Abteilung B" } },
+        },
+      },
+      "GET /api/racks": more,
+      "GET /api/racks/modelle": catalog,
+    });
+    render(<DevicePage id={21} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByRole("radio", { name: "Abteilung B" })).toBeChecked();
   });
 
   it("öffnet die Liste mit dem Filter „Ohne Bereich“ aus der Adresse", async () => {
@@ -1784,6 +1842,9 @@ describe("Rolle der Rack-Geräte", () => {
     fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
     const dialog = await screen.findByRole("dialog");
     const what = within(dialog).getByLabelText(/^Was ändern/);
+    // Die Abteilung lässt sich ändern, aber nicht austragen
+    expect(within(what).getByRole("option", { name: "Zuständige Abteilung" })).toBeInTheDocument();
+    expect(within(what).queryByRole("option", { name: "Zuständige austragen" })).toBeNull();
     fireEvent.change(what, { target: { value: "rolle" } });
     fireEvent.click(within(dialog).getByRole("radio", { name: "Core-Switch" }));
     await waitFor(() =>

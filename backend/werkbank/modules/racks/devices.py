@@ -49,6 +49,7 @@ from werkbank.modules.network.responsible import (
     ResponsibleOut,
     assign_department,
     check_department,
+    require_department,
     responsible_cell,
     responsible_text,
 )
@@ -892,7 +893,7 @@ def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep)
     maintainer(db, user)
     lock_racks(db)
     check_area(db, rack_access(db, user), body.area_id)
-    check_department(db, body.department_id)
+    require_department(db, body.department_id)
     role_id = _role_for(db, request, user, body, None)
     if body.new_model is not None:
         model = new_model(db, user, request_ip(request), body.new_model)
@@ -1005,6 +1006,15 @@ def preview_model(device_id: DbId, model_id: DbId, user: Reader, db: DbDep) -> M
 def update_device(
     request: Request, device_id: DbId, body: DeviceIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
+    own_device(db, user, device_id)
+    require_department(db, body.department_id)
+    return change_device(request, device_id, body, user, db)
+
+
+def change_device(
+    request: Request, device_id: int, body: DeviceIn, user: CurrentUser, db: Session
+) -> dict[str, int]:
+    """Auch für den Import: Dort behalten vorhandene Geräte ihre Abteilung, auch keine."""
     row, access = own_device(db, user, device_id)
     if body.area_id is None or body.area_id != row.area_id:
         check_area(db, access, body.area_id)

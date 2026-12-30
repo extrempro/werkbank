@@ -1091,8 +1091,9 @@ def test_department_is_responsible(world: World) -> None:
     preview = world.send("post", "/geraete/bulk/preview", bulk)["samples"][0]
     assert (preview["before"], preview["after"]) == (f"{PREFIX} A", f"{PREFIX} B")
     assert world.send("post", "/geraete/bulk/apply", bulk)["affected"] == 1
-    assert world.send("post", "/geraete/bulk/apply", {**bulk, "value": None})["affected"] == 1
-    assert world.send("get", "/geraete")["devices"][0]["responsible"] is None
+    # Am Rack lässt sie sich austragen, am Gerät ist sie Pflicht
+    off = {"ids": [rack], "action": "abteilung", "value": None}
+    assert world.send("post", "/bulk/apply", off)["affected"] == 1
     body = {"room_id": world.rooms["Server"], "name": "X", "units": 1}
     world.send("post", "/rack", {**body, "department_id": 2_000_000_000}, 422)
     # Eine vor dem Update geöffnete Seite nimmt die Abteilung nicht unbemerkt heraus
@@ -1104,6 +1105,36 @@ def test_department_is_responsible(world: World) -> None:
     name = {"name": f"{PREFIX} Straße"}
     world.send("post", "/api/inventory/departments", name, 201)
     world.send("post", "/api/inventory/departments", name, 409)
+
+
+@pytest.mark.db
+def test_devices_need_a_department(world: World) -> None:
+    world.login(EDITOR)
+    # Ohne Abteilungen in den Stammdaten gibt es nichts zu wählen
+    old = world.device("ALT-1")
+    department = InventoryDepartment(name=f"{PREFIX} A")
+    world.db.add(department)
+    world.db.commit()
+    row = world.db.get_one(RackDevice, old)
+    assert row.department_id is None
+    model = world.db.scalars(select(RackModel.id).where(RackModel.name == row.model)).one()
+    new = {"name": "NEU-1", "model_id": model}
+    problem = world.send("post", "/geraete", new, 422)
+    assert "zuständige Abteilung" in problem["detail"]
+    world.send("post", "/geraete", {**new, "department_id": department.id})
+    # Ältere ohne Abteilung bleiben, bis jemand ihre Angaben bearbeitet
+    world.send("put", f"/geraete/{old}/infos", {"firmware": "1"})
+    body = {"name": "ALT-2", "kind": row.kind, "model": row.model, "units": row.units}
+    world.send("put", f"/geraete/{old}", body, 422)
+    world.send("put", f"/geraete/{old}", {**body, "department_id": department.id})
+    bulk = {"ids": [old], "action": "abteilung", "value": None}
+    for step in ("preview", "apply"):
+        world.send("post", f"/geraete/bulk/{step}", bulk, 422)
+    world.db.expire_all()
+    assert world.db.get_one(RackDevice, old).department_id == department.id
+    # Wer das Gerät nicht pflegt, erfährt nur das
+    world.login(READER, oid="rack-leser")
+    world.send("put", f"/geraete/{old}", body, 403)
 
 
 @pytest.mark.db

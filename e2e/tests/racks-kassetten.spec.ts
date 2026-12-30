@@ -5,7 +5,7 @@ import {
   expectNoA11yViolations,
   loginAs,
 } from "./helpers";
-import { cleanUp, headers, ownRoom, type Named } from "./raeume";
+import { cleanUp, headers, ownRoom, type Named, postDevice } from "./raeume";
 import { test } from "./shared";
 
 // Legt Racks und Geräte ohne Bereich an: Das geht nur, solange es keinen gibt
@@ -49,7 +49,7 @@ async function deviceOf(
   const groups = ports
     ? [{ kind: "kupfer", count: ports, rows: 1, prefix: "", side: "vorn" }]
     : [];
-  return send(page, "post", "/api/racks/geraete", {
+  return postDevice(page, {
     name,
     ...(known
       ? { model_id: known.id }

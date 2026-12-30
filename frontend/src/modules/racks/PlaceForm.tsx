@@ -60,7 +60,7 @@ import {
   ownerIn,
   ownerInput,
   ownerOf,
-  ownerProblems,
+  deviceOwnerProblems,
   TextField,
   type Owner,
 } from "./parts";
@@ -289,7 +289,7 @@ function PlaceMask({ lists, rackId, round, onSaved, onStale, onCancel }: MaskPro
         : clicked;
   const mount = { ...own, unit: own.unit ?? (near === null ? null : heText(near)) };
   const name = typed ?? suggestedName(choice, devices, rack);
-  const missing = ownerProblems(extras.owner, racks);
+  const missing = deviceOwnerProblems(extras.owner, racks);
 
   const save = (more: boolean) => {
     if (!choice || busy) {
@@ -694,7 +694,9 @@ function MoreFields({
   onChange: (extras: Extras) => void;
 }) {
   const [open, setOpen] = useState(needed);
-  const wrong = problems.some(({ id }) => id === "neue-rolle" || id === "rack-bereich");
+  const wrong = problems.some(({ id }) =>
+    ["neue-rolle", "rack-bereich", "rack-abteilung"].includes(id),
+  );
   const [seen, setSeen] = useState(problems);
   // Nach dem Prüfen aufklappen, damit der Fehler zu sehen ist; danach entscheidet wieder die Person
   if (seen !== problems) {
@@ -706,10 +708,12 @@ function MoreFields({
   const { serial, stock, role, owner } = extras;
   const set = (values: Partial<Extras>) => onChange({ ...extras, ...values });
   const area = racks.own_areas.find((entry) => String(entry.id) === owner.area)?.name;
+  const department = racks.departments.find((entry) => String(entry.id) === owner.department)?.name;
   const summary = [
     (role.fresh?.trim() || catalog.roles.find((entry) => String(entry.id) === role.id)?.name) ??
       "keine Rolle",
     area ? `Bereich ${area}` : "ohne Bereich",
+    department && `zuständig ${department}`,
     !known && serial.trim() && `Seriennummer ${serial.trim()}`,
     !known && stock && "auch in der Hardware-Liste",
   ];
@@ -762,6 +766,7 @@ function MoreFields({
           onChange={(next) => set({ role: next })}
         />
         <OwnerFields
+          device
           owner={owner}
           rights={racks}
           problems={problems}

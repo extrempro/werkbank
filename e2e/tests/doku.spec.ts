@@ -17,7 +17,7 @@ import {
   personId,
   pickChoice,
 } from "./helpers";
-import { cleanUp, ownRoom } from "./raeume";
+import { cleanUp, ownRoom, postDevice } from "./raeume";
 
 // Dokumentation (Phase D1): Arbeitsbereich, Seite anlegen und schreiben (automatisch gespeichert),
 // Bausteine, Versionen, eigene Rechte, Sperren, Papierkorb und Verwaltung.
@@ -2051,7 +2051,7 @@ test("Doku: Live-Bausteine „Gerätekarte“, „Rackansicht“, „Netz“ und
       models: { id: number; kind: string }[];
     }
   ).models;
-  const device = await create("/api/racks/geraete", {
+  const { id: device } = await postDevice(page, {
     name: `Switch ${tag}`,
     model_id: models.find((model) => model.kind === "switch")!.id,
     place: { rack_id: rack, unit: 20 },
