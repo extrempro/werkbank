@@ -60,12 +60,16 @@ export function useOrderDrag(
       if (!entry || over === id || !current.includes(over)) {
         return;
       }
-      const to = current.indexOf(over);
+      const from = current.indexOf(id);
+      let to = current.indexOf(over);
       if (lines) {
         // Zeilen sind verschieden hoch: Erst ab der Mitte tauschen, sonst springen sie hin und her
         const { top, height } = entry.getBoundingClientRect();
-        const down = to > current.indexOf(id);
+        const down = to > from;
         if (down !== at.y > top + height / 2) {
+          to += down ? -1 : 1;
+        }
+        if (to === from) {
           return;
         }
       }

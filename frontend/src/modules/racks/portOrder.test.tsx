@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { portInput, PortRows, portRows, type PortRow } from "./PortRows";
+import { portInput, portProblems, PortRows, portRows, type PortRow } from "./PortRows";
 
 const group = (id: number, prefix: string, count: number) => ({
   id,
@@ -83,6 +83,22 @@ describe("Anschlüsse ordnen", () => {
     expect(sent().map(([id]) => id)).toEqual([11, 10, 12]);
     fireEvent.pointerUp(window, { pointerId: 1 });
     expect(said()).toContain("„A“ stehen jetzt auf Platz 2 von 3");
+  });
+
+  it("rückt auch bei einem schnellen Sprung bis vor die Zeile unter dem Zeiger", () => {
+    const { container } = render(<Harness names={["A", "B", "C"]} />);
+    const grip = layOut(container);
+    press(grip(0), 20);
+    drag(220);
+    expect(sent().map(([id]) => id)).toEqual([11, 10, 12]);
+  });
+
+  it("nennt in der Fehlerübersicht die Bezeichnung statt der Nummer", () => {
+    const rows = portRows([group(1, "SFP", 0), group(2, "", 0)]);
+    expect(portProblems(rows, "switch").map(({ label }) => label)).toEqual([
+      "Anschlüsse „SFP“",
+      "Anschlüsse ohne Bezeichnung",
+    ]);
   });
 
   it("stellt mit Esc den Stand davor her und zieht nicht an Feldern", () => {

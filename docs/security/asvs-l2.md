@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 30.12.2026 | 0.450.0 | Rack-Geräte und Modelle: Reihenfolge der Anschlüsse ändern | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_racks_port_order.py`, `tests/test_racks_photos.py`, `portOrder.test.tsx`, `racks.spec.ts` |
 | 30.12.2026 | 0.445.0 | Racks: Kupfer oder LWL am Patchfeld, gekürzte Namen, Schalter „Namen“ | nur Versionsdateien | unabhängiger Prüfer; `tests/test_racks.py`, `rackLabels.test.tsx`, `CableView.test.tsx`, `racks-schilder.spec.ts` |
 | 30.12.2026 | 0.444.0 | Rack-Modelle und -Geräte: Steckerform auch bei LWL, auch in Import und „Aus NetBox holen“ | `backend/migrations/versions/0211_lwl_formen.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_migration_0211.py`, `tests/test_racks_supply.py`, `tests/test_racks_photos.py`, `photo.test.ts`, `drawFront.test.ts`, `plugField.test.tsx`, `racks.spec.ts` |
 | 30.12.2026 | 0.443.0 | Rack-Geräte: Modell auswählen statt eintippen, Größe und Anschlüsse nach Vorschau übernehmen | nur Versionsdateien | unabhängiger Prüfer; `tests/test_racks_model_change.py`, `modelChoice.test.tsx`, `racks.spec.ts` |

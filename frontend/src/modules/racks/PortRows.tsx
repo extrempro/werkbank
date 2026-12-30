@@ -109,7 +109,10 @@ export function portProblems(rows: readonly PortRow[], deviceKind: string): Prob
   const seen = new Set<string>();
   return rows.flatMap((row, index) => {
     const found: Problem[] = [];
-    const label = `Anschlüsse ${index + 1}`;
+    // Ohne Nummer: Nach dem Umstellen zeigte sie auf eine andere Zeile
+    const label = row.prefix.trim()
+      ? `Anschlüsse „${row.prefix.trim()}“`
+      : "Anschlüsse ohne Bezeichnung";
     if (row.kind === OWN && row.custom.trim() === "") {
       found.push({ id: `port-art-${row.key}`, label, text: "Gib der eigenen Art einen Namen." });
     }
@@ -188,7 +191,11 @@ function useRowOrder(rows: PortRow[], onChange: (rows: PortRow[]) => void) {
   const [said, setSaid] = useState("");
   const keys = rows.map((row) => row.key);
   const order = (next: readonly number[]) =>
-    onChange(next.flatMap((key) => rows.find((row) => row.key === key) ?? []));
+    onChange([
+      ...next.flatMap((key) => rows.find((row) => row.key === key) ?? []),
+      // Während des Ziehens dazugekommen, z. B. mit einem zweiten Finger
+      ...rows.filter((row) => !next.includes(row.key)),
+    ]);
   const say = (key: number, next: readonly number[]) => {
     const row = rows.find((entry) => entry.key === key);
     const name = row?.prefix.trim() || "ohne Bezeichnung";
