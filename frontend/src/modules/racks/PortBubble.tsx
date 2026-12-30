@@ -22,7 +22,15 @@ import { POE_WAY_OUT } from "./poe";
 const EDGE = 8;
 const GAP = 10;
 /** Ein Klick hierauf schließt die Blase nicht: andere Anschlüsse verschieben sie nur */
-const KEEPS_OPEN = "[data-port], [data-port-zeile], .feedback";
+const KEEPS_OPEN = "[data-port], [data-port-bild], [data-port-zeile], .feedback";
+
+/** Wo ein Anschluss gewählt wurde */
+export type PortSource = "kachel" | "bild" | "liste";
+const ANCHORS: Record<PortSource, (id: number) => string> = {
+  kachel: (id) => `[data-port="${id}"]`,
+  bild: (id) => `[data-port-bild="${id}"]`,
+  liste: (id) => `[data-port-zeile="${id}"] .link-title`,
+};
 
 interface Place {
   top: number;
@@ -62,7 +70,7 @@ function placeAt(anchor: HTMLElement, box: HTMLElement): Place {
 export function PortBubble({
   port,
   device,
-  fromList,
+  from,
   round,
   net,
   onClose,
@@ -75,8 +83,8 @@ export function PortBubble({
   port: Port;
   /** Name des Geräts */
   device: string;
-  /** In der VLAN-Liste gewählt: Die Blase steht an der Zeile statt an der Kachel */
-  fromList: boolean;
+  /** Dort steht die Blase */
+  from: PortSource;
   /** zählt hoch, wenn sich am Gerät etwas geändert hat */
   round: number;
   /** VLANs am Anschluss */
@@ -123,10 +131,10 @@ export function PortBubble({
 
   const anchor = useCallback(
     () =>
-      document.querySelector<HTMLElement>(
-        fromList ? `[data-port-zeile="${port.id}"] .link-title` : `[data-port="${port.id}"]`,
-      ),
-    [fromList, port.id],
+      document.querySelector<HTMLElement>(ANCHORS[from](port.id)) ??
+      // Nicht jeder Anschluss steht auf dem Foto oder in der Liste, eine Kachel hat jeder
+      document.querySelector<HTMLElement>(ANCHORS.kachel(port.id)),
+    [from, port.id],
   );
   useLayoutEffect(() => {
     if (phone) {
@@ -181,7 +189,9 @@ export function PortBubble({
       !target.closest(KEEPS_OPEN);
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented && !dialogOpen()) {
-        anchor()?.focus({ preventScroll: true });
+        // Auf dem Foto gibt es nichts zu fokussieren, die Kachel steht für denselben Anschluss
+        const home = from === "bild" ? ANCHORS.kachel(port.id) : ANCHORS[from](port.id);
+        document.querySelector<HTMLElement>(home)?.focus({ preventScroll: true });
         onClose();
       }
     };
@@ -198,7 +208,7 @@ export function PortBubble({
       document.removeEventListener("pointerdown", onLeave);
       document.removeEventListener("focusin", onLeave);
     };
-  }, [anchor, onClose, phone]);
+  }, [from, onClose, phone, port.id]);
 
   const name = portTitle(device, port.name);
   const start = way?.stops.find((stop) => stop.port_id === way.port_id);

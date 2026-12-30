@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeviceDetail, Port, Way, WayStop } from "./api";
 import { DevicePage } from "./DevicePage";
@@ -292,5 +292,78 @@ describe("Blase am Anschluss", () => {
     expect(sheet).toHaveAttribute("aria-modal", "true");
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("Anschlüsse auf dem Foto", () => {
+  const layout = [
+    {
+      prefix: "",
+      holes: [
+        [0.1, 0.2, 0.05, 0.3],
+        [0.1, 0.6, 0.05, 0.3],
+        [0.2, 0.2, 0.05, 0.3],
+      ],
+    },
+    // Diese Gruppe hat das Gerät nicht
+    { prefix: "SFP", holes: [[0.8, 0.2, 0.05, 0.3]] },
+  ];
+  const withPhoto = {
+    ...detail,
+    photos: { vorn: { url: "/foto", width: 1600, height: 160, layout }, hinten: null },
+  };
+  const spot = (id: number) => document.querySelector(`[data-port-bild="${id}"]`)!;
+
+  it("öffnet die Blase am Foto, ein zweiter Klick schließt sie", async () => {
+    serve({ "GET /api/racks/geraete/7": withPhoto });
+    render(<DevicePage id={7} />);
+    await tile(1);
+    expect(document.querySelectorAll(".photo-spot")).toHaveLength(3);
+    expect(spot(101)).toHaveAttribute("title", "Kupfer 1, verbunden mit srv-1, NIC 1");
+    fireEvent.click(spot(102));
+    expect(await bubble(2)).toBeInTheDocument();
+    expect(spot(102)).toHaveAttribute("data-gewaehlt");
+    // Esc führt zur Kachel: Auf dem Foto gibt es nichts zu fokussieren
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await tile(2)).toHaveFocus();
+    fireEvent.click(spot(102));
+    await bubble(2);
+    fireEvent.click(spot(102));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("steht an der Kachel, wenn der Anschluss auf dem Foto fehlt", async () => {
+    const photo = {
+      ...withPhoto.photos.vorn,
+      layout: [{ prefix: "", holes: [[0.1, 0.2, 0.05, 0.3]] }],
+    };
+    serve({ "GET /api/racks/geraete/7": { ...withPhoto, photos: { vorn: photo, hinten: null } } });
+    render(<DevicePage id={7} />);
+    await tile(1);
+    fireEvent.click(spot(101));
+    await bubble(1);
+    fireEvent.keyDown(document, { key: "Escape" });
+    act(() => {
+      window.history.pushState(null, "", "/bestand/racks/geraete/7?anschluss=102");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(await bubble(2)).toBeVisible();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("wählt bei „Mehrere wählen“ auch auf dem Foto, am Handy nur über die Kacheln", async () => {
+    serve({ "GET /api/racks/geraete/7": withPhoto });
+    const view = render(<DevicePage id={7} />);
+    await tile(1);
+    fireEvent.click(screen.getByRole("button", { name: "Mehrere wählen" }));
+    fireEvent.click(spot(103));
+    expect(spot(103)).toHaveAttribute("data-gewaehlt");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    view.unmount();
+    phone = true;
+    render(<DevicePage id={7} />);
+    await tile(1);
+    expect(document.querySelector(".photo-spot")).toBeNull();
   });
 });

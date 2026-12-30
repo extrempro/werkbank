@@ -15,6 +15,7 @@ from werkbank.modules.network.service import plain_text
 from werkbank.modules.racks.common import invalid
 from werkbank.modules.racks.models import PORTS_MAX
 from werkbank.modules.racks.ports import GROUPS_MAX, port_name
+from werkbank.modules.racks.supply import PLUGS
 
 Share = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 # Links, oben, Breite, Höhe
@@ -94,10 +95,21 @@ def stored_layout(
     return list(out.values())
 
 
+def _open_plug(port: dict[str, Any], plug: str | None) -> bool:
+    """Ohne Steckerform am Gerät, und die Richtung spricht nicht gegen die des Modells"""
+    flow = port.get("flow")
+    return not port.get("plug") and (not flow or flow == PLUGS.get(plug or "", flow))
+
+
 def fitting(
-    layout: list[dict[str, Any]], ports: list[dict[str, Any]], side: str
+    layout: list[dict[str, Any]],
+    ports: list[dict[str, Any]],
+    side: str,
+    *,
+    of_device: bool = False,
 ) -> list[LayoutOut]:
-    """Nur, was noch zu den Anschlüssen passt"""
+    """Nur, was noch zu den Anschlüssen passt. Am Gerät (`of_device`) zählt eine fehlende
+    Steckerform nicht als Widerspruch: Ältere Geräte haben noch keine."""
     known = _on_side(ports, side)
     out = []
     for item in layout:
@@ -106,7 +118,10 @@ def fitting(
             port is not None
             and port["count"] == len(item["holes"])
             and port["kind"] == item.get("kind")
-            and (port.get("plug") or "") == item.get("plug")
+            and (
+                (port.get("plug") or "") == item.get("plug")
+                or (of_device and _open_plug(port, item.get("plug")))
+            )
         ):
             out.append(LayoutOut(prefix=item["prefix"], holes=item["holes"]))
     return out

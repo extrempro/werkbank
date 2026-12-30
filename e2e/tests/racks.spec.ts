@@ -677,6 +677,36 @@ test("Produktfoto am Modell: zuschneiden, zeichnen, Anschlüsse zuweisen", async
   await expect(dialog.getByText("Block 1: 24-mal Kupfer")).toBeVisible();
   await expect(dialog.getByText("Block 2: 4-mal LWL")).toBeVisible();
   await dialog.getByRole("button", { name: "Abbrechen" }).last().click();
+
+  // Am Gerät: Klick auf einen Anschluss im Foto öffnet die Blase, am Handy nur die Kacheln
+  const name = `switch-zuschnitt-${tagOf(testInfo)}`;
+  await cleanUp(page, name);
+  await post(page, "/api/racks/geraete", { name, model_id: id });
+  await page.goto("/bestand/racks/geraete");
+  await page.getByLabel("Suchen").fill(name);
+  await page.getByRole("link", { name }).click();
+  await expect(
+    page.getByRole("img", { name: /^Foto des Modells/ }),
+  ).toBeVisible();
+  const spots = page.locator("[data-port-bild]");
+  if (tagOf(testInfo) === "handy") {
+    await expect(spots).toHaveCount(0);
+  } else {
+    await expect(spots).toHaveCount(28);
+    await spots.nth(2).click();
+    await expect(
+      page.getByRole("dialog", { name: `${name}, Anschluss 3` }),
+    ).toBeVisible();
+    await expectNoA11yViolations(page);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // Mit echter Klickdauer: Drücken darf den Fokus nicht wegnehmen, sonst öffnet sie neu
+    await spots.nth(2).click({ delay: 120 });
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await spots.nth(2).click({ delay: 120 });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  await cleanUp(page, name);
   await page.request.delete(`/api/racks/modelle/${id}`, { headers });
 });
 
