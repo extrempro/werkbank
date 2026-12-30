@@ -33,6 +33,7 @@ from werkbank.modules.inventory.api import (
     Editor,
     EventOut,
     HardwareSummary,
+    KindChoice,
     LocationOut,
     ObjectId,
     Reader,
@@ -45,6 +46,7 @@ from werkbank.modules.inventory.api import (
     place_label,
     position_label,
     single_line,
+    site_choices,
     warranties,
     workplace_label,
 )
@@ -82,7 +84,7 @@ from werkbank.modules.inventory.person_change import (
     lock_changes,
 )
 from werkbank.modules.inventory.personnel_list import KEEP, last_list_at, list_status, usage
-from werkbank.modules.inventory.places import room_place
+from werkbank.modules.inventory.places import room_place, site_of_room
 from werkbank.modules.inventory.position_usage import (
     PositionReason,
     PositionTodo,
@@ -427,6 +429,7 @@ class WorkplaceSummary(BaseModel):
     kinds: list[KindCount] = []
     # Standort (Gebäude) des Raums
     site: str | None = None
+    site_id: int | None = None
     created_at: datetime
 
 
@@ -439,6 +442,8 @@ class WorkplaceListOut(BaseModel):
     # Über den ganzen Bestand, unabhängig von Filter und Suche
     counts: dict[str, int] = {}
     todo: MissingSummary = MissingSummary()
+    # Standorte, an denen etwas ist, für den Filter
+    sites: list[KindChoice] = []
 
 
 class WorkplaceOut(WorkplaceSummary):
@@ -913,6 +918,7 @@ def workplace_summaries(
     rows = db.scalars(query.order_by(InventoryWorkplace.number, InventoryWorkplace.id)).all()
     places = _places(db)
     sites = _site_names(db)
+    site_ids = site_of_room(db)
     kits = {row.id: row.name for row in db.scalars(select(InventoryKit)).all()}
     purposes = {row.id: row.name for row in db.scalars(select(InventoryWorkplacePurpose)).all()}
     departments = {row.id: row.name for row in db.scalars(select(InventoryDepartment)).all()}
@@ -953,6 +959,7 @@ def workplace_summaries(
                 todo=stock.missing > 0 and any(entry.person_name for entry in seated),
                 kinds=kind_counts(stock, kind_names),
                 site=sites.get(row.room_id) if row.room_id else None,
+                site_id=site_ids.get(row.room_id) if row.room_id else None,
                 created_at=row.created_at,
             )
         )
@@ -1524,10 +1531,14 @@ def _workplace_filter(entry: WorkplaceSummary, filter_: str) -> bool:
         return not entry.positions and not entry.pool
     if filter_ == "unvollstaendig":
         return entry.complete is False
+    if filter_ == "vollstaendig":
+        return entry.complete is True
     return True
 
 
-WorkplaceFilter = Literal["alle", "einzeln", "geteilt", "pool", "frei", "unvollstaendig"]
+WorkplaceFilter = Literal[
+    "alle", "einzeln", "geteilt", "pool", "frei", "unvollstaendig", "vollstaendig"
+]
 
 
 def _workplace_type(entry: WorkplaceSummary) -> str:
@@ -1560,14 +1571,19 @@ WORKPLACE_GROUPS: dict[str, Callable[[WorkplaceSummary], str]] = {
 
 
 def filtered_workplaces(
-    everything: list[WorkplaceSummary], filter_: str, q: str, reason: str = ""
+    everything: list[WorkplaceSummary],
+    filter_: str,
+    q: str,
+    reason: str = "",
+    site: int | None = None,
 ) -> list[WorkplaceSummary]:
-    """Arbeitsplätze nach Filter, fehlendem Teil (``reason``, nur „Zu klären“) und Suche
+    """Arbeitsplätze nach Filter, fehlendem Teil (``reason``, nur „Zu klären“), Standort und Suche
     (Nummer, Name, Raum, Vorlage, Zweck, Stellen)."""
     rows = [
         entry
         for entry in everything
         if _workplace_filter(entry, filter_)
+        and (site is None or (entry.site_id or 0) == site)
         and (not reason or (entry.todo and any(part.label == reason for part in entry.lacking)))
     ]
     needle = q.strip().casefold()
@@ -1612,11 +1628,12 @@ def list_workplaces(
     sort: SortQuery = "",
     group: GroupQuery = "",
     reason: Annotated[str, Query(max_length=80)] = "",
+    site: Annotated[int | None, Query(ge=0, le=MAX_DB_ID)] = None,
 ) -> WorkplaceListOut:
     """Arbeitsplätze seitenweise; ``q`` sucht in Nummer, Name, Raum, Vorlage und Stellen."""
     everything = workplace_summaries(db)
     rows, groups = arranged_workplaces(
-        filtered_workplaces(everything, filter_, q, reason), sort, group
+        filtered_workplaces(everything, filter_, q, reason, site), sort, group
     )
     return WorkplaceListOut(
         items=rows[offset : offset + limit],
@@ -1634,6 +1651,7 @@ def list_workplaces(
                 if entry.todo
             }
         ),
+        sites=site_choices(db, (entry.site_id for entry in everything)),
     )
 
 

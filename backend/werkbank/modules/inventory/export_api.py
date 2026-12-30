@@ -86,6 +86,8 @@ class WorkplacesExportIn(ExportBase):
     filter: WorkplaceFilter = "alle"
     # Fehlendes Teil aus „Zu klären“
     reason: str = Field(default="", max_length=80)
+    # Standort, 0 = ohne
+    site: int | None = Field(default=None, ge=0, le=2_000_000_000)
 
 
 class CasesExportIn(ExportBase):
@@ -206,7 +208,7 @@ def export_positions(body: PositionsExportIn, user: Reader, db: DbDep) -> Respon
 def export_workplaces(body: WorkplacesExportIn, user: Reader, db: DbDep) -> Response:
     """Arbeitsplätze als Excel-Datei."""
     entries, _ = arranged_workplaces(
-        filtered_workplaces(workplace_summaries(db), body.filter, body.q, body.reason),
+        filtered_workplaces(workplace_summaries(db), body.filter, body.q, body.reason, body.site),
         body.sort,
         body.group,
     )
