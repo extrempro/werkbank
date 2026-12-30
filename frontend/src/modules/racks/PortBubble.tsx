@@ -130,7 +130,10 @@ export function PortBubble({
   }, [port.id, round]);
 
   const anchor = useCallback(
-    () => document.querySelector<HTMLElement>(ANCHORS[from](port.id)),
+    () =>
+      document.querySelector<HTMLElement>(ANCHORS[from](port.id)) ??
+      // Nicht jeder Anschluss steht auf dem Foto oder in der Liste, eine Kachel hat jeder
+      document.querySelector<HTMLElement>(ANCHORS.kachel(port.id)),
     [from, port.id],
   );
   useLayoutEffect(() => {

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeviceDetail, Port, Way, WayStop } from "./api";
 import { DevicePage } from "./DevicePage";
@@ -331,6 +331,25 @@ describe("Anschlüsse auf dem Foto", () => {
     await bubble(2);
     fireEvent.click(spot(102));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("steht an der Kachel, wenn der Anschluss auf dem Foto fehlt", async () => {
+    const photo = {
+      ...withPhoto.photos.vorn,
+      layout: [{ prefix: "", holes: [[0.1, 0.2, 0.05, 0.3]] }],
+    };
+    serve({ "GET /api/racks/geraete/7": { ...withPhoto, photos: { vorn: photo, hinten: null } } });
+    render(<DevicePage id={7} />);
+    await tile(1);
+    fireEvent.click(spot(101));
+    await bubble(1);
+    fireEvent.keyDown(document, { key: "Escape" });
+    act(() => {
+      window.history.pushState(null, "", "/bestand/racks/geraete/7?anschluss=102");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(await bubble(2)).toBeVisible();
+    window.history.replaceState(null, "", "/");
   });
 
   it("wählt bei „Mehrere wählen“ auch auf dem Foto, am Handy nur über die Kacheln", async () => {

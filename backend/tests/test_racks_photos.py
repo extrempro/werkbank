@@ -300,6 +300,8 @@ def test_ports_on_the_photo_at_the_device(world: Pictures) -> None:
 
     # Ohne Steckerform (ältere Geräte) passt es noch, mit einer anderen nicht
     assert put(prefix="Dose", plug="") == ["", "Dose"]
+    assert put(prefix="Dose", plug="", flow="ausgang") == ["", "Dose"]
+    assert put(prefix="Dose", plug="", flow="eingang") == [""]
     assert put(prefix="Dose", plug="C19") == [""]
     assert put(prefix="Dose", plug="C13", count=2) == [""]
     assert put(prefix="Anders", plug="C13") == [""]

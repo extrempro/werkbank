@@ -15,6 +15,7 @@ from werkbank.modules.network.service import plain_text
 from werkbank.modules.racks.common import invalid
 from werkbank.modules.racks.models import PORTS_MAX
 from werkbank.modules.racks.ports import GROUPS_MAX, port_name
+from werkbank.modules.racks.supply import PLUGS
 
 Share = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 # Links, oben, Breite, Höhe
@@ -94,6 +95,12 @@ def stored_layout(
     return list(out.values())
 
 
+def _open_plug(port: dict[str, Any], plug: str | None) -> bool:
+    """Ohne Steckerform am Gerät, und die Richtung spricht nicht gegen die des Modells"""
+    flow = port.get("flow")
+    return not port.get("plug") and (not flow or flow == PLUGS.get(plug or "", flow))
+
+
 def fitting(
     layout: list[dict[str, Any]],
     ports: list[dict[str, Any]],
@@ -112,7 +119,8 @@ def fitting(
             and port["count"] == len(item["holes"])
             and port["kind"] == item.get("kind")
             and (
-                (port.get("plug") or "") == item.get("plug") or (of_device and not port.get("plug"))
+                (port.get("plug") or "") == item.get("plug")
+                or (of_device and _open_plug(port, item.get("plug")))
             )
         ):
             out.append(LayoutOut(prefix=item["prefix"], holes=item["holes"]))

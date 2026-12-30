@@ -700,6 +700,11 @@ test("Produktfoto am Modell: zuschneiden, zeichnen, Anschlüsse zuweisen", async
     await expectNoA11yViolations(page);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    // Mit echter Klickdauer: Drücken darf den Fokus nicht wegnehmen, sonst öffnet sie neu
+    await spots.nth(2).click({ delay: 120 });
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await spots.nth(2).click({ delay: 120 });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   }
   await cleanUp(page, name);
   await page.request.delete(`/api/racks/modelle/${id}`, { headers });

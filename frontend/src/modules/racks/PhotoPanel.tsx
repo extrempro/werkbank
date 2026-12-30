@@ -85,6 +85,8 @@ export function PhotoPanel({
               width: `${w * 100}%`,
               height: `${h * 100}%`,
             }}
+            // Sonst springt der Fokus zur Seite dahinter, und das schließt die offene Blase
+            onMouseDown={(event) => event.preventDefault()}
             onClick={off ? undefined : () => onPort(port)}
           />
         );
