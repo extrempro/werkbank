@@ -1,9 +1,21 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PointDetail, Topology, TunnelRow } from "./topology";
-import { haNet, issue, NET, room, unit } from "./topologyFixture";
+import { haNet, issue, link, NET, room, unit } from "./topologyFixture";
 import { TopologyPage } from "./TopologyPage";
 
+/** Punkt ohne etwas zu entscheiden */
+const NOTHING: PointDetail = {
+  can_take: false,
+  problem: "",
+  cable: "",
+  removes: [],
+  ends: [],
+  gates: [],
+  gate_problem: "",
+  direct_problem: "",
+  history: [],
+};
 let bodies: unknown[] = [];
 let phone = false;
 /** Was die Seite ändern wollte */
@@ -12,6 +24,9 @@ let sent: { url: string; body: unknown }[] = [];
 let refuse = 0;
 /** Antworten auf einzelne Adressen */
 let answers: Record<string, unknown> = {};
+
+/** Seite eines Geräts; ohne Eintrag in `answers` nicht zu lesen */
+const DEVICE = /\/api\/racks\/geraete\/\d+$/;
 
 function serve(data: Topology | null) {
   vi.stubGlobal(
@@ -29,6 +44,9 @@ function serve(data: Topology | null) {
             status: refuse || 200,
           },
         );
+      }
+      if (DEVICE.test(url) && !(url in answers)) {
+        return new Response("{}", { status: 404 });
       }
       if (url in answers) {
         return new Response(JSON.stringify(answers[url]));
@@ -73,7 +91,10 @@ describe("Netzplan", () => {
     expect(document.querySelectorAll("[data-geraet]")).toHaveLength(NET.units.length);
     fireEvent.click(node("sw-2"));
     const card = screen.getByRole("region", { name: "sw-2" });
-    expect(card).toHaveTextContent("sw-2 hängt an core-1 (Anschluss 49, dort 2).");
+    expect(card).toHaveTextContent("1 Gerät ohne Netz in Verteiler 2");
+    expect(card).toHaveTextContent("Direkt daran: 12 Endgeräte und 1 Access Point");
+    expect(card).toHaveTextContent("core-1HauptwegAnschluss 49, dort 2, Verteiler 1 weicht ab");
+    expect(card).toHaveTextContent("core-2weiterer Weg");
     expect(card).toHaveTextContent("Eingetragen ist core-1, der Switch meldet dort core-2.");
     expect(within(card).getByRole("heading", { name: "sw-2" })).toHaveFocus();
     expect(within(card).getByRole("link", { name: "Gerät öffnen" })).toHaveAttribute(
@@ -116,17 +137,7 @@ describe("Netzplan", () => {
   });
 
   it("listet auf, was zu klären ist", async () => {
-    answers[`/api/racks/topologie/klaeren/${NET.issues[0]!.key}`] = {
-      can_take: false,
-      problem: "",
-      cable: "",
-      removes: [],
-      ends: [],
-      gates: [],
-      gate_problem: "",
-      direct_problem: "",
-      history: [],
-    } satisfies PointDetail;
+    answers[`/api/racks/topologie/klaeren/${NET.issues[0]!.key}`] = NOTHING;
     await open();
     const button = screen.getByRole("button", { name: "1 Punkt zu klären" });
     fireEvent.click(button);
@@ -143,7 +154,7 @@ describe("Netzplan", () => {
       port: String(index),
     }));
     await open("?auswahl=5", { ...NET, issues });
-    expect(screen.getByRole("region", { name: "sw-2" })).toHaveTextContent("+ 40 weitere");
+    expect(screen.getByRole("region", { name: "sw-2" })).toHaveTextContent("+ 44 weitere");
     fireEvent.click(screen.getByRole("button", { name: "45 Punkte zu klären" }));
     const rows = () =>
       within(screen.getByRole("region", { name: "Zu klären" })).getAllByRole("listitem");
@@ -333,6 +344,183 @@ describe("Netzplan", () => {
   });
 });
 
+describe("Angaben zu einem Gerät", () => {
+  const card = (name: string) => within(screen.getByRole("region", { name }));
+  const tab = (name: string | RegExp) => fireEvent.click(screen.getByRole("tab", { name }));
+
+  it("springt von Nachbar zu Nachbar und behält den Reiter", async () => {
+    await open("?auswahl=5");
+    tab("Leitungen (3)");
+    fireEvent.click(card("sw-2").getByRole("button", { name: "sw-3" }));
+    expect(window.location.search).toBe("?auswahl=6");
+    expect(screen.getByRole("tab", { name: "Leitungen (1)" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(card("sw-3").getByRole("heading", { name: "sw-3" })).toHaveFocus();
+    tab("Überblick");
+    expect(card("sw-3").getByText("Kein zweiter Weg")).toBeVisible();
+  });
+
+  it("zeigt Adresse, Zuständige und Anschlüsse des Geräts", async () => {
+    const port = (connected: boolean) => ({ connected });
+    answers["/api/racks/geraete/4"] = {
+      device: {
+        name: "sw-1",
+        model: "Beispiel 48",
+        place: { rack: "Rack 1", unit: 12 },
+        responsible: { department: { id: 1, name: "IT" } },
+      },
+      addresses: [
+        { address: "10.0.0.9", management: false },
+        { address: "10.0.0.4", management: true },
+      ],
+      can_see_addresses: true,
+      firmware: "1.2",
+      ports: [{ ports: [port(true), port(true), port(false)] }],
+    };
+    await open("?auswahl=4");
+    expect(await card("sw-1").findByText("10.0.0.4")).toBeVisible();
+    tab("Gerät");
+    const panel = screen.getByRole("tabpanel", { name: "Gerät" });
+    for (const text of ["Beispiel 48", "Rack 1, HE 12", "IT", "2 von 3 belegt", "1.2"]) {
+      expect(within(panel).getByText(text)).toBeVisible();
+    }
+  });
+
+  it("bleibt ohne die Angaben des Geräts benutzbar", async () => {
+    await open("?auswahl=4");
+    tab("Gerät");
+    expect(await screen.findByText(/konnten nicht geladen werden/)).toBeVisible();
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Switch 48");
+  });
+
+  it("sagt ohne bekannten Weg nichts über einen Ausfall", async () => {
+    await open("?auswahl=7");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Lässt sich nicht sagen");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Es ist kein Kabel eingetragen");
+    expect(screen.queryByText(/betroffen/)).toBeNull();
+    tab("Leitungen");
+    expect(screen.getByText("Noch ist keine Verbindung bekannt.")).toBeVisible();
+  });
+
+  it("gliedert viele Leitungen nach Räumen und durchsucht sie", async () => {
+    const extra = Array.from({ length: 14 }, (_, index) =>
+      unit(20 + index, `sw-x${index + 1}`, {
+        up: [40 + index],
+        room: index < 7 ? room(3, "Verteiler 3") : room(4, "Verteiler 4"),
+      }),
+    );
+    const links = extra.map(({ id }, index) =>
+      link(40 + index, 2, id, { ends: [`${index + 3}`, "49"] }),
+    );
+    await open("?auswahl=2", {
+      ...NET,
+      units: [...NET.units, ...extra],
+      links: [...NET.links, ...links],
+    });
+    tab(/^Leitungen/);
+    const folds = () =>
+      [...document.querySelectorAll<HTMLDetailsElement>(".unit-fold")].map((fold) => [
+        fold.querySelector("summary")?.textContent,
+        fold.open,
+      ]);
+    expect(folds()).toEqual([
+      ["Verteiler 1 2", false],
+      ["Verteiler 3 7", false],
+      ["Verteiler 4 7", false],
+    ]);
+    const search = screen.getByLabelText("Verbindung suchen");
+    fireEvent.change(search, { target: { value: "sw-x12" } });
+    expect(folds()).toEqual([["Verteiler 4 1", true]]);
+    fireEvent.change(search, { target: { value: "nichts" } });
+    expect(screen.getByText("Keine Treffer.")).toBeVisible();
+  });
+
+  it("öffnet die Tunnel auch ohne bekannte Gegenseite", async () => {
+    const units = NET.units.map((one) => (one.id === 1 ? { ...one, tunnels: 1 } : one));
+    answers["/api/racks/topologie/tunnel"] = [];
+    await open("?auswahl=1", { ...NET, units });
+    tab("VPN");
+    fireEvent.click(screen.getByRole("button", { name: "Tunnel und Gegenseiten" }));
+    expect(await screen.findByRole("dialog", { name: "VPN-Tunnel von fw-1" })).toBeVisible();
+  });
+
+  it("hält gleichnamige Räume auseinander und zählt „Ohne Raum“ nicht als Raum", async () => {
+    const extra = [
+      unit(20, "sw-x1", { room: room(8, "Kammer") }),
+      unit(21, "sw-x2", { room: room(9, "Kammer", { site: "Gebäude B" }) }),
+      unit(22, "sw-x3", { room: null }),
+    ];
+    const lost = (ids: number[]) => ({
+      ...NET,
+      units: [...NET.units.map((one) => (one.id === 4 ? { ...one, lost: ids } : one)), ...extra],
+    });
+    await open("?auswahl=4", lost([20, 21, 22]));
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(
+      "3 Geräte ohne Netz in 2 Räumen, teils ohne Raum",
+    );
+    expect(screen.getByText(/^Kammer \(.*Gebäude B/)).toBeInTheDocument();
+    cleanup();
+    await open("?auswahl=4", lost([22]));
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("1 Gerät ohne Netz Betroffene");
+  });
+
+  it("nennt den Zustand am einzelnen Kabel, wenn er sich unterscheidet", async () => {
+    const links = NET.links.map((one) => {
+      const [plug] = one.plugs;
+      return one.a === 2 && one.b === 5
+        ? {
+            ...one,
+            plugs: [
+              { ...plug!, b: "49", status: "beide" as const },
+              { ...plug!, b: "50", status: "anders" as const },
+            ],
+          }
+        : one;
+    });
+    await open("?auswahl=5", { ...NET, links });
+    const row = card("sw-2").getByRole("button", { name: "core-1" }).closest("li")!;
+    const ends = [...row.querySelectorAll(".cell-sub")].map((end) => end.textContent);
+    expect(ends[0]).not.toContain("weicht ab");
+    expect(ends[1]).toContain("weicht ab");
+  });
+
+  it("lässt die Adresse ohne das Recht „Netz“ weg", async () => {
+    answers["/api/racks/geraete/4"] = {
+      device: { name: "sw-1", model: "", place: null, responsible: {} },
+      addresses: [],
+      can_see_addresses: false,
+      firmware: "",
+      ports: [],
+    };
+    await open("?auswahl=4");
+    await waitFor(() => expect(screen.queryByText("Adresse wird geladen …")).toBeNull());
+    expect(document.querySelector(".unit-line")).toBeNull();
+  });
+
+  it("behält im Blatt der Liste Reiter und Fokus beim Sprung zum Nachbarn", async () => {
+    await open("?darstellung=liste&auswahl=5");
+    tab("Leitungen (3)");
+    const jump = within(screen.getByRole("tabpanel")).getByRole("button", { name: "sw-3" });
+    jump.focus();
+    fireEvent.click(jump);
+    const sheet = screen.getByRole("dialog", { name: "sw-3" });
+    expect(within(sheet).getByRole("tab", { name: "Leitungen (1)" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(sheet).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it("führt vom Hinweis zum Klären", async () => {
+    answers[`/api/racks/topologie/klaeren/${NET.issues[0]!.key}`] = NOTHING;
+    await open("?auswahl=5");
+    fireEvent.click(screen.getByRole("button", { name: "Klären" }));
+    expect(await screen.findByRole("dialog", { name: /^Zu klären: sw-2/ })).toBeVisible();
+  });
+});
+
 describe("Netzplan als Liste", () => {
   const names = () =>
     screen
@@ -371,7 +559,7 @@ describe("Netzplan als Liste", () => {
     await list();
     fireEvent.click(screen.getByRole("button", { name: "sw-3" }));
     const sheet = await screen.findByRole("dialog", { name: "sw-3" });
-    expect(sheet).toHaveTextContent("sw-3 hängt an sw-2");
+    expect(sheet).toHaveTextContent("sw-2Anschluss 49, dort 48, Verteiler 1");
     fireEvent.click(screen.getByRole("button", { name: "Im Netzplan zeigen" }));
     expect(await screen.findByRole("region", { name: "sw-3" })).toBeVisible();
     expect(window.location.search).toBe("?auswahl=6");
@@ -672,7 +860,8 @@ describe("VPN-Tunnel", () => {
     expect(screen.getByText("VPN-Tunnel")).toBeVisible();
     fireEvent.click(node("fw-1"));
     const card = screen.getByRole("region", { name: "fw-1" });
-    expect(card).toHaveTextContent("VPN zufw-2Tunnel vpn-b, dort vpn-a");
+    fireEvent.click(within(card).getByRole("tab", { name: "VPN (1)" }));
+    expect(card).toHaveTextContent("fw-2Gebäude B, Tunnel vpn-b, dort vpn-a");
     // Die andere Firewall bleibt lesbar, zählt aber nicht zum Ausfall
     expect(tone("fw-2")).toBeNull();
     fireEvent.click(node("sw-1"));
@@ -714,7 +903,8 @@ describe("VPN-Tunnel", () => {
   it("zeigt von der Karte aus nur die Tunnel dieser Firewall und bleibt bei Fehlern offen", async () => {
     answers[URL] = ROWS;
     await open("?auswahl=1", VPN);
-    fireEvent.click(screen.getByRole("button", { name: "VPN-Tunnel" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^VPN/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Tunnel und Gegenseiten" }));
     const dialog = within(await screen.findByRole("dialog", { name: "VPN-Tunnel von fw-1" }));
     const choice = await dialog.findByLabelText("einwahl");
     expect(dialog.queryByText("vpn-a")).toBeNull();
@@ -743,12 +933,12 @@ describe("HA-Verbund", () => {
     fireEvent.click(both);
     const card = screen.getByRole("region", { name: "fw-a / fw-b" });
     expect(card).toHaveTextContent("HA-Verbund aus 2 Firewalls");
-    expect(card).toHaveTextContent("Fällt nur fw-a aus, geht es über fw-b weiter.");
-    expect(card).toHaveTextContent(
-      "Fällt nur fw-b aus, ist 1 weiteres Gerät ohne Netz (Verteiler 3), weil es nur an diesem Mitglied hängt: sw-b.",
-    );
-    expect(card).toHaveTextContent("Fällt der ganze Verbund aus, sind 2 weitere Geräte ohne Netz");
-    expect(card).toHaveTextContent("fw-aaktiv beim letzten Abruf");
+    expect(card).toHaveTextContent("Nur fw-a fw-b übernimmt");
+    expect(card).toHaveTextContent("Nur fw-b1 Gerät ohne Netz in Verteiler 3");
+    expect(card).toHaveTextContent("Ganzer Verbund2 Geräte ohne Netz in 2 Räumen");
+    fireEvent.click(within(card).getByRole("tab", { name: "Gerät" }));
+    expect(card).toHaveTextContent("fw-aHAaktiv beim letzten Abruf");
+    fireEvent.click(within(card).getByRole("tab", { name: "VPN (1)" }));
     expect(card).toHaveTextContent("fw-fernTunnel fern, dort hq");
     expect(
       ["fw-a öffnen", "fw-b öffnen"].map((name) =>
@@ -772,6 +962,7 @@ describe("HA-Verbund", () => {
     fireEvent.click(node("fw-b"));
     const card = screen.getByRole("region", { name: "fw-b" });
     expect(card).toHaveTextContent("Firewall im HA-Verbund");
+    fireEvent.click(within(card).getByRole("tab", { name: "VPN (1)" }));
     expect(card).toHaveTextContent("fw-fernTunnel fern, dort hq");
     expect(["fw-b", "fw-a", "fw-fern", "sw-b", "sw-a"].map(tone)).toEqual([
       "wahl",
@@ -785,6 +976,13 @@ describe("HA-Verbund", () => {
   it("sagt ohne Leserecht für die FortiGates nicht, welches Mitglied aktiv ist", async () => {
     await open("", haNet(true, false));
     expect(document.body).not.toHaveTextContent(/HA, (aktiv|wartet)/);
+    fireEvent.click(node("fw-a"));
+    fireEvent.click(screen.getByRole("tab", { name: "Gerät" }));
+    expect(screen.getByRole("tabpanel")).not.toHaveTextContent(/aktiv|wartet/);
+    // Das andere Mitglied steht mit seinem Raum da und ist einen Klick entfernt
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Verbund mitfw-bTechnik 2");
+    fireEvent.click(within(screen.getByRole("tabpanel")).getByRole("button", { name: "fw-b" }));
+    expect(window.location.search).toBe("?auswahl=2");
   });
 
   it("bietet ihn als Gegenseite nur einmal an", async () => {
@@ -804,7 +1002,8 @@ describe("HA-Verbund", () => {
     };
     await open("?auswahl=5", { ...haNet(true), tunnels_open: 1 });
     answers["/api/racks/topologie/tunnel"] = [row];
-    fireEvent.click(screen.getByRole("button", { name: "VPN-Tunnel" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^VPN/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Tunnel und Gegenseiten" }));
     const choice = await screen.findByLabelText("hq");
     expect([...choice.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
       "Gegenseite unbekannt",
@@ -826,7 +1025,7 @@ describe("Ausfall eines Raums", () => {
   it("zeigt nach einem Klick auf den Raum, wer ohne Netz ist und wer weiterläuft", async () => {
     await open("", haNet(true));
     fireEvent.click(node("fw-b"));
-    fireEvent.click(screen.getByRole("button", { name: "Ausfall des Raums zeigen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ausfall von Technik 2 zeigen" }));
     expect(window.location.search).toBe("?raum=2");
     const card = screen.getByRole("region", { name: "Technik 2" });
     expect(card).toHaveTextContent(

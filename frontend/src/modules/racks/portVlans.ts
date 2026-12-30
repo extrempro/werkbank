@@ -29,6 +29,12 @@ export const sameVlans = (ports: readonly Port[]) => new Set(ports.map(keyOf)).s
 export const vlanPorts = (groups: readonly PortGroup[]): Port[] =>
   groups.filter((group) => group.kind !== "strom").flatMap((group) => group.ports);
 
+/** Zum Zählen: Steckdosen nur, wo es nichts anderes gibt (Leiste, USV) */
+export function mainPorts(groups: readonly PortGroup[]): Port[] {
+  const network = vlanPorts(groups);
+  return network.length > 0 ? network : groups.flatMap((group) => group.ports);
+}
+
 /** „1-24, SFP 1-2“ */
 export function portSpan(ports: readonly Pick<Port, "name" | "number">[]): string {
   const groups = new Map<string, number[]>();

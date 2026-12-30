@@ -263,14 +263,6 @@ export const moveUnit = (id: number, [x, y]: readonly [number, number]) =>
   putJson(`${BASE}/lage`, { id, x, y });
 export const arrangeTopology = () => postJson(`${BASE}/lage/automatisch`, {});
 
-export const STATUS_TEXT: Record<LinkStatus, string> = {
-  eingetragen: "eingetragen",
-  gelesen: "gelesen, kein Kabel eingetragen",
-  beide: "eingetragen und so gelesen",
-  unbestaetigt: "eingetragen, nicht bestätigt",
-  anders: "gelesen weicht vom Eingetragenen ab",
-};
-
 const KIND_TEXT: Record<UnitKind, string> = {
   switch: "Switch",
   router: "Router",
@@ -523,32 +515,6 @@ export function issueText(issue: NetIssue): string {
     : `${at}: Hier meldet sich ein Gerät, das nicht eingetragen ist.`;
 }
 
-/** Woran das Gerät hängt, in Worten */
-export function upText(net: Net, unit: NetUnit): string {
-  if (unit.depth === null) {
-    return `Woran ${unit.name} hängt, ist nicht bekannt.`;
-  }
-  const [first, ...others] = net.up(unit);
-  if (!first && isMerged(unit)) {
-    return "Der Verbund steht oben im Plan. Dass es hier ins Internet geht, nimmt die Werkbank an.";
-  }
-  if (!first) {
-    return unit.kind === "firewall"
-      ? `${unit.name} steht oben im Plan. Dass es hier ins Internet geht, nimmt die Werkbank an.`
-      : `${unit.name} steht oben im Plan, weil keine Firewall mit Verbindungen eingetragen ist.`;
-  }
-  const peers = net.peers(unit);
-  const more = others.map((seen) => `Weiterer Weg: ${seen.other.name} (${endsText(seen)}).`);
-  return [
-    `${unit.name} hängt an ${first.other.name} (${endsText(first)}).`,
-    ...more,
-    ...peers.map((seen) => `Direkt verbunden mit ${seen.other.name} (${endsText(seen)}).`),
-    more.length + peers.length === 0 && "Einen zweiten Weg gibt es nicht.",
-  ]
-    .filter(Boolean)
-    .join(" ");
-}
-
 /** Was direkt daran hängt, z. B. „24 Endgeräte und 2 Access Points“; leer: nichts bekannt */
 export function directText(unit: NetUnit): string {
   const parts = [
@@ -581,47 +547,72 @@ const namesText = (units: readonly NetUnit[]) => {
   return more > 0 ? `${names.join(", ")} und ${more} weitere` : names.join(", ");
 };
 
-/** Ausfall im HA-Verbund: erst je Mitglied, dann alle zusammen */
-function haLostTexts(net: Net, ha: HaCluster): string[] {
-  const single = ha.members.map(({ name, lost }) => {
-    const units = net.named(lost);
-    const others = ha.members.filter((member) => member.name !== name).map((other) => other.name);
-    return units.length > 0
-      ? `Fällt nur ${name} aus, ${withoutNet(units)}, weil ${units.length === 1 ? "es nur an diesem Mitglied hängt" : "sie nur an diesem Mitglied hängen"}: ${namesText(units)}.`
-      : `Fällt nur ${name} aus, geht es über ${others.join(" oder ")} weiter.`;
+/** Ein Fall beim Ausfall, z. B. nur ein Mitglied des Verbunds */
+export interface Outage {
+  /** leer: Es gibt nur diesen einen Fall */
+  title: string;
+  /** ohne Netz */
+  lost: NetUnit[];
+  /** wenn sonst niemand das Netz verliert */
+  calm: string;
+  /** was direkt daran hängt und auf jeden Fall betroffen ist */
+  direct: string;
+  /** Ob wirklich eine andere übernimmt, steht nicht fest: keine Entwarnung */
+  unsure?: boolean;
+}
+
+/** Was bei einem Ausfall passiert, je Fall ein Eintrag; bei HA erst je Mitglied, dann alle zusammen */
+export function outagesOf(net: Net, unit: NetUnit): Outage[] {
+  const { ha } = unit;
+  const direct = directText(unit);
+  const calm = direct ? "Kein anderer Switch betroffen" : "Kein anderes Gerät betroffen";
+  if (!ha) {
+    return [{ title: "", lost: net.named(unit.lost), calm, direct }];
+  }
+  const unsure = ha.old || ha.uneven;
+  // Steht jede für sich im Plan, ist bekannt, was nur an ihr hängt
+  const alone = isMerged(unit) ? "" : direct;
+  const single = ha.members.map(({ name, lost, device_id, unit_id }) => {
+    const others = ha.members.filter((other) => other.device_id !== device_id);
+    return {
+      title: `Nur ${name}`,
+      lost: net.named(lost),
+      calm: `${others.map((other) => other.name).join(" oder ")} übernimmt`,
+      direct: unit_id === unit.id ? alone : "",
+      unsure,
+    };
   });
-  const blind = ha.members.filter(({ linked }) => !linked).map(({ name }) => name);
-  const all = net.named(ha.lost);
+  // Übernimmt immer eine andere, genügt dafür eine Zeile
+  const safe =
+    single.every(({ lost, direct: own }) => lost.length === 0 && own === "") &&
+    blindText(ha) === "";
   return [
-    ...single,
-    ...(blind.length > 0
+    ...(safe
       ? [
-          `Für ${blind.join(" und ")} ist keine Leitung bekannt. Fehlt sie nur im Plan, sind weniger Geräte betroffen.`,
+          {
+            title: "Nur eine Firewall",
+            lost: [],
+            calm: ha.members.length > 2 ? "Eine andere übernimmt" : "Die andere übernimmt",
+            direct: "",
+            unsure,
+          },
         ]
-      : []),
-    all.length > 0
-      ? `Fällt der ganze Verbund aus, ${withoutNet(all)}.`
-      : "Fällt der ganze Verbund aus, verliert kein anderer Switch das Netz.",
+      : single),
+    { title: "Ganzer Verbund", lost: net.named(ha.lost), calm, direct },
   ];
+}
+
+/** Mitglieder ohne bekannte Leitung: Der Ausfall ist dann womöglich zu groß gerechnet */
+export function blindText(ha: HaCluster): string {
+  const blind = ha.members.filter(({ linked }) => !linked).map(({ name }) => name);
+  return blind.length > 0
+    ? `Für ${blind.join(" und ")} ist keine Leitung bekannt. Fehlt sie nur im Plan, sind weniger Geräte betroffen.`
+    : "";
 }
 
 /** Der Verbund kann sich geändert haben, seit die FortiGate zuletzt geantwortet hat */
-const oldText = ({ read_at }: HaCluster) =>
+export const oldText = ({ read_at }: HaCluster) =>
   `${read_at ? `Die Angaben zum HA-Verbund sind vom ${new Date(read_at).toLocaleDateString("de")}.` : "Diese FortiGates werden nicht mehr abgerufen."} Ob sie sich noch gegenseitig ersetzen, ist offen; dann trifft ein Ausfall mehr Geräte.`;
-
-/** Wenn es ausfällt, je Fall ein Satz */
-export function lostTexts(net: Net, unit: NetUnit): string[] {
-  if (!unit.ha || unit.depth === null) {
-    return [lostText(net, unit)];
-  }
-  const direct = directText(unit);
-  return [
-    ...(unit.ha.old ? [oldText(unit.ha)] : []),
-    ...haLostTexts(net, unit.ha),
-    ...(direct ? [`Direkt daran: ${direct}.`] : []),
-    ...(assumedText(net, unit) ? [assumedText(net, unit)] : []),
-  ];
-}
 
 /** Was passiert, wenn ein ganzer Raum ausfällt */
 export function roomTexts(net: Net, { units, lost, parts }: NetRoom): string[] {
@@ -663,7 +654,7 @@ export function roomTexts(net: Net, { units, lost, parts }: NetRoom): string[] {
 
 /** Was die Rechnung annimmt: Eine Firewall nur für innen gälte sonst still als zweiter Weg ins
  * Internet, ein wartendes Mitglied still als eins, das schon arbeitet */
-function assumedText(net: Net, unit: NetUnit): string {
+export function assumedText(net: Net, unit: NetUnit): string {
   const gates = net.gates(unit);
   return [
     gates.length > 1 &&
@@ -674,30 +665,6 @@ function assumedText(net: Net, unit: NetUnit): string {
         (name) =>
           `Die Mitglieder des HA-Verbunds ${name} hängen nicht an denselben Geräten. Gerechnet ist, dass er umschaltet, wenn das aktive keinen Weg mehr hat. Was nur am wartenden hängt, hat bis dahin womöglich kein Netz.`,
       ),
-  ]
-    .filter(Boolean)
-    .join(" ");
-}
-
-/** Was passiert, wenn es ausfällt, in Worten */
-export function lostText(net: Net, unit: NetUnit): string {
-  if (unit.depth === null) {
-    return "Was bei einem Ausfall passiert, lässt sich ohne Verbindungen nicht sagen.";
-  }
-  const lost = net.named(unit.lost);
-  const direct = directText(unit);
-  const assumed = assumedText(net, unit);
-  const start = `Fällt ${unit.members > 0 ? "der ganze Stack" : unit.name} aus,`;
-  if (lost.length > 0) {
-    return [`${start} ${withoutNet(lost)}.`, direct && `Direkt daran: ${direct}.`, assumed]
-      .filter(Boolean)
-      .join(" ");
-  }
-  return [
-    direct
-      ? `${start} trifft es nur, was direkt daran hängt: ${direct}.`
-      : `${start} verliert kein anderer Switch das Netz.`,
-    assumed,
   ]
     .filter(Boolean)
     .join(" ");
