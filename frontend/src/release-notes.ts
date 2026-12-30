@@ -51,6 +51,7 @@ export const RELEASES: readonly Release[] = [
           "Vorhandene Einträge ohne Abteilung bleiben, wie sie sind. Beim nächsten Bearbeiten wählst du eine.",
           "Der neue Filter „Ohne Abteilung“ zeigt dir in den Listen der Netze, VLANs, Racks und Rack-Geräte, wo sie noch fehlt. Über die Kästchen trägst du sie für viele auf einmal nach.",
           "Mit „Anlegen und nächstes eintragen“ bleiben Bereich und Abteilung für den nächsten Eintrag gewählt.",
+          "Behoben: Der Filter „Ohne Bereich“ bei Racks und Rack-Geräten sprang auf „Alle“, sobald der letzte Treffer zugeordnet war. Und beim Einfügen einer Liste von Netzen prüft die Vorschau jetzt neu, wenn du den Standort änderst.",
         ],
         images: [
           {

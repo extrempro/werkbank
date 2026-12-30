@@ -1092,7 +1092,7 @@ export function SubnetsPage() {
           noun={netze}
           dirty={listPlace !== null}
           missing={placeProblems(place, options)}
-          checkKey={`${place.area}|${place.department}`}
+          checkKey={`${place.area}|${place.site}|${place.department}`}
           check={(value) => previewSubnetList(value, placementOf(place))}
           apply={(value) => applySubnetList(value, placementOf(place))}
           onCancel={() => {

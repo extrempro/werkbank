@@ -1412,6 +1412,30 @@ describe("Pflicht zum Bereich", () => {
     expect(await screen.findByText("1 von 2 Geräte")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "server-02" })).toBeInTheDocument();
   });
+
+  it("bleibt bei „Ohne Abteilung“, wenn alle eine haben", async () => {
+    window.history.replaceState(null, "", "/?ansicht=ohne-abteilung");
+    const department = { id: 4, name: "Abteilung B" };
+    const responsible = { department, position: "", name: "", oid: null, link: null };
+    serve({
+      "GET /api/racks": {
+        ...racksData,
+        racks: racksData.racks.map((rack) => ({ ...rack, responsible })),
+      },
+    });
+    const { unmount } = render(<RacksPage />);
+    expect(await screen.findByRole("button", { name: "Ohne Abteilung · 0" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.queryByRole("link", { name: "A1" })).toBeNull();
+    unmount();
+    // Sonst steht der Filter nur da, solange er etwas findet
+    window.history.replaceState(null, "", "/?q=A1");
+    render(<RacksPage />);
+    expect(await screen.findByRole("link", { name: "A1" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Ohne Abteilung/ })).toBeNull();
+  });
 });
 
 describe("Rack-Geräte", () => {

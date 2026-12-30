@@ -236,16 +236,23 @@ export function RacksPage() {
               label: "Etagenverteiler",
               test: (rack) => rack.room.kind === "verteiler",
             },
-            ...(data.areas.length > 0 && data.racks.some((rack) => !rack.area)
-              ? [{ value: "ohne-bereich", label: "Ohne Bereich", test: (row: Rack) => !row.area }]
+            ...(data.areas.length > 0
+              ? [
+                  {
+                    value: "ohne-bereich",
+                    label: "Ohne Bereich",
+                    test: (row: Rack) => !row.area,
+                    ifAny: true,
+                  },
+                ]
               : []),
-            ...(data.departments.length > 0 &&
-            data.racks.some((rack) => lacksDepartment(rack.responsible))
+            ...(data.departments.length > 0
               ? [
                   {
                     value: "ohne-abteilung",
                     label: "Ohne Abteilung",
                     test: (row: Rack) => lacksDepartment(row.responsible),
+                    ifAny: true,
                   },
                 ]
               : []),
