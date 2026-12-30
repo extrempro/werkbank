@@ -329,6 +329,7 @@ describe("Weg eines Anschlusses", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Nummer ändern" }));
     const field = within(dialog).getByLabelText(/Bezeichnung/);
     expect(field).toHaveValue("LWL-0007");
+    expect(field).toHaveFocus();
     fireEvent.change(field, { target: { value: typed } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Verbinden" }));
     await waitFor(() =>

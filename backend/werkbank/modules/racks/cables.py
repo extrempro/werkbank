@@ -731,6 +731,15 @@ def log_ends(
 
 @router.post("/kabel")
 def connect(request: Request, body: ConnectIn, user: Reader, db: DbDep) -> ConnectOut:
+    return plug_in(request, body, user, db)
+
+
+def plug_in(
+    request: Request, body: ConnectIn, user: CurrentUser, db: Session, *, unique: bool = True
+) -> ConnectOut:
+    """Prüft und verbindet. `unique` aus: Beim Einlesen zählt, was auf dem Kabel steht, auch wenn
+    eine Nummer nach Vorgabe dort doppelt vorkommt; sonst fehlte das Kabel."""
+
     def checked() -> list[PortRef]:
         access = maintainer(db, user)
         ends = [_port(db, body.port_id), _port(db, body.other_id)]
@@ -750,7 +759,8 @@ def connect(request: Request, body: ConnectIn, user: Reader, db: DbDep) -> Conne
         label = cable_numbers.take_number(db, user, start.kind)
     else:
         label = body.label
-        cable_numbers.check_number(db, label)
+        if unique:
+            cable_numbers.check_number(db, label)
     cable = lay_cable(db, user, start, other, label)
     log_ends(db, user, [([start, other], None, cable.label)])
     _audit(db, request, user, "verbunden", cable, [start, other])
@@ -819,10 +829,24 @@ def _own_cable(db: Session, user: CurrentUser, cable_id: int) -> tuple[RackCable
 def rename_cable(
     request: Request, cable_id: DbId, body: CableIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
+    return set_label(request, cable_id, body, user, db)
+
+
+def set_label(
+    request: Request,
+    cable_id: int,
+    body: CableIn,
+    user: CurrentUser,
+    db: Session,
+    *,
+    unique: bool = True,
+) -> dict[str, int]:
+    """Ändert die Bezeichnung; `unique` wie bei `plug_in`"""
     cable, ends = _own_cable(db, user, cable_id)
     before = cable.label
     if before != body.label:
-        cable_numbers.check_number(db, body.label, cable.id)
+        if unique:
+            cable_numbers.check_number(db, body.label, cable.id)
         cable.label = body.label
         log_ends(db, user, [(ends, before, body.label)])
         _audit(db, request, user, "geaendert", cable, ends, vorher=before)

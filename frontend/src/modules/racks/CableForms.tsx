@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { errorText } from "../../api";
 import { problemFor, type Problem } from "../../components/Field";
 import { ListChoice } from "../../components/ListChoice";
@@ -111,6 +112,12 @@ export function ConnectForm({
   const sent = number && (label === null || label.trim() === number) ? null : (label ?? "").trim();
   const done = ({ label: name }: { label: string }) =>
     onSaved(name ? `Das Kabel ${name} ist eingetragen.` : "Das Kabel ist eingetragen.");
+  const change = () => {
+    flushSync(() => setLabel(number));
+    // Der Knopf ist weg; der Fokus geht ins Feld, das seinen Platz hat
+    document.querySelector<HTMLInputElement>("#kabel-bezeichnung")?.select();
+    document.getElementById("kabel-bezeichnung")?.focus();
+  };
   const loaded = target?.id === device ? target : null;
   const none = free?.devices.length === 0;
   return (
@@ -201,13 +208,14 @@ export function ConnectForm({
                 type="button"
                 className="button button-ghost"
                 aria-label="Nummer ändern"
-                onClick={() => setLabel(number)}
+                onClick={change}
               >
                 Ändern
               </button>
             </p>
           ) : (
             <TextField
+              id="kabel-bezeichnung"
               label="Bezeichnung des Kabels (freiwillig)"
               wide
               hint={number ? "Lass das Feld leer, wenn das Kabel keine Nummer hat." : CABLE_HINT}

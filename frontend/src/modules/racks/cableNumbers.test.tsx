@@ -82,9 +82,8 @@ describe("Kabelnummern", () => {
     expect(sent).toEqual([
       {
         ranges: [
-          { kind: "kupfer", on: true, prefix: "K/", digits: 4, next: null },
+          { kind: "kupfer", on: true, prefix: "K/", digits: 4, next: 12 },
           { kind: "lwl", on: true, prefix: "LWL-", digits: 4, next: 200 },
-          { kind: "strom", on: false, prefix: "ST-", digits: 4, next: null },
         ],
       },
     ]);
@@ -101,6 +100,8 @@ describe("Kabelnummern", () => {
     );
     fireEvent.click(within(dialog).getByRole("button", { name: /speichern/ }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(sent[0]).toMatchObject({ ranges: [{}, { on: false, prefix: "LWL-" }, {}] });
+    expect(sent[0]).toEqual({
+      ranges: [{ kind: "lwl", on: false, prefix: "LWL-", digits: 4, next: null }],
+    });
   });
 });

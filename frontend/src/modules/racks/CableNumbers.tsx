@@ -37,7 +37,7 @@ const draftOf = (row: CableNumbers["ranges"][number]): Draft => ({
   next: String(row.next),
 });
 
-function check(drafts: readonly Draft[]): Problem[] {
+function check(drafts: readonly Draft[], before: readonly Draft[]): Problem[] {
   const active = drafts.filter((draft) => draft.on);
   return active.flatMap((draft) => {
     const prefix = draft.prefix.trim();
@@ -45,6 +45,8 @@ function check(drafts: readonly Draft[]): Problem[] {
       (other) => other !== draft && other.prefix.trim().toLowerCase() === prefix.toLowerCase(),
     );
     const count = Number(draft.next);
+    // Von selbst darf der Zähler über die Grenze laufen
+    const same = before.some((old) => old.kind === draft.kind && old.next === draft.next);
     const prefixText = !PREFIX.test(prefix)
       ? "Erlaubt sind Buchstaben, Ziffern und . _ / -, höchstens 10 Zeichen."
       : twin &&
@@ -59,7 +61,7 @@ function check(drafts: readonly Draft[]): Problem[] {
             },
           ]
         : []),
-      ...(!/^\d+$/.test(draft.next.trim()) || count < 1 || count > COUNT_MAX
+      ...(!same && (!/^\d+$/.test(draft.next.trim()) || count < 1 || count > COUNT_MAX)
         ? [
             {
               id: `nummer-ab-${draft.kind}`,
@@ -89,29 +91,38 @@ function NumbersForm({
     setDrafts((current) =>
       current.map((draft) => (draft.kind === kind ? { ...draft, ...more } : draft)),
     );
-  const send = () =>
-    saveCableNumbers(
-      drafts.flatMap((draft, index) => {
-        const old = before[index];
-        // Ausgeschaltet und falsch ausgefüllt: Es gilt weiter, was vorher da stand
-        const valid = draft.on || check([{ ...draft, on: true }]).length === 0;
-        const from = valid ? draft : { ...draft, prefix: old?.prefix ?? "", next: old?.next ?? "" };
-        return {
+  const oldOf = (kind: string) => before.find((draft) => draft.kind === kind);
+  /** Nur geänderte Arten, sonst stellte ein lange offenes Fenster die anderen zurück */
+  const send = () => {
+    const changed = drafts.flatMap((draft) => {
+      const old = oldOf(draft.kind);
+      if (!old || JSON.stringify(old) === JSON.stringify(draft)) {
+        return [];
+      }
+      // Ausgeschaltet und falsch ausgefüllt: Es gilt weiter, was vorher da stand
+      const valid = draft.on || check([{ ...draft, on: true }], before).length === 0;
+      const { prefix, next } = valid ? draft : old;
+      // Unverändert zählt der Server weiter; ein neues Präfix beginnt mit der gezeigten Nummer
+      const keeps =
+        (next === old.next && prefix.trim() === old.prefix) || Number(next) > COUNT_MAX;
+      return [
+        {
           kind: draft.kind,
           on: draft.on,
-          prefix: from.prefix.trim(),
+          prefix: prefix.trim(),
           digits: Number(draft.digits),
-          // Unverändert: Der Server zählt weiter, auch wenn inzwischen jemand verbunden hat
-          next: from.next === old?.next ? null : Number(from.next),
-        };
-      }),
-    );
+          next: keeps ? null : Number(next),
+        },
+      ];
+    });
+    return changed.length > 0 ? saveCableNumbers(changed) : Promise.resolve();
+  };
   return (
     <EditDialog
       title="Kabelnummern ändern"
       dirty={dirty}
       state={state}
-      onSubmit={() => state.save(check(drafts), send)}
+      onSubmit={() => state.save(check(drafts, before), send)}
       onCancel={onCancel}
     >
       <RequiredNote />
@@ -164,9 +175,9 @@ function NumbersForm({
               />
             </div>
           )}
-          {draft.on && !problemFor(check(drafts), `nummer-ab-${draft.kind}`) && (
+          {draft.on && !problemFor(check(drafts, before), `nummer-ab-${draft.kind}`) && (
             <p className="small" role="status">
-              So heißt das nächste Kabel:{" "}
+              So sehen die Nummern aus:{" "}
               <strong>
                 {draft.prefix.trim()}
                 {String(Number(draft.next)).padStart(Number(draft.digits), "0")}

@@ -175,6 +175,7 @@ def test_two_at_once_get_two_numbers(net: Net, tmp_path: Path) -> None:
         {"on": 1, "prefix": "A", "digits": 4, "next": 1},
         {"on": True, "prefix": "A", "digits": 4, "next": True},
         {"on": True, "prefix": "A B", "digits": 4, "next": 1},
+        {"on": True, "prefix": "A", "digits": 4, "next": 10**60},
     ],
 )
 def test_broken_setting_falls_back(value: Any) -> None:

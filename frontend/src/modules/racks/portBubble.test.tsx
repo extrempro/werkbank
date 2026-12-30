@@ -171,7 +171,8 @@ describe("Blase am Anschluss", () => {
     fireEvent.click(await tile(1));
     const first = await bubble(1);
     expect(within(first).getByRole("heading")).toHaveTextContent("Anschluss 1 · Uplink");
-    expect(await within(first).findByText(/Kabel CU-0001/)).toHaveTextContent("srv-1, NIC 1");
+    expect(await within(first).findByText("Kabel CU-0001")).toBeInTheDocument();
+    expect(within(first).getByText("srv-1, NIC 1")).toBeInTheDocument();
     expect(within(first).getByText(/Clients/)).toBeInTheDocument();
     expect(within(first).queryByRole("button", { name: "Verbinden" })).toBeNull();
     await waitFor(() => expect(within(first).getByRole("heading")).toHaveFocus());

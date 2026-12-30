@@ -34,7 +34,8 @@ interface Place {
 
 const dialogOpen = () => document.querySelector('[aria-modal="true"]') !== null;
 
-/** Lage neben `anchor`: darunter, sonst darüber, und immer ganz im Fenster */
+/** Lage neben `anchor`: darunter, sonst darüber. Passt sie in ein niedriges Fenster an
+ *  keine der beiden Stellen, steht sie darunter und kommt beim Scrollen ins Bild */
 function placeAt(anchor: HTMLElement, box: HTMLElement): Place {
   const own = anchor.getBoundingClientRect();
   // Unter dem ganzen Paar, damit der Nachbar unter der Kachel frei bleibt
@@ -215,10 +216,12 @@ export function PortBubble({
       </div>
       <div className="port-bubble-end">
         {port.connected ? (
-          <p>
-            <strong>{port.connected}</strong>
-            {cable?.label && ` · Kabel ${cable.label}`}
-          </p>
+          <>
+            <p>
+              <strong>{port.connected}</strong>
+            </p>
+            {cable?.label && <p className="small">Kabel {cable.label}</p>}
+          </>
         ) : (
           <p>
             {way && !mounted

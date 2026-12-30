@@ -1,8 +1,8 @@
 """Kabelnummern: Vorgabe je Art und die nächste Nummer, z. B. „CU-0001“ und „LWL-0001“.
 
 Vergeben wird beim Verbinden, wenn niemand selbst etwas einträgt. Der Zähler steht neben der
-Vorgabe und läuft nur vorwärts: Die Nummer eines getrennten Kabels kommt nicht noch einmal, weil
-sie am alten Kabel kleben kann. Vorhandene, eingelesene und aus dem Netzplan übernommene Kabel
+Vorgabe und läuft nur vorwärts: Eine so vergebene Nummer kommt nach dem Trennen nicht noch einmal,
+weil sie am alten Kabel kleben kann. Vorhandene, eingelesene und aus dem Netzplan übernommene Kabel
 bekommen keine; auf ihnen steht sie nicht.
 """
 
@@ -31,6 +31,8 @@ SETTING_KEY = "racks.cable_numbers"
 PREFIX = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,9}")
 DIGITS_MIN, DIGITS_MAX = 3, 6
 COUNT_MAX = 999_999
+# Eintragen lässt sich höchstens COUNT_MAX, danach zählt es weiter; mehr ist ein kaputter Wert
+STORED_MAX = 999_999_999
 
 
 @dataclass(frozen=True)
@@ -66,7 +68,7 @@ def _range(value: Any, default: NumberRange) -> NumberRange:
         and type(found.digits) is int
         and DIGITS_MIN <= found.digits <= DIGITS_MAX
         and type(found.next) is int
-        and found.next >= 1
+        and 1 <= found.next <= STORED_MAX
     )
     return found if usable else default
 
