@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.449.0",
+    version: "0.448.0",
     date: "2026-12-30",
     summary: "Filter lassen sich unter eigenem Namen speichern.",
     sections: [
@@ -53,7 +53,7 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.449.0-gespeicherte-filter.webp",
+            file: "0.448.0-gespeicherte-filter.webp",
             alt: "Liste „Hardware“ mit geöffneter Auswahl „Gespeicherte Filter“: zwei gespeicherte Filter mit Namen und darunter, was sie einstellen",
           },
         ],
