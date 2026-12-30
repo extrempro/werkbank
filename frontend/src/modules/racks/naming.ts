@@ -8,6 +8,10 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const word = (rack: string, rest: string) =>
   new RegExp(`(^|[^\\p{L}\\p{N}])${escaped(rack)}${rest}`, "iu");
 
+/** „usv-rack-001“ im Rack „rack-001“; ein Rack „01“ zählt nicht, das wäre die Gerätenummer */
+const endsWithRack = ({ name, place }: Device) =>
+  place !== null && /\p{L}/u.test(place.rack) && word(place.rack, "$").test(name);
+
 /**
  * Vorschlag für den Namen eines neuen Geräts: zählt weiter, wie die Geräte desselben Modells
  * heißen, zuerst in diesem Rack; sonst wie die derselben Art darin. Steht der Name eines anderen
@@ -28,9 +32,12 @@ export function nextName(
     numbered.filter((device) => here(device) && device.kind === model.kind),
   ];
   // Das zuletzt angelegte zeigt am ehesten, wie gerade benannt wird
-  const sample = groups
-    .find((group) => group.length > 0)
-    ?.reduce((last, device) => (device.id > last.id ? device : last));
+  const group = groups.find((entries) => entries.length > 0) ?? [];
+  const counted = group.filter((device) => !endsWithRack(device));
+  const sample = (counted.length > 0 ? counted : group).reduce<Device | null>(
+    (last, device) => (last && last.id > device.id ? last : device),
+    null,
+  );
   if (!sample) {
     return "";
   }
@@ -39,7 +46,7 @@ export function nextName(
   const taken = new Set(devices.map((device) => device.name.toLowerCase()));
   const usable = (name: string) =>
     name.length > NAME_MAX || taken.has(name.toLowerCase()) ? "" : name;
-  if (/\p{L}/u.test(own) && word(own, "$").test(sample.name)) {
+  if (endsWithRack(sample)) {
     return here(sample) ? "" : usable(sample.name.replace(word(own, "$"), put));
   }
   const [, found = "", digits = ""] = split(sample.name) ?? [];

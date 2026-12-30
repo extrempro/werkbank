@@ -157,7 +157,11 @@ export function PlaceForm({
       onStale={() =>
         // Klappt es nicht, bleibt der bisherige Stand; die Meldung des Servers steht schon da
         load().then(
-          (lists) => setState((now) => now && { ...now, lists }),
+          (lists) =>
+            setState((now) =>
+              // Sitzt inzwischen schon das nächste, sind diese Listen älter als seine
+              now?.number === state.number ? { ...now, lists } : now,
+            ),
           () => undefined,
         )
       }

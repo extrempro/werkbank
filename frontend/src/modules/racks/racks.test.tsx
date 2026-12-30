@@ -1113,6 +1113,51 @@ describe("Raum mit Racks", () => {
       expect(unitOf(dialog)).toHaveValue("4");
     });
 
+    it("nimmt nach einer Absage keine veralteten Listen in die nächste Runde mit", async () => {
+      const model = catalog.models.find((entry) => entry.id === 61)!;
+      const like = { ...loose, model: model.name, kind: model.kind };
+      const { dialog } = await start([like]);
+      const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+      const before = vi.mocked(fetch);
+      let posts = 0;
+      let lists = 0;
+      let late: () => void = () => undefined;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((input: string, init?: RequestInit) => {
+          if (init?.method === "POST") {
+            posts += 1;
+            return Promise.resolve(
+              posts === 1 ? json({ detail: "Schon belegt." }, 409) : json({ id: 24 }),
+            );
+          }
+          if (input === "/api/racks/geraete") {
+            lists += 1;
+            const data = (names: string[]) =>
+              json({
+                ...devicesData,
+                devices: names.map((name, index) => ({ ...like, id: 30 + index, name })),
+              });
+            return lists === 1
+              ? new Promise<Response>((resolve) => {
+                  late = () => resolve(data(["switch-05"]));
+                })
+              : Promise.resolve(data(["switch-05", "switch-06"]));
+          }
+          return before(input, init);
+        }),
+      );
+      click(dialog, /^Switch 24/);
+      click(dialog, "Einbauen, noch eins davon");
+      await within(dialog).findByText("Schon belegt.");
+      click(dialog, "Einbauen, noch eins davon");
+      const name = () => within(screen.getByRole("dialog")).getByLabelText(/^Name/);
+      await waitFor(() => expect(name()).toHaveValue("switch-07"));
+      late();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(name()).toHaveValue("switch-07");
+    });
+
     it("geht zur Suche zurück und behält den eingetragenen Namen", async () => {
       const { dialog } = await start([loose]);
       click(dialog, /^Switch 24/);
@@ -1167,6 +1212,8 @@ describe("nextName", () => {
     expect(nextName(field, [there], rack5)).toBe("usv-rack-005");
     expect(nextName(field, [there, named(2, "usv-rack-005", null, "x")], rack5)).toBe("");
     expect(nextName(field, [there], { id: 2, name: "rack-001" })).toBe("");
+    const row = [named(1, "PF-A1-01", at(1, "A1")), named(2, "PF-A1", at(1, "A1"))];
+    expect(nextName(field, row, a1)).toBe("PF-A1-02");
     // Ein Rack „01“ sagt nichts: Das ist die Nummer des Geräts
     expect(nextName(field, [named(1, "PF-01", at(2, "01"))], a1)).toBe("PF-02");
   });

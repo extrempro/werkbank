@@ -129,16 +129,15 @@ function Hits({
   const showAll = () => {
     setOpen(true);
     // Der Knopf verschwindet: weiter beim ersten Eintrag, der dazukam
-    window.setTimeout(() =>
-      list.current
-        ?.querySelector<HTMLElement>(`li:nth-child(n + ${SHOWN + 1}) button:enabled`)
-        ?.focus(),
-    );
+    window.setTimeout(() => {
+      const next = `li:nth-child(n + ${SHOWN + 1}) button:enabled`;
+      (list.current?.querySelector<HTMLElement>(next) ?? list.current)?.focus();
+    });
   };
   return (
     <>
       {title && <h4>{title}</h4>}
-      <ul ref={list}>
+      <ul ref={list} tabIndex={-1}>
         {shown.map((hit) => (
           <li key={hit.key}>
             <button
