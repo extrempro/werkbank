@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.444.0] – 2026-12-30
+
+### Neu
+
+- **Anschlüsse, Steckerform bei LWL:** freiwillig SFP oder QSFP (Schacht für Module) und LC, SC, ST, E2000 oder MPO (feste Buchse), je mit Zeichnung, beim Einzeichnen im Foto und in der Zeile (`plugs.ts`, `PortForms.tsx`, Migration 0211). „Gezeichnet“ stellt sie dar.
+- **Import, Export, „Aus NetBox holen“:** Die Spalte „Steckerform“ kennt die LWL-Formen; aus NetBox kommen sie von Schnittstellen und Frontanschlüssen mit.
+
+### Behoben
+
+- **„Gezeichnet“:** Der Name des Modells steht nicht mehr über der Nummer eines Anschlusses.
+
 ## [0.443.0] – 2026-12-30
 
 ### Geändert

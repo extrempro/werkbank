@@ -17,7 +17,7 @@ import { PoeFields } from "./PoeFields";
 import { canHavePoe, numbersValid, PATCH, type PoeChoice } from "./poe";
 import { countOf, TextField } from "./parts";
 import { PlugField } from "./PlugField";
-import { FLOW_OF } from "./plugs";
+import { FLOW_OF, plugOf } from "./plugs";
 
 const OWN = "eigene";
 /** Verteilen Strom, wie der Server */
@@ -99,8 +99,8 @@ export const portInput = (rows: readonly PortRow[], deviceKind: string): PortGro
     side: row.side,
     rows: row.rows,
     poe: poeInput(row, deviceKind),
-    flow: row.kind === "strom" ? FLOW_OF[row.plug] || row.flow : "",
-    plug: row.kind === "strom" ? row.plug : "",
+    flow: row.kind === "strom" ? FLOW_OF[plugOf(row)] || row.flow : "",
+    plug: plugOf(row),
   }));
 
 export function portProblems(rows: readonly PortRow[], deviceKind: string): Problem[] {
@@ -193,7 +193,8 @@ export function PortRows({
   onChange: (rows: PortRow[]) => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
-  // Info-Symbole nur an der ersten Stromgruppe
+  // Info-Symbole nur an der ersten Gruppe, die das Feld hat
+  const firstPlug = rows.findIndex((row) => row.kind === "strom" || row.kind === "lwl");
   const firstPower = rows.findIndex((row) => row.kind === "strom");
   const change = (key: number, values: Partial<PortRow>) =>
     onChange(rows.map((row) => (row.key === key ? { ...row, ...values } : row)));
@@ -299,15 +300,18 @@ export function PortRows({
                 </select>
               )}
             </Field>
-            {row.kind === "strom" && (
+            {(row.kind === "strom" || row.kind === "lwl") && (
               <PlugField
-                plug={row.plug}
-                info={firstPower === index}
+                // Eine aufgeklappte Auswahl gehört zur alten Art
+                key={row.kind}
+                kind={row.kind}
+                plug={plugOf(row)}
+                info={firstPlug === index}
                 onChange={(plug) => change(row.key, { plug, flow: FLOW_OF[plug] || row.flow })}
               />
             )}
             {/* Mit der Steckerform steht die Richtung fest */}
-            {row.kind === "strom" && !row.plug && (
+            {row.kind === "strom" && !plugOf(row) && (
               <FlowField
                 value={row.flow}
                 deviceKind={deviceKind}

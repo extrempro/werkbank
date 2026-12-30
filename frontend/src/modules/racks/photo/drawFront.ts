@@ -125,15 +125,16 @@ function around(holes: readonly Hole[]): Hole {
 }
 
 /** Hochkant sitzende Steckerformen werden gedreht gezeichnet, sonst lägen die Stifte falsch */
-function drawPlug(sheet: Sheet, plug: Plug, { x, y, w, h }: Hole) {
+function drawPlug(sheet: Sheet, { kind, plug }: HoleGroup, { x, y, w, h }: Hole) {
+  const draw = kind === "lwl" ? drawFiber : drawFlatPlug;
   if (plug === "Schuko" || h < w * 1.1) {
-    drawFlatPlug(sheet, plug, { x, y, w, h });
+    draw(sheet, plug, { x, y, w, h });
     return;
   }
   sheet.c.save();
   sheet.c.translate(x + w / 2, y + h / 2);
   sheet.c.rotate(Math.PI / 2);
-  drawFlatPlug(sheet, plug, { x: -h / 2, y: -w / 2, w: h, h: w });
+  draw(sheet, plug, { x: -h / 2, y: -w / 2, w: h, h: w });
   sheet.c.restore();
 }
 
@@ -202,6 +203,56 @@ function drawCage(sheet: Sheet, { x, y, w, h }: Hole) {
     ],
     "#6b7280",
   );
+}
+
+/** QSFP: wie SFP, breiter und mit Bügel statt Rastnase */
+function drawWideCage(sheet: Sheet, { x, y, w, h }: Hole) {
+  sheet.box(x, y, w, h, 2, "#4b5260");
+  sheet.box(x + w * 0.06, y + h * 0.13, w * 0.88, h * 0.74, 1, "#121317");
+  sheet.box(x + w * 0.2, y + h * 0.6, w * 0.6, h * 0.12, 1, "#6b7280");
+}
+
+/** Buchsen für LWL: LC, SC und E2000 als Paar in einer Kupplung, ST rund, MPO eine für alle */
+function drawFiber(sheet: Sheet, plug: Plug, hole: Hole) {
+  const { x, y, w, h } = hole;
+  if (plug === "" || plug === "SFP") {
+    drawCage(sheet, hole);
+    return;
+  }
+  if (plug === "QSFP") {
+    drawWideCage(sheet, hole);
+    return;
+  }
+  if (plug === "MPO") {
+    sheet.box(x, y, w, h, 2, "#5b6675");
+    sheet.box(x + w * 0.08, y + h * 0.24, w * 0.84, h * 0.54, 1, DARK);
+    sheet.box(x + w * 0.36, y + h * 0.08, w * 0.28, h * 0.18, 1, DARK);
+    for (let fiber = 0; fiber < 6; fiber += 1) {
+      sheet.dot(x + w * (0.2 + fiber * 0.12), y + h * 0.51, Math.max(1, h * 0.06), "#7fd4e8");
+    }
+    return;
+  }
+  const size = Math.min(h * 0.72, w * (plug === "LC" ? 0.34 : 0.4));
+  if (plug !== "ST") {
+    sheet.box(x, y, w, h, 2, plug === "E2000" ? "#4f9d6a" : "#3f7dbd");
+  }
+  for (const side of [-1, 1]) {
+    const cx = x + w * (0.5 + side * 0.23);
+    const cy = y + h / 2;
+    if (plug === "ST") {
+      sheet.box(cx - size * 0.12, cy - size * 0.68, size * 0.24, size * 1.36, 1, "#aeb6c1");
+      sheet.dot(cx, cy, size * 0.55, "#aeb6c1");
+      sheet.dot(cx, cy, size * 0.36, DARK);
+    } else {
+      sheet.box(cx - size / 2, cy - size / 2, size, size, 1, DARK);
+    }
+    if (plug === "E2000") {
+      // Die Klappe vor der Öffnung
+      sheet.box(cx - size * 0.42, cy - size / 2, size * 0.84, size * 0.72, 1, "#dfe5ec");
+    } else {
+      sheet.dot(cx, cy, Math.max(1.2, size * 0.13), "#eef1f6");
+    }
+  }
 }
 
 /** Stacking-Buchse: zwei Öffnungen nebeneinander in einem Rahmen */
@@ -305,8 +356,8 @@ function drawGroup(sheet: Sheet, front: Pixels, group: HoleGroup, marks: readonl
     sheet.box(x - 7, y - pad, w + 14, h + pad * 2, 4, color ?? (copper ? "#6d737e" : "#8b919c"));
   }
   for (const { hole, low } of marks) {
-    if (group.kind === "strom") {
-      drawPlug(sheet, group.plug, hole);
+    if (group.kind === "strom" || group.plug) {
+      drawPlug(sheet, group, hole);
     } else if (copper) {
       const { x, y, w, h } = hole;
       const lamp = low ? y + h + 2 : y - h * 0.13 - 1;
@@ -328,7 +379,8 @@ function drawName(sheet: Sheet, name: string, unit: number, taken: readonly Hole
   c.font = `700 ${size}px system-ui, sans-serif`;
   const wide = c.measureText(name).width;
   const free = (left: number, down: number) =>
-    !taken.some((hole) => (hole.x + hole.w) * w > left && hole.y * h < down);
+    // Über den Anschlüssen steht noch ihre Nummer
+    !taken.some((hole) => (hole.x + hole.w) * w > left && hole.y * h - size * 1.6 < down);
   if (wide > w * 0.3 || !free(w - 24 - wide, size + 26)) {
     return;
   }
@@ -364,11 +416,11 @@ function drawPorts(front: Pixels, groups: readonly HoleGroup[], name: string, un
   return sheet.pixels();
 }
 
-/** Zugewiesene Steckdosen stehen sauber in ihrer Form über dem nachgezeichneten Foto */
+/** Zugewiesene Steckdosen und Buchsen stehen sauber in ihrer Form über dem nachgezeichneten Foto */
 function drawTraced(front: Pixels, groups: readonly HoleGroup[]) {
   const flat = trace(front);
-  const power = groups.filter((group) => group.kind === "strom");
-  if (power.length === 0) {
+  const known = groups.filter((group) => group.kind === "strom" || group.plug);
+  if (known.length === 0) {
     return flat;
   }
   const sheet = new Sheet(flat.width, flat.height);
@@ -377,9 +429,7 @@ function drawTraced(front: Pixels, groups: readonly HoleGroup[]) {
     0,
     0,
   );
-  power.forEach((group) =>
-    group.holes.forEach((hole) => drawPlug(sheet, group.plug, sheet.at(hole))),
-  );
+  known.forEach((group) => group.holes.forEach((hole) => drawPlug(sheet, group, sheet.at(hole))));
   return sheet.pixels();
 }
 

@@ -5373,6 +5373,8 @@ export const AREAS: readonly Area[] = [
                   "Anschlüsse für Stack-Kabel bekommen die Art „Stacking“. Kabel verbinden sie nur untereinander.",
                   "Für PoE legst du je Gruppe fest, welche Anschlüsse Strom liefern oder brauchen.",
                   "Bei Strom wählst du die Steckerform an der Zeichnung: „Strom rein“ hat Stifte (Kaltgeräte-Eingang C14 und C20), „Strom raus“ hat Schlitze oder Löcher (C13, C19, Schuko). Für andere wählst du die Richtung selbst.",
+                  "Bei LWL ist die Steckerform freiwillig. An Switches ist es meist ein Schacht für Module (SFP, breiter: QSFP), am Patchfeld eine feste Buchse: LC (zwei kleine nebeneinander), SC (größer, eckig), ST (rund), E2000 (mit Klappe) oder MPO (viele Fasern in einem Stecker).",
+                  "Auf Fotos rät die Werkbank die LWL-Form nicht. Du wählst sie beim Einzeichnen mit „Andere Art“ oder später in der Zeile. Ob ein Kabel dazu passt, prüft sie nicht.",
                   "Änderst du ein Modell, bleiben vorhandene Geräte, wie sie sind. An ihnen holst du die neuen Anschlüsse unter „Bearbeiten“ mit „Größe und Anschlüsse“.",
                   "Aus der Art ergibt sich, ob Geräte aktiv oder passiv sind. Nur bei „Sonstiges“ wählst du es; das gilt als Vorschlag für neue Geräte.",
                   "Verknüpfst du es mit einem Modell im IT-Bestand, wird es beim Eintragen eines solchen Geräts vorgeschlagen.",

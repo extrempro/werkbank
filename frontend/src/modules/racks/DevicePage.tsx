@@ -62,7 +62,7 @@ function titleOf(group: PortGroup) {
   const flow = group.flow && FLOW_NAMES[group.flow];
   const extra = [
     group.prefix,
-    group.plug !== group.prefix && group.plug,
+    !group.prefix.split(/[^a-z0-9]+/i).includes(group.plug) && group.plug,
     flow !== group.prefix && flow,
   ]
     .filter(Boolean)

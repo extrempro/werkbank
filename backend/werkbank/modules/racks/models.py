@@ -372,11 +372,13 @@ class RackPortGroup(Base):
         CheckConstraint(
             "flow = '' OR (flow IN ('eingang', 'ausgang') AND kind = 'strom')", name="flow_known"
         ),
-        # Mit der Steckerform steht die Richtung fest (supply.py)
+        # Bei Strom steht mit der Steckerform die Richtung fest (supply.py)
         CheckConstraint(
             "plug = '' OR (kind = 'strom' AND ("
             "(plug IN ('C13', 'C19', 'Schuko') AND flow = 'ausgang')"
-            " OR (plug IN ('C14', 'C20') AND flow = 'eingang')))",
+            " OR (plug IN ('C14', 'C20') AND flow = 'eingang')))"
+            " OR (kind = 'lwl' AND flow = ''"
+            " AND plug IN ('SFP', 'QSFP', 'LC', 'SC', 'ST', 'E2000', 'MPO'))",
             name="plug_known",
         ),
     )
@@ -394,7 +396,7 @@ class RackPortGroup(Base):
     rows: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     # Nur bei Strom: „eingang“, „ausgang“ oder leer, nicht angegeben (supply.py)
     flow: Mapped[str] = mapped_column(String(8), default="", server_default="")
-    # Nur bei Strom: Steckerform, z. B. „C19“, oder leer, nicht angegeben (supply.py)
+    # Nur bei Strom und LWL: Steckerform, z. B. „C19“ oder „LC“; leer: nicht angegeben
     plug: Mapped[str] = mapped_column(String(10), default="", server_default="")
 
 

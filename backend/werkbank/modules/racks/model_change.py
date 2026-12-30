@@ -26,7 +26,7 @@ from werkbank.modules.racks.ports import (
     PortGroupOut,
     PortOut,
     groups_of,
-    power_text,
+    plug_text,
     summary,
     text_of,
 )
@@ -171,7 +171,7 @@ def _text_after(groups: dict[int, PortGroupOut], wanted: list[PortGroupIn]) -> s
             poe = [(number, *item.poe_at(number)) for number in range(1, item.count + 1)]
         flow = item.flow or (old.flow if old else "")
         plug = item.plug or (old.plug if old else "")
-        text = power.summary(poe) or power_text(item.prefix, flow, plug)
+        text = power.summary(poe) or plug_text(item.prefix, flow, plug)
         parts.append((item.kind, item.prefix, item.count, text))
     return summary(parts)
 

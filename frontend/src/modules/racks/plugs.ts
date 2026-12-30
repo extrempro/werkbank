@@ -1,7 +1,7 @@
-import type { Flow, Plug } from "./api";
+import type { FiberPlug, Flow, Plug, PowerPlug } from "./api";
 
-/** In C13 und C19 steckt ein Verbraucher, in C14 und C20 die Zuleitung. */
-export const FLOW_OF: Record<Plug, Flow> = {
+/** In C13 und C19 steckt ein Verbraucher, in C14 und C20 die Zuleitung. LWL hat keine Richtung. */
+export const FLOW_OF: Partial<Record<Plug, Flow>> & Record<PowerPlug | "", Flow> = {
   "": "",
   C13: "ausgang",
   C19: "ausgang",
@@ -17,14 +17,21 @@ export interface PortForm {
   kind: string;
   plug: Plug;
   name: string;
-  /** Kurzform, wie sie am Gerät oder im Datenblatt steht */
+  /** Kurzform vom Gerät oder Datenblatt; bei LWL das Merkmal, an dem man es erkennt */
   short: string;
   text: string;
-  group: "netz" | "ein" | "aus";
+  group: "netz" | "schacht" | "buchse" | "ein" | "aus";
   /** übliche Größe der Öffnung in Millimetern */
   size: readonly [number, number];
 }
-const power = (plug: Exclude<Plug, "">, name: string, text: string, size: [number, number]) => ({
+const fiber = (
+  plug: FiberPlug,
+  short: string,
+  text: string,
+  size: [number, number],
+  group: "schacht" | "buchse" = "buchse",
+) => ({ key: `lwl:${plug}`, kind: "lwl", plug, name: plug, short, text, group, size });
+const power = (plug: PowerPlug, name: string, text: string, size: [number, number]) => ({
   key: `strom:${plug}`,
   kind: "strom",
   plug,
@@ -50,8 +57,8 @@ export const PORT_FORMS: readonly PortForm[] = [
     kind: "lwl",
     plug: "",
     name: "LWL",
-    short: "SFP, QSFP",
-    text: "Flacher Schacht für Module.",
+    short: "Form offen",
+    text: "Glasfaser, Form nicht angegeben. Die Werkbank rät sie nicht, du kannst sie selbst wählen.",
     group: "netz",
     size: [14.5, 10],
   },
@@ -65,6 +72,50 @@ export const PORT_FORMS: readonly PortForm[] = [
     group: "netz",
     size: [24, 11],
   },
+  fiber(
+    "SFP",
+    "auch SFP+, SFP28",
+    "Schmaler, flacher Schacht, in den ein Modul kommt. Üblich an Switches bis 25 Gbit/s.",
+    [14.5, 10],
+    "schacht",
+  ),
+  fiber(
+    "QSFP",
+    "breiter, ab 40 Gbit/s",
+    "Wie SFP, aber deutlich breiter. Für schnelle Verbindungen ab 40 Gbit/s, auch QSFP+ und QSFP28.",
+    [19.5, 10],
+    "schacht",
+  ),
+  fiber(
+    "LC",
+    "klein, zwei nebeneinander",
+    "Zwei kleine viereckige Öffnungen dicht nebeneinander. Die häufigste Buchse am Patchfeld.",
+    [13, 9.5],
+  ),
+  fiber(
+    "SC",
+    "größer, eckig",
+    "Zwei viereckige Öffnungen, etwa doppelt so groß wie bei LC. Der Stecker rastet beim Schieben ein.",
+    [26, 9.5],
+  ),
+  fiber(
+    "ST",
+    "rund, zum Drehen",
+    "Runde Buchsen aus Metall. Der Stecker wird aufgesteckt und mit einer Drehung verriegelt.",
+    [22, 10],
+  ),
+  fiber(
+    "E2000",
+    "mit Klappe",
+    "Eine kleine Klappe verschließt die Öffnung, solange nichts steckt. Heißt auch LSH.",
+    [26, 10],
+  ),
+  fiber(
+    "MPO",
+    "viele Fasern in einem",
+    "Eine flache, breite Öffnung für einen Stecker mit 8, 12 oder mehr Fasern. Heißt auch MTP.",
+    [13, 9.5],
+  ),
   power(
     "C14",
     "Kaltgeräte-Eingang",
@@ -91,6 +142,9 @@ export const PORT_FORMS: readonly PortForm[] = [
   ),
   power("Schuko", "Schuko-Steckdose", "Die runde Steckdose wie in der Wand, bis 16 A.", [40, 40]),
 ];
+/** Steckerform, soweit sie zur Art passt: Nach einem Wechsel der Art zählt die alte nicht mehr */
+export const plugOf = ({ kind, plug }: { kind: string; plug: Plug }): Plug =>
+  PORT_FORMS.some((form) => form.kind === kind && form.plug === plug) ? plug : "";
 export const formOf = ({ kind, plug }: { kind: string; plug: Plug }) =>
   PORT_FORMS.find((form) => form.kind === kind && form.plug === plug);
 export const formName = (art: { kind: string; plug: Plug }) =>

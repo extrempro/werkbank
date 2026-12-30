@@ -6,6 +6,7 @@ from time import monotonic
 from typing import Any
 
 import pytest
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import settings_with_key
@@ -23,7 +24,7 @@ from werkbank.modules.exchange.netbox import (
     kind_of,
     source_of,
 )
-from werkbank.modules.racks.models import RackDevice
+from werkbank.modules.racks.models import RackDevice, RackPortGroup
 
 # Kopfzeilen wie in NetBox: 3.7 bis 4.2 mit „Site“ bzw. „Rear Port“, ab 4.5 mit „Mappings“
 PREFIXES = (
@@ -376,6 +377,32 @@ def test_ports_never_guessed(nb: NetBox) -> None:
     twice = devices + f"7,dev-a,Standort B,,Server,{PREFIX},H 1\n"
     reasons = [row["reason"] for row in nb.preview(twice, ports, cables)["rows"]]
     assert sum("mehrmals" in reason for reason in reasons) == 2 + 4 + 1
+
+
+@pytest.mark.db
+def test_new_port_joins_a_form_set_by_hand(nb: NetBox) -> None:
+    nb.login(ALL)
+    devices = f"ID,Name,Site,Rack,Role,Manufacturer,Type\n1,sw,Standort A,,Switch,{PREFIX},H 1\n"
+    head = "ID,Name,Device,Label,Enabled,Type\n"
+
+    def ports(count: int) -> str:
+        return head + "".join(f"{no},Te{no},sw,,True,SFP+ (10GE)\n" for no in range(1, count + 1))
+
+    def forms() -> list[str]:
+        return [line.split(";")[9] for line in nb.lines("anschluesse")[1:]]
+
+    nb.apply(devices, ports(2))
+    assert forms() == ["SFP", "SFP"]
+    nb.db.execute(update(RackPortGroup).values(plug="LC"))
+    nb.db.commit()
+    assert nb.preview(ports(2))["rows"] == []
+    assert _failed(nb.apply(ports(3))) == {}
+    assert forms() == ["LC"] * 3
+    # Wo noch keine steht, füllt NetBox sie auf
+    nb.db.execute(update(RackPortGroup).values(plug=""))
+    nb.db.commit()
+    nb.apply(ports(3))
+    assert forms() == ["SFP"] * 3
 
 
 @pytest.mark.db

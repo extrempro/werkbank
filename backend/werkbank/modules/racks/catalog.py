@@ -357,7 +357,8 @@ def _keep_plugs(row: RackModel, ports: list[PortGroupIn]) -> None:
     known = {item["prefix"].lower(): item for item in row.ports}
     for group in ports:
         old = known.get(group.prefix.lower(), {})
-        if group.plug is None and (group.kind, group.flow) == (old.get("kind"), old.get("flow")):
+        same = (group.kind, group.flow or "") == (old.get("kind"), old.get("flow") or "")
+        if group.plug is None and same:
             group.plug = old.get("plug")
 
 
