@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../api";
 import { FormDialog } from "../../components/FormDialog";
 import { Icon } from "../../components/Icon";
@@ -6,101 +6,7 @@ import { IconButton } from "../../components/IconButton";
 import { setLeaveGuard } from "../../router";
 import { orderRacks, type Rack } from "./api";
 import { moved, sameOrder } from "./rackOrder";
-
-/** So weit bewegt sich der Zeiger, bis aus dem Drücken ein Ziehen wird */
-const THRESHOLD = 5;
-
-/** Kachel unter dem Zeiger */
-const rackAt = (x: number, y: number) =>
-  Number(document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-ordnen]")?.dataset.ordnen) ||
-  null;
-
-/**
- * Kacheln ziehen: mit der Maus überall, mit Finger und Stift am Griff, sonst ließe sich die Liste
- * nicht rollen. Die übrigen Kacheln rücken schon beim Ziehen nach; Esc stellt den Stand davor her.
- */
-function useTileDrag(
-  ids: readonly number[],
-  onOrder: (ids: number[]) => void,
-  onDrop: (id: number, ids: readonly number[]) => void,
-) {
-  const [dragged, setDragged] = useState<number | null>(null);
-  const cancel = useRef<(() => void) | null>(null);
-  const latest = useRef({ onOrder, onDrop });
-  useEffect(() => {
-    latest.current = { onOrder, onDrop };
-  });
-  useEffect(() => () => cancel.current?.(), []);
-
-  const start = (event: ReactPointerEvent<HTMLElement>, id: number) => {
-    const target = event.target instanceof Element ? event.target : null;
-    const allowed = event.pointerType === "mouse" || target?.closest(".rack-grip");
-    if (event.button !== 0 || !event.isPrimary || !allowed || target?.closest("button")) {
-      return;
-    }
-    cancel.current?.();
-    const { pointerId, clientX, clientY } = event;
-    const before = [...ids];
-    let current = before;
-    let active = false;
-
-    const move = (next: PointerEvent) => {
-      if (next.pointerId !== pointerId) {
-        return;
-      }
-      if (!active) {
-        if (Math.hypot(next.clientX - clientX, next.clientY - clientY) < THRESHOLD) {
-          return;
-        }
-        active = true;
-        document.body.classList.add("rack-zieht");
-        setDragged(id);
-      }
-      const over = rackAt(next.clientX, next.clientY);
-      if (over !== null && over !== id && current.includes(over)) {
-        current = moved(current, id, current.indexOf(over));
-        latest.current.onOrder(current);
-      }
-    };
-    const stop = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", abort);
-      window.removeEventListener("blur", abort);
-      window.removeEventListener("keydown", key, true);
-      document.body.classList.remove("rack-zieht");
-      cancel.current = null;
-      setDragged(null);
-    };
-    const up = (released: PointerEvent) => {
-      if (released.pointerId === pointerId) {
-        stop();
-        if (!sameOrder(current, before)) {
-          latest.current.onDrop(id, current);
-        }
-      }
-    };
-    const abort = () => {
-      stop();
-      latest.current.onOrder(before);
-    };
-    const key = (pressed: KeyboardEvent) => {
-      if (pressed.key === "Escape" && active) {
-        // Nur das Ziehen abbrechen, nicht den Dialog schließen
-        pressed.preventDefault();
-        pressed.stopPropagation();
-        abort();
-      }
-    };
-    cancel.current = stop;
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", abort);
-    window.addEventListener("blur", abort);
-    window.addEventListener("keydown", key, true);
-  };
-  return { dragged, start };
-}
+import { useOrderDrag } from "./useOrderDrag";
 
 /** „Racks ordnen“: Platz der Racks im Raum von links nach rechts, gilt für alle. */
 export function RackOrderDialog({
@@ -132,7 +38,7 @@ export function RackOrderDialog({
     setSaid(
       `Rack ${shown.get(id)?.name} steht jetzt auf Platz ${order.indexOf(id) + 1} von ${order.length}.`,
     );
-  const { dragged, start } = useTileDrag(ids, setIds, say);
+  const { dragged, start } = useOrderDrag(ids, setIds, say);
 
   // Beim Umhängen im Dokument verliert der Knopf den Fokus; am Rand ist er gesperrt
   useEffect(() => {

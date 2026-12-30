@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Field, type Problem } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
@@ -18,6 +18,8 @@ import { canHavePoe, numbersValid, PATCH, type PoeChoice } from "./poe";
 import { countOf, TextField } from "./parts";
 import { PlugField } from "./PlugField";
 import { FLOW_OF, plugOf } from "./plugs";
+import { moved } from "./rackOrder";
+import { useOrderDrag } from "./useOrderDrag";
 
 const OWN = "eigene";
 /** Verteilen Strom, wie der Server */
@@ -179,6 +181,44 @@ function FlowField({
   );
 }
 
+/** Reihenfolge der Zeilen ändern, per Griff oder Pfeil; der Fokus bleibt beim Pfeil. */
+function useRowOrder(rows: PortRow[], onChange: (rows: PortRow[]) => void) {
+  const list = useRef<HTMLDivElement>(null);
+  const refocus = useRef<{ key: number; by: -1 | 1 } | null>(null);
+  const [said, setSaid] = useState("");
+  const keys = rows.map((row) => row.key);
+  const order = (next: readonly number[]) =>
+    onChange(next.flatMap((key) => rows.find((row) => row.key === key) ?? []));
+  const say = (key: number, next: readonly number[]) => {
+    const row = rows.find((entry) => entry.key === key);
+    const name = row?.prefix.trim() || "ohne Bezeichnung";
+    setSaid(
+      `Anschlüsse „${name}“ stehen jetzt auf Platz ${next.indexOf(key) + 1} von ${next.length}.`,
+    );
+  };
+  const { dragged, start } = useOrderDrag(keys, order, say, { lines: true });
+  // Beim Umhängen im Dokument verliert der Knopf den Fokus; am Rand ist er gesperrt
+  useEffect(() => {
+    const wanted = refocus.current;
+    if (wanted) {
+      refocus.current = null;
+      const [up, down] =
+        list.current?.querySelectorAll<HTMLButtonElement>(
+          `[data-ordnen="${wanted.key}"] [data-schritt]`,
+        ) ?? [];
+      const [first, second] = wanted.by < 0 ? [up, down] : [down, up];
+      (first?.disabled ? second : first)?.focus();
+    }
+  }, [rows]);
+  const step = (key: number, by: -1 | 1) => {
+    const next = moved(keys, key, keys.indexOf(key) + by);
+    refocus.current = { key, by };
+    order(next);
+    say(key, next);
+  };
+  return { list, said, dragged, start, step };
+}
+
 /** Anschlüsse eines Modells oder Geräts: je Gruppe Art, Bezeichnung, Anzahl, Seite, Reihen. */
 export function PortRows({
   rows,
@@ -192,7 +232,8 @@ export function PortRows({
   problems: Problem[];
   onChange: (rows: PortRow[]) => void;
 }) {
-  const list = useRef<HTMLDivElement>(null);
+  const { list, said, dragged, start, step } = useRowOrder(rows, onChange);
+  const several = rows.length > 1;
   // Info-Symbole nur an der ersten Gruppe, die das Feld hat
   const firstPlug = rows.findIndex((row) => row.kind === "strom" || row.kind === "lwl");
   const firstPower = rows.findIndex((row) => row.kind === "strom");
@@ -229,8 +270,55 @@ export function PortRows({
       {rows.length === 0 && <p className="small">Keine Anschlüsse.</p>}
       <div ref={list} className="port-rows-list">
         {rows.map((row, index) => (
-          <fieldset key={row.key} className="port-row">
+          <fieldset
+            key={row.key}
+            className="port-row"
+            data-ordnen={row.key}
+            data-gezogen={dragged === row.key || undefined}
+            onPointerDown={(event) => several && start(event, row.key)}
+          >
             <legend className="visually-hidden">Anschlüsse {index + 1}</legend>
+            <div className="port-row-head">
+              {several && (
+                <span className="rack-grip" aria-hidden="true">
+                  <Icon name="griff" />
+                </span>
+              )}
+              <span className="port-row-place" aria-hidden="true">
+                {index + 1}
+              </span>
+              <div className="row-actions">
+                {several && (
+                  <>
+                    <IconButton
+                      icon="pfeil-hoch"
+                      variant="ghost"
+                      small
+                      data-schritt="hoch"
+                      label={`Anschlüsse ${index + 1} nach oben`}
+                      disabled={index === 0}
+                      onClick={() => step(row.key, -1)}
+                    />
+                    <IconButton
+                      icon="pfeil-runter"
+                      variant="ghost"
+                      small
+                      data-schritt="runter"
+                      label={`Anschlüsse ${index + 1} nach unten`}
+                      disabled={index === rows.length - 1}
+                      onClick={() => step(row.key, 1)}
+                    />
+                  </>
+                )}
+                <IconButton
+                  icon="loeschen"
+                  variant="ghost"
+                  small
+                  label={`Anschlüsse ${index + 1} entfernen`}
+                  onClick={() => remove(row.key)}
+                />
+              </div>
+            </div>
             <Field label="Art">
               {(control) => (
                 <select
@@ -340,13 +428,6 @@ export function PortRows({
                 problems={problems}
               />
             )}
-            <IconButton
-              icon="loeschen"
-              variant="ghost"
-              small
-              label={`Anschlüsse ${index + 1} entfernen`}
-              onClick={() => remove(row.key)}
-            />
           </fieldset>
         ))}
         {rows.length < GROUPS_MAX && (
@@ -356,7 +437,12 @@ export function PortRows({
           </button>
         )}
       </div>
+      <p role="status" className="visually-hidden">
+        {said}
+      </p>
       <p className="field-hint">
+        {several &&
+          "In dieser Reihenfolge stehen die Anschlüsse am Gerät, vorn und hinten für sich. Zieh am Griff oder nimm die Pfeile. "}
         Mit der Bezeichnung heißen die Anschlüsse z. B. „SFP 1“, ohne nur „1“. Zwei Reihen zählen
         wie bei Switches abwechselnd oben und unten. „Nur Nummern“ sagt, welche Anschlüsse PoE
         haben, z. B. „1-24, 40“; leer sind es alle.
