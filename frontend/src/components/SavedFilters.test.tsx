@@ -287,7 +287,11 @@ describe("SavedFilters", () => {
     expect(trigger()).toHaveAccessibleName("Weg geändert, Gespeicherte Filter");
     await open();
     pick(/^Gut/);
-    expect(onMessage).toHaveBeenLastCalledWith(null);
+    const close = onMessage.mock.lastCall?.[0] as (shown: unknown) => unknown;
+    expect(close(onMessage.mock.calls[0]?.[0])).toBeNull();
+    // Andere Meldungen der Seite bleiben stehen
+    const other = { kind: "alert", text: "Etwas anderes" };
+    expect(close(other)).toBe(other);
   });
 
   it("behält Neues, wenn eine ältere Antwort des Servers später kommt", async () => {

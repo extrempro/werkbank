@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { deleteJson, errorText, getJson, postJson, putJson } from "../api";
 import { setLeaveGuard } from "../router";
 import { useConfirm } from "./ConfirmDialog";
@@ -275,8 +275,8 @@ export function SavedFilters<S extends string, G extends string>({
   list: string;
   fields: readonly SavedField[];
   sortGroup: SortGroup<S, G>;
-  /** Meldung der Seite; null schließt sie */
-  onMessage: (message: FeedbackMessage | null) => void;
+  /** Setzt die Meldung der Seite (`useState`) */
+  onMessage: Dispatch<SetStateAction<FeedbackMessage | null>>;
 }) {
   const [list, setList] = useState<SavedFilter[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -285,7 +285,7 @@ export function SavedFilters<S extends string, G extends string>({
   const unchecked = useRef<SavedFilter | null>(null);
   /** Zählt Änderungen an der Liste: Eine ältere Antwort des Servers gilt danach nicht mehr */
   const changes = useRef(0);
-  const warned = useRef(false);
+  const warning = useRef<FeedbackMessage | null>(null);
   const [dialog, setDialog] = useState<{ item: SavedFilter | null } | null>(null);
   const [ask, confirmDialog] = useConfirm();
 
@@ -371,11 +371,12 @@ export function SavedFilters<S extends string, G extends string>({
       return value !== field.standard && field.text(value) === text;
     });
   const warn = (item: SavedFilter, gone: readonly SavedField[]) => {
-    warned.current = true;
-    onMessage({
+    const message: FeedbackMessage = {
       kind: "alert",
       text: `„${item.name}“ passt nicht mehr ganz: Den Wert für ${gone.map((field) => field.label).join(" und ")} gibt es hier nicht. Die Liste zeigt deshalb mehr als gedacht.`,
-    });
+    };
+    warning.current = message;
+    onMessage(message);
   };
   const apply = (item: SavedFilter) => {
     const gone = fieldsWith(item, null);
@@ -387,10 +388,11 @@ export function SavedFilters<S extends string, G extends string>({
     unchecked.current = fieldsWith(item, undefined).length > 0 ? item : null;
     if (gone.length > 0) {
       warn(item, gone);
-    } else if (warned.current) {
-      // Die Warnung galt dem Filter davor
-      warned.current = false;
-      onMessage(null);
+    } else if (warning.current) {
+      // Die Warnung zum Filter davor gilt nicht mehr; andere Meldungen bleiben
+      const old = warning.current;
+      warning.current = null;
+      onMessage((shown) => (shown === old ? null : shown));
     }
   };
   // Vor dem Laden der Auswahl angewendet: nachholen, sobald sich die Werte prüfen lassen
