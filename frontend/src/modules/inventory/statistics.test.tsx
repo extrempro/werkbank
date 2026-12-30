@@ -128,6 +128,17 @@ const stats: InventoryStatistics = {
       unit: "Geräte",
     },
     {
+      key: "standorte",
+      title: "Geräte je Standort",
+      items: [
+        { label: "Standort A", count: 3, value: 1 },
+        { label: "Ohne Standort", count: 1, value: 0 },
+      ],
+      filter: "site",
+      note: "",
+      unit: "Geräte",
+    },
+    {
       key: "os",
       title: "Betriebssystem (NinjaOne)",
       items: [
@@ -197,6 +208,17 @@ describe("Statistik: Überblick", () => {
     expect(screen.getByText(/nur, was einen Pflegebereich hat/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
     expect(window.location.search).toBe("");
+  });
+
+  it("zeigt bei einem unbrauchbaren Standort in der Adresse alles", async () => {
+    window.history.replaceState(null, "", "/bestand/statistik?standort=ohne&reiter=geraete");
+    const calls = stubFetch(ROUTES);
+    render(<InventoryStatisticsPage roles={ALL} />);
+    // „Ohne Standort“ lässt sich nicht für die ganze Seite wählen
+    fireEvent.click(await screen.findByRole("button", { name: /^Standort A/ }));
+    expect(window.location.search).toBe("?standort=1&reiter=geraete");
+    expect(screen.queryByRole("button", { name: /^Ohne Standort/ })).toBeNull();
+    expect(calls[0]).toBe("/api/inventory/overview");
   });
 
   it("zeigt je Recht nur seine Reiter und nimmt alte Links hin", async () => {
@@ -272,7 +294,7 @@ describe("Statistik: Geräte im Detail", () => {
     expect(await screen.findByText("2 aktive Geräte")).toBeTruthy();
     expect((screen.getByLabelText("Art") as HTMLSelectElement).value).toBe("5");
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Tabelle" })[1]!);
+    fireEvent.click(screen.getAllByRole("button", { name: "Tabelle" })[2]!);
     expect(screen.getByText("beachten")).toBeTruthy();
     expect(screen.getByRole("cell", { name: "75 %" })).toBeTruthy();
   });

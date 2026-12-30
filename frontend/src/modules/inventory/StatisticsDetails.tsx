@@ -79,6 +79,12 @@ function Bars({
   );
 }
 
+/** Der Standort gilt für die ganze Seite, und „ohne“ gibt es dort nicht: Der Balken filtert nicht. */
+const withoutNone = (chart: StatChart): StatChart => ({
+  ...chart,
+  items: chart.items.map((item) => (item.value === 0 ? { ...item, value: null } : item)),
+});
+
 /** Eine Auswertung: Titel, Umschalter Balken/Tabelle, Hinweis. */
 function ChartCard({
   chart,
@@ -244,7 +250,7 @@ export function StatisticsDetails({
           return (
             <ChartCard
               key={chart.key}
-              chart={chart}
+              chart={key === "site" ? withoutNone(chart) : chart}
               form={forms[chart.key] ?? "balken"}
               onForm={(value) => setForms({ ...forms, [chart.key]: value })}
               picked={key ? filters[key] : null}

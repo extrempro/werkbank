@@ -105,6 +105,8 @@ def _growth(db: Session, nets: dict[int, NetSubnet], since: datetime) -> dict[in
             span is not None
             and span.subnet_id is not None
             and address not in ranges[span.subnet_id]
+            # Verlauf von vor dem Anlegen gehört zu einem früheren Netz an dieser Stelle
+            and at >= nets[span.subnet_id].created_at
         ):
             days[span.subnet_id][(f"{at:%Y-%m-%d}", action)] += 1
     return {

@@ -253,6 +253,7 @@ def test_nets_that_fill_up(net: Net) -> None:
     subnet(net, "10.0.1.0/28", created_at=old)
     young = subnet(net, "10.0.2.0/28", created_at=now - timedelta(days=20))
     imported = subnet(net, "10.0.3.0/26", created_at=old)
+    subnet(net, "10.0.4.0/28", created_at=now - timedelta(days=100))
     for no in range(1, 9):
         net.db.add(NetHost(subnet_id=growing.id, address=f"10.0.0.{no}", name=f"h{no}"))
 
@@ -267,6 +268,9 @@ def test_nets_that_fill_up(net: Net) -> None:
         # Zu lange her
         log("10.0.0.8", 300)
         log("10.0.2.1", 5)
+        # Verlauf eines früheren Netzes an derselben Stelle
+        for no in range(1, 9):
+            log(f"10.0.4.{no}", 110 + no)
         # 25 an einem Tag: übernommen, nicht gewachsen
         for no in range(1, 26):
             log(f"10.0.3.{no}", 40)
@@ -280,7 +284,7 @@ def test_nets_that_fill_up(net: Net) -> None:
     [row] = nets["rows"]
     # 6 frei, 6 dazu in einem halben Jahr: reicht noch etwa so lange
     assert (row["id"], row["free"], row["plus"], row["months"]) == (growing.id, 6, 6, 5)
-    assert nets["early"] == 1 and nets["later"] == 2
+    assert nets["early"] == 1 and nets["later"] == 3
     assert young.id != imported.id
 
 

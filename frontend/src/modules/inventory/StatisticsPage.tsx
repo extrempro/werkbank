@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
-import { AREA_PARAM, areaPicks, PickField, SITE_PARAM, usePick } from "../../components/PickFilter";
+import {
+  AREA_PARAM,
+  areaPicks,
+  OWN_AREAS,
+  PickField,
+  SITE_PARAM,
+  usePick,
+} from "../../components/PickFilter";
 import { INVENTORY_ROLES, NETZ_ROLES, RACK_ROLES } from "../../navigation";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { fetchOverview, options, type Overview } from "./overviewApi";
@@ -15,6 +22,8 @@ const LABELS: Record<Tab, string> = {
   planung: "Planung",
   geraete: "Geräte im Detail",
 };
+
+const ID = /^[1-9]\d{0,8}$/;
 
 const has = (roles: readonly string[], wanted: readonly string[]) =>
   roles.some((role) => wanted.includes(role));
@@ -31,10 +40,12 @@ function scopeNote(site: string, area: string): string {
 
 /** IT-Bestand › Statistik: Überblick, Planung und Auswertungen der Geräte. */
 export function InventoryStatisticsPage({ roles }: { roles: readonly string[] }) {
-  const [site, setSite] = usePick(SITE_PARAM);
+  const [siteParam, setSite] = usePick(SITE_PARAM);
   const [wanted, setArea] = usePick(AREA_PARAM);
+  // Was hier kein Standort oder Bereich sein kann, zeigt alles statt eines Fehlers
+  const site = ID.test(siteParam) ? siteParam : "";
   // Früher stand hier der Abschnitt der Seite („bereich=alter“); alte Links zeigen alles
-  const area = /^(meine|[1-9]\d{0,8})$/.test(wanted) ? wanted : "";
+  const area = wanted === OWN_AREAS || ID.test(wanted) ? wanted : "";
   const [tabParam, setTab] = usePick("reiter");
   const [data, setData] = useState<{ key: string; overview: Overview } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
