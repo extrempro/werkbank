@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.454.0] – 2026-12-30
+
+### Neu
+
+- **Kabel hintereinander verbinden:** „Verbinden und nächstes“ lässt das Fenster offen und wählt auf beiden Seiten den nächsten freien Anschluss (`ConnectForm`).
+- **Kabel eintragen, die der Switch sieht:** Freie Anschlüsse mit gelesenem Nachbarn tragen einen blauen Punkt, die Blase bietet „Kabel eintragen“ an (`GET /api/racks/topologie/kabel?device_id=`).
+- **Geräte an ein geändertes Modell anpassen:** Nach dem Speichern fragt ein Fenster, welche Geräte die neuen Anschlüsse übernehmen (`GET|POST /api/racks/modelle/{id}/geraete`); sonst steht am Gerät ein Hinweis (Migration 0214, `rack_devices.ports_outdated`).
+- **IP-Adresse am Gerät vergeben:** „Adresse zuordnen“ schlägt die nächste freie Adresse eines Netzes vor (`POST /api/racks/geraete/{id}/adressen`).
+
 ## [0.453.0] – 2026-12-30
 
 ### Neu

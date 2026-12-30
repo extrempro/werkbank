@@ -292,9 +292,10 @@ describe("Verbinden mit Kassette", () => {
       },
     ],
   };
-  const port = { port_id: 12, port: "2", device: "sw-1" } as WayStop;
+  const port = { port_id: 12, port: "2", device: "sw-1", device_id: 1 } as WayStop;
   const open = async (more: Partial<FreePorts> = {}) => {
     answers["GET /api/racks/anschluesse/12/freie"] = { ...ports, ...more };
+    answers["GET /api/racks/geraete/1"] = { ports: [] };
     answers["GET /api/racks/geraete/2"] = {
       device: { id: 2, name: "pf-1", place: null },
       ports: [],

@@ -73,4 +73,5 @@ def change_model(db: Session, device: RackDevice, model: str) -> None:
         mine = select(RackModelName).where(RackModelName.devices.contains([device.id]))
         for former in db.scalars(mine):
             former.devices = [key for key in former.devices if key != device.id]
+        device.ports_outdated = False
     device.model = name

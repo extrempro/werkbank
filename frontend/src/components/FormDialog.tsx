@@ -25,6 +25,7 @@ export function FormDialog({
   actions,
   summary,
   error = null,
+  closeLabel = "Abbrechen",
   onSubmit,
   onClose,
   children,
@@ -48,6 +49,8 @@ export function FormDialog({
   summary?: ReactNode;
   /** Fehler beim Speichern: steht über den Knöpfen und damit immer im sichtbaren Bereich */
   error?: string | null;
+  /** Letzter Knopf, wenn es nichts abzubrechen gibt, z. B. „Später“ */
+  closeLabel?: string;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onClose: () => void;
   children: ReactNode;
@@ -139,7 +142,7 @@ export function FormDialog({
                     disabled={busy}
                     onClick={close}
                   >
-                    Abbrechen
+                    {closeLabel}
                   </button>
                 </div>
               </div>

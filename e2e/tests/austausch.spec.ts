@@ -395,9 +395,7 @@ test("Netze und DNS-Zonen aus NetBox holen, nur ein Tenant", async ({
   const dialog = page.getByRole("dialog", { name: "Aus NetBox holen" });
   // Nur die Arten zählen: Gibt es Abteilungen (auch aus anderen Tests), stehen sie auch zur Wahl
   await expect(
-    dialog
-      .getByRole("group", { name: "Was soll kommen?" })
-      .getByRole("radio"),
+    dialog.getByRole("group", { name: "Was soll kommen?" }).getByRole("radio"),
   ).toHaveCount(3);
   await dialog
     .getByRole("radio", { name: /Alle Netze/ })

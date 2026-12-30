@@ -36385,6 +36385,34 @@ button.rack-free:hover {
   border-style: dashed;
 }
 
+/* Der Switch sieht hier ein Gerät, eingetragen ist noch kein Kabel */
+.port-tile[data-gesehen] {
+  position: relative;
+}
+
+.port-tile[data-gesehen]::after {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--farbe-primaer);
+  content: "";
+}
+
+.model-devices {
+  display: grid;
+  gap: var(--abstand-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model-device-ports {
+  display: block;
+}
+
 .vlan-hint {
   display: flex;
   flex-wrap: wrap;
@@ -36905,6 +36933,10 @@ button.port-tile:hover {
 
 .port-bubble-end p {
   margin: 0;
+}
+
+.port-bubble-end p + .hint-box {
+  margin-top: var(--abstand-2);
 }
 
 :is(.port-bubble, .port-sheet) .port-net {

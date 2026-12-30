@@ -17,6 +17,7 @@ import {
   type DeviceDetail,
   type FreePorts,
   type Panel,
+  type Port,
   type Run,
   type Way,
   type WayStop,
@@ -32,8 +33,23 @@ import { usePoeHint } from "./usePoeHint";
 
 const CABLE_HINT = "Was auf dem Kabel steht, z. B. „CU-0001“.";
 
-/** Kabel vom gewählten Anschluss zu einem freien im selben Raum; das Gerät dort steht mit allen
- *  Anschlüssen da. */
+type Start = Pick<WayStop, "port_id" | "port" | "device" | "device_id">;
+
+/** Nächster Anschluss derselben Gruppe, an dem noch nichts steckt */
+export function nextPort(
+  detail: Pick<DeviceDetail, "ports"> | null,
+  port: number,
+  used: readonly number[],
+) {
+  const group = detail?.ports.find((entry) => entry.ports.some(({ id }) => id === port));
+  const at = group?.ports.findIndex(({ id }) => id === port) ?? 0;
+  return group?.ports
+    .slice(at + 1)
+    .find((entry) => !entry.connected && !entry.access_point && !used.includes(entry.id));
+}
+
+/** Verbindet ein Kabel oder gleich mehrere hintereinander: Das Gerät am anderen Ende bleibt, und
+ *  auf beiden Seiten ist der nächste freie Anschluss gewählt. */
 export function ConnectForm({
   port,
   onSaved,
@@ -44,16 +60,85 @@ export function ConnectForm({
   onSaved: (message: string) => void;
   onCancel: () => void;
 }) {
+  const [start, setStart] = useState<Start>(port);
+  const [own, setOwn] = useState<DeviceDetail | null>(null);
+  /** Was schon eingetragen ist, das letzte zuletzt */
+  const [done, setDone] = useState<Connected[]>([]);
+  useEffect(() => {
+    let active = true;
+    // Klappt es nicht, gibt es nur „Verbinden“ ohne das nächste
+    fetchDevice(port.device_id).then(
+      (detail) => active && setOwn(detail),
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, [port.device_id]);
+  const used = done.flatMap((entry) => [entry.from, entry.to]);
+  const last = done.at(-1);
+  const all = (list: readonly Connected[]) =>
+    list.length === 1 && list[0] ? list[0].text : `${list.length} Kabel sind eingetragen.`;
+  return (
+    <ConnectOne
+      key={start.port_id}
+      port={start}
+      last={last ?? null}
+      next={(to) => nextPort(own, start.port_id, [...used, to])}
+      onSaved={(connected, next) => {
+        const list = [...done, connected];
+        if (!next) {
+          onSaved(all(list));
+          return;
+        }
+        setDone(list);
+        setStart({ ...start, port_id: next.id, port: next.name });
+      }}
+      onCancel={() => (done.length > 0 ? onSaved(all(done)) : onCancel())}
+    />
+  );
+}
+
+/** Ein eingetragenes Kabel und was sich daraus für das nächste ergibt */
+interface Connected {
+  from: number;
+  to: number;
+  /** Gerät am anderen Ende */
+  device: string;
+  /** Freie Anschlüsse dort nach dem eben belegten */
+  after: number[];
+  text: string;
+  note: string;
+}
+
+/** Kabel vom gewählten Anschluss zu einem freien im selben Raum; das Gerät dort steht mit allen
+ *  Anschlüssen da. */
+function ConnectOne({
+  port,
+  last,
+  next,
+  onSaved,
+  onCancel,
+}: {
+  port: Start;
+  /** Das Kabel davor: Dessen Gerät ist wieder gewählt */
+  last: Connected | null;
+  /** Wohin es nach diesem Kabel weitergeht, wenn es am Anschluss `to` endet */
+  next: (to: number) => Port | undefined;
+  onSaved: (done: Connected, next: Port | undefined) => void;
+  onCancel: () => void;
+}) {
   const [free, setFree] = useState<FreePorts | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [device, setDevice] = useState("");
-  const [other, setOther] = useState("");
+  const [device, setDevice] = useState(last?.device ?? "");
+  /** null: der vorgeschlagene Anschluss */
+  const [chosenPort, setOther] = useState<string | null>(null);
   /** null: Die Werkbank vergibt die Nummer */
   const [label, setLabel] = useState<string | null>(null);
   /** Kassette, null: loses Patchkabel; nicht gesetzt: der Vorschlag gilt */
   const [picked, setPicked] = useState<Cassette | null>();
   const state = useSave(() => undefined);
-  const dirty = useDirty([device, other, label, picked?.id]);
+  const dirty = useDirty([device, chosenPort, label, picked?.id]);
   const { port_id: portId } = port;
   useEffect(() => {
     let active = true;
@@ -67,6 +152,13 @@ export function ConnectForm({
     };
   }, [portId]);
 
+  const chosen = free?.devices.find((entry) => String(entry.id) === device);
+  // Meist ist es der nächste freie; ändern geht am Gerät darunter
+  const proposed =
+    chosen?.ports.find(
+      (entry) => String(chosen.id) === last?.device && last.after.includes(entry.id),
+    ) ?? chosen?.ports[0];
+  const other = chosenPort ?? String(proposed?.id ?? "");
   const power = usePoeHint(portId, other ? Number(other) : null);
   const [target, setTarget] = useState<{ id: string; detail: DeviceDetail | null } | null>(null);
   useEffect(() => {
@@ -84,7 +176,6 @@ export function ConnectForm({
     };
   }, [device]);
 
-  const chosen = free?.devices.find((entry) => String(entry.id) === device);
   const kind = free?.kind ?? "";
   const ends: Seat[] = free && chosen ? [free, chosen] : [];
   const cassette =
@@ -95,9 +186,7 @@ export function ConnectForm({
     setDevice(id);
     // Für ein anderes Gerät passt vielleicht eine andere Kassette
     setPicked(undefined);
-    // Meist ist es der nächste freie; ändern geht am Gerät darunter
-    const ports = free?.devices.find((entry) => String(entry.id) === id)?.ports ?? [];
-    setOther(ports[0] ? String(ports[0].id) : "");
+    setOther(null);
   };
   const problems: Problem[] = !chosen
     ? [{ id: "kabel-geraet", label: "Gerät", text: "Wähl das Gerät am anderen Ende." }]
@@ -107,9 +196,25 @@ export function ConnectForm({
   const number = free?.number ?? "";
   // Unverändert gelassen: Der Server vergibt sie, auch wenn sie inzwischen vergeben ist
   const sent = number && (label === null || label.trim() === number) ? null : (label ?? "").trim();
-  const done = ({ label: name }: { label: string }) =>
-    onSaved(
-      `Das Kabel${name ? ` ${name}` : ""}${cassette ? ` aus Kassette ${cassette.slot}` : ""} ist eingetragen.`,
+  const following = other ? next(Number(other)) : undefined;
+  const submit = (more: boolean) =>
+    state.save(problems, () =>
+      connectPorts(portId, Number(other), sent, cassette?.id ?? null).then(({ label: name }) => {
+        const cable = `Kabel${name ? ` ${name}` : ""}${cassette ? ` aus Kassette ${cassette.slot}` : ""}`;
+        const ports = chosen?.ports ?? [];
+        const at = ports.findIndex((entry) => String(entry.id) === other);
+        onSaved(
+          {
+            from: portId,
+            to: Number(other),
+            device,
+            after: ports.slice(at + 1).map((entry) => entry.id),
+            text: `Das ${cable} ist eingetragen.`,
+            note: `${cable} ist eingetragen: ${portTitle(port.device, port.port)} an ${portTitle(chosen?.name ?? "", ports[at]?.name ?? "")}. Weiter mit dem nächsten freien Anschluss.`,
+          },
+          more ? following : undefined,
+        );
+      }),
     );
   const change = () => {
     flushSync(() => setLabel(number));
@@ -124,14 +229,30 @@ export function ConnectForm({
       title={`${portTitle(port.device, port.port)} verbinden`}
       dirty={dirty}
       state={state}
-      action={none || failed ? null : "Verbinden"}
-      onSubmit={() =>
-        state.save(problems, () =>
-          connectPorts(portId, Number(other), sent, cassette?.id ?? null).then(done),
+      action={none || failed ? null : following ? "Verbinden und nächstes" : "Verbinden"}
+      extra={
+        !none &&
+        !failed &&
+        following && (
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={state.busy}
+            onClick={() => void submit(false)}
+          >
+            Verbinden und schließen
+          </button>
         )
       }
+      closeLabel={last ? "Fertig" : undefined}
+      onSubmit={() => void submit(true)}
       onCancel={onCancel}
     >
+      {last && (
+        <p role="status" className="hint-box hint-ok field-wide">
+          {last.note}
+        </p>
+      )}
       {failed && (
         <p role="alert" className="hint-box hint-bad field-wide">
           {failed}

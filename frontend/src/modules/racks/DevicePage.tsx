@@ -19,6 +19,7 @@ import {
   fetchCatalog,
   fetchDevice,
   fetchRacks,
+  keepPorts,
   roomPath,
   type Catalog,
   type Device,
@@ -44,7 +45,7 @@ import { vlans as vlanCount } from "../network/VlanForms";
 import { columnsOf, edgeText, unitText } from "./layout";
 import { SIDE_NAMES } from "./ModelPhotos";
 import { missingOf, PhotoPanel } from "./PhotoPanel";
-import { PortBubble, type PortSource } from "./PortBubble";
+import { farEnd, PortBubble, type PortSource } from "./PortBubble";
 import { Hints } from "./parts";
 import { backToRack, leaveRemoved, useRoomOrigin } from "./rackReturn";
 import { DeviationPanel, PortNet, TileNet, VlanLegend } from "./PortNet";
@@ -68,9 +69,14 @@ import { DeviationDialog, MissingVlans } from "./VlanDeviation";
 import { VlanOverview } from "./VlanOverview";
 import { VlanHint, VlanOfferDialog } from "./VlanOffer";
 import { sideText } from "./vlanSide";
+import { ModelDevicesDialog } from "./ModelDevices";
+import { fetchOffers, type CableOffer } from "./topology";
 import { DeviceVlanSource } from "./VlanSource";
 import { WayPanel } from "./WayPanel";
 import { poeSummary, poeText } from "./poe";
+
+/** Geräte, die im Netzplan stehen */
+const NETWORK_KINDS: readonly string[] = ["switch", "router", "firewall"];
 
 const FLOW_NAMES = { eingang: "Eingang", ausgang: "Ausgang" };
 
@@ -117,6 +123,7 @@ function PortPanel({
   picks,
   differs,
   offers,
+  neighbors,
   onPort,
 }: {
   side: Side;
@@ -139,6 +146,8 @@ function PortPanel({
   differs: ReadonlySet<number>;
   /** Anschlüsse, an denen etwas gelesen, aber noch nichts eingetragen ist */
   offers: ReadonlyMap<number, Deviation>;
+  /** Was der Switch an Anschlüssen ohne Kabel sieht */
+  neighbors: ReadonlyMap<number, CableOffer>;
   onPort: (port: Port, from: PortSource) => void;
 }) {
   const phone = useMediaQuery(PHONE_QUERY);
@@ -191,11 +200,16 @@ function PortPanel({
                 <li key={column[0]?.id} className="port-column">
                   {column.map((port) => {
                     const title = `${group.kind_text} ${port.name}`;
+                    const seen = port.connected ? undefined : neighbors.get(port.id);
                     const more = [
                       port.label,
                       port.access_point && `Access Point ${port.access_point}`,
                       poeText(port),
-                      port.connected ? `verbunden mit ${port.connected}` : "frei",
+                      port.connected
+                        ? `verbunden mit ${port.connected}`
+                        : seen
+                          ? `noch kein Kabel, der Switch sieht ${farEnd(seen, port.id)}`
+                          : "frei",
                       port.run && `hinten feste Leitung ${port.run.name}`,
                       picks ? "wählen" : "Weg zeigen",
                     ].filter(Boolean);
@@ -223,6 +237,7 @@ function PortPanel({
                         data-belegt={port.connected ? true : undefined}
                         data-beschriftet={port.label || port.access_point ? true : undefined}
                         data-abweichung={off ? true : undefined}
+                        data-gesehen={seen ? true : undefined}
                         data-gezeigt={port.id === pointed || undefined}
                         data-vlan={
                           !strom && highlight !== null && carries(port, highlight)
@@ -376,6 +391,34 @@ export function DevicePage({ id }: { id: number }) {
   const keptOne = deviations.filter((row) => row.kept !== null && deviationKey(row) === selected);
   const review = useReviewSelection(keptOne.length > 0 ? keptOne : openDeviations, deviationKey);
 
+  // Verbindungen, die ein Switch meldet und für die hier noch kein Kabel steht; auch eine Zugabe
+  const [found, setFound] = useState<{ id: number; rows: CableOffer[] } | null>(null);
+  const plugged =
+    detail !== null && detail.device.can_edit && NETWORK_KINDS.includes(detail.device.kind);
+  useEffect(() => {
+    if (!plugged) {
+      return;
+    }
+    let active = true;
+    fetchOffers(id).then(
+      (rows) => active && setFound({ id, rows }),
+      () => active && setFound(null),
+    );
+    return () => {
+      active = false;
+    };
+  }, [id, round, plugged]);
+  const neighbors = useMemo(() => {
+    const rows = plugged && found?.id === id ? found.rows : [];
+    return new Map(
+      rows.flatMap((row) =>
+        [row.a_link, row.b_link].flatMap((end) =>
+          end?.device_id === id ? [[end.port_id, row] as const] : [],
+        ),
+      ),
+    );
+  }, [plugged, found, id]);
+
   const isFrame = detail?.device.kind === FRAME;
   const { frame, failed: frameFailed } = useFrame(isFrame ? id : null, round);
   const shownSlot = Number(useSearchParam("kassette")) || null;
@@ -520,6 +563,11 @@ export function DevicePage({ id }: { id: number }) {
     setRound((current) => current + 1);
   };
   const fail = (text: string) => setMessage({ kind: "alert", text });
+  const keep = () =>
+    void keepPorts(device.id).then(
+      () => refresh("Die Anschlüsse bleiben, auch bei späteren Änderungen am Modell."),
+      (problem: unknown) => fail(errorText(problem, "Das ließ sich nicht speichern.")),
+    );
   /** Einen Anschluss direkt; fehlt ein VLAN, hilft das Fenster weiter */
   const take = (row: Deviation) => {
     if (row.problem) {
@@ -612,6 +660,26 @@ export function DevicePage({ id }: { id: number }) {
       <DeviationPanel rows={openDeviations} onDecide={decide} />
       <Hints hints={device.hints} />
       {read && <VlanHint read={read} onOpen={() => open("gelesenes")} />}
+      {detail.outdated && (
+        <div className="hint-box vlan-hint">
+          <p>
+            <strong>Das Modell hat inzwischen andere Anschlüsse.</strong> Am Gerät:{" "}
+            {detail.outdated.before || "keine"}. Am Modell: {detail.outdated.after || "keine"}.
+          </p>
+          <div className="actions">
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => open("anschluesse-modell")}
+            >
+              Anschlüsse anpassen
+            </button>
+            <button type="button" className="button button-ghost" onClick={keep}>
+              So lassen
+            </button>
+          </div>
+        </div>
+      )}
       <DeviceHead detail={detail} read={read} cassettes={frame && countText(frame.cassettes)} />
       <Tabs<Tab>
         label={`Bereiche von ${device.name}`}
@@ -689,6 +757,9 @@ export function DevicePage({ id }: { id: number }) {
                   {picking
                     ? "Klick alle Anschlüsse an, die dieselben VLANs bekommen sollen."
                     : "Klick einen Anschluss an, dann siehst du, was dort steckt, und kannst verbinden. Gefüllt: Hier steckt ein Kabel."}
+                  {!picking &&
+                    neighbors.size > 0 &&
+                    " Blauer Punkt: noch kein Kabel eingetragen, aber der Switch sieht dort ein Gerät."}
                 </p>
               )}
               {detail.vlans.length > 0 && (
@@ -706,6 +777,7 @@ export function DevicePage({ id }: { id: number }) {
                   vlans={detail.vlans}
                   highlight={highlight}
                   offers={new Map(offers.map((row) => [row.id, row]))}
+                  neighbors={neighbors}
                   differs={new Set(openDeviations.map((row) => row.id))}
                   picks={picking ? new Set(selection.ids) : null}
                   onPort={onPort}
@@ -743,6 +815,7 @@ export function DevicePage({ id }: { id: number }) {
                 device={device.name}
                 from={from}
                 {...wayProps(shownEntry.id)}
+                offer={neighbors.get(shownEntry.id) ?? null}
                 onClose={closePort}
                 onWay={() => setWayOf(shownEntry.id)}
                 onError={fail}
@@ -877,6 +950,17 @@ export function DevicePage({ id }: { id: number }) {
             fail(text);
           }}
           onSaved={(text) => {
+            close();
+            refresh(text);
+          }}
+        />
+      )}
+      {detail.outdated && selected === "anschluesse-modell" && (
+        <ModelDevicesDialog
+          model={detail.outdated.model_id}
+          device={device.id}
+          onClose={close}
+          onDone={(text) => {
             close();
             refresh(text);
           }}

@@ -438,3 +438,29 @@ def test_migration_keeps_management_addresses(migrated_db: None) -> None:
             conn.execute(text("DELETE FROM rack_devices WHERE name LIKE 'T175%'"))
             conn.execute(text("DELETE FROM net_subnets WHERE name = 'T175'"))
         engine.dispose()
+
+
+def test_give_a_new_address(nets: Nets) -> None:
+    """Vergeben und zuordnen in einem Schritt, mit den Rechten für Gerät und Netz"""
+    nets.login([*ADMIN, *NETZ])
+    device = nets.device("SRV-1")
+    path, port = f"/geraete/{device}/adressen", nets.port(device)
+    body = {"subnet_id": nets.subnet, "address": "10.0.0.1"}
+    given = {**body, "port_id": port, "purpose": " Verwaltung ", "management": True}
+    nets.send("post", path, given)
+    row = nets.shown(device)["10.0.0.1"]
+    assert (row["name"], row["purpose"], row["port_id"]) == ("SRV-1", "Verwaltung", port)
+    assert row["management"]
+    # Schon vergeben, falsches Netz, fremder Anschluss: Es entsteht nichts
+    nets.send("post", path, body, 409)
+    nets.send("post", path, {**body, "address": "10.0.1.1"}, 422)
+    other = nets.port(nets.device("SRV-2"))
+    nets.send("post", path, {**body, "address": "10.0.0.2", "port_id": other}, 422)
+    assert list(nets.shown(device)) == ["10.0.0.1"]
+    assert "eingetragen" in nets.history("10.0.0.1")
+    assert "Verwaltungsadresse" in str(nets.send("get", f"/geraete/{device}/verlauf"))
+    free = {**body, "address": "10.0.0.2"}
+    # Das Gerät pflegen reicht nicht, das Netz auch nicht
+    for roles in ([*ADMIN, "Netz.Reader"], [READER[0], *NETZ], ADMIN):
+        nets.login(roles, "-".join(roles)[:30])
+        nets.send("post", path, free, 403)

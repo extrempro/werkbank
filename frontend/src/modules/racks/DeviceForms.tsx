@@ -107,6 +107,7 @@ export function EditDialog({
   onCancel,
   extra,
   action = "Änderungen speichern",
+  closeLabel,
   children,
 }: {
   title: string;
@@ -119,6 +120,8 @@ export function EditDialog({
   extra?: ReactNode;
   /** null: nichts zu speichern, nur „Abbrechen“ */
   action?: string | null;
+  /** statt „Abbrechen“ */
+  closeLabel?: string;
   children: ReactNode;
 }) {
   return (
@@ -128,6 +131,7 @@ export function EditDialog({
       dirty={dirty}
       busy={state.busy}
       error={state.failure}
+      closeLabel={closeLabel}
       onClose={onCancel}
       onSubmit={(event) => {
         event.preventDefault();

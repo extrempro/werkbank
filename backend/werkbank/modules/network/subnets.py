@@ -1559,6 +1559,20 @@ def create_host(
 ) -> dict[str, int]:
     subnet, _ = _own_subnet(db, user, subnet_id)
     lock_devices(db)
+    host = add_host(db, user, _ip(request), subnet, body)
+    db.commit()
+    return {"id": host.id}
+
+
+def own_subnet(db: Session, user: CurrentUser, subnet_id: int) -> NetSubnet:
+    """Netz, in dem die Person Adressen vergeben darf, gesperrt"""
+    return _own_subnet(db, user, subnet_id)[0]
+
+
+def add_host(
+    db: Session, user: CurrentUser, ip: str | None, subnet: NetSubnet, body: HostIn
+) -> NetHost:
+    """Vergibt eine Adresse, ohne Commit. Netz und Geräte sperrt der Aufrufer."""
     host = NetHost(
         subnet_id=subnet.id,
         address=_host_address(db, subnet, body.address, None),
@@ -1574,20 +1588,12 @@ def create_host(
         db.add(host)
         _flush(db, "Diese Adresse ist schon eingetragen.")
     if body.dns is not None:
-        _add_dns(db, user, host.address, body.dns, _ip(request))
+        _add_dns(db, user, host.address, body.dns, ip)
     values = _host_values(db, host)
     _add_history(db, user, host.address, "eingetragen", None, values)
-    _audit(
-        db,
-        user,
-        _ip(request),
-        "netz_adresse.angelegt",
-        "netz_adresse",
-        str(host.id),
-        {"netz": subnet.cidr, **_audit_values(values)},
-    )
-    db.commit()
-    return {"id": host.id}
+    details = {"netz": subnet.cidr, **_audit_values(values)}
+    _audit(db, user, ip, "netz_adresse.angelegt", "netz_adresse", str(host.id), details)
+    return host
 
 
 def _own_host(db: Session, user: CurrentUser, host_id: int) -> tuple[NetHost, NetSubnet]:

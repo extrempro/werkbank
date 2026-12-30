@@ -123,7 +123,9 @@ test("Handbuch zeigt den Weg zum fertigen Rack mit Grafik und Beispiel", async (
   await expectNoA11yViolations(page);
 
   await page.goto("/handbuch/it-bestand/beispiel");
-  await expect(page.getByText("Feste Leitung S1", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Feste Leitung S1", { exact: true }),
+  ).toBeVisible();
   await expectNoA11yViolations(page);
 
   // Wer Standorte verwaltet, bekommt die Anleitung auch ohne IT-Bestand

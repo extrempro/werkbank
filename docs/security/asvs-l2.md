@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 30.12.2026 | 0.454.0 | Kabel hintereinander, Geräte an ein geändertes Modell anpassen, neue IP-Adresse am Gerät | `main.py` (ein Router mehr), Migration 0214, Versionsdateien | unabhängiger Prüfer (Rechte, Bereiche, Sperren, Migration auf und ab); `tests/test_racks_model_change.py`, `test_rack_addresses.py`, `test_topology_decide.py`, `racks-ablauf.spec.ts` |
 | 30.12.2026 | 0.453.0 | Gelesene VLANs am Switch übernehmen, „Zurück“ nach Herkunft, Suchtext nur im Speicher des Tabs | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_vlan_check.py`, `router.test.tsx`, `vlan-abgleich.spec.ts` (Abmelden und zweite Person im selben Tab) |
 | 30.12.2026 | 0.452.0 | Netze, übergeordnete Netze, VLANs und Racks: zuständige Abteilung ist Pflicht | nur Versionsdateien | unabhängiger Prüfer; `tests/test_network_subnets.py`, `tests/test_network_vlans.py`, `tests/test_network_parents.py`, `tests/test_racks.py`, `tests/test_exchange.py`, `ip-adressen.spec.ts` |
 | 30.12.2026 | 0.450.0 | Rack-Geräte und Modelle: Reihenfolge der Anschlüsse ändern | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_racks_port_order.py`, `portOrder.test.tsx`, `racks-anschluesse.spec.ts` |

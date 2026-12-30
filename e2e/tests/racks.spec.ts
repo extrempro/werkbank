@@ -868,6 +868,11 @@ test("IP-Adressen am Gerät: vergeben mit Zweck, zuordnen, lösen", async ({
   await expect(table.getByText(`Backup ${tag}`)).toBeVisible();
   await page.getByRole("button", { name: "Adresse zuordnen" }).click();
   dialog = page.getByRole("dialog", { name: `Adresse zu switch-${tag}` });
+  // Die nächste freie ist schon vorgeschlagen, gleich zum Vergeben
+  await expect(dialog.getByLabel(/^Neue Adresse/)).toHaveValue(`${net}.2`);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await dialog.getByRole("button", { name: "Schon eingetragene" }).click();
   await dialog.getByRole("combobox", { name: /^Adresse/ }).fill(`${net}.5`);
   await page.getByRole("option", { name: new RegExp(`mgmt-${tag}`) }).click();
   await dialog.getByRole("checkbox", { name: /Verwaltungsadresse/ }).check();
@@ -1213,7 +1218,9 @@ test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", a
     expect(number).toMatch(/^CU-\d{4,}$/);
     await expectNoA11yViolations(page);
     await expectControlsApart(page);
-    await dialog.getByRole("button", { name: "Verbinden" }).click();
+    await dialog
+      .getByRole("button", { name: /^Verbinden( und schließen)?$/ })
+      .click();
     await expect(dialog).toHaveCount(0);
     await expect(
       page.getByText(`Das Kabel ${number} ist eingetragen.`),
