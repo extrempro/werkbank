@@ -710,8 +710,15 @@ test("Produktfoto am Modell: zuschneiden, zeichnen, Anschlüsse zuweisen", async
   await back.getByRole("button", { name: /^Stacking/ }).click();
   await back.getByRole("button", { name: "Übernehmen" }).click();
   await expect(back).toHaveCount(0);
-  const plug = dialog.getByRole("button", { name: /^Steckerform/ });
-  await expect(plug).toContainText("Kaltgeräte-Eingang");
+  // LWL: Die Form rät das Foto nicht, sie lässt sich in der Zeile wählen
+  const fiber = dialog.getByRole("button", { name: /^Steckerform (ohne|LC)/ });
+  await expect(fiber).toContainText("ohne Angabe");
+  await fiber.click();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await dialog.getByRole("button", { name: /^LC klein/ }).click();
+  await expect(fiber).toBeFocused();
+  const plug = dialog.getByRole("button", { name: /^Steckerform Kaltgeräte/ });
   await plug.click();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
@@ -722,7 +729,7 @@ test("Produktfoto am Modell: zuschneiden, zeichnen, Anschlüsse zuweisen", async
   // Lage und Anschlüsse sind gespeichert, auch zum Weiterbearbeiten
   await reopen();
   await expect(dialog.getByText("24-mal Kupfer")).toBeVisible();
-  await expect(dialog.getByText("4-mal LWL")).toBeVisible();
+  await expect(dialog.getByText("4-mal LC")).toBeVisible();
   await expect(dialog.getByText("4-mal Stacking")).toBeVisible();
   await open("Rückseite");
   await expect(

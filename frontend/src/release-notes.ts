@@ -40,6 +40,28 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.443.0",
+    date: "2026-12-30",
+    summary: "Bei LWL-Anschlüssen kannst du jetzt angeben, welche Form sie haben.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Zur Auswahl stehen Schächte für Module (SFP und QSFP) und feste Buchsen (LC, SC, ST, E2000 und MPO), jeweils mit kleiner Zeichnung.",
+          "Du wählst die Form, wenn du Anschlüsse im Foto einzeichnest, oder in der Zeile unter „Anschlüsse“. „Gezeichnet“ stellt sie passend dar.",
+          "Die Angabe ist freiwillig. Was bisher einfach „LWL“ heißt, bleibt so, bis du es änderst.",
+          "Import, Export und „Aus NetBox holen“ nehmen die Form mit.",
+        ],
+        images: [
+          {
+            file: "0.443.0-lwl-formen.webp",
+            alt: "Auswahl im Fotofenster: unter „LWL: Schacht für Module“ SFP und QSFP, unter „LWL: feste Buchse“ LC, SC, ST, E2000 und MPO, jeweils mit Zeichnung",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.440.0",
     date: "2026-12-30",
     summary:

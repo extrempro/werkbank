@@ -137,10 +137,10 @@ export function snap(front: Pixels, units: number, point: Point, form: PortForm)
   const [cx, cy] = [Math.round(point[0] * width), Math.round(point[1] * height)];
   for (const level of [115, 95, 80, 65, 50, 35]) {
     const { x, y, w, h } = openingAt(front, cx, cy, level);
-    // Stromanschlüsse sitzen auch hochkant
+    // Steckdosen und Buchsen für LWL sitzen auch hochkant
     if (
       fits(w / mm, h / mm, wide, high) ||
-      (form.kind === "strom" && fits(w / mm, h / mm, high, wide))
+      (form.plug !== "" && fits(w / mm, h / mm, high, wide))
     ) {
       return { x: x / width, y: y / height, w: w / width, h: h / height };
     }

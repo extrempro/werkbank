@@ -1,7 +1,7 @@
 /** Blöcke auf dem Bild und Zeilen unter „Anschlüsse“ zusammenbringen */
 import { PORTS_MAX, type LayoutGroup, type Photos, type Plug, type Side } from "../api";
 import { newKey, portRows, rowKind, type PortRow } from "../PortRows";
-import { FLOW_OF } from "../plugs";
+import { FLOW_OF, plugOf } from "../plugs";
 import type { Hole, HoleGroup } from "./holes";
 
 export type Layouts = Record<Side, HoleGroup[]>;
@@ -13,11 +13,19 @@ export const kindKey = ({ kind, plug }: { kind: string; plug: Plug }) =>
 const kindOf = (row: PortRow) => (row.kind === "eigene" ? row.custom : row.kind);
 
 /** Strom ohne Steckerform passt zu jeder Form derselben Richtung: Das Bild ergänzt sie */
-const openPlug = (row: PortRow, group: HoleGroup) =>
+const openPower = (row: PortRow, group: HoleGroup) =>
   row.kind === "strom" &&
   group.kind === "strom" &&
-  row.plug === "" &&
+  plugOf(row) === "" &&
   (row.flow === "" || row.flow === FLOW_OF[group.plug]);
+const openPlug = (row: PortRow, group: HoleGroup) =>
+  openPower(row, group) || (row.kind === "lwl" && group.kind === "lwl" && plugOf(row) === "");
+/** Die Suche auf dem Foto kennt die Form bei LWL nicht. Das spricht gegen keine Zeile. */
+const samePlug = (row: PortRow, group: HoleGroup) =>
+  plugOf(row) === group.plug || (group.kind === "lwl" && group.plug === "");
+
+const fits = (group: HoleGroup, row: PortRow | null): row is PortRow =>
+  row !== null && Number(row.count) === group.holes.length;
 
 /** Zu welcher Zeile jeder Block gehört, höchstens einer je Zeile; null: noch zu keiner. Zuerst
  * zählt die feste Zuordnung, dann die gleiche Art, dann die Zeile vor einem Wechsel der Art. */
@@ -39,11 +47,9 @@ export function targetsOf(
     const best = (alike: PortRow[]) =>
       alike.find((row) => Number(row.count) === group.holes.length) ?? alike[0];
     const found =
-      best(
-        open.filter(
-          (row) => kindOf(row) === group.kind && (row.kind !== "strom" || row.plug === group.plug),
-        ),
-      ) ??
+      best(open.filter((row) => kindOf(row) === group.kind && samePlug(row, group))) ??
+      // Nur die Form ist anders gewählt: Die Zeile bleibt dieselbe
+      open.find((row) => row.key === group.former && kindOf(row) === group.kind) ??
       best(open.filter((row) => openPlug(row, group))) ??
       open.find((row) => row.key === group.former);
     if (found) {
@@ -58,10 +64,10 @@ export function targetsOf(
 export const followed = <T extends HoleGroup>(groups: readonly T[], rows: readonly PortRow[]) =>
   groups.map((group): T => {
     const row = rows.find((entry) => entry.key === group.row);
-    if (!row || kindOf(row) === "" || openPlug(row, group)) {
+    if (!row || kindOf(row) === "" || openPower(row, group)) {
       return group;
     }
-    const plug = row.kind === "strom" ? row.plug : "";
+    const plug = plugOf(row);
     return kindOf(row) !== group.kind || plug !== group.plug
       ? { ...group, kind: kindOf(row), plug }
       : group;
@@ -88,13 +94,14 @@ export function parted<T extends HoleGroup>(group: T, at: readonly number[]) {
 }
 
 /** Teilt frisch gefundene Blöcke wie die Zeilen: Zwei Steckmodule mit je vier Anschlüssen sind
- * auf dem Bild eine Reihe, am Modell aber oft „A“ und „B“. */
+ * auf dem Bild eine Reihe, am Modell aber oft „A“ und „B“. Eine Steckerform, die dort schon
+ * steht, übernehmen sie. */
 export function likeRows<T extends HoleGroup>(
   groups: readonly T[],
   rows: readonly PortRow[],
   side: Side,
 ) {
-  return groups.flatMap((group) => {
+  const found = groups.flatMap((group) => {
     const at = gapsOf(group);
     const parts = parted(group, at);
     const alike = rows.filter((row) => row.side === side && kindOf(row) === group.kind);
@@ -104,6 +111,13 @@ export function likeRows<T extends HoleGroup>(
       parts.every((part, index) => counts[from + index] === part.holes.length),
     );
     return at.length > 0 && !counts.includes(group.holes.length) && same ? parts : [group];
+  });
+  const targets = targetsOf(found, rows, side);
+  return found.map((group, index) => {
+    const row = targets[index] ?? null;
+    return group.kind === "lwl" && group.plug === "" && fits(group, row)
+      ? { ...group, plug: plugOf(row) }
+      : group;
   });
 }
 
@@ -122,9 +136,6 @@ export function linesOf(holes: readonly Hole[]) {
     ? 2
     : 1;
 }
-
-const fits = (group: HoleGroup, row: PortRow | null): row is PortRow =>
-  row !== null && Number(row.count) === group.holes.length;
 
 /** Sind alle Blöcke eingetragen? Sonst ginge beim Speichern ihre Lage verloren */
 export const allEntered = (groups: readonly HoleGroup[], rows: readonly PortRow[], side: Side) =>
@@ -168,7 +179,7 @@ export function savedLayouts(photos: Photos | null, rows: readonly PortRow[]): L
               holes,
               rows: row.rows,
               kind: kindOf(row),
-              plug: row.kind === "strom" ? row.plug : "",
+              plug: plugOf(row),
               order: "eigene",
               row: row.key,
             },
@@ -208,10 +219,12 @@ function freePrefix(group: HoleGroup, rows: readonly PortRow[], deviceKind: stri
 /** Vorhandene Zeile nach dem Bild: Anzahl, Reihen und, wenn sie anders ist, die Art */
 function adapted(row: PortRow, group: HoleGroup, rows: readonly PortRow[], deviceKind: string) {
   const next = { ...row, count: String(group.holes.length), rows: group.rows };
-  if (kindOf(row) === group.kind && row.plug === group.plug) {
+  // Ohne Form auf dem Bild bleibt die der Zeile, außer jemand hat sie dort bewusst weggenommen
+  const same = group.former === row.key ? plugOf(row) === group.plug : samePlug(row, group);
+  if (kindOf(row) === group.kind && same) {
     return next;
   }
-  const word = wordOf({ kind: kindOf(row), plug: row.plug }, deviceKind);
+  const word = wordOf({ kind: kindOf(row), plug: plugOf(row) }, deviceKind);
   // Eine Bezeichnung, die nur die alte Art nennt, passt nicht mehr; eine eigene bleibt
   const others = rows.filter((other) => other.key !== row.key);
   const old = row.prefix.replace(/ [B-M]$/, "");
@@ -243,7 +256,7 @@ export function enterGroups(
     if (target) {
       const at = out.findIndex((row) => row.key === target.key);
       out[at] = adapted(target, group, out, deviceKind);
-      return { ...rest, row: target.key };
+      return { ...rest, plug: plugOf(out[at]!), row: target.key };
     }
     const key = newKey();
     const [fresh] = portRows([

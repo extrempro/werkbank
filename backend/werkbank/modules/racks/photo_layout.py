@@ -17,7 +17,7 @@ from werkbank.modules.network.service import plain_text
 from werkbank.modules.racks.common import invalid
 from werkbank.modules.racks.models import PORTS_MAX
 from werkbank.modules.racks.ports import GROUPS_MAX, port_name
-from werkbank.modules.racks.supply import PLUGS
+from werkbank.modules.racks.supply import FIBER, PLUGS
 
 Share = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 # Links, oben, Breite, Höhe
@@ -97,19 +97,24 @@ def stored_layout(
     return list(out.values())
 
 
-def _open_plug(port: dict[str, Any], plug: str | None) -> bool:
+def _open_plug(port: dict[str, Any], plug: str) -> bool:
     """Ohne Steckerform am Gerät, und die Richtung spricht nicht gegen die des Modells"""
     flow = port.get("flow")
-    return not port.get("plug") and (not flow or flow == PLUGS.get(plug or "", flow))
+    return not port.get("plug") and (not flow or flow == PLUGS.get(plug, flow))
 
 
 def _alike(item: dict[str, Any], port: dict[str, Any], *, of_device: bool = False) -> bool:
     """Gleiche Art und Steckerform. Am Gerät (`of_device`) zählt eine fehlende Steckerform nicht als
-    Widerspruch: Ältere Geräte haben noch keine."""
-    return port["kind"] == item.get("kind") and (
-        (port.get("plug") or "") == item.get("plug")
-        or (of_device and _open_plug(port, item.get("plug")))
-    )
+    Widerspruch: Ältere Geräte haben noch keine. Bei LWL ist sie überall freiwillig, dort genügt es,
+    wenn eine Seite sie offen lässt."""
+    if port["kind"] != item.get("kind"):
+        return False
+    here, drawn = port.get("plug") or "", item.get("plug") or ""
+    if here == drawn:
+        return True
+    if port["kind"] == FIBER:
+        return not here or not drawn
+    return of_device and _open_plug(port, drawn)
 
 
 def _by_name(

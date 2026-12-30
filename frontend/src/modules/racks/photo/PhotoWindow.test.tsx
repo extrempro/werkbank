@@ -288,6 +288,27 @@ describe("Anschlüsse auf dem Bild", () => {
     expect(first!.y).toBeGreaterThan(0.5);
   });
 
+  it("macht aus zwei Öffnungen dicht nebeneinander einen LC-Anschluss", async () => {
+    const holes = [0.1, 0.13, 0.2, 0.23].map((x) => ({ x, y: 0.3, w: 0.028, h: 0.3 }));
+    const found = { id: 1, kind: "kupfer", plug: "" as const, rows: 1, holes };
+    search.mockReturnValueOnce([{ ...found, order: "wechsel" }]);
+    render(<Stage kind="patchfeld" />);
+    choose();
+    fireEvent.click(await screen.findByRole("button", { name: /^4-mal Kupfer/ }));
+    press("Andere Art");
+    press(/^LC klein/);
+    expect(screen.getByRole("button", { name: /^2-mal LC/ })).toHaveFocus();
+    await take();
+    expect(state.rows).toMatchObject([{ kind: "lwl", plug: "LC", prefix: "LC", count: "2" }]);
+    // Schon eingetragen: Eine andere Form ändert die Anzahl nicht mehr
+    open("Vorderseite");
+    press(/^2-mal LC/);
+    press("Andere Art");
+    press(/^SFP/);
+    await take();
+    expect(state.rows).toMatchObject([{ kind: "lwl", plug: "SFP", count: "2" }]);
+  });
+
   it("fragt hinten nach der Art und erkennt Stromeingänge", async () => {
     read.mockResolvedValue(switchBack());
     render(<Stage />);
@@ -297,7 +318,7 @@ describe("Anschlüsse auf dem Bild", () => {
     press(/^4-mal Stacking/);
     press("Übernehmen");
     expect(screen.getByText(/^Sag zuerst bei/)).toBeInTheDocument();
-    press(/^LWL SFP/);
+    press(/^LWL Form offen/);
     await take();
     expect(state.rows).toMatchObject([
       { kind: "lwl", prefix: "SFP", count: "4", side: "hinten" },

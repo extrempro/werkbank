@@ -121,7 +121,9 @@ describe("Fotos am Modell", () => {
     // Hinten ist die Art geraten: Erst nach der Antwort geht es weiter
     fireEvent.click(photoWindow("Rückseite").getByRole("button", { name: "Übernehmen" }));
     for (const kind of ["Kupfer", "LWL"]) {
-      fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${kind} (RJ|SFP)`) }));
+      fireEvent.click(
+        await screen.findByRole("button", { name: new RegExp(`^${kind} (RJ|Form)`) }),
+      );
     }
     await apply("Rückseite");
     expect(changes(calls)).toEqual([]);

@@ -605,7 +605,7 @@ export const HELP = {
   },
   "racks.steckerform": {
     term: "Steckerform",
-    text: "Stifte heißen Strom rein (Eingang), Schlitze oder Löcher heißen Strom raus (Buchse), daraus ergibt sich die Richtung. Bei anderen Formen wählst du Eingang oder Ausgang selbst.",
+    text: "Strom: Stifte heißen Eingang, Schlitze oder Löcher Ausgang; bei anderen Formen wählst du die Richtung selbst. LWL: In einen Schacht (SFP, QSFP) kommt erst ein Modul, in eine Buchse (LC, SC, ST, E2000, MPO) direkt das Kabel.",
     topic: ["it-bestand", "rack-geraet-pflegen"],
   },
   "racks.poe": {

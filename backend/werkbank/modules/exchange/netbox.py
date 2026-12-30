@@ -1121,7 +1121,8 @@ class Translator:
 
     def _device_ports(self, source: Source) -> list[CsvFile]:
         names = ["Gerät", "Anschluss", "Art", "Seite", "Beschriftung", "PoE", "PoE-Standard"]
-        names += ["Stromrichtung", "Steckerform"] if source.kind in FLOW_OF else []
+        names += ["Stromrichtung"] if source.kind in FLOW_OF else []
+        names += ["Steckerform"] if source.kind in PLUG_LISTS else []
         with_vlans = "mode" in source.columns and VLANS.may_import(self.ctx)
         names += [UNTAGGED, TAGGED] if with_vlans else []
         out = _file(source, names)
@@ -1157,9 +1158,9 @@ class Translator:
                 label[:80],
                 *_poe(row, kind),
             ]
-            if source.kind in FLOW_OF:
-                here = row["device"].casefold(), port.prefix
-                cells += [self.flows.get(here, ""), self.plugs.get(here, "")]
+            here = row["device"].casefold(), port.prefix
+            cells += [self.flows.get(here, "")] if source.kind in FLOW_OF else []
+            cells += [self.plugs.get(here, "")] if source.kind in PLUG_LISTS else []
             if with_vlans:
                 cells += self._port_vlans(row, port.name)
             out.rows.append((line, cells))
@@ -1451,11 +1452,15 @@ def _port_kind(kind: str, text: str) -> str:
 
 # Was NetBox trennt: „Power Ports“ nehmen Strom auf, „Power Outlets“ geben ihn ab
 FLOW_OF = {"power": "Eingang", "outlets": "Ausgang"}
+# Listen, deren Art auch die Steckerform sagen kann
+PLUG_LISTS = (*FLOW_OF, "interfaces", "front")
 
 
 def _plug(kind: str, text: str) -> str:
     """Steckerform aus der Art in NetBox („iec-60320-c13“, „C13“); leer: keine, die die Werkbank
     kennt, oder eine, die nicht zur Liste passt"""
+    if kind in ("interfaces", "front"):
+        return _fiber_plug(kind, text.casefold().strip())
     if found := re.search(r"(?:^|[^a-z0-9])c(13|14|19|20)$", text.casefold().strip()):
         plug = f"C{found[1]}"
     elif re.search(r"\bita-f$|\bcee.7.3\b", text.casefold()):
@@ -1463,6 +1468,17 @@ def _plug(kind: str, text: str) -> str:
     else:
         return ""
     return plug if FLOWS[PLUGS[plug]] == FLOW_OF.get(kind) else ""
+
+
+def _fiber_plug(kind: str, text: str) -> str:
+    """Schacht („10gbase-x-sfpp“, „QSFP28 (100GE)“) oder Buchse am Patchfeld („lc-upc“, „LC/UPC“).
+    OSFP, FC und andere Formen kennt die Werkbank nicht, dort bleibt es offen."""
+    if kind == "interfaces":
+        found = re.search(r"\b(q?sfp)", text)
+        return found[1].upper() if found else ""
+    found = re.match(r"(lc|sc|st|mpo|lsh|e2000)(?:[/-][au]?pc)?$", text)
+    # LSH ist der Normname von E2000
+    return {"lsh": "E2000"}.get(found[1], found[1].upper()) if found else ""
 
 
 def _side(kind: str) -> str:
@@ -1589,10 +1605,11 @@ def _plugs(
     """Steckerform je Gerät und Bezeichnung; bleibt offen, wenn eine Gruppe mehrere hat."""
     found: dict[tuple[str, str], set[str]] = defaultdict(set)
     for source in sources:
-        for _, row in source.rows if source.kind in FLOW_OF else ():
+        for _, row in source.rows if source.kind in PLUG_LISTS else ():
             device = row["device"].casefold()
-            prefix = ports[source.kind, device, row["name"]].prefix
-            found[device, prefix].add(_plug(source.kind, row["type"]))
+            # Virtuelle Schnittstellen haben keinen Anschluss
+            if port := ports.get((source.kind, device, row["name"])):
+                found[device, port.prefix].add(_plug(source.kind, row["type"]))
     return {key: next(iter(plugs)) for key, plugs in found.items() if len(plugs) == 1}
 
 

@@ -1,4 +1,5 @@
-/** Anschlüsse mit Zeichnung und verständlichem Namen, getrennt nach „Strom rein“ und „Strom raus“ */
+/** Anschlüsse mit Zeichnung und verständlichem Namen, bei LWL getrennt nach Schacht und Buchse, bei
+ * Strom nach „Strom rein“ und „Strom raus“ */
 import { PORT_FORMS, type PortForm } from "./plugs";
 
 const METAL = "#c9d1da";
@@ -6,6 +7,8 @@ const EDGE = "#5b6675";
 const HOLE = "#14181f";
 const GROUPS = [
   ["netz", "Netzwerk", ""],
+  ["schacht", "LWL: Schacht für Module", "Hier kommt erst ein Modul hinein, dann das Kabel."],
+  ["buchse", "LWL: feste Buchse", "Hier steckst du das Kabel direkt ein, meist am Patchfeld."],
   ["ein", "Strom rein", "Hier kommt das Netzkabel des Geräts hinein. Man sieht Stifte."],
   ["aus", "Strom raus", "Hier steckst du andere Geräte ein. Man sieht Schlitze oder Löcher."],
 ] as const;
@@ -40,6 +43,42 @@ function Iec({ plug }: { plug: string }) {
   );
 }
 
+/** Einschub für ein Modul mit dem Bügel, an dem man es herauszieht */
+function Cage({ x, w }: { x: number; w: number }) {
+  return (
+    <>
+      <rect x={x} y="8" width={w} height="18" rx="1.5" fill={METAL} stroke={EDGE} />
+      <rect x={x + 3} y="11" width={w - 6} height="12" fill={HOLE} />
+      <rect x={x + 7} y="19" width={w - 14} height="2" fill="#6b7688" />
+    </>
+  );
+}
+
+/** Zwei Buchsen in einer Kupplung; `size`: Öffnung */
+function Pair({ size, color }: { size: number; color: string }) {
+  const gap = size > 12 ? 5 : 3;
+  const left = 24 - gap / 2 - size;
+  return (
+    <>
+      <rect
+        x={left - 3}
+        y={17 - size / 2 - 3}
+        width={size * 2 + gap + 6}
+        height={size + 6}
+        rx="1.5"
+        fill={color}
+        stroke={EDGE}
+      />
+      {[left, 24 + gap / 2].map((x) => (
+        <g key={x}>
+          <rect x={x} y={17 - size / 2} width={size} height={size} fill={HOLE} />
+          <circle cx={x + size / 2} cy="17" r="2" fill="#eef2f7" />
+        </g>
+      ))}
+    </>
+  );
+}
+
 const DRAWINGS: Record<string, React.ReactNode> = {
   kupfer: (
     <>
@@ -50,11 +89,45 @@ const DRAWINGS: Record<string, React.ReactNode> = {
       ))}
     </>
   ),
+  // Eine Faser mit Mantel: Die Form ist offen
   lwl: (
     <>
-      <rect x="7" y="8" width="34" height="18" rx="1.5" fill={METAL} stroke={EDGE} />
-      <rect x="10" y="11" width="28" height="12" fill={HOLE} />
-      <rect x="14" y="19" width="20" height="2" fill="#6b7688" />
+      <path d="M4 26C14 26 14 9 26 9" fill="none" stroke="#e0a21b" strokeWidth="5" />
+      <path d="M26 9h12" stroke="#7fd4e8" strokeWidth="2.5" />
+      <circle cx="41" cy="9" r="3" fill="#7fd4e8" stroke={EDGE} />
+    </>
+  ),
+  "lwl:SFP": <Cage x={10} w={28} />,
+  "lwl:QSFP": <Cage x={2} w={44} />,
+  "lwl:LC": <Pair size={8} color="#7db2e8" />,
+  "lwl:SC": <Pair size={15} color="#7db2e8" />,
+  "lwl:ST": [13, 35].map((x) => (
+    <g key={x}>
+      <path d={`M${x - 1.5} 5h3v24h-3z`} fill={METAL} stroke={EDGE} />
+      <circle cx={x} cy="17" r="9" fill={METAL} stroke={EDGE} />
+      <circle cx={x} cy="17" r="5.5" fill={HOLE} />
+      <circle cx={x} cy="17" r="2" fill="#eef2f7" />
+    </g>
+  )),
+  "lwl:E2000": (
+    <>
+      <rect x="3" y="5" width="42" height="24" rx="1.5" fill="#8fcfa2" stroke={EDGE} />
+      {[6.5, 26.5].map((x) => (
+        <g key={x}>
+          <rect x={x} y="9" width="15" height="16" fill={HOLE} />
+          {/* Klappe, einen Spalt offen */}
+          <path d={`M${x} 9h15l-2.5 11h-10z`} fill="#eef2f7" stroke={EDGE} />
+        </g>
+      ))}
+    </>
+  ),
+  "lwl:MPO": (
+    <>
+      <path d="M8 9h12V6h8v3h12v17H8z" fill={METAL} stroke={EDGE} />
+      <rect x="11" y="12" width="26" height="11" rx="1" fill={HOLE} />
+      {[14, 17.4, 20.8, 24.2, 27.6, 31, 34.4].map((x) => (
+        <circle key={x} cx={x} cy="17.5" r="1.1" fill="#7fd4e8" />
+      ))}
     </>
   ),
   stacking: (
@@ -102,16 +175,17 @@ export function PortDrawing({ art }: { art: string }) {
   );
 }
 
-/** Auswahl mit Zeichnungen. `only`: nur diese, ohne Überschriften; `power`: nur Strom */
+/** Auswahl mit Zeichnungen. `only`: nur diese, ohne Überschriften; `kind`: nur die
+ * Steckerformen dieser Art */
 export function PortFormChoice({
   value,
   only,
-  power = false,
+  kind,
   onPick,
 }: {
   value?: string;
   only?: readonly string[];
-  power?: boolean;
+  kind?: string;
   onPick: (form: PortForm) => void;
 }) {
   return (
@@ -119,7 +193,9 @@ export function PortFormChoice({
       {GROUPS.map(([group, title, hint]) => {
         const forms = PORT_FORMS.filter(
           (form) =>
-            form.group === group && (!only || only.includes(form.key)) && !(power && !form.plug),
+            form.group === group &&
+            (!only || only.includes(form.key)) &&
+            (!kind || (form.kind === kind && form.plug !== "")),
         );
         return (
           forms.length > 0 && (

@@ -1,18 +1,20 @@
 import { useRef, useState } from "react";
 import { Field, Segmented } from "../../../components/Field";
 import { Icon } from "../../../components/Icon";
-import { PORTS_MAX } from "../api";
+import { PORTS_MAX, type Plug } from "../api";
 import { formName, formOf, type PortForm } from "../plugs";
 import { PortDrawing, PortFormChoice } from "../PortForms";
 import { inOrder, type Order } from "./holes";
 import { blockOf, gapsOf, kindKey } from "./layout";
-import type { Block } from "./search";
+import { pairsOf, type Block } from "./search";
 
 const ORDERS: [Order, string][] = [
   ["wechsel", "abwechselnd, oben zuerst"],
   ["unten", "abwechselnd, unten zuerst"],
   ["reihen", "Reihe für Reihe"],
 ];
+/** Buchsen mit zwei Öffnungen je Anschluss, eine je Richtung */
+const PAIRED: readonly Plug[] = ["LC", "SC", "ST", "E2000"];
 const ROWS = [
   { value: "1", label: "eine" },
   { value: "2", label: "zwei" },
@@ -53,7 +55,23 @@ export function PortCard({
   const count = block.holes.length;
   const name = formName(block);
   const setKind = ({ kind, plug }: PortForm) => {
-    onChange({ kind, plug, check: false, row: undefined, former: block.row ?? block.former });
+    const former = block.row ?? block.former;
+    // Frisch gefunden sind es einzelne Öffnungen, bei LC und Co. ist erst das Paar ein Anschluss
+    const pairs =
+      PAIRED.includes(plug) && former === undefined && block.rows === 1
+        ? pairsOf(block.holes)
+        : null;
+    onChange({
+      kind,
+      plug,
+      check: false,
+      row: undefined,
+      former,
+      ...(pairs && { holes: pairs, order: "wechsel", frame: undefined }),
+    });
+    if (pairs) {
+      onNumber(null);
+    }
     setChoosing(false);
     // Die Auswahl verschwindet. Nach „Bitte prüfen“ geht es dagegen beim Nächsten weiter
     if (!block.check) {

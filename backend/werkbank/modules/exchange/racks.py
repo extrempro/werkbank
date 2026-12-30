@@ -59,7 +59,7 @@ from werkbank.modules.racks.models import (
 from werkbank.modules.racks.poe import PoeIn
 from werkbank.modules.racks.ports import PortGroupIn, Side, groups_of, set_groups
 from werkbank.modules.racks.roles import role_refs
-from werkbank.modules.racks.supply import FLOWS, PLUGS
+from werkbank.modules.racks.supply import FLOWS, PLUG_KINDS
 
 NOTE = Column("Notiz")
 AREA = Column(
@@ -124,7 +124,7 @@ def find_room(ctx: Context, text: str) -> RoomRef:
 # --- Modelle ----------------------------------------------------------------------------------
 
 GROUP = re.compile(r"([0-9]{1,3})(?:x|-mal)? ([^(\[]+?) ?(?:\(([^)]*)\))? ?(?:\[([^\]]*)\])?")
-PLUG_TEXT = {plug.casefold(): plug for plug in PLUGS}
+PLUG_TEXT = {plug.casefold(): plug for plug in PLUG_KINDS}
 OPTION_POE = re.compile(r"(liefert|braucht)(?:\s+(af|at|bt))?(?:\s+an\s+(.+))?")
 
 
@@ -145,7 +145,7 @@ def groups_text(items: list[dict[str, Any]]) -> str:
             poe = f"{group.poe.role} {group.poe.standard}".strip()
             options.append(f"{poe} an {group.poe.ports}" if group.poe.ports else poe)
         if group.plug:
-            # Die Richtung steht damit fest
+            # Bei Strom steht die Richtung damit fest
             options.append(group.plug)
         elif group.flow:
             options.append(FLOWS[group.flow])
@@ -174,7 +174,7 @@ def _option(text: str, values: dict[str, Any]) -> None:
         raise RowError(
             f"„{text[:40]}“ bei den Anschlüssen kennt die Werkbank nicht. "
             "Möglich: hinten, 2 Reihen, liefert at an 1-12, Eingang, Ausgang, "
-            f"{', '.join(PLUGS)}."
+            f"{', '.join(PLUG_KINDS)}."
         )
 
 

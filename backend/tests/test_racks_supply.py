@@ -2,7 +2,7 @@
 
 import json
 from time import perf_counter
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from sqlalchemy import text
@@ -16,7 +16,17 @@ from werkbank.modules.exchange.netbox import Source, _flows, _plug, _plugs, _por
 from werkbank.modules.exchange.racks import groups_text, parse_groups
 from werkbank.modules.exchange.tables import RowError
 from werkbank.modules.exchange.templates import template_texts
-from werkbank.modules.racks.supply import MAX_ROUTES, Net, Port, safety, worst
+from werkbank.modules.racks.models import RackPortGroup
+from werkbank.modules.racks.ports import plug_text
+from werkbank.modules.racks.supply import (
+    MAX_ROUTES,
+    PLUG_KINDS,
+    Net,
+    Plug,
+    Port,
+    safety,
+    worst,
+)
 
 # --- Rechnen ohne Datenbank -------------------------------------------------------------------
 
@@ -359,6 +369,134 @@ def test_csv(ex: Exchange) -> None:  # noqa: F811
     assert one["status"] == "fehler" and "auch bei Dose 2" in one["reason"]
     both = f"{head}PDU-1;Dose 1;;Eingang\nPDU-1;Dose 2;;Eingang\n"
     assert [row["status"] for row in ex.apply(both)["rows"]] == ["geaendert"] * 2
+
+
+def test_every_plug_has_a_kind_and_a_place_in_the_database() -> None:
+    assert set(get_args(Plug)) == {"", *PLUG_KINDS}
+    rules = [str(getattr(rule, "sqltext", "")) for rule in RackPortGroup.__table__.constraints]  # type: ignore[attr-defined]
+    assert any(all(f"'{plug}'" in rule for plug in PLUG_KINDS) for rule in rules)
+
+
+def test_plug_in_the_name_is_not_repeated() -> None:
+    assert plug_text("SFP+", "", "SFP") == plug_text("Dose C13", "ausgang", "C13") == ""
+    # „SFP“ steckt zwar in „QSFP“, heißt aber etwas anderes
+    assert plug_text("QSFP", "", "SFP") == "SFP"
+    assert plug_text("Uplink", "", "LC") == "LC"
+    assert plug_text("Dose", "ausgang", "") == "Ausgang"
+
+
+@pytest.mark.db
+def test_fiber_forms(net: World) -> None:  # noqa: F811
+    path = f"/geraete/{net.srv}/anschluesse"
+
+    def put(code: int = 200, **more: Any) -> dict[str, Any]:
+        net.send("put", path, {"groups": [{"kind": "lwl", "count": 2, **more}]}, code)
+        return dict(net.send("get", f"/geraete/{net.srv}")["ports"][0])
+
+    group = put(plug="SFP", prefix="Uplink")
+    assert (group["plug"], group["flow"]) == ("SFP", "")
+    changes = net.send("get", f"/geraete/{net.srv}/verlauf")[0]["changes"]
+    assert any("LWL (Uplink) [SFP]" in change["nachher"] for change in changes)
+    for plug in ("QSFP", "LC", "SC", "ST", "E2000", "MPO"):
+        assert put(id=group["id"], prefix="Uplink", plug=plug)["plug"] == plug
+    put(422, plug="C13")
+    put(422, plug="LC", kind="kupfer")
+    put(422, plug="LC", kind="strom")
+    put(422, plug="LC", flow="ausgang")
+    # Ohne `plug` bleibt die Form, mit einer anderen Art passt sie nicht mehr
+    same = {"id": group["id"], "prefix": "Uplink"}
+    assert put(**same)["plug"] == "MPO"
+    assert put(**same, plug="")["plug"] == ""
+    assert put(**same, plug="LC")["plug"] == "LC"
+    power = put(**same, kind="strom")
+    assert (power["plug"], power["flow"]) == ("", "")
+    for kind, plug in (("lwl", "C13"), ("kupfer", "LC")):
+        with pytest.raises(IntegrityError):
+            net.db.execute(
+                text("UPDATE rack_port_groups SET kind = :kind, plug = :plug"),
+                {"kind": kind, "plug": plug},
+            )
+        net.db.rollback()
+
+
+@pytest.mark.db
+def test_model_keeps_the_fiber_form_for_older_pages(net: World) -> None:  # noqa: F811
+    net.login(["Racks.Admin", "Racks.Reader"])
+    body = {"name": f"{PREFIX} SW", "kind": "switch", "units": 1}
+    group = {"kind": "lwl", "prefix": "Uplink", "count": 4}
+    model = net.send("post", "/modelle", {**body, "ports": [{**group, "plug": "SFP"}]})["id"]
+
+    def put(**more: Any) -> Any:
+        net.send("put", f"/modelle/{model}", {**body, "ports": [{**group, **more}]})
+        models = net.send("get", "/modelle")["models"]
+        return next(entry for entry in models if entry["id"] == model)["ports"][0]["plug"]
+
+    assert put() == put(flow="") == "SFP"
+    assert not put(kind="kupfer")
+
+
+@pytest.mark.db
+def test_csv_with_fiber_forms(ex: Exchange) -> None:  # noqa: F811
+    ex.login(ALL)
+    ex.apply(
+        "Modell;Art;Höhe (HE);Anschlüsse\nRACKTEST SW;Switch;1;4 LWL (Uplink) [sfp]\n",
+        "Rack;Raum;Höhe (HE)\nA1;Server;42\n",
+        "Gerät;Modell;Rack;Unterste HE;Seite\nSW-1;RACKTEST SW;A1;3;vorn\n",
+    )
+    head = "Gerät;Anschluss;Art;Stromrichtung;Steckerform\n"
+    ex.apply(f"{head}SW-1;Feld 1;LWL;;lc\nSW-1;Feld 2;LWL;;\n")
+    device = next(d for d in ex.send("get", "/geraete")["devices"] if d["name"] == "SW-1")
+    ports = ex.send("get", f"/geraete/{device['id']}")["ports"]
+    assert [(g["prefix"], g["flow"], g["plug"]) for g in ports] == [
+        ("Uplink", "", "SFP"),
+        ("Feld", "", "LC"),
+    ]
+    assert ex.preview(ex.export("anschluesse"))["rows"] == []
+    assert ex.preview(ex.export("modelle"))["rows"] == []
+    for wrong, reason in (
+        ("SW-1;Neu 1;Kupfer;;LC\n", "nur an LWL-Anschlüssen"),
+        ("SW-1;Neu 1;LWL;;C13\n", "nur an Stromanschlüssen"),
+        ("SW-1;Neu 1;LWL;Eingang;\n", "nur an Stromanschlüssen"),
+        ("SW-1;Neu 1;LWL;Eingang;LC\n", "nur an Stromanschlüssen"),
+        ("SW-1;Neu 1;;Eingang;LC\n", "nur an Stromanschlüssen"),
+        ("SW-1;Feld 1;;;SC\n", "auch bei Feld 2"),
+    ):
+        answer = ex.preview(head + wrong)
+        assert reason in json.dumps(answer, ensure_ascii=False), wrong
+
+
+def test_netbox_fiber_forms() -> None:
+    for kind, name, plug in (
+        ("interfaces", "10gbase-x-sfpp", "SFP"),
+        ("interfaces", "SFP28 (25GE)", "SFP"),
+        ("interfaces", "100gbase-x-qsfp28", "QSFP"),
+        ("interfaces", "QSFP-DD (400GE)", "QSFP"),
+        ("interfaces", "800gbase-x-osfp", ""),
+        ("interfaces", "1000base-t", ""),
+        ("front", "lc-upc", "LC"),
+        ("front", "LC/APC", "LC"),
+        ("front", "SC", "SC"),
+        ("front", "ST", "ST"),
+        ("front", "MPO", "MPO"),
+        ("front", "lsh-apc", "E2000"),
+        ("front", "8p8c", ""),
+        ("front", "splice", ""),
+        ("console", "sfp", ""),
+    ):
+        assert _plug(kind, name) == plug, name
+    rows = [
+        {"device": "SW", "name": "Te1", "type": "10gbase-x-sfpp"},
+        {"device": "SW", "name": "Te2", "type": "SFP+ (10GE)"},
+        {"device": "SW", "name": "Mix1", "type": "10gbase-x-sfpp"},
+        {"device": "SW", "name": "Mix2", "type": "40gbase-x-qsfpp"},
+        {"device": "SW", "name": "Vlan1", "type": "virtual"},
+    ]
+    source = Source(name="i", kind="interfaces", columns=set(), rows=list(enumerate(rows)))
+    found = _plugs([source], _ports([source]))
+    assert found["sw", "Te"] == "SFP"
+    assert ("sw", "Mix") not in found
+    texts, _ = template_texts({"interfaces": rows})
+    assert texts["SW"] == "2 LWL (Te) [SFP]; 2 LWL (Mix)"
 
 
 @pytest.mark.db

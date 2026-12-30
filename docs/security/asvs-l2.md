@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 30.12.2026 | 0.443.0 | Rack-Modelle und -Geräte: Steckerform auch bei LWL, auch in Import und „Aus NetBox holen“ | `backend/migrations/versions/0211_lwl_formen.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_migration_0211.py`, `tests/test_racks_supply.py`, `tests/test_racks_photos.py`, `photo.test.ts`, `drawFront.test.ts`, `plugField.test.tsx`, `racks.spec.ts` |
 | 30.12.2026 | 0.440.0 | Rack-Modelle: Fotofenster in drei Schritten, Stromeingänge erkennen, Art „Stacking“, Steckerformen mit Zeichnung | `backend/migrations/versions/0209_stacking.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_migration_0209.py`, `tests/test_racks.py`, `tests/test_racks_found.py`, `tests/test_racks_photos.py`, `photo.test.ts`, `PhotoWindow.test.tsx`, `drawFront.test.ts`, `photos.test.tsx`, `racks.spec.ts` |
 | 30.12.2026 | 0.439.0 | Netzplan: Leitungen ins Internet aus den Standardrouten, nur mit Leserecht auf die FortiGates | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_topology_exits.py`, `topologyPage.test.tsx` |
 | 30.12.2026 | 0.438.1 | Standorte: Räume beim Einzeichnen nach Art gefärbt | nur Versionsdateien | unabhängiger Prüfer; `planeditor.test.tsx`, `bestand.spec.ts` |
