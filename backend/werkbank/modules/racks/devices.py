@@ -114,6 +114,12 @@ from werkbank.modules.racks.kind_change import (
     kind_problem,
     loses_ports,
 )
+from werkbank.modules.racks.model_change import (
+    MODEL_GONE,
+    ModelChangeOut,
+    groups_for,
+    model_change,
+)
 from werkbank.modules.racks.models import (
     KINDS,
     Rack,
@@ -893,7 +899,7 @@ def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep)
     else:
         found = db.get(RackModel, body.model_id)
         if found is None:
-            raise conflict("Dieses Modell gibt es nicht mehr.")
+            raise conflict(MODEL_GONE)
         model = found
     row = device_of(model, body.name, body.area_id, body.department_id)
     row.role_id = role_id
@@ -942,6 +948,12 @@ class DeviceIn(DeviceBase):
     # Nur bei „Sonstiges“; fehlt es (vor dem Update geöffnete Seite), bleibt es
     passive: bool | None = None
     model: str = Field(default="", max_length=120)
+    # Gewähltes Modell; geht vor `model`. None: der Text gilt (Datei, vorhandener Name)
+    model_id: DbId | None = None
+    # Auch die Anschlüsse des gewählten Modells übernehmen
+    model_ports: bool = False
+    # Kabel und Access Points, die laut Vorschau dabei getrennt werden (model_change.py)
+    cuts_seen: int = Field(default=0, ge=0)
     units: HalfUnits
     half_depth: bool = False
 
@@ -949,6 +961,44 @@ class DeviceIn(DeviceBase):
     @classmethod
     def clean_model(cls, value: str) -> str:
         return plain_text(value, 120)
+
+    @model_validator(mode="after")
+    def ports_need_model(self) -> Self:
+        if self.model_ports and self.model_id is None:
+            raise ValueError("Ohne Modell gibt es keine Anschlüsse zu übernehmen.")
+        return self
+
+
+def _chosen_model(db: Session, model_id: int | None) -> RackModel | None:
+    model = db.get(RackModel, model_id) if model_id is not None else None
+    if model_id is not None and model is None:
+        raise conflict(MODEL_GONE)
+    return model
+
+
+def _replace_ports(
+    db: Session, request: Request, user: CurrentUser, row: RackDevice, groups: list[PortGroupIn]
+) -> None:
+    """Neue Anschlüsse; Kabel und Access Points an denen, die wegfallen, werden gelöst."""
+    _check_groups(db, row, groups)
+
+    def cut(port_ids: list[int]) -> None:
+        reason = f"Anschlüsse von {row.name} geändert"
+        cut_ports(db, user, request_ip(request), port_ids, reason)
+        release_ports(db, user, request_ip(request), port_ids, reason)
+
+    with links_logged(db, user, [row.id]):
+        set_groups(db, row.id, groups, cut)
+    clear_vlans(db, row.id, only_power=True)
+
+
+@router.get("/geraete/{device_id}/modell/{model_id}")
+def preview_model(device_id: DbId, model_id: DbId, user: Reader, db: DbDep) -> ModelChangeOut:
+    """Was aus den Anschlüssen wird; Kabel und Beschriftungen stehen auch auf der Geräteseite"""
+    row, model = _device(db, device_id), db.get(RackModel, model_id)
+    if model is None:
+        raise HTTPException(status_code=404, detail=MODEL_GONE)
+    return model_change(db, row, model)
 
 
 @router.put("/geraete/{device_id}")
@@ -959,7 +1009,10 @@ def update_device(
     if body.area_id is None or body.area_id != row.area_id:
         check_area(db, access, body.area_id)
     check_department(db, body.department_id)
+    model = _chosen_model(db, body.model_id)
     before = device_values(db, row)
+    if body.model_ports:
+        before.update(_port_values(db, row.id))
     passive = chosen_passive(row, body.kind, body.passive)
     if problem := kind_problem(db, row, body.kind, passive):
         raise conflict(problem.text)
@@ -969,7 +1022,7 @@ def update_device(
         link_hardware(db, row, body.hardware_id, body.serial)
         row.name = body.name
         before.update(change_kind(db, row, body.kind, passive))
-        row.model = body.model
+        row.model = model.name if model is not None else body.model
         row.units = body.units
         row.half_depth = body.half_depth
         row.area_id = body.area_id
@@ -984,7 +1037,10 @@ def update_device(
                 check_place(db, rack, row.unit, row, row.side)
             if row.hardware_id != linked:
                 sync_hardware_room(db, user, request_ip(request), row, rack)
-    return save_device(db, request, user, row, before)
+    if model is not None and model.ports and body.model_ports:
+        _flush(db)
+        _replace_ports(db, request, user, row, groups_for(db, row, model, body.cuts_seen))
+    return save_device(db, request, user, row, before, ports=body.model_ports)
 
 
 class MoveIn(BaseModel):
@@ -1117,17 +1173,8 @@ def update_ports(
     request: Request, device_id: DbId, body: PortsIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
     row, _ = own_device(db, user, device_id)
-    _check_groups(db, row, body.groups)
     before = {**device_values(db, row), **_port_values(db, row.id)}
-
-    def cut(port_ids: list[int]) -> None:
-        reason = f"Anschlüsse von {row.name} geändert"
-        cut_ports(db, user, request_ip(request), port_ids, reason)
-        release_ports(db, user, request_ip(request), port_ids, reason)
-
-    with links_logged(db, user, [row.id]):
-        set_groups(db, row.id, body.groups, cut)
-    clear_vlans(db, row.id, only_power=True)
+    _replace_ports(db, request, user, row, body.groups)
     return save_device(db, request, user, row, before, ports=True)
 
 

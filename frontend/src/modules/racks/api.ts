@@ -875,8 +875,30 @@ export interface DeviceInput extends DeviceBase {
   kind: string;
   passive: boolean;
   model: string;
+  /** Gewähltes Modell, geht vor `model`; null: der Text gilt */
+  model_id: number | null;
+  /** Auch die Anschlüsse des Modells übernehmen */
+  model_ports: boolean;
+  /** Kabel und Access Points, die laut Vorschau dabei getrennt werden */
+  cuts_seen: number;
   units: number;
   half_depth: boolean;
+}
+
+/** Was aus den Anschlüssen eines Geräts wird, wenn es die eines Modells bekommt */
+export interface ModelChange {
+  same: boolean;
+  ports_before: string;
+  ports_after: string;
+  /** andere Bezeichnung, die Kabel bleiben */
+  renamed: { before: string; after: string }[];
+  /** Kabel, die getrennt werden, z. B. „SFP 1 zu SW-2, SFP 1“ */
+  cuts: string[];
+  access_points: string[];
+  /** Kennungen der Anschlüsse, die wegfallen */
+  gone: number[];
+  /** Warum es nicht geht; leer: es geht */
+  problem: string;
 }
 
 export interface InfoInput {
@@ -1012,6 +1034,8 @@ export const fetchPower = (id: number) => getJson<Power>(`${DEVICES}/${id}/strom
 export const createDevice = (input: DeviceCreate): Saved => postJson(DEVICES, input);
 export const updateDevice = (id: number, input: DeviceInput): Saved =>
   putJson(`${DEVICES}/${id}`, input);
+export const previewModel = (id: number, model: number) =>
+  getJson<ModelChange>(`${DEVICES}/${id}/modell/${model}`);
 /** Mit `before` lehnt der Server ab, wenn das Gerät dort nicht mehr sitzt; null: nirgends. */
 export const moveDevice = (
   id: number,

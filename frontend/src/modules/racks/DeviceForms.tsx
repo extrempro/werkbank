@@ -1,7 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { ComboField } from "../../components/ComboField";
-import { ErrorSummary, Field, RequiredNote, type Problem } from "../../components/Field";
+import {
+  ErrorSummary,
+  Field,
+  problemFor,
+  RequiredNote,
+  type Problem,
+} from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
@@ -50,6 +56,14 @@ import { portInput, portProblems, PortRows, portRows } from "./PortRows";
 import { hasNetwork, isActive } from "./activity";
 import { KindField } from "./KindField";
 import { heText } from "./layout";
+import {
+  ModelChoice,
+  modelChangeInput,
+  modelChangeProblems,
+  modelOf,
+  useModelChange,
+  type ModelDraft,
+} from "./ModelChoice";
 import { PoeFields } from "./PoeFields";
 import { canHavePoe, groupPoe } from "./poe";
 import { hasVlans } from "./portVlans";
@@ -158,7 +172,8 @@ export function DeviceForm({
     passive: device.kind === "sonstiges" && !device.active,
   });
   const { kind, passive } = choice;
-  const [model, setModel] = useState(device.model);
+  const [model, setModel] = useState(() => modelOf(device, catalog));
+  const preview = useModelChange(device.id, model.id);
   const [role, setRole] = useState(() => roleDraft(device.role, catalog.roles));
   const [units, setUnits] = useState(heText(device.units));
   const [half, setHalf] = useState(device.half_depth);
@@ -174,7 +189,7 @@ export function DeviceForm({
     name,
     kind,
     passive,
-    model,
+    JSON.stringify(model),
     JSON.stringify(role),
     units,
     half,
@@ -182,7 +197,23 @@ export function DeviceForm({
     serial,
     JSON.stringify(owner),
   ]);
-  const network = hasNetwork(detail.ports);
+  const template = catalog.models.find((entry) => String(entry.id) === model.id);
+  const takesPorts = model.take && preview?.change?.same === false;
+  const network = hasNetwork(takesPorts && template ? template.ports : detail.ports);
+  const pickModel = (next: ModelDraft) => {
+    setModel(next);
+    if (next.take || model.take) {
+      // Ohne Übernehmen gilt wieder, was am Gerät steht
+      const source = next.take
+        ? catalog.models.find((entry) => String(entry.id) === next.id)
+        : { ...device, passive: device.kind === "sonstiges" && !device.active };
+      if (source) {
+        setChoice({ kind: source.kind, passive: source.passive });
+        setUnits(heText(source.units));
+        setHalf(source.half_depth);
+      }
+    }
+  };
   const turnsPassive = device.active && !isActive(catalog.kinds, kind, { passive, network });
   const submit = () => {
     const height = heOf(units, 0.5);
@@ -193,13 +224,17 @@ export function DeviceForm({
     if (height === undefined) {
       found.push({ id: "modell-hoehe", label: "Höhe", text: HEIGHT_ERROR });
     }
-    found.push(...roleProblems(role, catalog.roles), ...ownerProblems(owner, racks));
+    found.push(
+      ...modelChangeProblems(model, preview),
+      ...roleProblems(role, catalog.roles),
+      ...ownerProblems(owner, racks),
+    );
     state.save(found, () =>
       updateDevice(device.id, {
         name: name.trim(),
         kind,
         passive,
-        model: model.trim(),
+        ...modelChangeInput(model, preview, device.model),
         units: height ?? 0,
         half_depth: half,
         hardware_id: hardware?.id ?? null,
@@ -238,8 +273,17 @@ export function DeviceForm({
           onChange={setName}
           problems={state.problems}
         />
+      </div>
+      <ModelChoice
+        detail={detail}
+        catalog={catalog}
+        draft={model}
+        preview={preview}
+        error={problemFor(state.problems, "geraet-modell")}
+        onChange={pickModel}
+      />
+      <div className="form-grid">
         <KindField value={choice} kinds={catalog.kinds} network={network} onChange={setChoice} />
-        <TextField label="Modell (freiwillig)" max={120} value={model} onChange={setModel} />
         <SizeFields
           units={units}
           half={half}
