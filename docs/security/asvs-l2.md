@@ -35,6 +35,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
 | 30.12.2026 | 0.433.0 | Racks: Blase am Anschluss, Gerät mit Anschlüssen beim Verbinden, Kabelnummern je Art | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_racks_cable_numbers.py`, `tests/test_exchange.py`, `portBubble.test.tsx`, `cableNumbers.test.tsx`, `cables.test.tsx`, `racks.spec.ts` |
+| 30.12.2026 | 0.432.0 | Topologie: Angaben zu einem Gerät neu aufgebaut | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `topology.test.ts`, `topologyPage.test.tsx`, `cableCamera.test.ts`, `topologie.spec.ts` |
 | 30.12.2026 | 0.431.0 | Topologie in 3D: Namen ohne Kasten | nur Versionsdateien | unabhängiger Prüfer; `scene/NetStage.test.tsx`, `e2e/tests/topologie.spec.ts` |
 | 30.12.2026 | 0.430.0 | Aus NetBox holen: schon übernommene Geräte in der Suche ausblenden | nur Versionsdateien | unabhängiger Prüfer; `tests/test_exchange_netbox_api.py`, `exchange.test.tsx`, `austausch.spec.ts` |
 | 29.12.2026 | 0.429.0 | Netzplan: Räume mit Core-Switch nur einmal, größere Abstände | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `topology.test.ts` |

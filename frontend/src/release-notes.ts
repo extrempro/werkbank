@@ -75,6 +75,35 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.432.0",
+    date: "2026-12-30",
+    summary:
+      "Klick auf einen Switch oder eine Firewall in der Topologie zeigt aufgeräumte Details.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Topologie: Name, Raum und IP-Adresse stehen jetzt fest oben, der Rest ist auf Reiter verteilt: „Überblick“, „Leitungen“, „VPN“ und „Gerät“.",
+          "Auf einen Blick siehst du, wie viele Geräte ohne Netz sind, wenn dieses ausfällt. Die Namen klappst du auf.",
+          "Klick auf ein verbundenes Gerät springt direkt dorthin.",
+          "Neu im Reiter „Gerät“: wie viele Anschlüsse belegt sind und wer zuständig ist.",
+        ],
+        images: [
+          {
+            file: "0.432.0-geraetedetails-vorher.webp",
+            alt: "Bisher: Die Karte zu einem Switch beschreibt Anschluss und Ausfall in ganzen Sätzen, „Gerät öffnen“ ist abgeschnitten",
+            label: "Vorher",
+          },
+          {
+            file: "0.432.0-geraetedetails-nachher.webp",
+            alt: "Jetzt: Die Karte zeigt oben Raum, Name und IP-Adresse, darunter Reiter und die Zahl der Geräte ohne Netz",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.431.0",
     date: "2026-12-30",
     summary: "In der 3D-Ansicht der Topologie verdecken die Namen keine Geräte und Leitungen mehr.",

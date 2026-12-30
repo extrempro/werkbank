@@ -109,6 +109,27 @@ describe("Kamera", () => {
     expect(view()).toMatchObject({ scale: 0.45, all: false });
   });
 
+  it("fährt weiter zum Ziel, wenn sich die Fläche unterwegs ändert", () => {
+    const { camera, left } = setUp();
+    camera.setPlan(planOf(6, 70, 9000));
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    let run: FrameRequestCallback = () => undefined;
+    vi.stubGlobal("requestAnimationFrame", (next: FrameRequestCallback) => {
+      run = next;
+      return 1;
+    });
+    const target = { left: 8000, top: 100, right: 8200, bottom: 200 };
+    camera.goTo(target);
+    camera.resize({ width: 1032, height: 900 });
+    run(performance.now() + 1000);
+    // Maßstab 0,7: Das Ziel steht in der Mitte der Fläche
+    expect(left()).toBeCloseTo(516 - 8100 * 0.7);
+    // Angekommen: Eine weitere Änderung bewegt nichts mehr
+    camera.moveBy(-50, 0);
+    camera.resize({ width: 1032, height: 700 });
+    expect(left()).toBeCloseTo(516 - 8100 * 0.7 - 50);
+  });
+
   it("gleitet bei reduzierter Bewegung nicht nach", () => {
     const { camera } = setUp();
     const frames = vi.fn();

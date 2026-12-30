@@ -3,14 +3,13 @@ import { CopyButton } from "../../components/CopyButton";
 import { Link } from "../../components/Link";
 import { Responsible } from "../network/Responsible";
 import { devicePath, type DeviceDetail } from "./api";
-import { vlanPorts } from "./portVlans";
+import { mainPorts } from "./portVlans";
 import { RoleTag } from "./RoleTag";
 import { STATE_NAMES, type SwitchVlansDetail } from "./vlanCheckApi";
 
-/** „23 belegt, 25 frei“; Steckdosen zählen nur, wo es nichts anderes gibt (Leiste, USV) */
+/** „23 belegt, 25 frei“ */
 function PortUse({ detail }: { detail: DeviceDetail }) {
-  const network = vlanPorts(detail.ports);
-  const ports = network.length > 0 ? network : detail.ports.flatMap((group) => group.ports);
+  const ports = mainPorts(detail.ports);
   const used = ports.filter((port) => port.connected).length;
   return ports.length === 0 ? (
     <span className="budget-muted">–</span>
