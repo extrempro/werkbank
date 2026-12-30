@@ -16,6 +16,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Topologie, Netzplan:** Abschnitte sind nur noch so breit und hoch, wie ihre eigenen Räume brauchen. Im Feld um einen Raum mit Core-Switch stehen die Verteiler nebeneinander, wo Platz ist.
 - **Topologie, VPN-Tunnel:** Wählt sich dieselbe Gegenstelle an zwei Schnittstellen ein, werden beide Tunnel erkannt.
 
+## [0.433.0] – 2026-12-30
+
+### Neu
+
+- **Kabelnummern:** Neue Patchkabel bekommen beim Verbinden die nächste Nummer, Kupfer („CU-0001“) und LWL („LWL-0001“) getrennt, Strom auf Wunsch. Präfix, Stellen und Zähler stehen unter Rack-Modelle › Kabelnummern (`GET|PUT /api/racks/kabelnummern`, nur mit „Verwalten“ änderbar). Vorhandene, importierte und aus dem Netzplan übernommene Kabel bleiben, wie sie sind.
+- **Verbinden:** Nach der Wahl des Geräts stehen alle seine Anschlüsse da; freie lassen sich anklicken, belegte und unpassende sind gesperrt (`TargetPorts.tsx`).
+
+### Geändert
+
+- **Rack-Gerät, Anschlüsse:** Ein Klick auf einen Anschluss öffnet eine Blase direkt daneben (`PortBubble.tsx`), am Handy ein Blatt von unten. Die Seite springt nicht mehr nach unten. Der ganze Weg öffnet als Blatt von rechts.
+
 ## [0.432.0] – 2026-12-30
 
 ### Geändert
