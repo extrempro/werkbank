@@ -232,7 +232,7 @@ function GroupRow({
       <button
         type="button"
         className="button button-secondary"
-        aria-label={`${about} vom Bild nehmen`}
+        aria-label={`${about} entfernen`}
         onClick={onRemove}
       >
         Entfernen
@@ -308,7 +308,7 @@ function AddForm({
           Block übernehmen
         </button>
         <button type="button" className="button button-ghost" onClick={onCancel}>
-          Abbrechen
+          Block verwerfen
         </button>
       </div>
     </div>

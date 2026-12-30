@@ -612,6 +612,73 @@ test("Fotos je Modell: hochladen, am Gerät und im Rack ansehen, entfernen", asy
   await page.request.delete(`/api/racks/modelle/${id}`, { headers });
 });
 
+test("Produktfoto am Modell: zuschneiden, zeichnen, Anschlüsse zuweisen", async ({
+  page,
+}, testInfo) => {
+  const model = `Modell zuschnitt-${tagOf(testInfo)}`;
+  await loginAs(page, ALL, "Rita Rack");
+  const readModels = async () =>
+    (
+      (await (await page.request.get("/api/racks/modelle")).json()) as {
+        models: Named[];
+      }
+    ).models.filter((row) => row.name === model);
+  for (const old of await readModels()) {
+    await page.request.delete(`/api/racks/modelle/${old.id}`, { headers });
+  }
+  await post(page, "/api/racks/modelle", {
+    name: model,
+    kind: "switch",
+    units: 1,
+    half_depth: false,
+    ports: [],
+  });
+  const id = (await readModels())[0].id;
+
+  // Produktbild mit Rand: Die Werkbank schneidet es zu und findet die Anschlüsse
+  const dialog = page.getByRole("dialog");
+  const reopen = () => page.goto(`/bestand/racks/modelle?auswahl=modell-${id}`);
+  await reopen();
+  await dialog
+    .getByLabel("Vorderseite")
+    .setInputFiles("tests/fixtures/modell-produktfoto.png");
+  await expect(
+    dialog.getByText("Zugeschnitten und gerade gezogen."),
+  ).toBeVisible();
+  await expect(dialog.getByText("Block 1: 24-mal Kupfer")).toBeVisible();
+  await dialog.getByRole("button", { name: "Ecken anpassen" }).click();
+  await dialog
+    .getByRole("button", { name: /^Ecke links oben/ })
+    .press("Shift+ArrowLeft");
+  await dialog
+    .getByRole("button", { name: /^Ecke links oben/ })
+    .press("Shift+ArrowRight");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await dialog.getByRole("button", { name: "Ecken übernehmen" }).click();
+  await dialog.getByRole("button", { name: "Gezeichnet" }).click();
+  await expect(dialog.getByText("Bild wird vorbereitet …")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Block hinzufügen" }).click();
+  await dialog.getByLabel("Anzahl", { exact: true }).last().fill("2");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await dialog.getByRole("button", { name: "Block verwerfen" }).click();
+  await dialog
+    .getByRole("button", { name: "Bei den Anschlüssen eintragen" })
+    .click();
+  await expect(dialog.getByText(/^Alle Blöcke stehen oben/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await dialog.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(page.getByText(`„${model}“ ist gespeichert.`)).toBeVisible();
+  // Lage und Anschlüsse sind gespeichert
+  await reopen();
+  await expect(dialog.getByText("Block 1: 24-mal Kupfer")).toBeVisible();
+  await expect(dialog.getByText("Block 2: 4-mal LWL")).toBeVisible();
+  await dialog.getByRole("button", { name: "Abbrechen" }).last().click();
+  await page.request.delete(`/api/racks/modelle/${id}`, { headers });
+});
+
 test("IP-Adressen am Gerät: vergeben mit Zweck, zuordnen, lösen", async ({
   page,
 }, testInfo) => {

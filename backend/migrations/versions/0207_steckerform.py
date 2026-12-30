@@ -3,7 +3,7 @@
 Zurück (downgrade) gehen beide Angaben verloren; Fotos und Anschlüsse bleiben.
 
 Revision ID: 0207
-Revises: 0205
+Revises: 0206
 """
 
 import sqlalchemy as sa
@@ -11,7 +11,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "0207"
-down_revision = "0205"
+down_revision = "0206"
 branch_labels = None
 depends_on = None
 

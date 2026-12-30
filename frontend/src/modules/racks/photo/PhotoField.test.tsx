@@ -175,7 +175,7 @@ describe("Anschlüsse auf dem Bild", () => {
       { kind: "lwl", count: "4", prefix: "SFP" },
     ]);
     expect(screen.getByText(/^Alle Blöcke stehen oben/)).toBeInTheDocument();
-    press("Block 2 vom Bild nehmen");
+    press("Block 2 entfernen");
     expect(layoutOf(state.groups, state.rows, "vorn")).toHaveLength(1);
     pick("Zählweise von Block 1", "unten");
     expect(state.groups[0]!.holes[0]!.y).toBeGreaterThan(state.groups[0]!.holes[1]!.y);

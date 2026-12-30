@@ -34422,7 +34422,7 @@ tr[data-art="uebergeordnet"] > th {
   z-index: 2;
   width: 44px;
   height: 44px;
-  margin: -33px 0 0 -22px;
+  margin: -38px 0 0 -22px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -34434,7 +34434,7 @@ tr[data-art="uebergeordnet"] > th {
 .photo-handle::before {
   content: "";
   position: absolute;
-  inset: 23px 12px 1px;
+  inset: 28px 12px -4px;
   border: 3px solid #0b57d0;
   border-radius: 50%;
   box-shadow:
@@ -34443,11 +34443,11 @@ tr[data-art="uebergeordnet"] > th {
 }
 
 .photo-handle[data-low] {
-  margin-top: -11px;
+  margin-top: -6px;
 }
 
 .photo-handle[data-low]::before {
-  inset: 1px 12px 23px;
+  inset: -4px 12px 28px;
 }
 
 .photo-handle:focus-visible {

@@ -40,6 +40,40 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.436.0",
+    date: "2026-12-30",
+    summary:
+      "Produktfotos von Rack-Geräten schneidet die Werkbank selbst zu, und du legst fest, welcher Anschluss wo sitzt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Lade am Rack-Modell ein Produktbild hoch: Die Werkbank sucht das Gerät darin, schneidet es zu und zieht es gerade. Ist sie sich nicht sicher, ziehst du die vier Ecken zurecht.",
+          "„Gezeichnet“ macht aus dem Foto eine Zeichnung, bei Switches oft besser zu lesen.",
+          "Bei Switches, Routern, Firewalls und Patchfeldern findet sie die Anschlüsse auf dem Bild und trägt sie auf Wunsch am Modell ein. Was fehlt, fügst du als Block hinzu, vorn und hinten.",
+          "Stromanschlüsse haben jetzt eine Steckerform: C13, C19, Schuko, C14 oder C20. Ob Eingang oder Ausgang, ergibt sich daraus.",
+        ],
+        images: [
+          {
+            file: "0.436.0-foto-vorher.webp",
+            alt: "Bisher: Das Produktbild bleibt, wie es ist, mit Deckel, Spiegelung und Rand",
+            label: "Vorher",
+          },
+          {
+            file: "0.436.0-foto-nachher.webp",
+            alt: "Jetzt: Vom Produktbild bleibt nur die Front, gerade gezogen, hier als Zeichnung mit nummerierten Anschlüssen",
+            label: "Nachher",
+          },
+          {
+            file: "0.436.0-anschluesse.webp",
+            alt: "Anschlüsse auf dem Bild: 48-mal Kupfer und 4-mal LWL sind markiert und nummeriert, darunter Art, Zählweise und Zeile je Block",
+            caption: "Welcher Anschluss wo sitzt, findet die Werkbank meist selbst",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.433.0",
     date: "2026-12-30",
     summary:
