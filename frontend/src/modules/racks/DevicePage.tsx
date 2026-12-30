@@ -42,7 +42,8 @@ import { placeText } from "./DevicesPage";
 import { vlans as vlanCount } from "../network/VlanForms";
 import { columnsOf } from "./layout";
 import { SIDE_NAMES } from "./ModelPhotos";
-import { PortBubble } from "./PortBubble";
+import { PhotoPanel } from "./PhotoPanel";
+import { PortBubble, type PortSource } from "./PortBubble";
 import { Hints } from "./parts";
 import { DeviationPanel, PortNet, TileNet, VlanLegend } from "./PortNet";
 import { PortVlansForm } from "./PortVlans";
@@ -72,7 +73,7 @@ function PortPanel({
   onPort,
 }: {
   side: Side;
-  /** Freiwilliges Foto des Modells; anklicken lassen sich nur die gezeichneten Anschlüsse */
+  /** Freiwilliges Foto des Modells */
   photo: Photo | null;
   /** Name des Geräts, für den Bildtext */
   device: string;
@@ -89,7 +90,7 @@ function PortPanel({
   picks: ReadonlySet<number> | null;
   /** Anschlüsse, an denen der Switch anders eingestellt ist als eingetragen */
   differs: ReadonlySet<number>;
-  onPort: (port: Port) => void;
+  onPort: (port: Port, from: PortSource) => void;
 }) {
   const phone = useMediaQuery(PHONE_QUERY);
   if (groups.length === 0 && !photo) {
@@ -99,12 +100,15 @@ function PortPanel({
     <section aria-labelledby={`ports-${side}`}>
       <h3 id={`ports-${side}`}>{SIDE_NAMES[side]}</h3>
       {photo && (
-        <img
-          className="device-photo"
-          src={photo.url}
-          width={photo.width}
-          height={photo.height}
-          alt={`Foto des Modells von ${device}, ${SIDE_NAMES[side]}`}
+        <PhotoPanel
+          photo={photo}
+          side={side}
+          device={device}
+          groups={groups}
+          selected={selected}
+          highlight={highlight}
+          picks={picks}
+          onPort={(port) => onPort(port, "bild")}
         />
       )}
       {groups.map((group) => {
@@ -175,7 +179,7 @@ function PortPanel({
                         aria-pressed={picks ? picks.has(port.id) : port.id === selected}
                         disabled={picks !== null && strom}
                         title={hover.filter(Boolean).join(", ")}
-                        onClick={() => onPort(port)}
+                        onClick={() => onPort(port, "kachel")}
                       >
                         <span className="port-tile-number">
                           {port.number}
@@ -256,8 +260,8 @@ export function DevicePage({ id }: { id: number }) {
   const wantedVlan = Number(useSearchParam("vlan")) || null;
   /** „Mehrere wählen“ ist an; `vlanEdit`: Anschlüsse, deren VLANs gerade im Fenster offen sind */
   const [picking, setPicking] = useState(false);
-  /** In der VLAN-Liste gewählt: Dann steht die Blase dort */
-  const [fromList, setFromList] = useState(false);
+  /** Wo der Anschluss gewählt ist: Dort steht die Blase */
+  const [from, setFrom] = useState<PortSource>("kachel");
   /** Anschluss, dessen ganzer Weg als Blatt offen ist */
   const [wayOf, setWayOf] = useState<number | null>(null);
   const [vlanEdit, setVlanEdit] = useState<Port[] | null>(null);
@@ -415,14 +419,14 @@ export function DevicePage({ id }: { id: number }) {
     setWayOf(null);
     replaceParams({ anschluss: "" });
   };
-  /** Klick auf Kachel oder Zeile: Blase auf und wieder zu, bei „Mehrere wählen“ an- und abwählen */
-  const onPort = (entry: Port, list: boolean) => {
+  /** Klick auf Kachel, Foto oder Zeile: Blase auf und wieder zu, bei „Mehrere wählen“ an- und abwählen */
+  const onPort = (entry: Port, source: PortSource) => {
     if (picking) {
       selection.toggle(entry.id, !selection.has(entry.id));
-    } else if (entry.id === shownPort && list === fromList) {
+    } else if (entry.id === shownPort && source === from) {
       closePort();
     } else {
-      setFromList(list);
+      setFrom(source);
       setWayOf(null);
       replaceParams({ anschluss: String(entry.id) });
     }
@@ -590,7 +594,7 @@ export function DevicePage({ id }: { id: number }) {
                   highlight={highlight}
                   differs={new Set(openDeviations.map((row) => row.id))}
                   picks={picking ? new Set(selection.ids) : null}
-                  onPort={(entry) => onPort(entry, false)}
+                  onPort={onPort}
                 />
               ))}
               {picking && (
@@ -620,10 +624,10 @@ export function DevicePage({ id }: { id: number }) {
             </section>
             {shownEntry && !picking && (
               <PortBubble
-                key={`${shownEntry.id}-${fromList}`}
+                key={`${shownEntry.id}-${from}`}
                 port={shownEntry}
                 device={device.name}
-                fromList={fromList}
+                from={from}
                 {...wayProps(shownEntry.id)}
                 onClose={closePort}
                 onWay={() => setWayOf(shownEntry.id)}
@@ -641,7 +645,7 @@ export function DevicePage({ id }: { id: number }) {
               detail={detail}
               highlight={highlight}
               deviations={openDeviations}
-              onPort={(entry) => onPort(entry, true)}
+              onPort={(entry) => onPort(entry, "liste")}
               onEdit={editVlans}
               onHighlight={setHighlight}
             />

@@ -14,7 +14,7 @@ import { useModal } from "../../components/nav/useModal";
 const EDGE = 8;
 const GAP = 10;
 /** Ein Klick hierauf schließt die Blase nicht: andere Anschlüsse und Kassetten verschieben sie nur */
-const KEEPS_OPEN = "[data-port], [data-port-zeile], [data-kassette], .feedback";
+const KEEPS_OPEN = "[data-port], [data-port-bild], [data-port-zeile], [data-kassette], .feedback";
 
 interface Place {
   top: number;
@@ -55,6 +55,7 @@ export function AnchorBubble({
   label,
   title,
   anchor,
+  home = anchor,
   settled,
   onClose,
   children,
@@ -64,6 +65,8 @@ export function AnchorBubble({
   title: ReactNode;
   /** Element, neben dem die Blase steht; muss gleich bleiben (useCallback) */
   anchor: () => HTMLElement | null;
+  /** Wohin der Fokus nach Esc geht, wenn sich `anchor` nicht fokussieren lässt */
+  home?: () => HTMLElement | null;
   /** Ändert sich, wenn der gedrückte Knopf weg sein kann, z. B. nach dem Trennen */
   settled: unknown;
   onClose: () => void;
@@ -128,7 +131,7 @@ export function AnchorBubble({
       !target.closest(KEEPS_OPEN);
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented && !dialogOpen()) {
-        anchor()?.focus({ preventScroll: true });
+        home()?.focus({ preventScroll: true });
         onClose();
       }
     };
@@ -145,7 +148,7 @@ export function AnchorBubble({
       document.removeEventListener("pointerdown", onLeave);
       document.removeEventListener("focusin", onLeave);
     };
-  }, [anchor, onClose, phone]);
+  }, [home, onClose, phone]);
 
   const content = (
     <>

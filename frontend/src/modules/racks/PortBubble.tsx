@@ -9,6 +9,14 @@ import { cableText } from "./cassettes";
 import { portTitle } from "./parts";
 import { POE_WAY_OUT } from "./poe";
 
+/** Wo ein Anschluss gewählt wurde */
+export type PortSource = "kachel" | "bild" | "liste";
+const ANCHORS: Record<PortSource, (id: number) => string> = {
+  kachel: (id) => `[data-port="${id}"]`,
+  bild: (id) => `[data-port-bild="${id}"]`,
+  liste: (id) => `[data-port-zeile="${id}"] .link-title`,
+};
+
 /**
  * Blase am angeklickten Anschluss: was dort steckt, die VLANs und was man tun kann. Die Seite
  * bleibt dabei stehen. Am Handy dasselbe als Blatt von unten.
@@ -16,7 +24,7 @@ import { POE_WAY_OUT } from "./poe";
 export function PortBubble({
   port,
   device,
-  fromList,
+  from,
   round,
   net,
   onClose,
@@ -29,8 +37,8 @@ export function PortBubble({
   port: Port;
   /** Name des Geräts */
   device: string;
-  /** In der VLAN-Liste gewählt: Die Blase steht an der Zeile statt an der Kachel */
-  fromList: boolean;
+  /** Dort steht die Blase */
+  from: PortSource;
   /** zählt hoch, wenn sich am Gerät etwas geändert hat */
   round: number;
   /** VLANs am Anschluss */
@@ -72,10 +80,15 @@ export function PortBubble({
 
   const anchor = useCallback(
     () =>
-      document.querySelector<HTMLElement>(
-        fromList ? `[data-port-zeile="${port.id}"] .link-title` : `[data-port="${port.id}"]`,
-      ),
-    [fromList, port.id],
+      document.querySelector<HTMLElement>(ANCHORS[from](port.id)) ??
+      // Nicht jeder Anschluss steht auf dem Foto oder in der Liste, eine Kachel hat jeder
+      document.querySelector<HTMLElement>(ANCHORS.kachel(port.id)),
+    [from, port.id],
+  );
+  // Auf dem Foto gibt es nichts zu fokussieren, die Kachel steht für denselben Anschluss
+  const home = useCallback(
+    () => document.querySelector<HTMLElement>(ANCHORS[from === "bild" ? "kachel" : from](port.id)),
+    [from, port.id],
   );
   const name = portTitle(device, port.name);
   const start = way?.stops.find((stop) => stop.port_id === way.port_id);
@@ -93,6 +106,7 @@ export function PortBubble({
           </>
         }
         anchor={anchor}
+        home={home}
         settled={way}
         onClose={onClose}
       >

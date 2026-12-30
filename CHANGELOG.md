@@ -16,6 +16,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Rackansicht mit Kabeln, flach und in 3D:** Kabel aus einer Kassette laufen durch ihren Platz im Rahmen; ein Klick auf die Kassette wählt den Weg.
 - **Kabelweg, Kabelliste, Suche:** nennen die Kassette. Beim Einlesen gehört ein Kabel mit der Nummer einer freien Kassette im selben Raum zu ihr.
 
+## [0.437.0] – 2026-12-30
+
+### Neu
+
+- **Rack-Gerät, Foto:** Anschlüsse lassen sich auf dem Foto anklicken (`PhotoPanel.tsx`), wenn ihre Lage am Modell festgelegt ist. Die Blase öffnet am Foto; auch „Mehrere wählen“ und die Hervorhebung eines VLANs wirken dort. Am Handy und für die Tastatur bleiben die Kacheln. `GET /api/racks/geraete/{id}` liefert die Lage mit, soweit die Anschlüsse des Geräts noch denen des Modells entsprechen.
+
 ## [0.436.0] – 2026-12-30
 
 ### Neu

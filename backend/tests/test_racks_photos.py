@@ -273,3 +273,35 @@ def test_ports_on_the_photo(world: Pictures) -> None:
     assert world.of_model(model)["vorn"]["layout"][0]["holes"] == [[0.4459, 0.1, 0.5541, 0.1]]
     put([])
     assert world.of_model(model)["vorn"]["layout"] == []
+
+
+def test_ports_on_the_photo_at_the_device(world: Pictures) -> None:
+    world.login(ADMIN)
+    ports = [
+        {"kind": "kupfer", "count": 1},
+        {"kind": "strom", "prefix": "Dose", "count": 1, "plug": "C13"},
+    ]
+    model = world.new_model(ports=ports)
+    world.upload(model, "vorn", png(800, 80))
+    etag = world.db.scalar(select(RackModelPhoto.etag).filter_by(model_id=model))
+    world.db.rollback()
+    layout = [
+        {"prefix": prefix, "holes": [[x, 0.2, 0.05, 0.3]]}
+        for prefix, x in (("", 0.1), ("Dose", 0.5))
+    ]
+    world.send("put", f"/modelle/{model}/foto/vorn/anschluesse", {"photo": etag, "groups": layout})
+    device = world.device("SW-1", model_id=model)
+    assert world.of_device(device)["vorn"]["layout"] == layout
+
+    def put(**power: Any) -> list[str]:
+        groups = [{"kind": "kupfer", "count": 1}, {"kind": "strom", "count": 1, **power}]
+        world.send("put", f"/geraete/{device}/anschluesse", {"groups": groups})
+        return [group["prefix"] for group in world.of_device(device)["vorn"]["layout"]]
+
+    # Ohne Steckerform (ältere Geräte) passt es noch, mit einer anderen nicht
+    assert put(prefix="Dose", plug="") == ["", "Dose"]
+    assert put(prefix="Dose", plug="", flow="ausgang") == ["", "Dose"]
+    assert put(prefix="Dose", plug="", flow="eingang") == [""]
+    assert put(prefix="Dose", plug="C19") == [""]
+    assert put(prefix="Dose", plug="C13", count=2) == [""]
+    assert put(prefix="Anders", plug="C13") == [""]
