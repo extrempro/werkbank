@@ -47,6 +47,13 @@ def test_broken_outline(corners: list[tuple[float, float]], message: str) -> Non
         check_corners(corners)
 
 
+def test_small_rooms_have_a_lower_limit() -> None:
+    """Technikräume sind auf großen Grundrissen klein, eine Linie bleibt trotzdem verboten."""
+    check_corners([(10, 10), (10.3, 10), (10.3, 10.3), (10, 10.3)])
+    with pytest.raises(ValueError, match="zu klein"):
+        check_corners([(10, 10), (10.1, 10), (10.1, 10.1), (10, 10.1)])
+
+
 def test_fit_and_keep_spot() -> None:
     moved = fit(SLANTED, (16, 10, 24, 24), (26, 10, 48, 24))
     assert moved == [(34, 10), (74, 14), (66, 34), (26, 30)]

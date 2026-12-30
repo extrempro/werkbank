@@ -453,6 +453,88 @@ describe("Räume einzeichnen", () => {
     expect(await screen.findByText(/AP-007/)).toBeVisible();
   });
 
+  it("zeichnet einen kleinen Raum neben einem Nachbarn, ohne dass Einrasten ihn schluckt", async () => {
+    render(<Editor />);
+    press("Rechteck");
+    tap(605, 505);
+    tap(612, 511);
+    // Der Grundriss fährt heran, damit sich die Punkte greifen lassen
+    const [first, second] = (
+      canvas().querySelector(".plan-outline-on polygon")?.getAttribute("points") ?? ""
+    )
+      .split(" ")
+      .map((point) => Number(point.split(",")[0]));
+    expect(Math.abs((second ?? 0) - (first ?? 0))).toBeGreaterThan(100);
+    press("Raum anlegen");
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(last()?.body).toMatchObject({ x: 60, y: 50.5, w: 1.2, h: 0.6 });
+  });
+
+  it("lehnt einen Raum unter der kleinsten Größe mit Hinweis ab", () => {
+    render(<Editor />);
+    press("Rechteck");
+    tap(405, 505);
+    tap(407, 540);
+    expect(screen.getByText(/Zieh ihn etwas größer auf/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Raum anlegen" })).not.toBeInTheDocument();
+  });
+
+  it("zeigt beim Ziehen mit dem Finger eine Lupe, mit der Maus nicht", () => {
+    render(<Editor />);
+    press("Rechteck");
+    const lens = () => document.querySelector(".plan-lens");
+    for (const [type, shown] of [
+      ["mouse", false],
+      ["touch", true],
+    ] as const) {
+      fireEvent.pointerDown(canvas(), at(400, 400, type));
+      fireEvent.pointerMove(canvas(), at(440, 440, type));
+      expect(lens() !== null, type).toBe(shown);
+      fireEvent.pointerCancel(canvas(), at(440, 440, type));
+      expect(lens()).toBeNull();
+    }
+  });
+
+  it("wählt einen kleinen Technikraum über sein Fähnchen und fährt heran", () => {
+    floor = {
+      ...floor,
+      rooms: [
+        ...floor.rooms,
+        room(3, "0.13", { x: 45, y: 60, w: 2, h: 2, kind: "serverraum" }),
+        room(4, "0.14", { x: 45, y: 80, w: 2, h: 2 }),
+      ],
+    };
+    render(<Editor />);
+    // Nur Technikräume bekommen ein Fähnchen
+    const flags = () => canvas().querySelectorAll(".plan-flag-svg");
+    expect(flags()).toHaveLength(1);
+    expect(flags()[0]).toHaveTextContent("0.13");
+    const box = flags()[0]?.querySelector("rect");
+    const middle = (from: string, side: string) =>
+      Number(box?.getAttribute(from)) + Number(box?.getAttribute(side)) / 2 - EDGE;
+    tap(middle("x", "width"), middle("y", "height"));
+    expect(screen.getByLabelText("Raum")).toHaveValue("3");
+    expect(flags()).toHaveLength(0);
+  });
+
+  it("holt einen Raum aus dem Auswahlfeld ins Bild, auch wenn er groß ist", () => {
+    floor = {
+      ...floor,
+      rooms: [...floor.rooms, room(3, "0.13", { x: 90, y: 90, w: 2, h: 2, kind: "verteiler" })],
+    };
+    render(<Editor />);
+    const choose = (value: string) =>
+      fireEvent.change(screen.getByLabelText("Raum"), { target: { value } });
+    choose("3");
+    choose("1");
+    const spots = (canvas().querySelector(".plan-outline-on polygon")?.getAttribute("points") ?? "")
+      .split(/[ ,]/)
+      .map(Number);
+    expect(spots).toHaveLength(8);
+    expect(Math.min(...spots)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...spots)).toBeLessThanOrEqual(1024);
+  });
+
   it("schließt mit Esc Schritt für Schritt und speichert vorher", async () => {
     const onClose = vi.fn();
     render(<Editor onClose={onClose} />);
