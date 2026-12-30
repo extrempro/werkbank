@@ -103,8 +103,7 @@ function NumbersForm({
       const valid = draft.on || check([{ ...draft, on: true }], before).length === 0;
       const { prefix, next } = valid ? draft : old;
       // Unverändert zählt der Server weiter; ein neues Präfix beginnt mit der gezeigten Nummer
-      const keeps =
-        (next === old.next && prefix.trim() === old.prefix) || Number(next) > COUNT_MAX;
+      const keeps = (next === old.next && prefix.trim() === old.prefix) || Number(next) > COUNT_MAX;
       return [
         {
           kind: draft.kind,

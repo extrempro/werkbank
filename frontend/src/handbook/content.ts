@@ -2743,7 +2743,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Klickst du jetzt an sw-02 auf Anschluss 24, steht dort der ganze Weg:",
+                text: "Klickst du jetzt an sw-02 auf Anschluss 24 und dann auf „Ganzer Weg“, siehst du:",
               },
               {
                 kind: "way",
@@ -4985,7 +4985,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Tipp auf einen Anschluss, um seinen Weg zu sehen, ihn zu verbinden oder zu beschriften, z. B. mit „Uplink“.",
+                  "Tipp auf einen Anschluss: Daneben steht, was dort steckt, am Handy unten. Dort kannst du ihn verbinden, trennen, seinen ganzen Weg ansehen oder ihn beschriften, z. B. mit „Uplink“.",
                   "„Anschlüsse ändern“ fügt welche hinzu oder nimmt sie weg, auch mit eigener Art.",
                   "PoE ist Strom über das Netzwerkkabel. Unter „Anschlüsse ändern“ wählst du je Gruppe „liefert“ oder „braucht“, bei „Nur Nummern“ auch für einzelne, z. B. „1-24, 40“. Ein gefüllter Blitz heißt „liefert“, ein leerer „braucht“.",
                   "Der Standard ist freiwillig: PoE (af) gibt bis 15 Watt, PoE+ (at) bis 30 und PoE++ (bt) bis 90.",
@@ -5069,7 +5069,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Tipp auf einen Anschluss eines Geräts: Darunter steht sein Weg, Station für Station, auch durch Patchfelder und in andere Räume. Gefüllte Anschlüsse sind belegt.",
+                text: "Tipp auf einen Anschluss eines Geräts: Gleich daneben steht, was dort steckt. „Ganzer Weg“ zeigt jede Station, auch durch Patchfelder und in andere Räume. Gefüllte Anschlüsse sind belegt.",
               },
               {
                 kind: "terms",
@@ -5094,8 +5094,8 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Feste Leitung: unter „Kabel“, Reiter „Feste Leitungen“, auf „Feste Leitung anlegen“, beide Patchfelder wählen, dazu den ersten Anschluss auf jeder Seite und die Anzahl.",
-                  "Patchkabel: am Gerät den Anschluss antippen, „Verbinden“, Gerät und Anschluss am anderen Ende wählen. Der nächste freie ist vorgeschlagen.",
-                  "Endet der Weg an einem Patchfeld, steckst du mit „Hier weiter verbinden“ auch die andere Seite.",
+                  "Patchkabel: am Gerät den Anschluss antippen, „Verbinden“ und das Gerät am anderen Ende wählen. Du siehst es dann mit allen Anschlüssen: Freie klickst du an, belegte sind grau, gestrichelte passen nicht zum Kabel. Der nächste freie ist vorgeschlagen.",
+                  "Endet der Weg an einem Patchfeld, steckst du unter „Ganzer Weg“ mit „Hier weiter verbinden“ auch die andere Seite.",
                 ],
               },
               {
@@ -5104,6 +5104,20 @@ export const AREAS: readonly Area[] = [
                   "Strom trägst du genauso ein: Ausgang der USV zum Eingang der Steckdosenleiste, Steckdose zum Netzteil.",
                   "Braucht ein Ende PoE und das andere liefert keins oder zu wenig, steht ein Hinweis am Weg. Verbinden kannst du trotzdem, etwa mit einem Injektor.",
                   "Hängt hinter einer Dose z. B. eine Kamera oder ein Access Point, stell am Anschluss des Patchfelds „Gerät dahinter braucht PoE“ ein.",
+                ],
+              },
+              { kind: "heading", text: "Kabelnummern" },
+              {
+                kind: "text",
+                text: "Neue Kabel bekommen beim Verbinden von selbst die nächste Nummer, z. B. CU-0001 für Kupfer und LWL-0001 für LWL. Die Nummer steht nach dem Verbinden in der Meldung, dann kannst du sie auf das Kabel kleben.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Steht auf dem Kabel schon etwas anderes, trägst du es im Fenster unter „Ändern“ ein. Lässt du das Feld leer, bleibt das Kabel ohne Nummer.",
+                  "Trennst du ein Kabel, wird seine Nummer nicht neu vergeben.",
+                  "Kabel von früher, aus einer Datei oder aus dem Netzplan behalten, was bei ihnen steht.",
+                  "Wie die Nummern aussehen, legt fest, wer Racks verwaltet: unter „Rack-Modelle“ bei „Kabelnummern“.",
                 ],
               },
               { kind: "heading", text: "Ein Kabel finden" },
@@ -5251,6 +5265,15 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "text",
                 text: "Ein eigenes Feld ist Text oder Datum und gilt je Geräteart, z. B. eine Support-Nummer.",
+              },
+              { kind: "heading", text: "Kabelnummern" },
+              {
+                kind: "list",
+                items: [
+                  "Für Kupfer, LWL und Strom stellst du getrennt ein, ob neue Kabel eine Nummer bekommen, mit welchem Präfix, wie vielen Stellen und ab welcher Zahl. Strom hat am Anfang keine.",
+                  "Jede Art braucht ein eigenes Präfix. Reichen die Stellen nicht mehr, wird die Nummer länger: Nach 9999 kommt 10000.",
+                  "Eine Änderung gilt nur für neue Kabel. Nummern, die schon vergeben sind, lässt die Werkbank aus.",
+                ],
               },
               { kind: "heading", text: "Häufige Fragen" },
               {

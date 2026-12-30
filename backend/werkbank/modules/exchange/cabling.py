@@ -638,7 +638,9 @@ class Cables(RackTable):
         label = values.get("Bezeichnung", "")
         if item.id is not None:
             body = cables.CableIn(label=label)
-            return cables.set_label(ctx.request, item.id, body, ctx.user, ctx.db, unique=False)["id"]
+            return cables.set_label(ctx.request, item.id, body, ctx.user, ctx.db, unique=False)[
+                "id"
+            ]
         ends = [
             find_port(ctx, values[device], values[port]).id
             for device, port in (CABLE_ENDS.a, CABLE_ENDS.b)
