@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ApiError, errorText } from "../../api";
+import { SelectionBar } from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import {
@@ -38,6 +39,7 @@ import {
 } from "./api";
 import { CableNumbersSection } from "./CableNumbers";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
+import { AlikeHint, MERGE_MAX, MergeDialog, MergedFrom } from "./MergeModels";
 import {
   ModelFields,
   modelDraft,
@@ -53,7 +55,7 @@ import { RoleTag } from "./RoleTag";
 import { heText } from "./layout";
 import { renameNote } from "./roleNote";
 
-type Sort = "name" | "hoehe";
+type Sort = "name" | "hoehe" | "geraete";
 type Group = "art" | "keine";
 
 const SORTS: SortDef<RackModel, Sort>[] = [
@@ -70,6 +72,13 @@ const SORTS: SortDef<RackModel, Sort>[] = [
     up: "kleinste zuerst",
     down: "größte zuerst",
     compare: (left, right) => left.units - right.units,
+  },
+  {
+    key: "geraete",
+    label: "Geräte",
+    up: "wenigste zuerst",
+    down: "meiste zuerst",
+    compare: (left, right) => left.devices - right.devices,
   },
 ];
 const photoText = (model: RackModel) => {
@@ -244,6 +253,7 @@ function ModelForm({
                 " Änderst du den Namen, zeigen Geräte mit dem bisherigen Namen keine Fotos mehr."}
             </p>
           )}
+          {model && <MergedFrom model={model} dirty={dirty} onDone={rest.onSaved} />}
           <ModelFields draft={draft} catalog={catalog} problems={problems} onChange={setDraft} />
           {catalog.can_manage && (
             <ModelPhotos
@@ -509,6 +519,8 @@ export function ModelsPage() {
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [ask, confirmDialog] = useConfirm();
   const selected = useSearchParam("auswahl");
+  // Modelle im Fenster zum Zusammenlegen; `clear` hebt danach die Auswahl in der Liste auf
+  const [merge, setMerge] = useState<{ ids: number[]; clear?: () => void } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -578,6 +590,7 @@ export function ModelsPage() {
       {data && data.models.length === 0 && (
         <p className="panel panel-empty">Es gibt noch kein Modell.</p>
       )}
+      {data && manage && <AlikeHint catalog={data} onCompare={(ids) => setMerge({ ids })} />}
       {data && data.models.length > 0 && (
         <GroupedList<RackModel, Sort, Group>
           rows={data.models}
@@ -589,16 +602,42 @@ export function ModelsPage() {
             entry.kind_text,
             entry.ports_text,
             entry.inventory_model?.name,
+            ...entry.former.map((former) => former.name),
           ]}
           filters={[{ value: "alle", label: "Alle", test: () => true }]}
           sorts={SORTS}
           groups={GROUPS}
           start={{ sort: { key: "name", up: true }, group: "art" }}
           title={{ label: "Modell", sort: "name" }}
+          canPick={() => manage}
+          selectionBar={(selection, total) => (
+            <SelectionBar selection={selection} total={total} noun={["Modell", "Modelle"]}>
+              <button
+                type="button"
+                className="button button-primary"
+                disabled={selection.count < 2 || selection.count > MERGE_MAX}
+                onClick={() => setMerge({ ids: selection.ids, clear: selection.clear })}
+              >
+                Zusammenlegen
+              </button>
+              {(selection.count < 2 || selection.count > MERGE_MAX) && (
+                <span className="small">
+                  {selection.count < 2
+                    ? "Wähl mindestens zwei."
+                    : `Höchstens ${MERGE_MAX} auf einmal.`}
+                </span>
+              )}
+            </SelectionBar>
+          )}
           sub={(entry) => (
             <>
               {entry.inventory_model && (
                 <div className="cell-sub">im IT-Bestand: {entry.inventory_model.name}</div>
+              )}
+              {entry.former.length > 0 && (
+                <div className="cell-sub">
+                  zusammengelegt aus {entry.former.length + 1} Modellen
+                </div>
               )}
               {photoText(entry) && <div className="cell-sub">{photoText(entry)}</div>}
             </>
@@ -619,6 +658,7 @@ export function ModelsPage() {
               label: "Anschlüsse",
               cell: (entry) => entry.ports_text || <span className="budget-muted">keine</span>,
             },
+            { label: "Geräte", sort: "geraete", cell: (entry) => entry.devices },
           ]}
         />
       )}
@@ -701,12 +741,30 @@ export function ModelsPage() {
           onDelete={() =>
             remove(
               model.name,
-              photoText(model)
-                ? "Die Fotos werden gelöscht, vorhandene Geräte zeigen dann keine mehr. Sonst bleiben sie, wie sie sind. Neue lassen sich mit dem Modell nicht mehr anlegen."
-                : "Vorhandene Geräte bleiben, wie sie sind. Neue lassen sich damit nicht mehr anlegen.",
+              `${
+                photoText(model)
+                  ? "Die Fotos werden gelöscht, vorhandene Geräte zeigen dann keine mehr. Sonst bleiben sie, wie sie sind. Neue lassen sich mit dem Modell nicht mehr anlegen."
+                  : "Vorhandene Geräte bleiben, wie sie sind. Neue lassen sich damit nicht mehr anlegen."
+              }${
+                model.former.length > 0
+                  ? " Die darin zusammengelegten Modelle gehen mit verloren und lassen sich nicht mehr trennen."
+                  : ""
+              }`,
               () => deleteModel(model.id),
             )
           }
+        />
+      )}
+      {data && manage && merge && (
+        <MergeDialog
+          ids={merge.ids}
+          catalog={data}
+          onClose={() => setMerge(null)}
+          onDone={(text) => {
+            merge.clear?.();
+            setMerge(null);
+            saved(text);
+          }}
         />
       )}
       {data?.can_create_roles && selected === "rolle-neu" && (

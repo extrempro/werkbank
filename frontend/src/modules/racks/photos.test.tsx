@@ -30,6 +30,9 @@ const model: RackModel = {
   ports_text: "",
   inventory_model: null,
   photos: { vorn: front, hinten: null },
+  build: "",
+  devices: 0,
+  former: [],
 };
 const catalog: Catalog = {
   models: [model],

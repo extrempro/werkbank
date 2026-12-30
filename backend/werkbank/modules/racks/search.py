@@ -1,6 +1,6 @@
 """Suche in „Racks & Kabel“: Racks, Geräte, Modelle, Kabel, Räume und Access Points."""
 
-from sqlalchemy import case, cast, func, select
+from sqlalchemy import case, cast, func, or_, select
 from sqlalchemy.orm import aliased
 from sqlalchemy.types import String
 
@@ -25,6 +25,7 @@ from werkbank.modules.racks.models import (
     RackDevice,
     RackField,
     RackModel,
+    RackModelName,
     RackRun,
     RackStack,
 )
@@ -203,9 +204,11 @@ def _devices(ctx: SearchContext) -> list[SearchHit]:
 
 def _models(ctx: SearchContext) -> list[SearchHit]:
     kind = case(*((RackModel.kind == key, label) for key, label in KINDS.items()), else_="")
+    # Auch unter dem Namen von vor dem Zusammenlegen
+    former = select(RackModelName.model_id).where(ctx.where(RackModelName.name))
     rows = ctx.db.scalars(
         select(RackModel)
-        .where(ctx.where(RackModel.name, kind))
+        .where(or_(ctx.where(RackModel.name, kind), RackModel.id.in_(former)))
         .order_by(ctx.order(RackModel.name), func.lower(RackModel.name), RackModel.id)
         .limit(FETCH_PER_KIND)
     )
@@ -215,7 +218,7 @@ def _models(ctx: SearchContext) -> list[SearchHit]:
             kind="Rack-Modell",
             title=row.name,
             subtitle=f"{KINDS.get(row.kind, row.kind)} · {he_text(row.units)} HE",
-            link=f"/bestand/racks/modelle?auswahl={row.id}",
+            link=f"/bestand/racks/modelle?auswahl=modell-{row.id}",
         )
         for row in rows
     ]

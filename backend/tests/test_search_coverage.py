@@ -39,7 +39,7 @@ SEARCHED = _names("""
     net_hosts net_ip_addresses net_ip_blocks net_parents net_records net_subnets net_vlans net_zones
     plan_devices plan_places
     project_meetings project_tasks projects
-    rack_cassettes rack_devices rack_fields rack_models rack_runs rack_stacks racks
+    rack_cassettes rack_devices rack_fields rack_model_names rack_models rack_runs rack_stacks racks
     responsibilities responsibility_drives responsibility_roles responsibility_subjects
     responsibility_teams
     software software_components
@@ -108,7 +108,8 @@ EXCEPTIONS: dict[str, set[str]] = {
         inventory_floor_plans inventory_issue_tasks inventory_ticket_links inventory_warranties
         inventory_workplace_positions lic_position_packages mon_zbx_host_links project_contacts
         project_evidence project_links project_meeting_files project_schedule_items rack_cables
-        rack_model_photos rack_neighbor_decisions rack_neighbor_readings rack_plan_offsets
+        rack_model_name_photos rack_model_photos
+        rack_neighbor_decisions rack_neighbor_readings rack_plan_offsets
         rack_port_groups rack_port_vlans rack_ports rack_tunnel_peers
         rack_tunnel_ways rack_vlan_decisions
         plan_gate_sites plan_ssids

@@ -40,6 +40,31 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.442.0",
+    date: "2026-12-30",
+    summary: "Gleiche Rack-Modelle lassen sich zu einem zusammenlegen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Hast du dasselbe Patchfeld mehrmals als Modell, mach eins daraus: Unter „Rack-Modelle“ weist dich die Werkbank auf gleich gebaute hin, oder du wählst sie in der Liste aus.",
+          "Das Fenster zeigt, worin sie sich unterscheiden. Du bestimmst, welches bleibt, wie es heißt und von welchem die Fotos kommen.",
+          "Die Geräte bekommen nur den neuen Modellnamen. Platz, Anschlüsse und Kabel bleiben. „Aus NetBox holen“ legt die alten Modelle nicht wieder an.",
+          "Doch nicht dasselbe? Am Modell holst du jedes alte mit „Wieder trennen“ zurück, samt seinen früheren Geräten.",
+          "Neu in der Liste: Wie viele Geräte ein Modell hat.",
+          "Behoben: Ein Treffer der Suche auf ein Rack-Modell öffnet jetzt gleich dieses Modell, wenn du es ändern darfst.",
+        ],
+        images: [
+          {
+            file: "0.442.0-modelle-zusammenlegen.webp",
+            alt: "Fenster „Modelle zusammenlegen“: drei Patchfelder im Vergleich, eins bleibt, bei einem steht „weicht ab“",
+            caption: "Was abweicht, ist nicht von selbst dabei.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.441.0",
     date: "2026-12-30",
     summary: "Kleine Technikräume findest und zeichnest du auf dem Grundriss jetzt leichter.",

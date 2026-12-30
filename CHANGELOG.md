@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.442.0] – 2026-12-30
+
+### Neu
+
+- **Rack-Modelle zusammenlegen:** Modelle gleicher Art und Höhe lassen sich zu einem machen, aus der Auswahl in der Liste oder über einen Hinweis bei gleich gebauten Patchfeldern (`model_merge.py`, `MergeModels.tsx`, Migration 0210). Geräte bekommen nur den neuen Modellnamen. Alte Namen bleiben gemerkt, „Aus NetBox holen“ und CSV-Dateien legen sie nicht wieder an. Jedes alte Modell lässt sich wieder trennen. Nur mit „Racks & Kabel: Verwalten“.
+- **Rack-Modelle, Liste:** Spalte und Sortierung „Geräte“.
+
+### Behoben
+
+- **Globale Suche:** Ein Treffer auf ein Rack-Modell öffnet jetzt dieses Modell statt nur der Liste.
+
 ## [0.441.0] – 2026-12-30
 
 ### Neu
