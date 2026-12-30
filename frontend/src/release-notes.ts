@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.435.0",
+    date: "2026-12-30",
+    summary: "Geräte baust du mit wenigen Klicks ins Rack ein.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Tippst du im Rack auf einen freien Platz, suchst du gleich, was dort hinkommt: nach Name, Modell, Art oder Seriennummer.",
+          "Zwei Kästen trennen „Vorhandenes Gerät einbauen“ und „Neues Gerät anlegen“. Geräte aus dem IT-Bestand findest du ab zwei Zeichen mit.",
+          "Bei einem neuen Gerät schlägt die Werkbank den Namen vor und zählt dabei die vorhandenen weiter. Seriennummer, Rolle und Bereich stehen unter „Weitere Angaben“.",
+          "„Einbauen, noch eins davon“ behält das Modell und geht zum nächsten freien Platz.",
+        ],
+        images: [
+          {
+            file: "0.435.0-rack-einbauen-vorher.webp",
+            alt: "Bisher: Vor dem Einbauen fragt eine lange Maske nach Gerät, IT-Bestand, Modell und Rolle",
+            label: "Vorher",
+          },
+          {
+            file: "0.435.0-rack-einbauen-nachher.webp",
+            alt: "Neu: Ein Suchfeld, darunter ein Kasten für vorhandene und einer für neue Geräte, daneben das Rack",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.434.0",
     date: "2026-12-30",
     summary: "Der Netzplan zeigt Gebäude und beide VPN-Wege zu einem Standort.",

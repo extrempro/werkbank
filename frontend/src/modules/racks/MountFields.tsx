@@ -38,7 +38,8 @@ export interface RackSight {
   failed: boolean;
 }
 
-export function useRackView(mount: Mount, racks: readonly Rack[]): RackSight {
+/** `stand` hochzählen lädt den Raum neu, z. B. wenn der Platz inzwischen belegt ist. */
+export function useRackView(mount: Mount, racks: readonly Rack[], stand = 0): RackSight {
   const rack = racks.find((entry) => String(entry.id) === mount.rack);
   const roomId = rack?.room.id;
   // Ohne Racks: Der Raum ließ sich nicht laden
@@ -55,7 +56,7 @@ export function useRackView(mount: Mount, racks: readonly Rack[]): RackSight {
     return () => {
       active = false;
     };
-  }, [roomId]);
+  }, [roomId, stand]);
   const loaded = roomId !== undefined && views?.room === roomId;
   const view = (loaded && views.racks.find((entry) => entry.rack.id === rack?.id)) || null;
   return { view, failed: loaded && !view };
@@ -108,6 +109,15 @@ export function mountInput(mount: Mount, free: number[] | null): PlaceInput | nu
   return { rack_id: Number(mount.rack), unit, side, edge };
 }
 
+/** Steht an der Stelle des Racks, solange es nicht zu sehen ist */
+export const SightNote = ({ failed }: { failed: boolean }) => (
+  <p className="small" role={failed ? "alert" : "status"}>
+    {failed
+      ? "Das Rack konnte nicht geladen werden. Den Platz kannst du trotzdem eintragen."
+      : "Rack wird geladen …"}
+  </p>
+);
+
 /** Rack, Platz darin und Seite, daneben das Rack selbst mit den freien Plätzen für das Gerät. */
 export function MountFields({
   mount,
@@ -121,6 +131,8 @@ export function MountFields({
   own,
   name,
   lead,
+  after,
+  fixed = false,
   onChange,
 }: {
   mount: Mount;
@@ -140,28 +152,34 @@ export function MountFields({
   name: string;
   /** Felder davor, die mit neben dem Rack stehen */
   lead?: ReactNode;
+  /** Felder dahinter */
+  after?: ReactNode;
+  /** Das Rack steht fest und wird nicht angeboten */
+  fixed?: boolean;
   onChange: (mount: Mount) => void;
 }) {
   return (
     <div className="mount field-wide" data-rack={mount.rack ? "" : undefined}>
       <div className="mount-fields">
         {lead}
-        <ListChoice
-          id="platz-rack"
-          label={optional ? "Rack (freiwillig)" : "Rack"}
-          required={!optional}
-          none={optional ? "noch nicht einbauen" : undefined}
-          error={problemFor(problems, "platz-rack")}
-          unit="Racks"
-          placeholder="Rack, Raum oder Standort …"
-          options={racks.map((rack) => ({
-            id: rack.id,
-            label: `Rack ${rack.name}`,
-            detail: `${rack.room.name}, ${rack.room.site}`,
-          }))}
-          value={mount.rack}
-          onChange={(rack) => onChange({ ...mount, rack, unit: null })}
-        />
+        {!fixed && (
+          <ListChoice
+            id="platz-rack"
+            label={optional ? "Rack (freiwillig)" : "Rack"}
+            required={!optional}
+            none={optional ? "noch nicht einbauen" : undefined}
+            error={problemFor(problems, "platz-rack")}
+            unit="Racks"
+            placeholder="Rack, Raum oder Standort …"
+            options={racks.map((rack) => ({
+              id: rack.id,
+              label: `Rack ${rack.name}`,
+              detail: `${rack.room.name}, ${rack.room.site}`,
+            }))}
+            value={mount.rack}
+            onChange={(rack) => onChange({ ...mount, rack, unit: null })}
+          />
+        )}
         {mount.rack && kind === UPRIGHT_KIND && (
           <FixedChoice<Edge | "">
             label="Platz im Rack"
@@ -207,14 +225,9 @@ export function MountFields({
             />
           </div>
         )}
+        {after}
       </div>
-      {mount.rack && !sight.view && (
-        <p className="small" role={sight.failed ? "alert" : "status"}>
-          {sight.failed
-            ? "Das Rack konnte nicht geladen werden. Den Platz kannst du trotzdem eintragen."
-            : "Rack wird geladen …"}
-        </p>
-      )}
+      {mount.rack && !sight.view && <SightNote failed={sight.failed} />}
       {mount.rack && sight.view && (
         <RackPick
           view={sight.view}
