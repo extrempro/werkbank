@@ -29,6 +29,7 @@ from werkbank.modules.racks.access_point_list import uplinks
 from werkbank.modules.racks.cables import PATCH, PortRef, port_refs
 from werkbank.modules.racks.clusters import Clusters, clusters_of, read_members
 from werkbank.modules.racks.common import NETZ_ROLES, RoomRef, _name_order, rack_access, room_refs
+from werkbank.modules.racks.exits import ExitOut, exits_of
 from werkbank.modules.racks.models import (
     Rack,
     RackDevice,
@@ -206,6 +207,9 @@ class UnitOut(BaseModel):
     can_move: bool
     # VPN-Tunnel dieser Firewall oder ihres Verbunds; ohne Leserecht für die FortiGates 0
     tunnels: int
+    # Leitungen dieser Firewall ins Internet; leer: keine eigene. None: Es ist nicht zu erkennen,
+    # die Person darf die FortiGates nicht lesen, oder es ist keine Firewall
+    exits: list[ExitOut] | None
     ha: HaOut | None
 
 
@@ -1130,6 +1134,7 @@ def _unit_rows(
                 y=y,
                 can_move=may_move(access, unit),
                 tunnels=0,
+                exits=None,
                 ha=ha.get(key),
             )
         )
@@ -1151,12 +1156,19 @@ def topology(db: Session, user: CurrentUser, now: datetime) -> TopologyOut:
     links = _links(fold.graph, fold.plugs, vlans)
     by_pair = {frozenset({link.a, link.b}): link.id for link in links}
     tunnels = tunnels_of(db, state.units, ha) if sees_tunnels(user) else Tunnels()
+    exits: dict[int, list[ExitOut] | None] = {}
+    for gate in tunnels.gates:
+        # Mehrere Stände für dasselbe Gerät: Der erste mit einer Aussage gilt
+        if gate.unit is not None and exits.get(gate.unit) is None:
+            exits[gate.unit] = exits_of(gate, tunnels.gates, tunnels.rows)
     rows = _unit_rows(db, user, state, fold, now)
     for row in rows:
         ways = (frozenset({row.id, other}) for other in fold.graph.above(row.id))
         row.up = [by_pair[way] for way in ways if way in by_pair]
         anchor = row.ha.unit_id if row.ha else row.id
         row.tunnels = sum(tunnel.gate.unit == anchor for tunnel in tunnels.rows)
+        if row.kind == "firewall":
+            row.exits = exits.get(anchor)
     for point in state.points:
         point.out.unit_id = fold.of(point.out.unit_id)
         if point.out.found_id is not None:

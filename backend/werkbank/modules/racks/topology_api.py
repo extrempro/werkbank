@@ -73,6 +73,14 @@ def _way(link: TunnelOut) -> str:
     }[link.way]
 
 
+def _internet(unit: UnitOut) -> str | None:
+    """„DSL (wan1), wan2“; ohne eigenen Ausgang „kein eigener Ausgang“"""
+    if unit.exits is None:
+        return "angenommen" if unit.kind == "firewall" and unit.depth == 0 else None
+    names = [f"{one.alias} ({one.interface})" if one.alias else one.interface for one in unit.exits]
+    return ", ".join(names) or "kein eigener Ausgang"
+
+
 def _vpn(data: TopologyOut, names: dict[int, str]) -> dict[int, list[str]]:
     """Je Firewall: „fw-2 (über Internet, Tunnel hq)“"""
     out: dict[int, list[str]] = {}
@@ -119,7 +127,7 @@ def sheet_rows(data: TopologyOut, units: list[UnitOut]) -> list[list[Cell]]:
     head += ["Hängt an", "Weitere Leitung", "Access Points", "Weitere Rack-Geräte", "Endgeräte"]
     # Ohne Leserecht für die FortiGates fehlt die Spalte nicht, sie bleibt leer
     vpn = _vpn(data, names | {unit.id: unit.ha.name for unit in data.units if unit.ha})
-    out: list[list[Cell]] = [[*head, "Fällt es aus, ohne Netz", "VPN zu"]]
+    out: list[list[Cell]] = [[*head, "Fällt es aus, ohne Netz", "Internet", "VPN zu"]]
     for unit in units:
         up = [_over(unit, links[number], names) for number in unit.up]
         room = unit.room
@@ -138,6 +146,7 @@ def sheet_rows(data: TopologyOut, units: list[UnitOut]) -> list[list[Cell]]:
                 unit.devices,
                 unit.end_devices,
                 _lost(unit, names),
+                _internet(unit),
                 "; ".join(vpn.get(unit.ha.unit_id if unit.ha else unit.id, [])) or None,
             ]
         )

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  exitsOf,
+  exitText,
   carries,
   assumedText,
   blindText,
@@ -20,7 +22,6 @@ import {
   haWay,
   houseName,
   hubsOf,
-  isGate,
   isRow,
   laneOf,
   neighborOf,
@@ -332,6 +333,17 @@ describe("Netzplan: Anordnung", () => {
       links: [...data.links.filter((one) => one.b !== b), link(9000, a!, b!)],
     };
   };
+  /** Jede Firewall mit zwei gelesenen Leitungen ins Internet */
+  const doubled = (data: Topology): Topology => ({
+    ...data,
+    units: data.units.map((one) => ({
+      ...one,
+      exits:
+        one.kind === "firewall"
+          ? ["wan1", "wan2"].map((name) => ({ interface: name, alias: "" }))
+          : null,
+    })),
+  });
   const homeNets = () => [
     homeNet(["A", "D"], [4, 2], { A: 4, B: 3, C: 2, D: 4 }),
     // Beide Räume im selben Abschnitt, auch wenn er sonst nur einen hat
@@ -378,11 +390,13 @@ describe("Netzplan: Anordnung", () => {
               own: [id, other],
             })),
         ),
-      ...data.units.filter(isGate).map(({ id }) => ({
-        name: `Internet ${id}`,
-        way: gateWay(drawing, drawing.boxes.get(id)!),
-        own: [id],
-      })),
+      ...data.units
+        .flatMap((one) => exitsOf(one).map((_, index) => ({ id: one.id, index })))
+        .map(({ id, index }) => ({
+          name: `Internet ${id} ${index}`,
+          way: gateWay(drawing, drawing.boxes.get(id)!, index),
+          own: [id],
+        })),
     ];
   };
 
@@ -395,7 +409,7 @@ describe("Netzplan: Anordnung", () => {
       ...[pairNet(["2", "3"], ["1"]), pairNet(["1", "1"], ["1", "2"])],
       ...homeNets(),
     ];
-    for (const data of nets) {
+    for (const data of nets.flatMap((one) => [one, doubled(one)])) {
       const drawing = drawingOf(data);
       const boxes = [...drawing.boxes.values()];
       const areas = [
@@ -438,7 +452,7 @@ describe("Netzplan: Anordnung", () => {
 
   it("lässt zwischen fremden Leitungen Platz und deckt keine mit einer anderen", () => {
     const nets = [bigNet(1, 1, 3), farNet(3, 4, 20), farNet(12, 1, 8), farNet(5, 6, 50)];
-    for (const data of [...nets, ...homeNets()]) {
+    for (const data of [...nets, ...homeNets()].flatMap((one) => [one, doubled(one)])) {
       const drawing = drawingOf(data);
       const lanes = hubsOf(data.tunnels);
       const depth = (id: number) => drawing.boxes.get(id)!.unit.depth ?? 99;
@@ -456,10 +470,12 @@ describe("Netzplan: Anordnung", () => {
           of: `vpn-${lanes.get(one)}`,
           way: tunnelWay(drawing, one, lanes.get(one)!),
         })),
-        ...data.units.filter(isGate).map(({ id }) => ({
-          of: "internet",
-          way: gateWay(drawing, drawing.boxes.get(id)!),
-        })),
+        ...data.units
+          .flatMap((one) => exitsOf(one).map((_, index) => ({ id: one.id, index })))
+          .map(({ id, index }) => ({
+            of: `internet-${index}`,
+            way: gateWay(drawing, drawing.boxes.get(id)!, index),
+          })),
       ];
       const boxes = [...drawing.boxes.values()];
       // Strecken ohne das, was unter einem Gerät liegt, als [Lage, von, bis]
@@ -822,6 +838,41 @@ describe("Netzplan: Anordnung", () => {
     expect(path.at(-1)).toEqual(drawing.internet);
     const plain: Topology = { ...NET, units: NET.units.filter(({ kind }) => kind === "switch") };
     expect(drawingOf(plain).internet).toBeNull();
+  });
+
+  it("zeichnet je Leitung ins Internet eine Linie und keine ohne eigenen Ausgang", () => {
+    const with_ = (exits: NetUnit["exits"], more: Partial<NetUnit> = {}): Topology => ({
+      ...NET,
+      units: NET.units.map((one) => (one.name === "fw-1" ? { ...one, exits, ...more } : one)),
+    });
+    const two = with_([
+      { interface: "wan1", alias: "DSL" },
+      { interface: "wan2", alias: "" },
+    ]);
+    const drawing = drawingOf(two);
+    const box = drawing.boxes.get(named("fw-1").id)!;
+    const [one, other] = [0, 1].map((index) => corners(gateWay(drawing, box, index)));
+    expect(one![0]![0]).not.toBe(other![0]![0]);
+    // Beide enden im Schild, nebeneinander
+    expect(Math.abs(one!.at(-1)![0] - other!.at(-1)![0])).toBeGreaterThanOrEqual(10);
+    expect(one!.at(-1)![1]).toBe(drawing.internet![1]);
+    expect(drawingOf(with_([])).internet).toBeNull();
+    // Auch viele Leitungen enden an der Wolke
+    const many = drawingOf(
+      with_(Array.from({ length: 12 }, (_, no) => ({ interface: `wan${no}`, alias: "" }))),
+    );
+    for (let index = 0; index < 12; index++) {
+      const end = corners(gateWay(many, many.boxes.get(named("fw-1").id)!, index)).at(-1)!;
+      expect(Math.abs(end[0] - many.internet![0])).toBeLessThan(55);
+    }
+    // Was gelesen ist, gilt auch ohne bekannte Leitung im Haus
+    expect(
+      drawingOf(with_([{ interface: "wan1", alias: "" }], { depth: null })).internet,
+    ).not.toBeNull();
+    expect(exitText(two.units.find(({ name }) => name === "fw-1")!)).toBe(
+      "Internet über DSL (wan1), wan2",
+    );
+    expect(exitText(named("sw-1"))).toBe("");
   });
 
   it("verschiebt nur das gezogene Gerät und kommt mit einem leeren Plan zurecht", () => {

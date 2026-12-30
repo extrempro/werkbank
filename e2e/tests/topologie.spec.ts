@@ -171,7 +171,7 @@ test("Topologie: Netzplan und Liste", async ({ page }, testInfo) => {
   await node("fw").focus();
   await page.keyboard.press("Enter");
   const wall = page.getByRole("region", { name: `fw ${tag}` });
-  await expect(wall).toContainText("Internet (angenommen");
+  await expect(wall).toContainText("Angenommen, die Werkbank erkennt es hier nicht.");
   await page.keyboard.press("Escape");
   await expect(wall).toHaveCount(0);
 

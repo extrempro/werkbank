@@ -17,6 +17,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **„Räume bearbeiten“, kleine Räume:** Der Grundriss fährt bei kleinen Räumen von selbst heran, der Zoom reicht bis 24-fach. Beim Zeichnen greift Einrasten nie weiter als knapp die halbe Größe dessen, was schon aufgezogen ist.
 - **Kleinste Größe eines Raums:** 0,3 % statt 1 % je Seite, in der Oberfläche und in `POST`/`PUT /api/inventory/…/rooms`; bei Räumen mit Ecken eine Fläche von 0,04 statt 0,1 (Prozent mal Prozent).
 
+## [0.439.0] – 2026-12-30
+
+### Geändert
+
+- **Netzplan, Internet:** Eine Linie ins Internet hat nur noch, wessen Standardroute über eine WAN-Schnittstelle führt, je Leitung eine (`exits.py`, aus Konfiguration und Routingtabelle der FortiGate, nichts gespeichert). Ohne eigenen Ausgang keine Linie; reicht es nicht für eine Aussage oder fehlt das Leserecht auf die FortiGates, bleibt „Internet (angenommen)“, jetzt gepunktet. Karte, Liste und Excel nennen die Leitungen, 3D zeigt eine Linie je Firewall.
+
 ## [0.438.1] – 2026-12-30
 
 ### Behoben

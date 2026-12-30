@@ -16,6 +16,8 @@ import { useCamera } from "./cableCamera";
 import { useGestures } from "./cableGestures";
 import { useFullScreen } from "./fullScreen";
 import {
+  exitName,
+  exitsOf,
   isMerged,
   kindText,
   membersIn,
@@ -34,7 +36,6 @@ import {
   haWay,
   houseName,
   hubsOf,
-  isGate,
   isRow,
   laneOf,
   neighborOf,
@@ -100,17 +101,17 @@ function Links({ net, drawing, marks }: { net: Net; drawing: NetDrawing; marks: 
       };
     }),
     ...(drawing.internet
-      ? [...drawing.boxes.values()]
-          .filter(({ unit }) => isGate(unit))
-          .map((box) => ({
-            key: `internet-${box.unit.id}`,
-            name: `${box.unit.name} – Internet`,
-            d: gateWay(drawing, box),
+      ? [...drawing.boxes.values()].flatMap((box) =>
+          exitsOf(box.unit).map((exit, index) => ({
+            key: `internet-${box.unit.id}-${index}`,
+            name: `${box.unit.name} – Internet${exit ? ` über ${exitName(exit)}` : " (angenommen)"}`,
+            d: gateWay(drawing, box, index),
             tone: marks.gate(box.unit),
             farbe: "internet",
-            stand: undefined,
+            stand: exit ? undefined : "angenommen",
             reihe: false,
-          }))
+          })),
+        )
       : []),
     ...net.data.tunnels.map((tunnel) => ({
       key: `vpn-${tunnel.a}-${tunnel.b}-${tunnel.way}`,
@@ -415,6 +416,7 @@ function useUnitDrag(
 function Legend({ net, drawing }: { net: Net; drawing: NetDrawing }) {
   const has = (status: string) => net.data.links.some((link) => link.status === status);
   const row = net.data.units.some((unit) => net.inRow(unit));
+  const exits = net.data.units.flatMap(exitsOf);
   return (
     <ul className="topo-legend">
       {drawing.leaders.slice(0, 3).map((unit, index) => (
@@ -428,9 +430,14 @@ function Legend({ net, drawing }: { net: Net; drawing: NetDrawing }) {
           <i /> in Reihe
         </li>
       )}
-      {drawing.internet && (
+      {exits.some((exit) => exit !== null) && (
         <li>
-          <i data-farbe="internet" /> Internet (angenommen)
+          <i data-farbe="internet" /> Internet
+        </li>
+      )}
+      {exits.includes(null) && (
+        <li>
+          <i data-farbe="internet" data-stand="angenommen" /> Internet (angenommen)
         </li>
       )}
       {tunnelKinds(net.data.tunnels).map((tunnel) => (
