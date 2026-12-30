@@ -58,6 +58,7 @@ from werkbank.modules.exchange.racks import (
     ROLE,
     STACK_COLUMNS,
     _rooms,
+    current_model,
     parse_groups,
     roles_for,
     room_path,
@@ -917,6 +918,7 @@ class Translator:
     def _types(self, source: Source) -> list[CsvFile]:
         out = _file(source, ["Modell", "Art", "Höhe (HE)", "Halbe Tiefe", "Anschlüsse"])
         bare: list[str] = []
+        merged: list[str] = []
         kinds = self._model_kinds()
         wanted = {
             self._model_of(row).lower()
@@ -925,6 +927,10 @@ class Translator:
         }
         for line, row in source.rows:
             model = _model_name(row.get("manufacturer", ""), row["device_type"])
+            if current_model(self.ctx, model) != model:
+                # Hier mit einem anderen Modell zusammengelegt: Es kommt nicht wieder dazu
+                merged.append(model)
+                continue
             kind = self._known(model) or kinds.get(model) or _guess_kind(model)
             depth = ""
             if "full_depth" in source.columns:
@@ -945,6 +951,9 @@ class Translator:
                 f"{', '.join(self.unfit[:10])}. Trag sie dort ein."
             )
             self.unfit = []
+        if merged:
+            some = ", ".join(sorted(merged)[:10]) + (" …" if len(merged) > 10 else "")
+            out.notes.append(f"Hier mit anderen Modellen zusammengelegt: {some}.")
         if bare:
             out.notes.append(
                 f"Diese Modelle haben hier noch keine Anschlüsse: {', '.join(sorted(bare)[:10])}. "
@@ -1001,7 +1010,7 @@ class Translator:
 
     def _model_of(self, row: Row) -> str:
         maker = row.get("manufacturer") or self.models.get(row["type"], "")
-        return _model_name(maker, row["type"])
+        return current_model(self.ctx, _model_name(maker, row["type"]))
 
     def _devices(self, source: Source) -> list[CsvFile]:
         names = ["Gerät", "Modell", "Rack", "Raum", "Unterste HE", "Seite", "Seriennummer", "Notiz"]

@@ -553,6 +553,11 @@ export const HELP = {
     text: "Welche Aufgabe das Gerät hat, zum Beispiel Core-Switch oder Backup-Server; mit Zugriffsrechten hat das nichts zu tun. Neue Rollen legst du unter „Rack-Modelle“ oder gleich am Gerät an.",
     topic: ["it-bestand", "rack-geraet-pflegen"],
   },
+  "racks.zusammengelegt": {
+    term: "Zusammengelegte Modelle",
+    text: "Unter diesen Namen finden „Aus NetBox holen“ und CSV-Dateien weiter dieses Modell. Trennen bringt das alte Modell samt seinen früheren Geräten zurück.",
+    topic: ["it-bestand", "rack-modelle"],
+  },
   "racks.bereich": {
     term: "Bereich bei Racks",
     text: "Der Bereich legt fest, wer das Rack oder Gerät pflegen darf, und ist Pflicht, sobald es Bereiche gibt. Es sind dieselben wie bei den Netzen; lesen dürfen alle mit dem Recht „Racks & Kabel“.",

@@ -114,6 +114,7 @@ from werkbank.modules.racks.kind_change import (
     kind_problem,
     loses_ports,
 )
+from werkbank.modules.racks.model_names import change_model, former_inventory
 from werkbank.modules.racks.models import (
     KINDS,
     Rack,
@@ -577,10 +578,9 @@ def hardware_choices(user: Reader, db: DbDep, q: Search = "") -> list[HardwareCh
     lent = select(InventoryLoanItem.hardware_id).where(InventoryLoanItem.returned_on.is_(None))
     reserved = select(InventoryIssueItem.hardware_id).where(InventoryIssueItem.active)
     used = select(RackDevice.hardware_id).where(RackDevice.hardware_id.is_not(None))
-    models = {
-        row.inventory_model_id: row.id
-        for row in db.scalars(select(RackModel).where(RackModel.inventory_model_id.is_not(None)))
-    }
+    models: dict[int | None, int] = dict(former_inventory(db).items())
+    for model in db.scalars(select(RackModel).where(RackModel.inventory_model_id.is_not(None))):
+        models[model.inventory_model_id] = model.id
     rows = db.execute(
         select(InventoryHardware, InventoryModel.name, InventoryMaker.name)
         .outerjoin(InventoryModel, InventoryModel.id == InventoryHardware.model_id)
@@ -969,7 +969,7 @@ def update_device(
         link_hardware(db, row, body.hardware_id, body.serial)
         row.name = body.name
         before.update(change_kind(db, row, body.kind, passive))
-        row.model = body.model
+        change_model(db, row, body.model)
         row.units = body.units
         row.half_depth = body.half_depth
         row.area_id = body.area_id
