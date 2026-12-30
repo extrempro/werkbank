@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 29.12.2026 | 0.429.0 | Netzplan: Räume mit Core-Switch nur einmal, größere Abstände | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `topology.test.ts` |
 | 29.12.2026 | 0.428.0 | Pflegebereiche: hinterlegte Abteilung, eigener Bereich vorausgewählt | `backend/migrations/versions/0205_bereich_abteilung.py`, Versionsdateien | unabhängiger Prüfer; `tests/test_network_subnets.py`, `tests/test_migration_0205.py`, `tests/test_exchange_netbox_api.py`, `ownArea.test.ts` |
 | 29.12.2026 | – | DNS-Abfrage beim Nameserver in die Liste der sicherheitskritischen Pfade aufgenommen | `.github/sicherheitskritisch.txt` (drei Einträge dazu) | Prüfschritt der CI mit alter und neuer Liste ausgeführt; kein eigener Prüfer, weil nur Einträge dazukommen und kein Code geändert ist. Die drei Dateien selbst: unabhängiger Prüfer bei 0.420.0, `tests/test_dns_authority.py`, `tests/test_dnswire.py` |
 | 29.12.2026 | 0.427.0 | Netzplan: Abstand der Leitungen, breitere Geräte, Verschieben nach „Anordnung ändern“ | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `topology.test.ts`, `topologyPage.test.tsx`, `topologie.spec.ts` |
