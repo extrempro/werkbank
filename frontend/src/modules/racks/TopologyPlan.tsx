@@ -22,7 +22,9 @@ import {
   type HaMember,
   type Net,
   type NetRoom,
+  type NetTunnel,
   type NetUnit,
+  wayName,
 } from "./topology";
 import {
   areaOf,
@@ -63,6 +65,21 @@ const ARROWS: Partial<Record<string, Point>> = {
   ArrowDown: [0, 1],
 };
 
+type WayOf = Pick<NetTunnel, "way" | "way_name">;
+/** Tunnel über eine eigene Leitung haben eine eigene Farbe und ein eigenes Strichmuster */
+const tunnelTone = ({ way }: WayOf) => (way === "eigen" ? "vpn-eigen" : "vpn");
+const tunnelText = (tunnel: WayOf) => {
+  const name = wayName(tunnel);
+  return name ? `VPN über ${name}` : "VPN-Tunnel";
+};
+/** Für die Legende: je Weg ein Eintrag. Heißen die Leitungen verschieden, steht dort kein Name. */
+const tunnelKinds = (tunnels: readonly NetTunnel[]): WayOf[] =>
+  (["eigen", "internet", ""] as const).flatMap((way) => {
+    const names = new Set(tunnels.filter((one) => one.way === way).map((one) => one.way_name));
+    const [only = ""] = names;
+    return names.size > 0 ? [{ way, way_name: names.size === 1 ? only : "" }] : [];
+  });
+
 function Links({ net, drawing, marks }: { net: Net; drawing: NetDrawing; marks: Marks }) {
   const lanes = hubsOf(net.data.tunnels);
   // Leitung unter der Maus: Sie bleibt kräftig, die übrigen treten zurück
@@ -95,12 +112,12 @@ function Links({ net, drawing, marks }: { net: Net; drawing: NetDrawing; marks: 
           }))
       : []),
     ...net.data.tunnels.map((tunnel) => ({
-      key: `vpn-${tunnel.a}-${tunnel.b}`,
-      name: `VPN: ${nameOf(tunnel.a)} – ${nameOf(tunnel.b)}`,
+      key: `vpn-${tunnel.a}-${tunnel.b}-${tunnel.way}`,
+      name: `${tunnelText(tunnel)}: ${nameOf(tunnel.a)} – ${nameOf(tunnel.b)}`,
       d: tunnelWay(drawing, tunnel, lanes.get(tunnel) ?? 0),
       tone: marks.tunnel(tunnel),
-      farbe: "vpn",
-      stand: "vpn" as string | undefined,
+      farbe: tunnelTone(tunnel),
+      stand: tunnelTone(tunnel) as string | undefined,
       reihe: false,
     })),
   ];
@@ -415,11 +432,11 @@ function Legend({ net, drawing }: { net: Net; drawing: NetDrawing }) {
           <i data-farbe="internet" /> Internet (angenommen)
         </li>
       )}
-      {net.data.tunnels.length > 0 && (
-        <li>
-          <i data-farbe="vpn" data-stand="vpn" /> VPN-Tunnel
+      {tunnelKinds(net.data.tunnels).map((tunnel) => (
+        <li key={tunnel.way}>
+          <i data-farbe={tunnelTone(tunnel)} data-stand={tunnelTone(tunnel)} /> {tunnelText(tunnel)}
         </li>
-      )}
+      ))}
       {net.pairs.length > 0 && (
         <li>
           <i data-stand="ha" /> HA-Verbund
@@ -640,27 +657,34 @@ export function TopologyPlan({
               onClick={onClick}
             >
               <g aria-hidden="true">
-                {drawing.frames.map(({ x, y, w, h, title, below, inner }) => (
+                {drawing.frames.map(({ x, y, w, h, title, below, inner, building }) => (
                   <g key={`${x}-${y}-${w}-${h}`}>
                     <rect
-                      className={inner ? "topo-frame topo-home" : "topo-frame"}
+                      className={`topo-frame ${building ? "topo-house" : inner ? "topo-home" : ""}`}
                       x={x}
                       y={y}
                       width={w}
                       height={h}
-                      rx={14}
+                      rx={building ? 20 : 14}
                     />
+                    {building && (
+                      <path
+                        className="topo-house-icon"
+                        transform={`translate(${x + 24} ${y + 14})`}
+                        d="M3 24V3h12v21M15 10h8v14M0 24h26M7 8h4M7 13h4M7 18h4"
+                      />
+                    )}
                     <text
-                      className="topo-section"
-                      x={x + 14}
-                      y={below ? y + h - 12 : y + (small ? 26 : 22)}
+                      className={building ? "topo-house-name" : "topo-section"}
+                      x={building ? x + 60 : x + 14}
+                      y={building ? y + 35 : below ? y + h - 12 : y + (small ? 26 : 22)}
                     >
                       {title}
                     </text>
                   </g>
                 ))}
                 {/* Mit der Tastatur geht es über die Suche und die Karte eines Geräts */}
-                {drawing.labels.map(({ x, y, text, site, room: id, small: under }) => (
+                {drawing.labels.map(({ x, y, text, room: id, small: under }) => (
                   <g
                     key={`${x}-${y}`}
                     data-raum={id}
@@ -671,14 +695,8 @@ export function TopologyPlan({
                         <title>{text}: Ausfall des Raums zeigen</title>
                       </rect>
                     )}
-                    <text
-                      className={
-                        site ? "topo-section" : under ? "topo-room topo-under" : "topo-room"
-                      }
-                      x={x}
-                      y={y}
-                    >
-                      {site ? text : shortName(text, small ? 16 : 22)}
+                    <text className={under ? "topo-room topo-under" : "topo-room"} x={x} y={y}>
+                      {shortName(text, small ? 16 : 22)}
                     </text>
                   </g>
                 ))}

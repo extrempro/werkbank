@@ -16,6 +16,7 @@ from werkbank.modules.racks.found_devices import may_see_found, open_count
 from werkbank.modules.racks.models import KINDS
 from werkbank.modules.racks.topology import LinkOut, TopologyOut, UnitOut, topology
 from werkbank.modules.racks.topology_decide import UnitId
+from werkbank.modules.racks.tunnels import TunnelOut
 
 router = APIRouter(prefix="/api/racks/topologie")
 
@@ -64,13 +65,22 @@ def _over(unit: UnitOut, link: LinkOut, names: dict[int, str]) -> str:
     return f"{names[link.a if down else link.b]} ({'; '.join(ports)})"
 
 
+def _way(link: TunnelOut) -> str:
+    return {
+        "internet": "über Internet",
+        "eigen": f"über {link.way_name or 'eigene Leitung'}",
+        "": "",
+    }[link.way]
+
+
 def _vpn(data: TopologyOut, names: dict[int, str]) -> dict[int, list[str]]:
-    """Je Firewall: „fw-2 (Tunnel hq)“"""
+    """Je Firewall: „fw-2 (über Internet, Tunnel hq)“"""
     out: dict[int, list[str]] = {}
     for link in data.tunnels:
         for unit, other, own in ((link.a, link.b, link.names_a), (link.b, link.a, link.names_b)):
-            text = f"{names[other]} (Tunnel {', '.join(own)})" if own else names[other]
-            out.setdefault(unit, []).append(text)
+            notes = [_way(link), f"Tunnel {', '.join(own)}" if own else ""]
+            note = ", ".join(filter(None, notes))
+            out.setdefault(unit, []).append(f"{names[other]} ({note})" if note else names[other])
     return out
 
 

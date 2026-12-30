@@ -43,6 +43,8 @@ export interface Frame {
   below: boolean;
   /** Raum im Feld seines Abschnitts */
   inner?: boolean;
+  /** Gebäude um alle seine Abschnitte */
+  building?: boolean;
 }
 /** Ränder eines Standorts, an denen fremde Leitungen vorbeilaufen */
 export interface Alley {
@@ -85,8 +87,6 @@ export interface Label {
   x: number;
   y: number;
   text: string;
-  /** Name des Standorts statt eines Raums */
-  site?: boolean;
   /** Raum, dessen Ausfall ein Klick zeigt */
   room?: number;
   /** kleiner darunter: Abschnitt oder Standort */
@@ -148,7 +148,7 @@ const AIR = {
   field: 18,
   /** Rand eines Abschnitts um Spalten und um einen Raum in der Mitte, Lücke zum nächsten */
   pad: 16,
-  host: 24,
+  host: 30,
   /** zwischen zwei Räumen der Mitte, die nebeneinanderstehen */
   homes: 92,
   between: 44,
@@ -159,6 +159,8 @@ const AIR = {
   above: 26,
   split: 32,
 };
+/** Gebäude: Rand um seine Abschnitte und Platz für seinen Namen darüber */
+const HOUSE = { pad: 28, name: 54 };
 /** Ungefähre Breite einer Spalte, bevor ihre Spuren feststehen */
 const COLUMN = 340;
 /** Sammelspuren beginnen hinter den Räumen in der Mitte */
@@ -217,6 +219,7 @@ function sectionsOf(
   units: readonly NetUnit[],
   parent: ReadonlyMap<number, number>,
   least: number,
+  fit: (section: string) => number,
 ): Section[] {
   const sections = new Map<string, Map<number, Room>>();
   for (const unit of units) {
@@ -232,22 +235,30 @@ function sectionsOf(
     sections.set(name, rooms);
   }
   const rows = Math.max(least, Math.min(9, Math.ceil(Math.sqrt(units.length / 1.5))));
-  return [...sections].map(([name, rooms]) => ({
-    name,
-    columns: columnsOf(
-      [...rooms.values()].map((room) => ({
-        ...room,
-        units: [
-          ...paired(room.units.filter(outside)),
-          ...chained(
-            room.units.filter((unit) => !outside(unit)),
-            parent,
-          ),
-        ],
-      })),
-      rows,
-    ),
-  }));
+  return [...sections].map(([name, rooms]) => {
+    const sorted = [...rooms.values()].map((room) => ({
+      ...room,
+      units: [
+        ...paired(room.units.filter(outside)),
+        ...chained(
+          room.units.filter((unit) => !outside(unit)),
+          parent,
+        ),
+      ],
+    }));
+    return { name, columns: flattened(sorted, rows, fit(name)) };
+  });
+}
+/** So flach, wie es neben- statt untereinander in die Breite passt; Räume bleiben dafür ganz */
+function flattened(rooms: readonly Room[], rows: number, fit: number): Room[][] {
+  const most = Math.max(0, ...rooms.map(({ units }) => units.length));
+  for (let flat = most; flat < rows; flat += 1) {
+    const columns = columnsOf(rooms, flat);
+    if (columns.length <= fit) {
+      return columns;
+    }
+  }
+  return columnsOf(rooms, rows);
 }
 
 /** Oben und unten etwa gleich breit; ein kleiner Block hat nur unten Geräte */
@@ -337,7 +348,7 @@ interface Hosts {
 function hostsOf(
   homes: readonly Home[],
   seats: ReadonlyMap<Home, Seat[]>,
-  sections: readonly Section[],
+  rest: readonly NetUnit[],
 ): Hosts {
   const common = (upper: boolean) => {
     const names = new Set(
@@ -346,7 +357,9 @@ function hostsOf(
         .map(({ room }) => room?.section ?? ""),
     );
     const [name] = names;
-    return names.size === 1 && sections.some((section) => section.name === name) ? name! : null;
+    return names.size === 1 && rest.some(({ room }) => (room?.section ?? "") === name)
+      ? name!
+      : null;
   };
   return { top: common(true), low: common(false) };
 }
@@ -354,7 +367,7 @@ function hostsOf(
 function hostedHalves(
   sections: readonly Section[],
   { top, low }: Hosts,
-  spine: number,
+  needs: readonly [Point, Point],
 ): [Section[], Section[]] {
   const halves: [Section[], Section[]] = [[], []];
   const size = (half: readonly Section[]) =>
@@ -387,17 +400,19 @@ function hostedHalves(
     const rest = half.filter(({ name }) => name !== host);
     return [half, [...own, ...rest], [...rest, ...own]];
   };
-  const wide = (half: readonly Section[], host: string | null) =>
-    half.map(({ name, columns }) => Math.max(columns.length * COLUMN, name === host ? spine : 0));
+  const wide = (half: readonly Section[], host: string | null, [from, to]: Point) =>
+    half.map(({ name, columns }) =>
+      Math.max(columns.length * COLUMN, name === host ? to - from : 0),
+    );
   let best: { width: number; halves: [Section[], Section[]] } | null = null;
   for (const one of ways(natural(halves[0]), top)) {
     for (const two of ways(natural(halves[1]), low)) {
       const { width } = placedRows(
-        wide(one, top),
+        wide(one, top, needs[0]),
         one.findIndex(({ name }) => name === top),
-        wide(two, low),
+        wide(two, low, needs[1]),
         two.findIndex(({ name }) => name === low),
-        spine,
+        needs,
         top === low,
       );
       if (!best || width < best.width - 1) {
@@ -407,36 +422,49 @@ function hostedHalves(
   }
   return best!.halves;
 }
-/** Wie weit beide Reihen eingerückt sind, damit die Mitte unter bzw. über ihren Abschnitten steht */
+/**
+ * Wie weit beide Reihen eingerückt sind, damit die Mitte unter bzw. über ihren Abschnitten steht;
+ * `needs`: was der Raum der Mitte je Reihe braucht, gemessen vom Anfang der Mitte (`begin`)
+ */
 function placedRows(
   one: readonly number[],
   hostOne: number,
   two: readonly number[],
   hostTwo: number,
-  spine: number,
+  needs: readonly [Point, Point],
   same: boolean,
 ) {
   const total = (row: readonly number[]) =>
     row.reduce((sum, w) => sum + w + AIR.between, -AIR.between);
-  const span = (row: readonly number[], host: number): Point => {
+  /** Wo die Mitte beginnen darf, damit ihr Raum im Feld seines Abschnitts steht */
+  const span = (row: readonly number[], host: number, [lo, hi]: Point): Point => {
     const from = row.slice(0, host).reduce((sum, w) => sum + w + AIR.between, 0);
-    return [from, from + row[host]!];
+    return [from - lo, from + row[host]! - hi];
   };
   const [w1, w2] = [Math.max(0, total(one)), Math.max(0, total(two))];
+  const spans = [
+    hostOne >= 0 ? span(one, hostOne, needs[0]) : null,
+    hostTwo >= 0 ? span(two, hostTwo, needs[1]) : null,
+  ] as const;
   let by = (w1 - w2) / 2;
-  if (hostOne >= 0 && hostTwo >= 0) {
-    const [[a0, a1], [d0, d1]] = [span(one, hostOne), span(two, hostTwo)];
-    by = same ? a0 - d0 : Math.min(a1 - spine - d0, Math.max(spine + a0 - d1, by));
+  if (spans[0] && spans[1]) {
+    const [[a0, a1], [d0, d1]] = [spans[0], spans[1]];
+    by = same ? a0 - d0 : Math.min(a1 - d0, Math.max(a0 - d1, by));
   }
   const offsets: Point = [Math.max(0, -by), Math.max(0, by)];
-  const areas = [
-    ...(hostOne >= 0 ? [span(one, hostOne).map((x) => x + offsets[0])] : []),
-    ...(hostTwo >= 0 ? [span(two, hostTwo).map((x) => x + offsets[1])] : []),
-  ];
+  const areas = spans.flatMap((area, row) => (area ? [area.map((x) => x + offsets[row]!)] : []));
   const width = Math.max(offsets[0] + w1, offsets[1] + w2);
   const from = Math.max(...areas.map(([x]) => x!));
   const to = Math.min(...areas.map(([, x]) => x!));
-  return { offsets, width, center: areas.length > 0 ? (from + to) / 2 : width / 2 };
+  const [lo, hi] = unitedOf(needs);
+  const begin = areas.length > 0 ? (from + to) / 2 : (width - lo - hi) / 2;
+  // Ein Raum ohne Feld seines Abschnitts darf breiter sein als alles andere: Dann rückt der Rest ein
+  const left = Math.min(0, begin + lo);
+  return {
+    offsets: [offsets[0] - left, offsets[1] - left] as Point,
+    width: Math.max(width, begin + hi) - left,
+    begin: begin - left,
+  };
 }
 
 /** Zwei Räume übereinander in der Mitte und ihre Spalten */
@@ -504,6 +532,74 @@ const riseOf = (sides: readonly Side[], upper: boolean) =>
       .filter((side) => side.upper === upper)
       .flatMap(({ columns }) => columns.map(({ units }) => stackOf(units) - 8)),
   );
+
+/** Breite neben Core-Switch und Firewall: die des breiteren der beiden Räume */
+const asideIn = (pair: Pair, sides: readonly Side[], strip: (col: string) => number) =>
+  Math.max(
+    0,
+    ...sides
+      .filter(({ home }) => pair.homes.includes(home))
+      .map(({ columns }) => columns.reduce((sum, { col }) => sum + strip(col), 0)),
+  );
+/**
+ * Von wo bis wo die Räume der oberen und der unteren Reihe samt Rand reichen, gemessen vom Anfang der
+ * Mitte. `lanes`: Leitungen zwischen beiden Hälften, rechts neben dem breiteren Raum.
+ */
+function needsOf(
+  pairs: readonly Pair[],
+  sides: readonly Side[],
+  seats: ReadonlyMap<Home, Seat[]>,
+  mirror: boolean,
+  strip: (col: string) => number,
+  lanes: number,
+): [Point, Point] {
+  const ends: [number[], number[]] = [[], []];
+  let begin = 0;
+  for (const pair of mirror ? [...pairs].reverse() : pairs) {
+    for (const home of pair.homes) {
+      const own = seats.get(home)!;
+      // Nutzt ein Raum beide Reihen, zählt er für beide
+      const rows = [...new Set(own.map(({ upper }) => (upper ? 0 : 1)))];
+      const spots = own.map(({ column }) =>
+        mirror ? pair.count - 1 - (column - pair.from) : column - pair.from,
+      );
+      const aside = sides
+        .filter((side) => side.home === home)
+        .map(({ columns }) => columns.reduce((sum, { col }) => sum + strip(col), 0));
+      const from = begin + Math.min(...spots) * HEAD + (HEAD - CORE.w) / 2;
+      const to = begin + (Math.max(...spots) + 1) * HEAD - (HEAD - CORE.w) / 2;
+      const end = aside.length > 0 ? begin + pair.count * HEAD + Math.max(...aside) : to;
+      for (const row of rows) {
+        ends[row]!.push(from, Math.max(to, end));
+      }
+    }
+    begin += pair.count * HEAD + asideIn(pair, sides, strip) + AIR.homes;
+  }
+  const rim = HOME.side + AIR.host;
+  const beside = Math.max(0, ...ends.flat()) + HOME.side + LANE;
+  return ends.map((row): Point => {
+    if (row.length === 0) {
+      return [0, 0];
+    }
+    const to = Math.max(...row) + rim;
+    // Die Leitungen neben den Räumen laufen ganz im Feld oder ganz daneben, nie auf seinem Rand
+    const crossed = lanes > 0 && to > beside - 2 * LANE;
+    return [Math.min(...row) - rim, crossed ? Math.max(to, beside + (lanes + 1) * LANE) : to];
+  }) as [Point, Point];
+}
+
+/** Liegen beide Räume im selben Abschnitt, hat er ein Feld über beide Reihen: so breit wie beide zusammen */
+const sharedIf = (same: boolean, needs: [Point, Point]): [Point, Point] => {
+  if (!same) {
+    return needs;
+  }
+  const all = unitedOf(needs);
+  return [all, all];
+};
+const unitedOf = ([one, two]: readonly [Point, Point]): Point => [
+  Math.min(one[0], two[0]),
+  Math.max(one[1], two[1]),
+];
 
 /** Je zwei Räume übereinander. Gehören sie zu zwei Abschnitten, steht einer oben, der andere unten. */
 function couplesOf(homes: readonly Home[]): [Home | undefined, Home | undefined][] {
@@ -600,7 +696,7 @@ function homeFrame(
   const y = ups ? top + 22 : far + 21;
   const names: Label[] = [
     { x: left, y, text: room?.name ?? "Ohne Raum", room: room?.id },
-    { x: left, y: y + 16, text: under, small: true },
+    ...(under ? [{ x: left, y: y + 16, text: under, small: true }] : []),
   ];
   return { frame, names };
 }
@@ -797,21 +893,27 @@ function blockOf(
   // Ohne Core-Switch beginnt der Raum mit den Firewalls, er steht ganz links
   const first = new Set(flat ? units.filter(outside).map((unit) => unit.room?.id) : []);
   const rank = (unit: NetUnit) => (outside(unit) ? 0 : first.has(unit.room?.id) ? 1 : 2);
-  const { homes, seats, columns: across, pairs } = seatsOf(cores, walls);
+  const { homes, seats, pairs } = seatsOf(cores, walls);
   const others = units.filter((unit) => !heads.includes(unit)).sort((a, b) => rank(a) - rank(b));
   const sides = sidesOf(homes, others, parent, seats);
   const aside = new Set(sides.flatMap(({ columns }) => columns.flatMap((column) => column.units)));
   const rest = others.filter((unit) => !aside.has(unit));
-  const sections = sectionsOf(rest, parent, flat ? 9 : 6);
+  const roughly = needsOf(pairs, sides, seats, mirror, () => COLUMN, 0);
+  // Im Feld um einen Raum der Mitte ist dessen Breite ohnehin da: Dort stehen die Räume nebeneinander
+  const hosts = hostsOf(homes, seats, rest);
+  const both = hosts.top === hosts.low;
+  const fit = (name: string) => {
+    const row = [hosts.top, hosts.low].indexOf(name);
+    // Ein Feld über beide Reihen teilt seine Spalten schon auf oben und unten auf
+    return both || row < 0 ? 0 : Math.floor((roughly[row]![1] - roughly[row]![0]) / COLUMN);
+  };
+  const sections = sectionsOf(rest, parent, flat ? 9 : 6, fit);
   // Auch der Raum in der Mitte zählt: Sonst fehlt der Name, wenn nur ein Abschnitt weitere Räume hat
   const several = new Set(units.map(({ room }) => room?.section ?? "")).size > 1;
-  const hosts = hostsOf(homes, seats, sections);
   const hosted = hosts.top !== null || hosts.low !== null;
-  const roughly =
-    across * HEAD +
-    Math.max(0, ...sides.map(({ columns }) => columns.length)) * COLUMN +
-    2 * HOME.side;
-  const halves = hosted ? hostedHalves(sections, hosts, roughly) : halvesOf(sections);
+  const halves = hosted
+    ? hostedHalves(sections, hosts, sharedIf(both, roughly))
+    : halvesOf(sections);
   const hostIn = (index: number) => (index === 0 ? hosts.top : hosts.low);
   const isHost = (section: Section, index: number) =>
     section.name === hostIn(index) && hostIn(index) !== null;
@@ -877,22 +979,8 @@ function blockOf(
   );
   const strip = (col: string) =>
     roomLeft(rails, col) + rails.wide.get(col)! + roomRight(rails, col);
-  /** Breite neben Core-Switch und Firewall: die des breiteren der beiden Räume */
-  const asideOf = (pair: Pair) =>
-    Math.max(
-      0,
-      ...sides
-        .filter(({ home }) => pair.homes.includes(home))
-        .map(({ columns }) => columns.reduce((sum, { col }) => sum + strip(col), 0)),
-    );
-  // Zwischen zwei Paaren von Räumen bleibt eine Lücke
-  const middle = pairs.reduce(
-    (sum, pair) => sum + pair.count * HEAD + asideOf(pair) + AIR.homes,
-    -AIR.homes,
-  );
-  // Rechts neben den Räumen Platz für Leitungen zwischen beiden Hälften, links ebenso viel
-  const lanes = rails.cross.length;
-  const spine = middle + 2 * HOME.side + (lanes > 0 ? 2 * (lanes + 1) * LANE : 0);
+  const asideOf = (pair: Pair) => asideIn(pair, sides, strip);
+  const needs = sharedIf(both, needsOf(pairs, sides, seats, mirror, strip, rails.cross.length));
   const { half: gasse } = rails;
   const wideOf = (column: readonly Room[]) => strip(colOf.get(column)!);
   // Der Name steht im Rahmen: Auch neben einer einzelnen Spalte soll er hineinpassen
@@ -903,10 +991,9 @@ function blockOf(
     );
   const wides = halves.map((half, index) =>
     half.map((section) =>
-      Math.max(frameOf(section), isHost(section, index) ? spine + 2 * AIR.host : 0),
+      Math.max(frameOf(section), isHost(section, index) ? needs[index]![1] - needs[index]![0] : 0),
     ),
   );
-  const both = hosts.top === hosts.low;
   const hostAt = halves.map((half, index) => half.findIndex((section) => isHost(section, index)));
   if (both && hostAt[0]! >= 0 && hostAt[1]! >= 0) {
     // Ein Feld über beide Hälften
@@ -914,20 +1001,12 @@ function blockOf(
     wides[0]![hostAt[0]!] = most;
     wides[1]![hostAt[1]!] = most;
   }
-  const rowsAt = placedRows(
-    wides[0]!,
-    hostAt[0]!,
-    wides[1]!,
-    hostAt[1]!,
-    spine + 2 * AIR.host,
-    both,
-  );
-  const width = Math.max(flat ? 0 : spine, rowsAt.width);
-  const shiftBy = (width - rowsAt.width) / 2;
+  const rowsAt = placedRows(wides[0]!, hostAt[0]!, wides[1]!, hostAt[1]!, needs, both);
+  const { width } = rowsAt;
   /** Linker Rand der Geräte je Spalte */
   const places = new Map<string, number>();
   halves.forEach((half, index) => {
-    let x = shiftBy + rowsAt.offsets[index]!;
+    let x = rowsAt.offsets[index]!;
     for (const [at, section] of half.entries()) {
       const spare = isHost(section, index)
         ? wides[index]![at]! -
@@ -943,7 +1022,7 @@ function blockOf(
     }
   });
   const starts = new Map<Pair, number>();
-  let begin = shiftBy + rowsAt.center - middle / 2;
+  let begin = rowsAt.begin;
   for (const pair of mirror ? [...pairs].reverse() : pairs) {
     starts.set(pair, begin);
     for (const side of sides.filter(({ home }) => pair.homes.includes(home))) {
@@ -981,7 +1060,8 @@ function blockOf(
   for (const [pair, x] of starts) {
     starts.set(pair, x + nudge);
   }
-  const under = (home: Home) => (several ? home.room?.section || site : site);
+  // Das Gebäude steht an seinem Rahmen
+  const under = (home: Home) => (several ? (home.room?.section ?? "") : "");
   const inner: Frame[] = [];
   for (const home of homes) {
     const pair = pairs.find((entry) => entry.homes.includes(home))!;
@@ -1016,7 +1096,7 @@ function blockOf(
     const held = spots
       .filter(({ head }) => head)
       .every(({ head }) => hostIn(head!.upper ? 0 : 1) === (home.room?.section ?? ""));
-    if (held) {
+    if (held || !several) {
       frame.inner = true;
       names.splice(1);
     }
@@ -1035,14 +1115,13 @@ function blockOf(
       : split
         ? AIR.split + (Math.max(0, busesOf(rails).length - 1) * LANE) / 2
         : 0;
-    let x = shiftBy + rowsAt.offsets[index]!;
-    const rows = Math.max(
-      0,
-      ...half.flatMap((section) => section.columns.map((column) => tall(column))),
-    );
-    const height = rows + 44;
+    let x = rowsAt.offsets[index]!;
     for (const [at, section] of half.entries()) {
       const frame = wides[index]![at]!;
+      // Jedes Feld ist nur so hoch wie seine eigenen Geräte. Ohne Mitte laufen Leitungen zwischen den
+      // Spalten an den Namen vorbei: Dort bleiben die Felder einer Reihe gleich hoch.
+      const tallest = flat ? half.flatMap(({ columns }) => columns) : section.columns;
+      const height = Math.max(0, ...tallest.map(tall)) + 44;
       const y = down ? edge : -edge - height;
       const host = isHost(section, index);
       // Das Feld reicht bis zu seinem Raum in der Mitte; liegen beide darin, über beide Reihen
@@ -1094,31 +1173,43 @@ function blockOf(
   }
   const beside = Math.max(0, ...inner.map(({ x, w }) => x + w)) + LANE;
   frames.push(...inner);
-  if (several && site) {
-    const top = Math.min(...frames.map((frame) => frame.y));
-    labels.push({ x: 4, y: top - 12, text: site, site: true });
-  }
   const ys = [
     ...boxes.flatMap(({ y, h }) => [y - h / 2, y + h / 2]),
     ...frames.flatMap(({ y, h }) => [y, y + h]),
     ...labels.map(({ y }) => y - 14),
     // Ohne Mitte laufen die Sammelspuren über dem Standort
     ...(flat && !split ? [4 - AIR.above - busesOf(rails).length * LANE] : []),
+    // Gasse und Sammelspuren, auch ohne Räume dahinter: Sie laufen im Gebäude
+    ...(!flat ? [-gasse, gasse] : []),
+    ...(!flat && rails.up.length > 0
+      ? [-busAt(gasse, rails.rise[0]) - rails.up.length * LANE]
+      : []),
+    ...(!flat && rails.down.length > 0
+      ? [busAt(gasse, rails.rise[1]) + rails.down.length * LANE]
+      : []),
   ];
-  return {
-    rails,
-    boxes,
-    frames,
-    labels,
-    flat,
-    split,
+  const block: Block = {
+    ...{ rails, boxes, frames, labels, flat, split, beside },
     spine: 0,
-    beside,
     left: 0,
     right: width,
     top: Math.min(...ys),
     bottom: Math.max(...ys),
   };
+  return units[0]?.room ? housed(block, site, several) : block;
+}
+
+/** Zeichnet das Gebäude um einen Standort; ohne Abschnitte ist es selbst das einzige Feld */
+function housed(block: Block, title: string, sections: boolean): Block {
+  const top = block.top - HOUSE.name;
+  const house: Frame = {
+    ...{ x: -HOUSE.pad, y: top, title, below: false, building: true },
+    w: block.right + 2 * HOUSE.pad,
+    h: block.bottom + HOUSE.pad - top,
+  };
+  const frames = [house, ...block.frames.filter(({ inner }) => sections || inner)];
+  const { x, y, w, h } = house;
+  return moved({ ...block, frames, left: x, right: x + w, top: y, bottom: y + h }, HOUSE.pad, 0);
 }
 
 const moved = ({ boxes, frames, labels, ...rest }: Block, dx: number, dy: number): Block => {
@@ -1673,8 +1764,20 @@ export function gateWay(drawing: NetDrawing, gate: Box): string {
 /** Tunnel derselben Firewall teilen sich eine Spur: zuerst die mit den meisten */
 export function hubsOf(tunnels: readonly NetTunnel[]): Map<NetTunnel, number> {
   const lanes = new Map<NetTunnel, number>();
+  const ways = [...new Set(tunnels.map(({ way }) => way))];
+  for (const way of ways) {
+    const from = Math.max(-1, ...lanes.values()) + 1;
+    hubsIn(
+      tunnels.filter((tunnel) => tunnel.way === way),
+      from,
+      lanes,
+    );
+  }
+  return lanes;
+}
+function hubsIn(tunnels: readonly NetTunnel[], from: number, lanes: Map<NetTunnel, number>) {
   let left = [...tunnels];
-  for (let lane = 0; left.length > 0; lane += 1) {
+  for (let lane = from; left.length > 0; lane += 1) {
     const count = new Map<number, number>();
     for (const id of left.flatMap(({ a, b }) => [a, b])) {
       count.set(id, (count.get(id) ?? 0) + 1);
@@ -1685,7 +1788,6 @@ export function hubsOf(tunnels: readonly NetTunnel[]): Map<NetTunnel, number> {
     }
     left = left.filter(({ a, b }) => a !== hub && b !== hub);
   }
-  return lanes;
 }
 
 /** VPN-Tunnel, gestrichelt neben der Leitung zum Internet her und um fremde Standorte herum */

@@ -36,6 +36,7 @@ from werkbank.modules.racks.cables import (
     port_refs,
     remove_cables,
 )
+from werkbank.modules.racks.clusters import Clusters
 from werkbank.modules.racks.common import (
     FOREIGN,
     DbId,
@@ -55,6 +56,7 @@ from werkbank.modules.racks.neighbor_models import (
     RackNeighborReading,
     RackPlanOffset,
     RackTunnelPeer,
+    RackTunnelWay,
 )
 from werkbank.modules.racks.topology import (
     DIRECT,
@@ -69,7 +71,7 @@ from werkbank.modules.racks.topology import (
     tunnels_of,
     units_of,
 )
-from werkbank.modules.racks.tunnels import ANY, Gate, TunnelRow, sees_tunnels
+from werkbank.modules.racks.tunnels import ANY, Gate, Tunnel, TunnelRow, Way, sees_tunnels
 from werkbank.modules.racks.vlan_compare import own_ports
 from werkbank.modules.racks.vlan_links import visible_for
 from werkbank.modules.racks.vlan_match import OwnPort, ReadPort, match_ports
@@ -612,7 +614,8 @@ def read_tunnel_rows(user: Reader, db: DbDep) -> list[TunnelRow]:
     access, units = rack_access(db, user), units_of(db)
     ha = ha_of(db, units)
     rows = tunnels_of(db, units, ha).rows
-    oids = user_oids(db, [row.by.by_id for row in rows if row.by])
+    chosen = [entry for row in rows for entry in (row.by, row.way_by) if entry]
+    oids = user_oids(db, [entry.by_id for entry in chosen])
 
     def name(unit: int) -> str:
         cluster = ha.of.get(unit)
@@ -632,12 +635,41 @@ def read_tunnel_rows(user: Reader, db: DbDep) -> list[TunnelRow]:
             by_oid=oid_of(oids, row.by.by_id) if row.by else None,
             at=row.by.at if row.by else None,
             can_edit=_may_assign(access, units, row.gate),
+            way=row.way,
+            way_name=row.way_name,
+            seen_way=row.seen_way,
+            way_by=row.way_by.by if row.way_by else "",
+            way_by_oid=oid_of(oids, row.way_by.by_id) if row.way_by else None,
+            way_at=row.way_by.at if row.way_by else None,
         )
         for row in rows
         if (unit := units.get(row.gate.unit or 0)) is not None
     ]
     out.sort(key=lambda row: (row.state != "offen", units[row.unit_id].name, row.name))
     return out
+
+
+def _own_tunnel(
+    db: Session, user: CurrentUser, gate_id: int, name: str
+) -> tuple[Tunnel, Unit, dict[int, Unit], Clusters]:
+    """Der Tunnel und seine Firewall, wenn die Person sie pflegen darf"""
+    maintainer(db, user)
+    _fortigates(user)
+    lock_racks(db)
+    # Bis zum Speichern darf niemand die FortiGate löschen
+    held = select(FgDevice.id).where(FgDevice.id == gate_id)
+    if db.scalar(held.with_for_update(read=True, key_share=True)) is None:
+        raise HTTPException(status_code=404, detail="Diesen Tunnel gibt es nicht mehr.")
+    access, units = rack_access(db, user), units_of(db)
+    ha = ha_of(db, units)
+    rows = tunnels_of(db, units, ha).rows
+    tunnel = next((r for r in rows if (r.gate.id, r.name) == (gate_id, name)), None)
+    unit = units.get(tunnel.gate.unit or 0) if tunnel else None
+    if tunnel is None or unit is None:
+        raise HTTPException(status_code=404, detail="Diesen Tunnel gibt es nicht mehr.")
+    if not _may_assign(access, units, tunnel.gate):
+        raise HTTPException(status_code=403, detail=f"Die Firewall {FOREIGN}.")
+    return tunnel, unit, units, ha
 
 
 class PeerIn(BaseModel):
@@ -657,22 +689,7 @@ class PeerIn(BaseModel):
 @router.put("/tunnel")
 def set_peer(request: Request, body: PeerIn, user: Reader, db: DbDep) -> dict[str, bool]:
     """Ordnet einem Tunnel seine Gegenseite zu. An den FortiGates ändert das nichts."""
-    maintainer(db, user)
-    _fortigates(user)
-    lock_racks(db)
-    # Bis zum Speichern darf niemand die FortiGate löschen
-    held = select(FgDevice.id).where(FgDevice.id == body.gate_id)
-    if db.scalar(held.with_for_update(read=True, key_share=True)) is None:
-        raise HTTPException(status_code=404, detail="Diesen Tunnel gibt es nicht mehr.")
-    access, units = rack_access(db, user), units_of(db)
-    ha = ha_of(db, units)
-    rows = tunnels_of(db, units, ha).rows
-    tunnel = next((r for r in rows if (r.gate.id, r.name) == (body.gate_id, body.tunnel)), None)
-    unit = units.get(tunnel.gate.unit or 0) if tunnel else None
-    if tunnel is None or unit is None:
-        raise HTTPException(status_code=404, detail="Diesen Tunnel gibt es nicht mehr.")
-    if not _may_assign(access, units, tunnel.gate):
-        raise HTTPException(status_code=403, detail=f"Die Firewall {FOREIGN}.")
+    _, unit, units, ha = _own_tunnel(db, user, body.gate_id, body.tunnel)
     peer = units.get(body.peer_id) if body.peer_id is not None else None
     if body.state == "zugeordnet":
         if peer is None or peer.kind not in GATES:
@@ -710,6 +727,56 @@ def set_peer(request: Request, body: PeerIn, user: Reader, db: DbDep) -> dict[st
         details["zuordnung"] = row.id
     ip = request_ip(request)
     audit(db, user, ip, "netzplan.tunnel_zugeordnet", "rack_geraet", unit.main.id, details)
+    db.commit()
+    return {"ok": True}
+
+
+class WayIn(BaseModel):
+    gate_id: DbId
+    tunnel: str = Field(min_length=1, max_length=TUNNEL_NAME)
+    # leer: wieder nach den Adressen
+    way: Way
+
+
+@router.put("/tunnel/weg")
+def set_way(request: Request, body: WayIn, user: Reader, db: DbDep) -> dict[str, bool]:
+    """Legt fest, worüber ein Tunnel läuft. Das gilt für beide Enden, also ersetzt es auch, was am
+    anderen festgelegt ist. An den FortiGates ändert das nichts."""
+    tunnel, unit, _, _ = _own_tunnel(db, user, body.gate_id, body.tunnel)
+    ends = [tunnel] if tunnel.partner is None else [tunnel, tunnel.partner]
+    before = [
+        row
+        for end in ends
+        for row in db.scalars(
+            select(RackTunnelWay).where(
+                RackTunnelWay.fortigate_id == end.gate.id, RackTunnelWay.tunnel == end.name
+            )
+        )
+    ]
+    if (tunnel.way_by.way if tunnel.way_by else "") == body.way:
+        return {"ok": True}
+    # Name des Tunnels nicht: Das Protokoll liest auch, wer die FortiGates nicht sehen darf
+    details = {
+        "fortigate": body.gate_id,
+        "weg": body.way or "nach_adresse",
+        "vorher": tunnel.way_by.way if tunnel.way_by else "nach_adresse",
+    }
+    for row in before:
+        db.delete(row)
+    db.flush()
+    if body.way:
+        db.add(
+            RackTunnelWay(
+                fortigate_id=body.gate_id,
+                tunnel=body.tunnel,
+                way=body.way,
+                by=user.display_name[:200],
+                by_id=user.user_id,
+            )
+        )
+    audit(
+        db, user, request_ip(request), "netzplan.tunnel_weg", "rack_geraet", unit.main.id, details
+    )
     db.commit()
     return {"ok": True}
 

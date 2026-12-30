@@ -3,11 +3,13 @@
 Grundlage ist die gelesene Konfiguration der FortiGates; ob ein Tunnel gerade steht, sagt sie
 nicht. Die Gegenseite ergibt sich aus der eingetragenen Adresse, wenn sie an genau einer anderen
 FortiGate steht. Bei Einwahl, DynDNS oder NAT geht das nicht: Dann ordnet sie jemand einmal zu.
+Worüber ein Tunnel läuft, sagt dieselbe Adresse: privat heißt eigene Leitung, sonst Internet.
 Tunnel sind keine Kabel und zählen nicht beim Ausfall. Sehen darf sie nur, wer auch die FortiGates
 im IT-Monitoring sieht (`sees_tunnels`).
 """
 
-from collections import defaultdict
+import ipaddress
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -23,13 +25,30 @@ from werkbank.modules.monitoring.fortigate.models import FgDevice, FgSnapshot
 from werkbank.modules.monitoring.fortigate.path import interface_nets
 from werkbank.modules.monitoring.zabbix.inventory import norm_serial
 from werkbank.modules.racks.clusters import Clusters, dicts
-from werkbank.modules.racks.neighbor_models import RackTunnelPeer
+from werkbank.modules.racks.neighbor_models import RackTunnelPeer, RackTunnelWay
 
 # erkannt: über die Adresse; zugeordnet: von Hand; fehlt: erkannt, aber nicht im Plan;
 # fremd: gehört nicht zu uns; offen: Gegenseite unbekannt
 State = Literal["erkannt", "zugeordnet", "fehlt", "fremd", "offen"]
 # So steht „jede Adresse“ in der Konfiguration, also Einwahl
 ANY = ("", "0.0.0.0")  # noqa: S104
+# internet; eigen: eigene Leitung zwischen den Standorten; leer: nicht zu erkennen
+Way = Literal["internet", "eigen", ""]
+# Diese Adressen gibt es im Internet nicht
+PRIVATE = [
+    ipaddress.IPv4Network(net)
+    for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "169.254.0.0/16")
+]
+
+
+def way_to(address: str) -> Way:
+    if address in ANY:
+        return ""
+    try:
+        found = ipaddress.IPv4Address(address)
+    except ValueError:
+        return ""
+    return "eigen" if any(found in net for net in PRIVATE) else "internet"
 
 
 def sees_tunnels(user: CurrentUser) -> bool:
@@ -37,13 +56,16 @@ def sees_tunnels(user: CurrentUser) -> bool:
 
 
 class TunnelOut(BaseModel):
-    """Alle Tunnel zwischen zwei Firewalls"""
+    """Alle Tunnel zwischen zwei Firewalls auf demselben Weg"""
 
     a: int
     b: int
     # Namen der Tunnel auf beiden Seiten
     names_a: list[str]
     names_b: list[str]
+    way: Way
+    # Bezeichnung der Leitung (Alias der Schnittstelle), nur bei „eigen“; leer: keine
+    way_name: str
 
 
 @dataclass
@@ -55,6 +77,8 @@ class Gate:
     # (Interface, Adresse)
     addresses: list[tuple[str, str]]
     tunnels: list[dict[str, Any]]
+    # Interface → Alias, soweit eingetragen
+    aliases: dict[str, str] = field(default_factory=dict)
 
     @property
     def unit(self) -> int | None:
@@ -72,6 +96,21 @@ class Tunnel:
     # Gerät im Plan am anderen Ende
     unit: int | None = None
     by: RackTunnelPeer | None = None
+    # Derselbe Tunnel an der Gegenseite, wenn er eindeutig ist
+    partner: Tunnel | None = None
+    # Laut Adressen
+    seen_way: Way = ""
+    way_by: RackTunnelWay | None = None
+
+    @property
+    def way(self) -> Way:
+        if self.way_by is None:
+            return self.seen_way
+        return "internet" if self.way_by.way == "internet" else "eigen"
+
+    @property
+    def way_name(self) -> str:
+        return self.gate.aliases.get(self.interface, "") if self.way == "eigen" else ""
 
 
 @dataclass
@@ -79,17 +118,36 @@ class Tunnels:
     rows: list[Tunnel] = field(default_factory=list)
 
     def links(self) -> list[TunnelOut]:
-        names: dict[tuple[int, int], tuple[set[str], set[str]]] = {}
+        pairs: dict[tuple[int, int], dict[Way, list[Tunnel]]] = {}
         for row in self.rows:
             if row.gate.unit is None or row.unit is None or row.gate.unit == row.unit:
                 continue
             low, high = sorted((row.gate.unit, row.unit))
-            sides = names.setdefault((low, high), (set(), set()))
-            sides[0 if row.gate.unit == low else 1].add(row.name)
-        return [
-            TunnelOut(a=a, b=b, names_a=sorted(one), names_b=sorted(two))
-            for (a, b), (one, two) in sorted(names.items())
-        ]
+            pairs.setdefault((low, high), {}).setdefault(row.way, []).append(row)
+        # An der Firewall mit den meisten Tunneln heißt eine Leitung für alle Standorte gleich
+        count = Counter(row.gate.unit for row in self.rows if row.way == "eigen")
+        out = []
+        for (a, b), ways in sorted(pairs.items()):
+            # Weiß nur ein Ende den Weg, gilt er für das andere mit
+            if len(ways) == 2 and "" in ways:
+                rest = ways.pop("")
+                next(iter(ways.values())).extend(rest)
+            for way, rows in sorted(ways.items()):
+                sides = [[row for row in rows if row.gate.unit == end] for end in (a, b)]
+                called = [sorted({row.way_name for row in side} - {""}) for side in sides]
+                if count[b] > count[a]:
+                    called.reverse()
+                out.append(
+                    TunnelOut(
+                        a=a,
+                        b=b,
+                        names_a=sorted({row.name for row in sides[0]}),
+                        names_b=sorted({row.name for row in sides[1]}),
+                        way=way,
+                        way_name=", ".join(called[0] or called[1]),
+                    )
+                )
+        return out
 
     def open(self) -> int:
         """Tunnel von Geräten im Plan, deren Gegenseite niemand kennt"""
@@ -134,6 +192,11 @@ def read_gates(db: Session, serials: dict[str, int]) -> list[Gate]:
                 units=list(dict.fromkeys(serials[key] for key in keys if key in serials)),
                 addresses=[(name, str(own)) for name, own, _ in nets],
                 tunnels=[item for item in dicts(part.tunnels) if item.get("name")],
+                aliases={
+                    str(item.get("name")): str(item["alias"])
+                    for item in dicts(part.interfaces)
+                    if item.get("alias")
+                },
             )
         )
     return out
@@ -157,13 +220,16 @@ def match(gates: list[Gate]) -> list[Tunnel]:
     ]
     # Wer sich an welchem Interface einwählt
     callers: dict[tuple[int, str], list[Gate]] = defaultdict(list)
-    for row in rows:
+    doors: dict[int, str] = {}
+    for index, row in enumerate(rows):
         found = owners.get(row.remote, []) if row.remote not in ANY else []
         # Dieselbe Adresse an zwei Geräten sagt nichts
         if len({gate.id for gate, _ in found}) == 1 and found[0][0].id != row.gate.id:
             row.peer = found[0][0]
-            callers[row.peer.id, found[0][1]].append(row.gate)
+            doors[index] = found[0][1]
+            callers[row.peer.id, doors[index]].append(row.gate)
     _dial_in(rows, callers)
+    _ways(rows, doors)
     for row in rows:
         if row.peer is not None:
             row.unit = row.peer.unit
@@ -178,16 +244,45 @@ def _dial_in(rows: list[Tunnel], callers: dict[tuple[int, str], list[Gate]]) -> 
     for row in rows:
         if row.peer is None and row.remote in ANY:
             waiting[row.gate.id, row.interface].append(row)
-    # Gegenseiten, die eine FortiGate schon hat
-    fixed: dict[int, set[int]] = defaultdict(set)
+    # Gegenseiten, die eine FortiGate an diesem Interface schon hat. Über ein anderes darf dieselbe
+    # noch einmal kommen: So sieht ein zweiter Weg für den Ausfall aus.
+    fixed: dict[tuple[int, str], set[int]] = defaultdict(set)
     for row in rows:
         if row.peer is not None:
-            fixed[row.gate.id].add(row.peer.id)
+            fixed[row.gate.id, row.interface].add(row.peer.id)
     for key, tunnels in waiting.items():
-        found = {gate.id: gate for gate in callers.get(key, []) if gate.id not in fixed[key[0]]}
+        found = {gate.id: gate for gate in callers.get(key, []) if gate.id not in fixed[key]}
         if len(tunnels) == 1 and len(found) == 1:
             ((peer, tunnels[0].peer),) = found.items()
-            fixed[key[0]].add(peer)
+            fixed[key].add(peer)
+
+
+def _ways(rows: list[Tunnel], doors: dict[int, str]) -> None:
+    """Sucht zu jedem Tunnel sein anderes Ende und worüber er läuft. `doors`: Nummer des Tunnels →
+    Interface der Gegenseite, zu dem er sich verbindet."""
+    ends: dict[tuple[int, str, int], list[Tunnel]] = defaultdict(list)
+    for row in rows:
+        if row.peer is not None:
+            ends[row.gate.id, row.interface, row.peer.id].append(row)
+    for index, door in doors.items():
+        row = rows[index]
+        if row.peer is None or row.partner is not None:
+            continue
+        own = {address for name, address in row.gate.addresses if name == row.interface}
+        found = ends.get((row.peer.id, door, row.gate.id), [])
+        found = [end for end in found if end.remote in own] or [
+            end for end in found if end.remote in ANY
+        ]
+        if len(found) == 1 and found[0].partner is None:
+            row.partner, found[0].partner = found[0], row
+    for row in rows:
+        ways = {way_to(row.remote), way_to(row.partner.remote) if row.partner else ""}
+        if ways == {""}:
+            # Einwahl ohne bekannte Gegenseite: Nur eine öffentliche eigene Adresse ist eindeutig,
+            # hinter einer privaten kann auch ein Router ins Internet stehen
+            own = {address for name, address in row.gate.addresses if name == row.interface}
+            ways = {"internet"} if "internet" in {way_to(address) for address in own} else {""}
+        row.seen_way = "eigen" if "eigen" in ways else "internet" if "internet" in ways else ""
 
 
 def read_tunnels(
@@ -215,7 +310,17 @@ def read_tunnels(
         unit = anchors.get(unit, unit) if unit is not None else None
         tunnel.by, tunnel.unit, tunnel.peer = own, unit, None
         tunnel.state = "fremd" if unit is None else "zugeordnet"
+    _chosen_ways(db, rows)
     return Tunnels(rows)
+
+
+def _chosen_ways(db: Session, rows: list[Tunnel]) -> None:
+    """Von Hand Festgelegtes, an welchem Ende auch immer"""
+    chosen = {(row.fortigate_id, row.tunnel): row for row in db.scalars(select(RackTunnelWay))}
+    for row in rows:
+        both = [row] if row.partner is None else [row, row.partner]
+        found = [own for end in both if (own := chosen.get((end.gate.id, end.name)))]
+        row.way_by = max(found, key=lambda own: (own.at, own.id), default=None)
 
 
 class TunnelRow(BaseModel):
@@ -235,3 +340,11 @@ class TunnelRow(BaseModel):
     by_oid: str | None
     at: datetime | None
     can_edit: bool
+    way: Way
+    way_name: str
+    # Was die Adressen sagen
+    seen_way: Way
+    # Von Hand festgelegt; sonst leer
+    way_by: str
+    way_by_oid: str | None
+    way_at: datetime | None

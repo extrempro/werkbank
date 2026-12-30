@@ -4,6 +4,8 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 30.12.2026 | Worüber ein VPN-Tunnel läuft, leitet der Netzplan bei jedem Aufruf aus der Gegenadresse ab; gespeichert ist nur, was jemand von Hand festlegt (0.434) | Ändert sich die Konfiguration, stimmt der Plan ohne Zutun. Eine Liste privater Netze statt „nicht global“: Dokumentations- und Sondernetze gelten sonst als eigene Leitung |
+| 30.12.2026 | Gebäude im Netzplan ist der Standort; eine eigene Ebene darüber oder darunter gibt es nicht (0.434) | So nennt es auch die 3D-Ansicht. Abschnitte und Räume bleiben, wo sie in den Standorten gepflegt sind |
 | 29.12.2026 | Netzplan: Räume mit Core-Switch stehen nur einmal im Plan, möglichst im Feld ihres Abschnitts (0.429) | Derselbe Raum stand in der Mitte und im Feld des Abschnitts und sah aus wie zwei. Der Preis: Die Abschnitte dieser Räume müssen über- und untereinander stehen, der Plan kann dadurch breiter werden und ordnet sich einmal neu |
 | 29.12.2026 | Die Abteilung am Pflegebereich ist nur eine Vorauswahl in der Maske, der Server ergänzt sie nicht (0.428) | Was gespeichert wird, steht vorher sichtbar im Formular. Ändert jemand die Abteilung am Bereich, bleiben vorhandene Einträge, wie sie sind; nachtragen geht über die Mehrfachbearbeitung |
 | 29.12.2026 | Bei mehreren eigenen Bereichen ist keiner vorausgewählt (0.428) | Ein großer Import im falschen Bereich fällt erst spät auf; eine Wahl mehr ist billiger |

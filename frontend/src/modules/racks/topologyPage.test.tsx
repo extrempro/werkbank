@@ -628,6 +628,15 @@ describe("Als Kabel übernehmen", () => {
   });
 });
 
+const NO_WAY = {
+  way: "",
+  way_name: "",
+  seen_way: "",
+  way_by: "",
+  way_by_oid: null,
+  way_at: null,
+} as const;
+
 describe("VPN-Tunnel", () => {
   const URL = "/api/racks/topologie/tunnel";
   const VPN: Topology = {
@@ -641,7 +650,7 @@ describe("VPN-Tunnel", () => {
         room: room(9, "Technik", { site_id: 2, site: "Gebäude B" }),
       }),
     ],
-    tunnels: [{ a: 1, b: 8, names_a: ["vpn-b"], names_b: ["vpn-a"] }],
+    tunnels: [{ a: 1, b: 8, names_a: ["vpn-b"], names_b: ["vpn-a"], way: "", way_name: "" }],
     tunnels_open: 1,
   };
   const row = (gate: number, name: string, more: Partial<TunnelRow> = {}): TunnelRow => ({
@@ -657,6 +666,7 @@ describe("VPN-Tunnel", () => {
     by_oid: null,
     at: null,
     can_edit: true,
+    ...NO_WAY,
     ...more,
   });
   const ROWS = [
@@ -677,6 +687,60 @@ describe("VPN-Tunnel", () => {
     expect(tone("fw-2")).toBeNull();
     fireEvent.click(node("sw-1"));
     expect(document.querySelector('[data-farbe="vpn"]')).toHaveAttribute("data-ton", "blass");
+  });
+
+  it("zeichnet zwei Wege zum selben Standort getrennt und nennt sie überall", async () => {
+    const [one] = VPN.tunnels;
+    const two: Topology = {
+      ...VPN,
+      tunnels: [
+        { ...one!, names_a: ["metro-b"], way: "eigen", way_name: "Metro" },
+        { ...one!, way: "internet" },
+      ],
+    };
+    await open("", two);
+    expect(document.querySelectorAll('.topo-link[data-farbe="vpn"]')).toHaveLength(1);
+    expect(document.querySelectorAll('.topo-link[data-farbe="vpn-eigen"]')).toHaveLength(1);
+    const legend = screen.getAllByRole("listitem").map((entry) => entry.textContent.trim());
+    expect(legend).toEqual(expect.arrayContaining(["VPN über Metro", "VPN über Internet"]));
+    fireEvent.click(node("fw-1"));
+    const card = screen.getByRole("region", { name: "fw-1" });
+    expect(card).toHaveTextContent("fw-2über Metro, Tunnel metro-b, dort vpn-a");
+    expect(card).toHaveTextContent("fw-2über Internet, Tunnel vpn-b, dort vpn-a");
+    cleanup();
+    await open("?darstellung=liste", two);
+    const row = screen.getByRole("row", { name: /^fw-2/ });
+    expect(row).toHaveTextContent("VPN zu fw-1, über Metro");
+    expect(row).toHaveTextContent("VPN zu fw-1, über Internet");
+  });
+
+  it("legt fest, worüber ein Tunnel läuft, nur für Tunnel mit Gegenseite im Plan", async () => {
+    answers[URL] = [
+      row(1, "vpn-b", {
+        ...{ state: "erkannt", peer: "fw-2", peer_id: 8, remote: "192.0.2.8" },
+        ...{ way: "internet", seen_way: "internet" },
+      }),
+      row(1, "fest", {
+        ...{ state: "erkannt", peer: "fw-2", peer_id: 8, can_edit: false },
+        ...{ way: "eigen", way_name: "Metro", seen_way: "eigen" },
+      }),
+      row(1, "einwahl"),
+    ];
+    await open("?auswahl=1", VPN);
+    fireEvent.click(screen.getByRole("button", { name: "VPN-Tunnel" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "VPN-Tunnel von fw-1" }));
+    const choice = await dialog.findByLabelText("vpn-b: läuft über");
+    expect(choice).toHaveDisplayValue("Automatisch: Internet");
+    expect(choice).toHaveAccessibleDescription("Gegenstelle 192.0.2.8, an wan1");
+    expect(dialog.queryByLabelText("einwahl: läuft über")).toBeNull();
+    expect(dialog.queryByLabelText("fest: läuft über")).toBeNull();
+    expect(dialog.getByText("läuft über Metro")).toBeVisible();
+    fireEvent.change(choice, { target: { value: "eigen" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Die Angaben zu den Tunneln sind gespeichert.")).toBeVisible();
+    expect(sent).toEqual([
+      { url: `${URL}/weg`, body: { gate_id: 1, tunnel: "vpn-b", way: "eigen" } },
+    ]);
   });
 
   it("nennt Tunnel in der Liste und findet sie über die Suche", async () => {
@@ -705,7 +769,7 @@ describe("VPN-Tunnel", () => {
     expect(dialog.getByRole("button", { name: "Speichern" })).toBeDisabled();
     fireEvent.change(choice, { target: { value: "8" } });
     fireEvent.click(dialog.getByRole("button", { name: "Speichern" }));
-    expect(await screen.findByText("Die Gegenseiten sind gespeichert.")).toBeVisible();
+    expect(await screen.findByText("Die Angaben zu den Tunneln sind gespeichert.")).toBeVisible();
     expect(sent).toEqual([
       { url: URL, body: { gate_id: 1, tunnel: "einwahl", state: "zugeordnet", peer_id: 8 } },
     ]);
@@ -801,6 +865,7 @@ describe("HA-Verbund", () => {
       by_oid: null,
       at: null,
       can_edit: true,
+      ...NO_WAY,
     };
     await open("?auswahl=5", { ...haNet(true), tunnels_open: 1 });
     answers["/api/racks/topologie/tunnel"] = [row];
