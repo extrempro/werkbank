@@ -25,7 +25,9 @@ LAN = {"kind": "kupfer", "prefix": "LAN", "count": 1, "side": "vorn", "rows": 1}
 
 def test_rule() -> None:
     fixed = {kind for kind in KINDS if rule_of(kind) == "passiv"}
-    assert fixed == PASSIVE == {"patchfeld", "kabelfuehrung", "fachboden", "blende"}
+    assert (
+        fixed == PASSIVE == {"patchfeld", "kassettenrahmen", "kabelfuehrung", "fachboden", "blende"}
+    )
     assert rule_of("leiste") == "anschluss" and rule_of("sonstiges") == "wahl"
     for passive in (True, False):
         for network in (True, False):

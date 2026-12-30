@@ -33,6 +33,7 @@ from werkbank.modules.racks.cables import (
     join_problem,
     lay_cable,
     log_ends,
+    log_unplugged,
     port_refs,
     remove_cables,
 )
@@ -480,6 +481,7 @@ def _plug_in(
     labels = {row.id: row.label for row in db.scalars(query)}
     if removes:
         log_ends(db, user, [(ends, labels.get(key, ""), None) for key, ends in removes.items()])
+        log_unplugged(db, user, removes)
         remove_cables(db, removes.keys())
     for a, b in pairs:
         lay_cable(db, user, a, b)

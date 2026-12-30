@@ -41,6 +41,7 @@ from werkbank.modules.racks.devices import ROOM_DIFFERS
 from werkbank.modules.racks.models import (
     Rack,
     RackCable,
+    RackCassette,
     RackDevice,
     RackField,
     RackHistory,
@@ -116,6 +117,7 @@ def _clean(db: Session) -> None:
         RackHistory,
         RackPort,
         RackRun,
+        RackCassette,
         RackCable,
         RackDevice,
         RackStack,

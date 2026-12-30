@@ -19,7 +19,8 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.network.responsible import Ref
 from werkbank.modules.network.service import plain_text
-from werkbank.modules.racks import cable_numbers, supply
+from werkbank.modules.racks import cable_numbers, cassette_link, supply
+from werkbank.modules.racks.cassette_link import CassetteRef, FrameOut
 from werkbank.modules.racks.common import (
     CABLES,
     DbId,
@@ -40,6 +41,7 @@ from werkbank.modules.racks.models import (
     KINDS,
     Rack,
     RackCable,
+    RackCassette,
     RackDevice,
     RackPort,
     RackPortGroup,
@@ -84,6 +86,7 @@ class PortRef:
     unit: float | None
     side: str
     edge: str
+    rack_id: int | None
     room_id: int | None
     # Access Point, dessen Dose hinten aufgelegt ist (plan_models.py)
     plan_place_id: int | None
@@ -128,6 +131,7 @@ def port_refs(db: Session, *where: ColumnElement[bool]) -> list[PortRef]:
             RackDevice.unit,
             RackDevice.side,
             RackDevice.edge,
+            Rack.id,
             Rack.room_id,
             PlanPlace.id,
             PlanPlace.name,
@@ -197,6 +201,8 @@ class ViaOut(BaseModel):
     name: str
     no: int | None
     kind: str
+    # Nur bei Kabeln, die aus einer Kassette kommen
+    cassette: CassetteRef | None = None
 
 
 class PlanRef(BaseModel):
@@ -230,6 +236,7 @@ class CableOut(BaseModel):
     # Anderes Ende, z. B. „SW-1, Anschluss 5“
     other: str
     can_edit: bool
+    cassette: CassetteRef | None
 
 
 class RouteOut(BaseModel):
@@ -311,6 +318,14 @@ def _walk(db: Session, start: PortRef, front: bool, seen: Collection[int] = froz
         walk.stops.append(step)
         ref, front = step[0], not front
     return walk
+
+
+def _name_cassettes(db: Session, stops: list[tuple[PortRef, ViaOut]]) -> None:
+    """Trägt an den Kabeln des Wegs ein, aus welcher Kassette sie kommen."""
+    cables = [via for _, via in stops if via.type == "kabel"]
+    refs = cassette_link.refs_of(db, {via.id for via in cables})
+    for via in cables:
+        via.cassette = refs.get(via.id)
 
 
 def _stop(ref: PortRef, via: ViaOut | None, rooms: dict[int, RoomRef]) -> StopOut:
@@ -398,6 +413,7 @@ def read_way(port_id: DbId, user: Reader, db: DbDep) -> WayOut:
     # Im Kreis verbunden: Die eine Richtung zeigt schon alles
     seen = {ref.id for ref, _ in right.stops}
     left = _Walk([]) if right.ring else _walk(db, start, front=False, seen=seen)
+    _name_cassettes(db, [*left.stops, *right.stops])
     rooms = room_refs(db)
     # Links steht der Weg umgekehrt: Jede Station bekommt die Verbindung von ihrer linken Seite
     chain = [ref for ref, _ in reversed(left.stops)] + [start] + [ref for ref, _ in right.stops]
@@ -421,6 +437,7 @@ def read_way(port_id: DbId, user: Reader, db: DbDep) -> WayOut:
             label=cable.label,
             other=other.title if other else "",
             can_edit=any_own(access, [start, *([other] if other else [])]),
+            cassette=cassette_link.refs_of(db, [cable.id]).get(cable.id),
         )
         if cable is not None
         else None,
@@ -554,6 +571,9 @@ class FreeDevice(BaseModel):
     name: str
     kind_text: str
     place: str
+    # Für die Strecke bis zur Kassette; leer: sitzt seitlich
+    rack_id: int | None
+    unit: float | None
     ports: list[FreePort]
 
 
@@ -563,6 +583,11 @@ class FreeOut(BaseModel):
     # Nummer, die das Kabel voraussichtlich bekommt; leer: Diese Art hat keine
     number: str
     devices: list[FreeDevice]
+    # Wo der Anschluss sitzt, von dem es losgeht
+    rack_id: int | None
+    unit: float | None
+    # Rahmen im Raum, in denen eine passende Kassette frei ist
+    frames: list[FrameOut]
 
 
 def leads_to(db: Session, refs: Iterable[PortRef], rooms: dict[int, RoomRef]) -> dict[int, str]:
@@ -624,6 +649,20 @@ def free_ports(port_id: DbId, user: Reader, db: DbDep) -> FreeOut:
     rooms = room_refs(db)
     own = access.may_edit(start.area_id)
     refs = [ref for ref in free_for(db, start) if own or access.may_edit(ref.area_id)]
+    room = rooms.get(start.room_id)
+    return FreeOut(
+        kind_text=kind_text(start.kind),
+        room=room.name if room else "",
+        number=cable_numbers.next_number(db, start.kind),
+        devices=free_devices(db, refs, rooms),
+        rack_id=start.rack_id,
+        unit=start.unit,
+        frames=cassette_link.frames_for(db, start.kind, start.room_id),
+    )
+
+
+def free_devices(db: Session, refs: list[PortRef], rooms: dict[int, RoomRef]) -> list[FreeDevice]:
+    """Freie Anschlüsse nach Gerät, mit dem Ziel der festen Leitung dahinter"""
     leads = leads_to(db, refs, rooms)
     devices: dict[int, FreeDevice] = {}
     for ref in refs:
@@ -634,6 +673,8 @@ def free_ports(port_id: DbId, user: Reader, db: DbDep) -> FreeOut:
                 name=ref.device,
                 kind_text=KINDS.get(ref.device_kind, ref.device_kind),
                 place=ref.place,
+                rack_id=ref.rack_id,
+                unit=ref.unit,
                 ports=[],
             ),
         )
@@ -646,13 +687,7 @@ def free_ports(port_id: DbId, user: Reader, db: DbDep) -> FreeOut:
                 poe=poe_text(ref.poe, ref.poe_standard),
             )
         )
-    room = rooms.get(start.room_id)
-    return FreeOut(
-        kind_text=kind_text(start.kind),
-        room=room.name if room else "",
-        number=cable_numbers.next_number(db, start.kind),
-        devices=list(devices.values()),
-    )
+    return list(devices.values())
 
 
 class PoeCheckOut(BaseModel):
@@ -690,6 +725,8 @@ class ConnectIn(BaseModel):
     other_id: DbId
     # null: Die Werkbank vergibt die nächste Nummer; leer: ohne Bezeichnung
     label: str | None = Field(default=None, max_length=40)
+    # Kabel aus dieser Kassette, mit ihrer Nummer; null: loses Patchkabel
+    cassette_id: DbId | None = None
 
     @field_validator("label")
     @classmethod
@@ -756,7 +793,19 @@ def plug_in(
         raise invalid("Ein Kabel braucht zwei verschiedene Anschlüsse.")
     if problem := join_problem(db, start, other):
         raise conflict(problem)
-    if body.label is None:
+    cassette: RackCassette | None
+    if body.cassette_id is not None:
+        cassette, _ = cassette_link.check_seat(db, body.cassette_id, start.kind, start.room_id)
+    else:
+        # Eine Datei kennt nur die Nummer
+        cassette = (
+            None
+            if unique
+            else cassette_link.by_label(db, body.label or "", start.kind, start.room_id)
+        )
+    if cassette is not None:
+        label = cassette.label
+    elif body.label is None:
         label = cable_numbers.take_number(db, user, start.kind)
     else:
         label = body.label
@@ -764,6 +813,10 @@ def plug_in(
             cable_numbers.check_number(db, label)
     cable = lay_cable(db, user, start, other, label)
     log_ends(db, user, [([start, other], None, cable.label)])
+    if cassette is not None:
+        cassette.cable_id = cable.id
+        db.flush()
+        cassette_link.log_plugged(db, user, {cable.id: [start.title, other.title]})
     _audit(db, request, user, "verbunden", cable, [start, other])
     db.commit()
     return ConnectOut(id=cable.id, label=cable.label)
@@ -808,6 +861,8 @@ def _audit(
     **more: Any,
 ) -> None:
     details = {"enden": [ref.title for ref in ends], "bezeichnung": cable.label, **more}
+    if ref := cassette_link.refs_of(db, [cable.id]).get(cable.id):
+        details["kassette"] = cassette_link.ref_text(ref)
     ip = request_ip(request)
     audit(db, user, ip, f"rack_kabel.{action}", "rack_kabel", cable.id, details)
 
@@ -849,6 +904,10 @@ def set_label(
         if unique:
             cable_numbers.check_number(db, body.label, cable.id)
         cable.label = body.label
+        # Die Nummer gehört zur Kassette und bleibt auch nach dem Trennen
+        db.execute(
+            update(RackCassette).where(RackCassette.cable_id == cable.id).values(label=body.label)
+        )
         log_ends(db, user, [(ends, before, body.label)])
         _audit(db, request, user, "geaendert", cable, ends, vorher=before)
         db.commit()
@@ -860,9 +919,16 @@ def disconnect(request: Request, cable_id: DbId, user: Reader, db: DbDep) -> dic
     cable, ends = _own_cable(db, user, cable_id)
     log_ends(db, user, [(ends, cable.label, None)])
     _audit(db, request, user, "getrennt", cable, ends)
+    log_unplugged(db, user, {cable.id: ends})
     remove_cables(db, [cable.id])
     db.commit()
     return {"deleted": True}
+
+
+def log_unplugged(db: Session, user: CurrentUser, cables: dict[int, list[PortRef]]) -> None:
+    """Verlauf an den Rahmen, vor `remove_cables`; die Kassetten sind danach frei."""
+    titles = {key: [ref.title for ref in ends] for key, ends in cables.items()}
+    cassette_link.log_plugged(db, user, titles, gone=True)
 
 
 def remove_cables(db: Session, cable_ids: Collection[int]) -> None:
@@ -892,20 +958,24 @@ def _cut(
     for start in range(0, len(lines), 200):
         details = {"grund": reason, "anzahl": len(lines), "kabel": lines[start : start + 200]}
         audit(db, user, ip, "rack_kabel.mitgetrennt", "rack_kabel", "mehrere", details)
+    log_unplugged(db, user, cables)
     remove_cables(db, cables.keys())
 
 
 def _cables_of(db: Session, device_ids: Collection[int]) -> dict[int, list[PortRef]]:
-    return cable_ends(
-        db,
-        set(
-            db.scalars(
-                select(RackPort.cable_id)
-                .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
-                .where(RackPortGroup.device_id.in_(device_ids), RackPort.cable_id.is_not(None))
-            )
-        ),
-    )
+    """Kabel, die an diesen Geräten stecken oder aus ihren Kassetten kommen"""
+    ids: set[int] = {
+        cable_id
+        for cable_id in db.scalars(
+            select(RackPort.cable_id)
+            .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
+            .where(RackPortGroup.device_id.in_(device_ids))
+        )
+        if cable_id is not None
+    }
+    for from_frame in cassette_link.plugged_in(db, device_ids).values():
+        ids.update(from_frame)
+    return cable_ends(db, ids)
 
 
 def cut_devices(
@@ -927,17 +997,31 @@ def cut_ports(
 def cut_other_rooms(
     db: Session, user: CurrentUser, ip: str | None, device_id: int, reason: str
 ) -> None:
-    """Nach dem Umsetzen: Kabel, deren Enden jetzt in verschiedenen Räumen liegen."""
+    """Nach dem Umsetzen: Kabel, deren Enden oder deren Kassette jetzt in verschiedenen Räumen
+    liegen."""
     cables = _cables_of(db, [device_id])
-    apart = {key: ends for key, ends in cables.items() if len({ref.room_id for ref in ends}) > 1}
+    frames = cassette_link.frame_rooms(db, cables.keys())
+    apart = {}
+    for key, ends in cables.items():
+        rooms = {ref.room_id for ref in ends}
+        if key in frames:
+            rooms.add(frames[key][1])
+        if len(rooms) > 1:
+            apart[key] = ends
     _cut(db, user, ip, apart, reason)
 
 
 def cables_leaving(db: Session, device_ids: Collection[int]) -> int:
-    """Kabel, deren anderes Ende an keinem dieser Geräte steckt."""
+    """Kabel, die nicht ganz bei diesen Geräten bleiben: Ein Ende steckt woanders, oder die
+    Kassette sitzt in einem anderen Rack."""
     inside = set(device_ids)
     cables = _cables_of(db, inside)
-    return sum(any(ref.device_id not in inside for ref in ends) for ends in cables.values())
+    frames = cassette_link.frame_rooms(db, cables.keys())
+    return sum(
+        any(ref.device_id not in inside for ref in ends)
+        or (key in frames and frames[key][0] not in inside)
+        for key, ends in cables.items()
+    )
 
 
 def cable_counts(db: Session, device_ids: Collection[int]) -> dict[int, int]:
@@ -947,7 +1031,11 @@ def cable_counts(db: Session, device_ids: Collection[int]) -> dict[int, int]:
         .where(RackPortGroup.device_id.in_(device_ids), RackPort.cable_id.is_not(None))
         .group_by(RackPortGroup.device_id)
     ).all()
-    return {device_id: int(count) for device_id, count in rows}
+    counts = {device_id: int(count) for device_id, count in rows}
+    # Ein Rahmen hat keine Anschlüsse; bei ihm zählen die gesteckten Kassetten
+    for device_id, cables in cassette_link.plugged_in(db, device_ids).items():
+        counts[device_id] = counts.get(device_id, 0) + len(cables)
+    return counts
 
 
 def run_names(db: Session, device_ids: Collection[int]) -> dict[int, str]:

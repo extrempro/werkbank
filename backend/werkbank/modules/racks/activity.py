@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from werkbank.modules.racks.models import KINDS, RackDevice, RackPortGroup
 
 # Leiten nur weiter, tragen oder decken ab
-PASSIVE = frozenset({"patchfeld", "kabelfuehrung", "fachboden", "blende"})
+PASSIVE = frozenset({"patchfeld", "kassettenrahmen", "kabelfuehrung", "fachboden", "blende"})
 # Aktiv, sobald ein Netzwerkanschluss da ist
 BY_PORT = "leiste"
 # Hier wählt es die Person
