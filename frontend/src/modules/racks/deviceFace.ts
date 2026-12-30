@@ -33,8 +33,34 @@ const LAMP = "#5be08a";
 const FROM = 104;
 const TO = 258;
 
-/** Farbe des Gehäuses */
-export const bodyOf = (kind: string) => COLORS[kind] ?? "#3f4651";
+/** Patchfeld mit LWL; heller als Switches, dunkler als Patchfelder mit Kupfer */
+export const FIBRE_BODY = "#58aaa8";
+
+/** Farbe des Gehäuses; ein Patchfeld nur mit LWL hat seine eigene */
+export const bodyOf = (kind: string, media: readonly string[] = []) =>
+  media.join() === "lwl" ? FIBRE_BODY : (COLORS[kind] ?? "#3f4651");
+
+type Spot = { x: number; w: number };
+
+/** Führt ein Patchfeld beides: der Streifen hinter den LWL-Anschlüssen, sonst null */
+export function fibreStrip(
+  media: readonly string[],
+  spots: readonly { kind: string; spot: Spot }[],
+): Spot | null {
+  const own = spots.flatMap(({ kind, spot }) => (kind === "lwl" ? [spot] : []));
+  if (media.length < 2 || own.length === 0) {
+    return null;
+  }
+  const x = Math.min(...own.map((spot) => spot.x - spot.w / 2)) - 2;
+  return { x, w: Math.max(...own.map((spot) => spot.x + spot.w / 2)) + 2 - x };
+}
+
+/**
+ * LWL-Anschluss als Faserpaar: zwei runde Buchsen mit Abstand `dy` zur Mitte. In zwei Reihen ist
+ * dafür kein Platz (null), dort wäre nicht zu sehen, welche zusammengehören.
+ */
+export const fibrePair = (kind: string, w: number, h: number) =>
+  kind === "lwl" && h > 9 ? { r: Math.min(w / 2, h / 4 - 0.15), dy: h / 4 } : null;
 
 /** Laufwerke: je Höheneinheit eine Reihe zu vier, bei Servern ab zwei Einheiten acht hohe */
 function bays(kind: string, height: number, unit: number): Shape[] {

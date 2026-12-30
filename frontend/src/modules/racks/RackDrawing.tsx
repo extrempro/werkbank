@@ -12,6 +12,8 @@ import {
   type Upright,
 } from "./api";
 import { edgeFrom, rackRows, slotsOf, splitUnits, startIn, unitText } from "./layout";
+import { needsRoom, useNamesShown } from "./rackNames";
+import { MediaTags, RackName } from "./RackLabels";
 import { dropUnits, type Drag } from "./rackDrag";
 
 /** 19 Zoll breit, 1,75 Zoll je Höheneinheit */
@@ -101,6 +103,7 @@ export function RackDrawing({
   onGrab?: (event: PointerEvent<HTMLElement>, device: Mounted) => void;
 }) {
   const { rack, devices, upright } = view;
+  const names = useNamesShown();
   // Lässt sich ein Bild nicht zeigen, bleibt es bei der gezeichneten Fläche
   const [broken, setBroken] = useState<readonly string[]>([]);
   // Mit einem Mitglied fallen auch die übrigen seines Stacks auf
@@ -135,6 +138,10 @@ export function RackDrawing({
       <div className="rack-inner">
         <ol
           className="rack-slots"
+          data-namen={names ? undefined : "aus"}
+          data-lange-namen={
+            (names && devices.some(({ name, media }) => needsRoom(name, media.length))) || undefined
+          }
           style={rows}
           aria-label={`Rack ${rack.name} von ${side}, von oben nach unten`}
         >
@@ -155,6 +162,8 @@ export function RackDrawing({
                   data-passiv={!device.active || undefined}
                   data-rueckseite={back || undefined}
                   data-foto={photo ? true : undefined}
+                  data-langer-name={(names && needsRoom(device.name, 0)) || undefined}
+                  data-medium={device.media.join("-") || undefined}
                   data-stack={(stack !== null && device.stack?.id === stack) || undefined}
                   data-gezogen={drag?.device.id === device.id || undefined}
                   onPointerDown={own ? (event) => onGrab(event, device) : undefined}
@@ -180,12 +189,13 @@ export function RackDrawing({
                         <Icon name="griff" small />
                       </span>
                     )}
-                    <span className="rack-device-name">{device.name}</span>
+                    <RackName name={device.name} />
                     {device.stack && (
                       <span className="rack-stack">
                         {device.stack.name} · {device.stack.number}
                       </span>
                     )}
+                    <MediaTags media={device.media} />
                     {/* Auf dem Foto wäre die Art nur im Weg */}
                     <span className={photo ? "visually-hidden" : "rack-device-kind"}>
                       {back ? "Rückseite" : device.kind_text}

@@ -324,6 +324,7 @@ describe("Stack in Rack und Liste", () => {
       can_edit: false,
       photos: { vorn: null, hinten: null },
       stack: own,
+      media: [],
     });
     const view = {
       rack: { id: 11, name: "A1", units: 4 },

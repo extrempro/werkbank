@@ -35,7 +35,7 @@ from werkbank.modules.network.responsible import (
     responsible_text,
 )
 from werkbank.modules.network.service import plain_text
-from werkbank.modules.racks.activity import passive_ids
+from werkbank.modules.racks.activity import panel_media, passive_ids
 from werkbank.modules.racks.cable_view import WiringOut, wiring_of
 from werkbank.modules.racks.cables import cables_leaving
 from werkbank.modules.racks.common import (
@@ -215,6 +215,8 @@ class MountedOut(BaseModel):
     can_edit: bool
     photos: PhotosOut
     stack: StackRef | None
+    # Nur am Patchfeld: „kupfer“, „lwl“ oder beides, nach den eingetragenen Anschlüssen
+    media: list[str]
 
 
 class RackView(BaseModel):
@@ -259,6 +261,7 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
     photos = photos_of_devices(db, mounted)
     stacks = stack_refs(db, mounted)
     passive = passive_ids(db, [device.id for device in mounted])
+    media = panel_media(db, [device.id for device in mounted])
     return RoomViewOut(
         room=room,
         racks=[
@@ -279,6 +282,7 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
                         can_edit=labels.access.may_edit(device.area_id),
                         photos=photos.get(device.id, PhotosOut()),
                         stack=stacks.get(device.id),
+                        media=media.get(device.id, []),
                     )
                     for device in devices.get(rack.id, [])
                     if not device.edge

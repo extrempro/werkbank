@@ -10,6 +10,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Ansichten am Konto:** Sortierung und Gruppierung aller Listen, „Stacks zusammen zeigen“, „Fotos“ und „Namen“ bei den Racks, Räume oder alle Racks, die Schalter im Grundriss und die Ansicht des Standortbaums gelten je Person auf allen Geräten (`GET|PUT /api/ansichten`, `core/views.py`, `views.ts`, Tabelle `user_views`, Migration 0212). Die bisherige Wahl aus dem Browser wird übernommen. Breiten, Größen, Darstellung und Filter bleiben, wie sie waren.
 
+## [0.445.0] – 2026-12-30
+
+### Neu
+
+- **Racks, Kupfer oder LWL am Patchfeld:** In der Rackansicht trägt ein Patchfeld ein Schild „Kupfer“, „LWL“ oder beide, auch auf dem Foto; LWL-Felder sind petrol. „Kabel“ und „3D“ zeichnen sie ebenso (`RackLabels.tsx`, `deviceFace.ts`). `GET /api/racks/raum/{id}` liefert dafür je Gerät `media` aus den eingetragenen Anschlüssen.
+- **Racks, Schalter „Namen“:** blendet die Gerätenamen aus, eine Wahl für „Racks“, „Kabel“ und „3D“, im Browser gemerkt (`rackNames.ts`).
+
+### Geändert
+
+- **Racks, lange Gerätenamen:** werden bei wenig Platz in der Mitte gekürzt statt am Ende.
+
 ## [0.444.0] – 2026-12-30
 
 ### Neu
