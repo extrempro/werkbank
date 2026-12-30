@@ -10,9 +10,15 @@ import { navigate, useSearchParam } from "../../router";
 import { readView, saveView } from "../../views";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { exportRacks, fetchRacks, ROOM_KINDS, roomPath, type Rack, type RacksData } from "./api";
+import type { Chosen } from "../network/ownArea";
 import { BulkBar } from "./BulkBar";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
-import { Responsible, responsibleGroup, responsibleWords } from "../network/Responsible";
+import {
+  lacksDepartment,
+  Responsible,
+  responsibleGroup,
+  responsibleWords,
+} from "../network/Responsible";
 import { roomPlace } from "./parts";
 import { RackForm } from "./RackForm";
 import { RoomsOverview } from "./RoomsOverview";
@@ -95,7 +101,12 @@ export function RacksPage() {
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
-  const [created, setCreated] = useState<{ round: number; notice: string | null; room?: number }>({
+  const [created, setCreated] = useState<{
+    round: number;
+    notice: string | null;
+    room?: number;
+    kept?: Chosen;
+  }>({
     round: 0,
     notice: null,
   });
@@ -225,8 +236,25 @@ export function RacksPage() {
               label: "Etagenverteiler",
               test: (rack) => rack.room.kind === "verteiler",
             },
-            ...(data.areas.length > 0 && data.racks.some((rack) => !rack.area)
-              ? [{ value: "ohne-bereich", label: "Ohne Bereich", test: (row: Rack) => !row.area }]
+            ...(data.areas.length > 0
+              ? [
+                  {
+                    value: "ohne-bereich",
+                    label: "Ohne Bereich",
+                    test: (row: Rack) => !row.area,
+                    ifAny: true,
+                  },
+                ]
+              : []),
+            ...(data.departments.length > 0
+              ? [
+                  {
+                    value: "ohne-abteilung",
+                    label: "Ohne Abteilung",
+                    test: (row: Rack) => lacksDepartment(row.responsible),
+                    ifAny: true,
+                  },
+                ]
               : []),
           ]}
           sorts={SORTS}
@@ -298,11 +326,12 @@ export function RacksPage() {
           rights={data}
           room={created.room}
           notice={created.notice}
+          kept={created.kept}
           onCancel={close}
-          onSaved={(saved, next) => {
+          onSaved={(saved, next, kept) => {
             const done = `Rack ${saved.name} ist angelegt.`;
             if (next) {
-              setCreated({ round: created.round + 1, notice: done, room: saved.room });
+              setCreated({ round: created.round + 1, notice: done, room: saved.room, kept });
             } else {
               // Gleich ins neue Rack, um Geräte einzusetzen
               leaveMessage(done);

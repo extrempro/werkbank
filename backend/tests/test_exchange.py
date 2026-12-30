@@ -817,6 +817,26 @@ def test_vlans_at_ports(ex: Exchange) -> None:
 
 
 @pytest.mark.db
+def test_old_entries_change_without_department(ex: Exchange) -> None:
+    """Racks, Netze, übergeordnete Netze und VLANs: vorhandene behalten ihre, auch keine"""
+    ex.login(ALL)
+    nets = "Netz;Name;VLAN\n10.0.0.0/24;{0};20\n"
+    parents = "Übergeordnetes Netz;Name\n10.0.0.0/16;{0}\n"
+    vlans = "Nummer;Name\n20;{0}\n"
+    racks = "Rack;Raum;Höhe (HE);Notiz\nALT;Server;42;{0}\n"
+    files = (vlans, parents, nets, racks)
+    ex.apply(*(text.format("Alt") for text in files))
+    ex.db.add(InventoryDepartment(name=f"{PREFIX} Technik"))
+    ex.db.commit()
+    result = ex.apply(*(text.format("Neu") for text in files))
+    assert [row["status"] for row in result["rows"]] == ["geaendert"] * 4, result["rows"]
+    ex.db.rollback()
+    for table in (NetVlan, NetParent, NetSubnet):
+        assert ex.db.execute(select(table.name, table.department_id)).one() == ("Neu", None)
+    assert ex.db.execute(select(Rack.note, Rack.department_id)).one() == ("Neu", None)
+
+
+@pytest.mark.db
 def test_department_is_required(ex: Exchange) -> None:
     """Auch bei eigenen Dateien, zusammen mit dem Bereich und nur für Neues"""
     ex.login(ALL)

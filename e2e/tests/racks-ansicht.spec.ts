@@ -4,7 +4,14 @@ import {
   expectNoA11yViolations,
   loginAs,
 } from "./helpers";
-import { cleanUp, headers, ownRoom, post, type Named } from "./raeume";
+import {
+  cleanUp,
+  headers,
+  ownRoom,
+  post,
+  type Named,
+  postOwned,
+} from "./raeume";
 import { test } from "./shared";
 
 // Legt Racks ohne Bereich an: Das geht nur, solange es keinen gibt
@@ -35,7 +42,7 @@ async function roomWithRacks(page: Page, tag: string) {
     [`B ${tag}`, 42],
     [`C ${tag}`, 12],
   ]) {
-    await post(page, "/api/racks/rack", { room_id: room.id, name, units });
+    await postOwned(page, "/api/racks/rack", { room_id: room.id, name, units });
   }
   return room.id;
 }

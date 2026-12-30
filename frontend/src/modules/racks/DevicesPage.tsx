@@ -21,7 +21,12 @@ import { activityText } from "./activity";
 import { BulkBar } from "./BulkBar";
 import { DeviceCreateForm } from "./DeviceCreateForm";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
-import { Responsible, responsibleGroup, responsibleWords } from "../network/Responsible";
+import {
+  lacksDepartment,
+  Responsible,
+  responsibleGroup,
+  responsibleWords,
+} from "../network/Responsible";
 import { roomPlace } from "./parts";
 import { RoleTag } from "./RoleTag";
 import { edgeText, heText } from "./layout";
@@ -276,8 +281,25 @@ export function DevicesPage() {
               ? [{ value: "ohne-rolle", label: "Ohne Rolle", test: (row: Device) => !row.role }]
               : []),
             { value: "hinweis", label: "Mit Hinweis", test: (device) => device.hints.length > 0 },
-            ...(data.areas.length > 0 && data.devices.some((device) => !device.area)
-              ? [{ value: "ohne-bereich", label: "Ohne Bereich", test: (row: Device) => !row.area }]
+            ...(data.areas.length > 0
+              ? [
+                  {
+                    value: "ohne-bereich",
+                    label: "Ohne Bereich",
+                    test: (row: Device) => !row.area,
+                    ifAny: true,
+                  },
+                ]
+              : []),
+            ...(data.departments.length > 0
+              ? [
+                  {
+                    value: "ohne-abteilung",
+                    label: "Ohne Abteilung",
+                    test: (row: Device) => lacksDepartment(row.responsible),
+                    ifAny: true,
+                  },
+                ]
               : []),
           ]}
           sorts={SORTS}

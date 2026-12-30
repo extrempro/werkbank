@@ -36,7 +36,7 @@ import {
   ownerIn,
   ownerInput,
   ownerOf,
-  deviceOwnerProblems,
+  ownerProblems,
   TextField,
 } from "./parts";
 
@@ -235,7 +235,7 @@ function LoadedForm({ devices, types, racks: data, models, onSaved, onCancel }: 
         found.push({ id: `fund-he-${index}`, label: `Höheneinheit von ${name}`, text });
       }
     });
-    return [...found, ...deviceOwnerProblems(placed, data)];
+    return [...found, ...ownerProblems(placed, data)];
   };
 
   const save = () => {
@@ -389,7 +389,6 @@ function LoadedForm({ devices, types, racks: data, models, onSaved, onCancel }: 
         </div>
       </FormStep>
       <OwnerFields
-        device
         owner={placed}
         rights={data}
         problems={problems}

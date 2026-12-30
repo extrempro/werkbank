@@ -4,7 +4,14 @@ import {
   expectNoA11yViolations,
   loginAs,
 } from "./helpers";
-import { cleanUp, headers, post, type Named, postDevice } from "./raeume";
+import {
+  cleanUp,
+  headers,
+  post,
+  type Named,
+  postDevice,
+  postOwned,
+} from "./raeume";
 import { test } from "./shared";
 
 // Legt einen Switch ohne Bereich an: Das geht nur, solange es keinen gibt. Damit verknüpft auch
@@ -50,7 +57,7 @@ test("VLAN-Abgleich: verknüpfen, übernehmen, Abweichung klären, bewusst so la
     [PHONES, "Telefone"],
   ] as const) {
     if (!(await vlans(page)).some((entry) => entry.number === number)) {
-      await post(page, "/api/netz/vlans", { number, name: title });
+      await postOwned(page, "/api/netz/vlans", { number, name: title });
     }
   }
   const models = (await (

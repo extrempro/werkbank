@@ -30,12 +30,13 @@ import { NETZ_AREAS_PATH, NETZ_IPS_PATH } from "../../navigation";
 import { navigate, useSearchParam, viewParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { addressKey } from "./ipsApi";
+import type { Chosen } from "./ownArea";
 import { FirewallImport, ListImport, netze, SubnetForm } from "./SubnetForms";
 import { arrange } from "./netTree";
 import { ParentForm } from "./ParentForm";
 import { parentPath, shareText, type ParentNet } from "./parentsApi";
-import { PlaceFields, placementOf, placeOf, type PlaceOptions } from "./PlaceFields";
-import { Responsible, responsibleGroup, responsibleWords } from "./Responsible";
+import { PlaceFields, placementOf, placeOf, placeProblems, type PlaceOptions } from "./PlaceFields";
+import { lacksDepartment, Responsible, responsibleGroup, responsibleWords } from "./Responsible";
 import { UsageBar } from "./UsageBar";
 import {
   applySubnetBulk,
@@ -66,6 +67,7 @@ const FILTERS = [
   "hinweis",
   "eng",
   "ohne-bereich",
+  "ohne-abteilung",
 ] as const;
 type Filter = (typeof FILTERS)[number];
 const FILTER_LABELS: Record<Filter, string> = {
@@ -76,6 +78,7 @@ const FILTER_LABELS: Record<Filter, string> = {
   hinweis: "Zu klären",
   eng: "Fast voll",
   "ohne-bereich": "Ohne Bereich",
+  "ohne-abteilung": "Ohne Abteilung",
 };
 type Sort = "netz" | "name" | "vlan" | "belegung" | "eingetragen";
 type Group = "uebergeordnet" | "keine" | "standort" | "bereich" | "zustaendig" | "art";
@@ -197,6 +200,8 @@ const text = (value: string) => value.toLocaleLowerCase("de");
 /** Eingetragen, bevor es Bereiche gab */
 const createdAt = (row: Row) => (row.subnet ?? row.parent)?.created_at ?? "";
 const withoutArea = (row: Row) => row.subnet !== null && !row.subnet.area;
+const withoutDepartment = (row: Row) =>
+  row.subnet !== null && lacksDepartment(row.subnet.responsible);
 const netKey = (row: Row) => {
   const [base = "", prefix = ""] = row.cidr.split("/");
   return `${addressKey(base)}/${prefix.padStart(3, "0")}`;
@@ -242,7 +247,7 @@ export function SubnetsPage() {
     hits: [],
   });
   const [message, setMessage] = usePageMessage();
-  const [created, setCreated] = useState<{ round: number; notice: string | null }>({
+  const [created, setCreated] = useState<{ round: number; notice: string | null; kept?: Chosen }>({
     round: 0,
     notice: null,
   });
@@ -301,7 +306,8 @@ export function SubnetsPage() {
     value === "alle" ||
     value === "intern" ||
     (value === "meine" && parent.can_edit) ||
-    (value === "ohne-bereich" && !parent.area);
+    (value === "ohne-bereich" && !parent.area) ||
+    (value === "ohne-abteilung" && !parent.department);
   const hits = found.query === query && query.length >= 2 ? found.hits : [];
 
   const reload = () => setRound((current) => current + 1);
@@ -319,6 +325,7 @@ export function SubnetsPage() {
     (value === "intern" && row.subnet !== null) ||
     (value === "oeffentlich" && row.block !== null) ||
     (value === "ohne-bereich" && withoutArea(row)) ||
+    (value === "ohne-abteilung" && withoutDepartment(row)) ||
     (value === "eng" && row.subnet !== null && isTight(row.subnet)) ||
     (value === "hinweis" && (row.subnet?.hints ?? 0) > 0);
   const groupOf = (row: Row, group: Group): string => {
@@ -586,6 +593,12 @@ export function SubnetsPage() {
                   parents.some((parent) => !parent.area))
                   ? (["ohne-bereich"] as const)
                   : []),
+                ...(data.departments.length > 0 &&
+                (filter === "ohne-abteilung" ||
+                  all.some(withoutDepartment) ||
+                  parents.some((parent) => !parent.department))
+                  ? (["ohne-abteilung"] as const)
+                  : []),
               ] as const
             ).map((value) => ({
               value,
@@ -593,7 +606,9 @@ export function SubnetsPage() {
               // Übergeordnete zählen nur dort mit, wo man sie abarbeitet
               count:
                 all.filter((row) => matchesFilter(row, value)).length +
-                (value === "ohne-bereich" ? parents.filter((parent) => !parent.area).length : 0),
+                (value === "ohne-bereich" || value === "ohne-abteilung"
+                  ? parents.filter((parent) => parentMatches(parent, value)).length
+                  : 0),
             })),
           }}
           onReset={
@@ -974,7 +989,10 @@ export function SubnetsPage() {
                 )}
                 {data.vlans.length > 0 && <option value="vlan">VLAN</option>}
                 <option value="standort-leer">Standort entfernen</option>
-                <option value="abteilung-leer">Zuständige austragen</option>
+                {/* Pflicht, sobald es Abteilungen gibt */}
+                {data.departments.length === 0 && (
+                  <option value="abteilung-leer">Zuständige austragen</option>
+                )}
                 <option value="vlan-leer">VLAN entfernen</option>
               </select>
             )}
@@ -1038,10 +1056,15 @@ export function SubnetsPage() {
           options={options}
           vlans={data.vlans}
           notice={created.notice}
+          kept={created.kept}
           onCancel={close}
-          onSaved={(id, cidr, next) => {
+          onSaved={(id, cidr, next, kept) => {
             if (next) {
-              setCreated({ round: created.round + 1, notice: `Das Netz ${cidr} ist angelegt.` });
+              setCreated({
+                round: created.round + 1,
+                notice: `Das Netz ${cidr} ist angelegt.`,
+                kept,
+              });
               reload();
             } else {
               navigate(subnetPath(id));
@@ -1068,8 +1091,8 @@ export function SubnetsPage() {
           example={"10.0.0.0/24; Clients Etage 1; 20\n10.0.1.0/24; Drucker; 30"}
           noun={netze}
           dirty={listPlace !== null}
-          blocked={!data.without_area && place.area === ""}
-          checkKey={place.area}
+          missing={placeProblems(place, options)}
+          checkKey={`${place.area}|${place.site}|${place.department}`}
           check={(value) => previewSubnetList(value, placementOf(place))}
           apply={(value) => applySubnetList(value, placementOf(place))}
           onCancel={() => {

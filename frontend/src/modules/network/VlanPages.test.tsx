@@ -252,6 +252,10 @@ describe("VLANs", () => {
     expect(posted(calls)).toEqual([]);
     type(/^Nummer/, "30");
     type(/^Name/, "Telefone");
+    fireEvent.click(within(dialog).getByRole("button", { name: "VLAN anlegen" }));
+    expect(within(dialog).getAllByText("Wähl eine Abteilung.").length).toBeGreaterThan(0);
+    expect(posted(calls)).toEqual([]);
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Abteilung A" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Anlegen und nächstes eintragen" }));
     expect(await screen.findByText("30 Telefone ist angelegt.")).toBeTruthy();
     expect(posted(calls)[0]?.body).toEqual({
@@ -261,9 +265,11 @@ describe("VLANs", () => {
       note: "",
       area_id: 1,
       site_id: null,
-      department_id: null,
+      department_id: 3,
     });
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Nummer/ }).value).toBe("");
+    // Die Abteilung bleibt für das nächste gewählt
+    expect(screen.getByRole("radio", { name: "Abteilung A" })).toBeChecked();
   });
 
   it("bietet aus der Firewall an, was am gewählten Standort noch fehlt", async () => {
@@ -282,6 +288,7 @@ describe("VLANs", () => {
     expect(await screen.findByText(/schon eingetragen: 10, 20\./)).toBeTruthy();
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("radio", { name: "Standort B" }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Abteilung A" }));
     fireEvent.click(within(dialog).getByRole("checkbox", { name: /VLAN 20/ }));
     fireEvent.change(within(dialog).getByRole("textbox", { name: /^Name/ }), {
       target: { value: "Clients" },
@@ -292,8 +299,17 @@ describe("VLANs", () => {
       items: [{ number: 20, name: "Clients" }],
       area_id: 1,
       site_id: 8,
-      department_id: null,
+      department_id: 3,
     });
+  });
+
+  it("findet VLANs ohne Abteilung", async () => {
+    window.history.replaceState(null, "", "/?ansicht=ohne-abteilung");
+    serve({ "GET /api/netz/vlans": list });
+    render(<VlansPage canCheck={false} />);
+    const lacking = list.vlans.filter((vlan) => !vlan.department).length;
+    expect(await screen.findByText(`${lacking} von 3 VLANs`)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "VLAN 10" })).toBeTruthy();
   });
 
   it("macht mehrere auf einmal überall gültig", async () => {

@@ -31,6 +31,7 @@ from werkbank.modules.network.responsible import (
     ResponsibleOut,
     assign_department,
     check_department,
+    require_department,
     responsible_cell,
     responsible_text,
 )
@@ -445,7 +446,7 @@ def create_rack(request: Request, body: RackIn, user: Reader, db: DbDep) -> dict
     lock_racks(db)
     check_area(db, rack_access(db, user), body.area_id)
     _check_room(db, body.room_id)
-    check_department(db, body.department_id)
+    require_department(db, body.department_id)
     row = Rack()
     _fill(row, body, user)
     db.add(row)
@@ -476,6 +477,15 @@ def own_rack(db: Session, user: CurrentUser, rack_id: int) -> tuple[Rack, NetAcc
 def update_rack(
     request: Request, rack_id: DbId, body: RackIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
+    own_rack(db, user, rack_id)
+    require_department(db, body.department_id)
+    return change_rack(request, rack_id, body, user, db)
+
+
+def change_rack(
+    request: Request, rack_id: int, body: RackIn, user: CurrentUser, db: Session
+) -> dict[str, int]:
+    """Auch für den Import: Dort behalten vorhandene Racks ihre Abteilung, auch keine."""
     row, access = own_rack(db, user, rack_id)
     if body.area_id is None or body.area_id != row.area_id:
         check_area(db, access, body.area_id)

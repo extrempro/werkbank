@@ -27,7 +27,7 @@ from werkbank.modules.network.ips import (
 )
 from werkbank.modules.network.models import NetArea, NetParent, NetSubnet
 from werkbank.modules.network.parents import Node, address_text, sizes
-from werkbank.modules.network.responsible import department_names
+from werkbank.modules.network.responsible import department_names, require_department
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.network.subnets import (
     NetState,
@@ -223,6 +223,7 @@ def create_parent(request: Request, body: ParentIn, user: Reader, db: DbDep) -> 
     network = parent_network(body.cidr)
     _check_range(access, network)
     _check_free(db, network)
+    require_department(db, body.department_id)
     _check_placement(db, body)
     row = NetParent()
     _fill(row, body, network, user)
@@ -238,6 +239,15 @@ def create_parent(request: Request, body: ParentIn, user: Reader, db: DbDep) -> 
 def update_parent(
     request: Request, parent_id: ItemId, body: ParentIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
+    _own(db, user, parent_id)
+    require_department(db, body.department_id)
+    return change_parent(request, parent_id, body, user, db)
+
+
+def change_parent(
+    request: Request, parent_id: int, body: ParentIn, user: CurrentUser, db: Session
+) -> dict[str, int]:
+    """Auch für den Import: Dort behalten vorhandene ihre Abteilung, auch keine."""
     row, access = _own(db, user, parent_id)
     if body.area_id is None or body.area_id != row.area_id:
         _check_area(access, body.area_id)

@@ -6,6 +6,7 @@ import {
   loginAs,
   openPage,
 } from "./helpers";
+import { addDepartment, chooseDepartment, postOwned } from "./raeume";
 import { test } from "./shared";
 
 test.use({ shared: "netz-bereiche" });
@@ -20,6 +21,16 @@ function second(testInfo: TestInfo): number {
   return (
     { desktop: 101, tablet: 102, handy: 103 }[testInfo.project.name] ?? 104
   );
+}
+
+/** Zuständig für alles, was hier über die Masken entsteht: Dort ist sie Pflicht */
+const DEPARTMENT = "Technik (E2E)";
+
+/** Mit „Verwalten“ anmelden; die Abteilung legt vorher eine Person mit dem Recht dafür an. */
+async function loginWithDepartment(page: Page, name: string) {
+  await loginAs(page, ["Bestand.Reader", "Bestand.Editor"], "Bea Bestand");
+  await addDepartment(page, DEPARTMENT);
+  await loginAs(page, MANAGE, name);
 }
 
 interface Listed {
@@ -82,7 +93,7 @@ test("IP-Adressen: Netz anlegen, Adresse vergeben, finden und freigeben", async 
 }, testInfo) => {
   const prefix = `10.${second(testInfo)}.`;
   const cidr = `${prefix}0.0/28`;
-  await loginAs(page, MANAGE, "Nele Netz");
+  await loginWithDepartment(page, "Nele Netz");
   await cleanUp(page, prefix, "");
   const number = 1000 + second(testInfo);
   await cleanVlans(page, [number]);
@@ -94,6 +105,11 @@ test("IP-Adressen: Netz anlegen, Adresse vergeben, finden und freigeben", async 
   const form = page.getByRole("dialog", { name: "Netz anlegen" });
   await form.getByLabel(/^Netz/).fill(cidr);
   await form.getByLabel(/^Name/).fill("Clients Etage 1");
+  // Ohne Abteilung geht es nicht
+  await form.getByRole("button", { name: "Netz anlegen" }).click();
+  await expect(form.getByText("Wähl eine Abteilung.").first()).toBeVisible();
+  await expectNoA11yViolations(page);
+  await chooseDepartment(form, DEPARTMENT);
   // Das VLAN gibt es noch nicht: gleich hier anlegen, es ist danach gewählt
   await form.getByRole("button", { name: "Neues VLAN anlegen" }).click();
   const vlanForm = page.getByRole("dialog", { name: "VLAN anlegen" });
@@ -182,18 +198,16 @@ test("Übergeordnete Netze: anlegen, freie Stelle füllen, zuklappen und lösche
   page,
 }, testInfo) => {
   const prefix = `10.${second(testInfo) + 60}.`;
-  await loginAs(page, MANAGE, "Gerd Gliederung");
+  await loginWithDepartment(page, "Gerd Gliederung");
   await cleanUp(page, prefix, "");
-  const net = await page.request.post("/api/netz/netze", {
-    headers,
-    data: { cidr: `${prefix}4.0/24`, name: "Clients" },
+  await postOwned(page, "/api/netz/netze", {
+    cidr: `${prefix}4.0/24`,
+    name: "Clients",
   });
-  expect(net.ok()).toBe(true);
-  const floor = await page.request.post("/api/netz/uebergeordnet", {
-    headers,
-    data: { cidr: `${prefix}4.0/22`, name: "Etage 1" },
+  await postOwned(page, "/api/netz/uebergeordnet", {
+    cidr: `${prefix}4.0/22`,
+    name: "Etage 1",
   });
-  expect(floor.ok()).toBe(true);
 
   await page.goto("/bestand/netz/netze");
   await page
@@ -207,6 +221,7 @@ test("Übergeordnete Netze: anlegen, freie Stelle füllen, zuklappen und lösche
   });
   await form.getByLabel(/^Netz/).fill(`${prefix}0.0/16`);
   await form.getByLabel(/^Name/).fill("Gebäude A");
+  await chooseDepartment(form, DEPARTMENT);
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   await form
@@ -229,6 +244,7 @@ test("Übergeordnete Netze: anlegen, freie Stelle füllen, zuklappen und lösche
   const create = page.getByRole("dialog", { name: "Netz anlegen" });
   await expect(create.getByLabel(/^Netz/)).toHaveValue(`${prefix}0.0/24`);
   await create.getByLabel("Größe").selectOption(`${prefix}0.0/23`);
+  // Die Abteilung kommt vom übergeordneten Netz
   await create.getByLabel(/^Name/).fill("Server");
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
@@ -278,7 +294,7 @@ test("VLANs: anlegen, am Netz wählen, mehrere ändern und löschen", async ({
   const prefix = `10.${second(testInfo) + 20}.`;
   const first = 2000 + second(testInfo) * 2;
   const numbers = [first, first + 1];
-  await loginAs(page, MANAGE, "Vera Vlan");
+  await loginWithDepartment(page, "Vera Vlan");
   await cleanUp(page, prefix, "");
   await cleanVlans(page, numbers);
 
@@ -289,13 +305,14 @@ test("VLANs: anlegen, am Netz wählen, mehrere ändern und löschen", async ({
   const form = page.getByRole("dialog", { name: "VLAN anlegen" });
   await form.getByLabel(/^Nummer/).fill(String(first));
   await form.getByLabel(/^Name/).fill("Telefone");
+  await chooseDepartment(form, DEPARTMENT);
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   await form
     .getByRole("button", { name: "Anlegen und nächstes eintragen" })
     .click();
   await expect(form.getByText(`${first} Telefone ist angelegt.`)).toBeVisible();
-  // Dieselbe Nummer gibt es überall schon: Der Server sagt, wo
+  // Die Abteilung ist noch gewählt. Dieselbe Nummer gibt es überall schon: Der Server sagt, wo
   await form.getByLabel(/^Nummer/).fill(String(first));
   await form.getByLabel(/^Name/).fill("Drucker");
   await form.getByRole("button", { name: "VLAN anlegen", exact: true }).click();
@@ -318,11 +335,11 @@ test("VLANs: anlegen, am Netz wählen, mehrere ändern und löschen", async ({
     await page.request.get("/api/netz/vlans")
   ).json()) as ListedVlans;
   const phones = vlans.find((entry) => entry.number === first)!;
-  const net = await page.request.post("/api/netz/netze", {
-    headers,
-    data: { cidr: `${prefix}0.0/24`, name: "Telefone", vlan_id: phones.id },
+  await postOwned(page, "/api/netz/netze", {
+    cidr: `${prefix}0.0/24`,
+    name: "Telefone",
+    vlan_id: phones.id,
   });
-  expect(net.ok()).toBe(true);
   await page.goto("/bestand/netz/netze");
   await page.getByLabel("Suchen").fill(`vlan ${first}`);
   await expect(page.getByRole("region", { name: "Netze" })).toContainText(
@@ -391,11 +408,10 @@ test("IP-Adressen: Liste einfügen, Bereich zuordnen, eigener Bereich ist pflegb
   await loginAs(page, MANAGE, "Nele Netz");
   await cleanUp(page, prefix, area);
   // Eingetragen, bevor es einen Bereich gibt
-  const early = await page.request.post("/api/netz/netze", {
-    headers,
-    data: { cidr: `${prefix}2.0/24`, name: "Vorher" },
+  await postOwned(page, "/api/netz/netze", {
+    cidr: `${prefix}2.0/24`,
+    name: "Vorher",
   });
-  expect(early.ok()).toBe(true);
   await page.goto("/bestand/netz/bereiche");
   await page.getByRole("button", { name: "Bereich anlegen" }).click();
   const areaForm = page.getByRole("dialog", { name: "Bereich anlegen" });
@@ -429,7 +445,11 @@ test("IP-Adressen: Liste einfügen, Bereich zuordnen, eigener Bereich ist pflegb
   const listed = (await (
     await page.request.get("/api/netz/bereiche")
   ).json()) as {
-    areas: { id: number; name: string; department: { name: string } | null }[];
+    areas: {
+      id: number;
+      name: string;
+      department: { id: number; name: string } | null;
+    }[];
   };
   const created = listed.areas.find((entry) => entry.name === area);
   expect(created?.department?.name).toBe(department);
@@ -449,9 +469,23 @@ test("IP-Adressen: Liste einfügen, Bereich zuordnen, eigener Bereich ist pflegb
   await expect(page.getByText(/1 Netz .*geändert/)).toBeVisible();
   const loose = await page.request.post("/api/netz/netze", {
     headers,
-    data: { cidr: `${prefix}3.0/24`, name: "Ohne Bereich" },
+    data: {
+      cidr: `${prefix}3.0/24`,
+      name: "Ohne Bereich",
+      department_id: created?.department?.id,
+    },
   });
   expect(loose.status()).toBe(422);
+  // Und auch nicht ohne Abteilung
+  const nobody = await page.request.post("/api/netz/netze", {
+    headers,
+    data: {
+      cidr: `${prefix}3.0/24`,
+      name: "Ohne Abteilung",
+      area_id: created?.id,
+    },
+  });
+  expect(nobody.status()).toBe(422);
 
   await page.goto("/bestand/netz/netze?auswahl=liste");
   const list = page.getByRole("dialog", {

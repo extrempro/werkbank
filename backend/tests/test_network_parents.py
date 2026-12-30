@@ -271,9 +271,9 @@ def test_site_department_and_excel(db: Session, client: TestClient) -> None:
     db.commit()
     login_as(client, EDITOR, oid="ipam-pflege")
     parent(client, "10.0.0.0/16", "=1+1", site_id=site.id, department_id=department.id)
-    parent(client, "10.1.0.0/16", "Leer")
-    inside = net(client, "10.0.0.0/24")
-    alone = net(client, "10.2.0.0/24")
+    parent(client, "10.1.0.0/16", "Leer", department_id=department.id)
+    inside = net(client, "10.0.0.0/24", department_id=department.id)
+    alone = net(client, "10.2.0.0/24", department_id=department.id)
     everything = send(client, "post", "/netze/export", {"ids": None})
     rows = sheet_rows(everything, 3)
     assert len(rows) == 3 and "=1+1" in rows[1] and NAME in rows[1]

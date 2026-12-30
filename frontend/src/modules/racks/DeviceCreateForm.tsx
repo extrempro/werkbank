@@ -44,15 +44,7 @@ import {
   useRackView,
   type Mount,
 } from "./MountFields";
-import {
-  heOf,
-  OwnerFields,
-  ownerIn,
-  ownerInput,
-  ownerOf,
-  deviceOwnerProblems,
-  TextField,
-} from "./parts";
+import { heOf, OwnerFields, ownerIn, ownerInput, ownerOf, ownerProblems, TextField } from "./parts";
 import { heText } from "./layout";
 
 /** Vorgewählter Platz aus der Rackansicht */
@@ -199,7 +191,7 @@ function LoadedForm({
       found.push({ id: "geraet-name", label: "Name", text: "Gib dem Gerät einen Namen." });
     }
     found.push(...roleProblems(role, catalog.roles));
-    found.push(...mountProblems(mount, free), ...deviceOwnerProblems(placed, data));
+    found.push(...mountProblems(mount, free), ...ownerProblems(placed, data));
     setProblems(found);
     if (found.length > 0) {
       return;
@@ -377,7 +369,6 @@ function LoadedForm({
         />
       )}
       <OwnerFields
-        device
         owner={placed}
         rights={data}
         problems={problems}

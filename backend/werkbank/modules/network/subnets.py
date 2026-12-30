@@ -100,6 +100,7 @@ from werkbank.modules.network.responsible import (
     check_department,
     clear_responsible,
     department_names,
+    require_department,
     responsible_cell,
     responsible_out,
     responsible_text,
@@ -1160,6 +1161,7 @@ def create_subnet(request: Request, body: SubnetIn, user: Reader, db: DbDep) -> 
     _check_range(access, network)
     dhcp = _check_dhcp(network, body.dhcp_from, body.dhcp_to)
     _no_overlap(net_index(db), network)
+    require_department(db, body.department_id)
     _check_placement(db, body)
     check_choice(db, body.vlan_id, body.site_id)
     row = _new_subnet(db, user, network, body.name, body.vlan_id, body, body.note, dhcp)
@@ -1200,6 +1202,15 @@ def _own_subnet(db: Session, user: CurrentUser, subnet_id: int) -> tuple[NetSubn
 def update_subnet(
     request: Request, subnet_id: ItemId, body: SubnetIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
+    _own_subnet(db, user, subnet_id)
+    require_department(db, body.department_id)
+    return change_subnet(request, subnet_id, body, user, db)
+
+
+def change_subnet(
+    request: Request, subnet_id: int, body: SubnetIn, user: CurrentUser, db: Session
+) -> dict[str, int]:
+    """Auch für den Import: Dort behalten vorhandene Netze ihre Abteilung, auch keine."""
     row, access = _own_subnet(db, user, subnet_id)
     if body.area_id is None or body.area_id != row.area_id:
         _check_area(access, body.area_id)
@@ -1776,6 +1787,7 @@ def _all_good(rows: list[ListRow]) -> None:
 def subnet_list_preview(body: SubnetListIn, user: Reader, db: DbDep) -> ListPreview:
     access = access_of(db, user)
     _check_area(access, body.area_id)
+    require_department(db, body.department_id)
     numbers = Numbers(db, user)
     out = _preview(subnet_rows(net_index(db), body.text, access, numbers, body.site_id))
     wanted = {row.vlan for row in out.rows if row.vlan is not None and row.problem is None}
@@ -1794,6 +1806,7 @@ def subnet_list_apply(
     numbers = Numbers(db, user)
     rows = subnet_rows(net_index(db), body.text, access, numbers, body.site_id)
     _all_good(rows)
+    require_department(db, body.department_id)
     _check_placement(db, body)
     lines = []
     for row in rows:
@@ -1946,6 +1959,7 @@ def firewall_apply(request: Request, body: FirewallIn, user: Reader, db: DbDep) 
     _check_area(access_of(db, user), body.area_id)
     known = _suggestions(db)
     index = net_index(db)
+    require_department(db, body.department_id)
     _check_placement(db, body)
     numbers = Numbers(db, user)
     lines = []
@@ -2150,9 +2164,9 @@ def _bulk_target(db: Session, access: NetAccess, body: SubnetBulk) -> str:
     if body.action == "standort" and body.value is not None:
         _check_placement(db, Placement(site_id=body.value))
         return _site_names(db)[body.value]
-    if body.action == "abteilung" and body.value is not None:
-        check_department(db, body.value)
-        return department_names(db)[body.value]
+    if body.action == "abteilung":
+        require_department(db, body.value)
+        return department_names(db).get(body.value or 0, "ohne")
     if body.action == "vlan" and body.value is not None:
         check_choice(db, body.value, None)
         return vlan_text(db.get_one(NetVlan, body.value))

@@ -11,6 +11,7 @@ import {
   post,
   type Named,
   postDevice,
+  postOwned,
 } from "./raeume";
 import { test } from "./shared";
 
@@ -66,7 +67,7 @@ async function smallNet(page: Page, tag: string): Promise<string> {
     data: { name: room.name, x: 10, y: 10, w: 30, h: 30, kind: "verteiler" },
   });
   expect(kind.ok()).toBe(true);
-  await post(page, "/api/racks/rack", {
+  await postOwned(page, "/api/racks/rack", {
     room_id: room.id,
     name: `R ${tag}`,
     units: 24,
@@ -173,7 +174,9 @@ test("Topologie: Netzplan und Liste", async ({ page }, testInfo) => {
   await node("fw").focus();
   await page.keyboard.press("Enter");
   const wall = page.getByRole("region", { name: `fw ${tag}` });
-  await expect(wall).toContainText("Angenommen, die Werkbank erkennt es hier nicht.");
+  await expect(wall).toContainText(
+    "Angenommen, die Werkbank erkennt es hier nicht.",
+  );
   await page.keyboard.press("Escape");
   await expect(wall).toHaveCount(0);
 
@@ -636,7 +639,9 @@ test("Topologie: VPN-Tunnel ansehen und Gegenseite zuordnen", async ({
   await expect(card).toContainText("über Internet, Tunnel vpn-b, dort vpn-a");
   // Beide Wege mit eigener Linie, in der Legende benannt
   await expect(page.getByText("VPN über Metro", { exact: true })).toBeVisible();
-  await expect(page.getByText("VPN über Internet", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("VPN über Internet", { exact: true }),
+  ).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 

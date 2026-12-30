@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { areaOptions, departmentNote, proposedArea, withDepartment, type OwnArea } from "./ownArea";
-import { placeIn, placeOf, type PlaceOptions } from "./PlaceFields";
+import { onlyDepartment, placeIn, placeOf, placeProblems, type PlaceOptions } from "./PlaceFields";
 
 const area = (id: number, member: boolean, department_id: number | null = null): OwnArea => ({
   id,
@@ -66,7 +66,7 @@ describe("Vorauswahl der Abteilung", () => {
     expect(placeIn(start, "2", options)).toMatchObject({ area: "2", department: "6" });
   });
 
-  it("lässt vorhandene Einträge, wie sie sind", () => {
+  it("schlägt vorhandenen ohne Abteilung die des Bereichs vor und lässt eine gewählte stehen", () => {
     const options: PlaceOptions = {
       ownAreas: choices.areas,
       departments,
@@ -74,9 +74,14 @@ describe("Vorauswahl der Abteilung", () => {
       withoutArea: false,
     };
     const entry = { area: { id: 1, name: "Bereich 1" }, site: null, responsible: null };
-    const place = placeOf(entry, options);
-    expect(place.department).toBe("");
-    expect(withDepartment({ ...place, area: "1" }, choices).department).toBe("");
+    expect(placeOf(entry, options).department).toBe("5");
+    const chosen = placeOf({ ...entry, responsible: onlyDepartment(departments[1]!) }, options);
+    expect(chosen.department).toBe(String(departments[1]!.id));
+    expect(placeIn(chosen, "1", options).department).toBe(chosen.department);
+    const missing = { ...placeOf(entry, options), department: "" };
+    expect(placeProblems(missing, options).map((found) => found.id)).toEqual(["netz-abteilung"]);
+    // Ohne Abteilungen in den Stammdaten gibt es nichts zu wählen
+    expect(placeProblems(missing, { ...options, departments: [] })).toEqual([]);
     expect(placeOf(null, { ...options, ownAreas: [area(1, true, 5)] })).toMatchObject({
       area: "1",
       department: "5",

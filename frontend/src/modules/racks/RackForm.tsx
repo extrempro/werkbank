@@ -17,6 +17,7 @@ import {
   type Rights,
   type TechRoom,
 } from "./api";
+import { keptOf, type Chosen } from "../network/ownArea";
 import {
   countOf,
   NoteField,
@@ -35,6 +36,7 @@ export function RackForm({
   rights,
   room: preset = null,
   notice = null,
+  kept = null,
   onSaved,
   onCancel,
   onDelete,
@@ -45,8 +47,10 @@ export function RackForm({
   /** Raum, in dem das neue Rack stehen soll */
   room?: number | null;
   notice?: string | null;
+  /** Bereich und Abteilung des eben angelegten Eintrags */
+  kept?: Chosen | null;
   /** next: Die Maske bleibt für das nächste Rack offen. */
-  onSaved: (saved: { id: number; name: string; room: number }, next: boolean) => void;
+  onSaved: (saved: { id: number; name: string; room: number }, next: boolean, kept: Chosen) => void;
   onCancel: () => void;
   onDelete?: () => void;
 }) {
@@ -58,7 +62,7 @@ export function RackForm({
   const [suggested, setSuggested] = useState("");
   const [units, setUnits] = useState(String(rack?.units ?? 42));
   const [note, setNote] = useState(rack?.note ?? "");
-  const [owner, setOwner] = useState(() => ownerOf(rack, rights));
+  const [owner, setOwner] = useState(() => ({ ...ownerOf(rack, rights), ...kept }));
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -129,7 +133,7 @@ export function RackForm({
     (rack ? updateRack(rack.id, input) : createRack(input)).then(
       ({ id }) => {
         setLeaveGuard(null);
-        onSaved({ id, name: input.name, room: input.room_id }, next);
+        onSaved({ id, name: input.name, room: input.room_id }, next, keptOf(owner));
       },
       (problem: unknown) => {
         setFailure(errorText(problem, "Das Rack ließ sich nicht speichern."));
