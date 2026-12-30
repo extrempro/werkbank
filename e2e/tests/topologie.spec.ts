@@ -107,14 +107,31 @@ test("Topologie: Netzplan und Liste", async ({ page }, testInfo) => {
   await page.getByLabel("Gerät oder Raum suchen").fill(`sw-1 ${tag}`);
   await page.getByRole("option", { name: new RegExp(`^sw-1 ${tag}`) }).click();
   const card = page.getByRole("region", { name: `sw-1 ${tag}` });
-  await expect(card).toContainText(
-    `sw-1 ${tag} hängt an fw ${tag} (Anschluss 1, dort 1).`,
-  );
-  await expect(card).toContainText("ist 1 weiteres Gerät ohne Netz");
+  await expect(card).toContainText("Anschluss 1, dort 1");
+  await expect(card).toContainText("1 Gerät ohne Netz");
   await expect(node("sw-1")).toHaveAttribute("aria-pressed", "true");
   await expect(node("sw-1")).toBeInViewport();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
+
+  // Reiter der Karte: jeder ohne Verstoß, der Nachbar ist ein Klick entfernt
+  await card.getByRole("tab", { name: "Gerät" }).click();
+  await expect(card.getByRole("tabpanel")).toContainText("Netzplan switch");
+  await expect(card.getByRole("tabpanel")).toContainText("von 4 belegt");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await card.getByRole("tab", { name: "Leitungen (2)" }).click();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await card.getByRole("button", { name: `sw-2 ${tag}` }).click();
+  await expect(
+    page.getByRole("tab", { name: "Leitungen (1)" }),
+  ).toHaveAttribute("aria-selected", "true");
+  await page
+    .getByRole("region", { name: `sw-2 ${tag}` })
+    .getByRole("button", { name: `sw-1 ${tag}` })
+    .click();
+  await card.getByRole("tab", { name: "Überblick" }).click();
 
   // Mit der Tastatur verschieben; der Platz gilt für alle, also auch nach dem Leeren des Browsers
   const place = () => node("sw-1").getAttribute("transform");
@@ -154,7 +171,7 @@ test("Topologie: Netzplan und Liste", async ({ page }, testInfo) => {
   await node("fw").focus();
   await page.keyboard.press("Enter");
   const wall = page.getByRole("region", { name: `fw ${tag}` });
-  await expect(wall).toContainText("nimmt die Werkbank an");
+  await expect(wall).toContainText("Internet (angenommen");
   await page.keyboard.press("Escape");
   await expect(wall).toHaveCount(0);
 
@@ -164,7 +181,7 @@ test("Topologie: Netzplan und Liste", async ({ page }, testInfo) => {
   await expect(space.locator("canvas")).toBeVisible();
   await page.getByLabel("Gerät oder Raum suchen").fill(`sw-1 ${tag}`);
   await page.getByRole("option", { name: new RegExp(`^sw-1 ${tag}`) }).click();
-  await expect(card).toContainText("ist 1 weiteres Gerät ohne Netz");
+  await expect(card).toContainText("1 Gerät ohne Netz");
   const sign = page.locator('.topo-sign[data-ton="wahl"]');
   await expect(sign).toBeVisible();
   const [still, turned] = [
@@ -192,7 +209,7 @@ test("Topologie: Netzplan und Liste", async ({ page }, testInfo) => {
   expect((await download).suggestedFilename()).toMatch(/\.xlsx$/);
   await page.getByRole("button", { name: `sw-2 ${tag}`, exact: true }).click();
   const sheet = page.getByRole("dialog", { name: `sw-2 ${tag}` });
-  await expect(sheet).toContainText("Einen zweiten Weg gibt es nicht.");
+  await expect(sheet).toContainText("Kein zweiter Weg");
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   await sheet.getByRole("button", { name: "Im Netzplan zeigen" }).click();
@@ -599,6 +616,7 @@ test("Topologie: VPN-Tunnel ansehen und Gegenseite zuordnen", async ({
   await page.getByLabel("Gerät oder Raum suchen").fill(`fw ${tag}`);
   await page.getByRole("option", { name: new RegExp(`^fw ${tag}`) }).click();
   const card = page.getByRole("region", { name: `fw ${tag}`, exact: true });
+  await card.getByRole("tab", { name: "VPN (1)" }).click();
   await expect(card).toContainText("Tunnel vpn-b, dort vpn-a");
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
@@ -679,14 +697,17 @@ test("Topologie: HA-Verbund und Ausfall eines Raums", async ({
   await page.getByRole("option", { name: new RegExp(`^fw-b ${tag}`) }).click();
   const card = page.getByRole("region", { name: `fw-b ${tag}`, exact: true });
   await expect(card).toContainText("Firewall im HA-Verbund");
-  await expect(card).toContainText(`Fällt nur fw-b ${tag} aus, geht es über`);
+  await expect(card).toContainText(`Nur fw-b ${tag}`);
+  await expect(card).toContainText(`fw ${tag} übernimmt`);
   await expect(card).toContainText("ist keine Leitung bekannt");
   await expect(page.locator(".topo-ha-sign")).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 
   // Vom Gerät zu seinem Raum, dort steht, wer weiterläuft
-  await card.getByRole("button", { name: "Ausfall des Raums zeigen" }).click();
+  await card
+    .getByRole("button", { name: "Ausfall von Technik B zeigen" })
+    .click();
   const outage = page.getByRole("region", { name: "Technik B" });
   await expect(outage).toContainText("aus dem HA-Verbund steht in");
   await expectNoA11yViolations(page);
