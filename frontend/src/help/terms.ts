@@ -575,7 +575,7 @@ export const HELP = {
   },
   "racks.kassette": {
     term: "Kassette",
-    text: "Eine Kassette ist ein Patchkabel, das sich im Rahmen aufrollt. Ihre Nummer behält sie, auch wenn du sie trennst oder umsteckst.",
+    text: "Eine Kassette ist ein Patchkabel, das sich im Rahmen aufrollt. Die Nummer bleibt gleich, auch wenn du sie trennst oder umsteckst.",
     topic: ["it-bestand", "rack-kassetten"],
   },
   "racks.stromweg": {
@@ -1633,6 +1633,7 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
     ["it-bestand", "gefundene-geraete"],
     ["it-bestand", "rack-geraet-pflegen"],
     ["it-bestand", "rack-kabel"],
+    ["it-bestand", "rack-kassetten"],
   ],
   "/bestand/racks/geraete/gefunden": [["it-bestand", "gefundene-geraete"]],
   "/bestand/racks/kabel": [["it-bestand", "rack-kabel"]],

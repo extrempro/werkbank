@@ -35503,14 +35503,31 @@ body:has(.port-sheet) .feedback-region {
   --kabelfarbe: #9b5de5;
 }
 
+.cassette-rail {
+  container-type: inline-size;
+}
+
 .cassette-front {
   display: grid;
-  grid-template-columns: repeat(24, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: var(--abstand-1);
   margin: var(--abstand-3) 0;
   padding: var(--abstand-2);
   border-radius: 8px;
   background: #23272e;
+}
+
+/* In einer Reihe wie am Gerät, solange jeder Platz mindestens 24 px breit bleibt */
+@container (min-width: 360px) {
+  .cassette-front {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 700px) {
+  .cassette-front {
+    grid-template-columns: repeat(24, minmax(0, 1fr));
+  }
 }
 
 .cassette-slot {
@@ -35631,10 +35648,6 @@ body:has(.port-sheet) .feedback-region {
 }
 
 @media (max-width: 760px) {
-  .cassette-front {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-  }
-
   .cassette-choice .cassette-slot {
     height: 52px;
   }

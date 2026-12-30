@@ -4,6 +4,9 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 30.12.2026 | Eine Kassette ist das Patchkabel selbst, kein Halt im Weg: Der Kassettenrahmen hat keine Anschlüsse, die Kassette verweist auf höchstens ein Kabel (0.438) | Als Patchfeld angelegt entstünden je Strecke zwei Kabel mit zwei Nummern, obwohl nur eins im Rack steckt |
+| 30.12.2026 | Bei Kabeln aus einer Kassette gehört die Nummer zur Kassette und bleibt nach dem Trennen, anders als bei losen Kabeln (0.438) | Das Etikett klebt auf der Kassette, und sie wird immer wieder benutzt. Erst eine neue Kassette am selben Platz bekommt eine neue Nummer |
+| 30.12.2026 | Reicht eine Kassette nicht, warnt die Oberfläche nur (0.438) | Die Werkbank kennt nur Höheneinheiten, nicht den echten Weg. Wer davorsteht, weiß es besser |
 | 30.12.2026 | Worüber ein VPN-Tunnel läuft, leitet der Netzplan bei jedem Aufruf aus der Gegenadresse ab; gespeichert ist nur, was jemand von Hand festlegt (0.434) | Ändert sich die Konfiguration, stimmt der Plan ohne Zutun. Eine Liste privater Netze statt „nicht global“: Dokumentations- und Sondernetze gelten sonst als eigene Leitung |
 | 30.12.2026 | Gebäude im Netzplan ist der Standort; eine eigene Ebene darüber oder darunter gibt es nicht (0.434) | So nennt es auch die 3D-Ansicht. Abschnitte und Räume bleiben, wo sie in den Standorten gepflegt sind |
 | 30.12.2026 | Klick auf einen Anschluss öffnet eine Blase daneben statt des Kastens unter den Anschlüssen (0.433) | Die Seite sprang bei jedem Klick nach unten und der Anschluss war nicht mehr zu sehen. Eine Spalte daneben hätte den Kacheln dauerhaft Platz genommen |

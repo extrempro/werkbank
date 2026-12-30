@@ -374,7 +374,7 @@ def test_rights(net: Frame) -> None:
     ]
     choose = f"/kassetten/{cassette}/anschluesse"
     net.login(READER, "kassette-lesen")
-    assert not net.view()["can_edit"]
+    assert not net.view()["can_edit"] and not net.view()["can_connect"]
     for method, where, body in reads:
         net.send(method, where, body)
     for method, where, body in [*writes, ("get", choose, None)]:
@@ -383,7 +383,7 @@ def test_rights(net: Frame) -> None:
     for method, where, body in [*writes, *reads, ("get", choose, None)]:
         net.send(method, where, body, 403)
     net.login(EDITOR, "kassette-pflege")
-    assert net.view()["can_edit"]
+    assert net.view()["can_edit"] and net.view()["can_connect"]
     net.send("post", f"/kassetten/{cassette}/tausch")
 
 
@@ -402,6 +402,7 @@ def test_areas(net: Frame) -> None:
     net.login(READER, "rack-a")
     # Fremder Rahmen: stecken geht mit einem eigenen Ende, ändern nicht
     net.insert([5], 403)
+    assert not net.view()["can_edit"] and net.view()["can_connect"]
     net.send("post", f"/kassetten/{cassette}/tausch", None, 403)
     cable = net.pull(1, 1)["id"]
     first = net.send("get", f"/kassetten/{net.slot(3)['id']}/anschluesse")

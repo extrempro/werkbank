@@ -40,6 +40,30 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.438.0",
+    date: "2026-12-30",
+    summary: "Kassettenrahmen mit Patchkabeln zum Herausziehen lassen sich im Rack abbilden.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neue Art „Kassettenrahmen“: 1 HE mit 24 Plätzen. Jede Kassette ist ein Patchkabel mit fester Nummer, Länge und Farbe. Die Nummer bleibt, auch wenn du sie trennst oder umsteckst.",
+          "Beim Verbinden schlägt die Werkbank die nächste freie Kassette im selben Rack vor, die weit genug reicht. Ein loses Patchkabel geht weiterhin.",
+          "Klick auf eine Kassette: Du siehst beide Enden und kannst sie verbinden, trennen, tauschen oder als defekt melden.",
+          "Kabel, die schon eingetragen sind, ordnest du ihren Kassetten zu. Die Verbindungen bleiben.",
+          "Im Rack laufen diese Kabel in den Darstellungen „Kabel“ und „3D“ durch ihre Kassette.",
+        ],
+        images: [
+          {
+            file: "0.438.0-kassettenrahmen.webp",
+            alt: "Seite eines Kassettenrahmens: 24 Plätze nebeneinander, an Kassette 5 eine Blase mit beiden Enden und den Aktionen",
+            caption: "Ein Klick auf eine Kassette zeigt, wo sie steckt.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.435.0",
     date: "2026-12-30",
     summary: "Geräte baust du mit wenigen Klicks ins Rack ein.",
