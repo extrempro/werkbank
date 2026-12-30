@@ -262,6 +262,11 @@ test("Topologie in 3D: Gebäude und Abschnitt hervorheben", async ({
   const signs = page.locator('.topo-sign[data-art="gebaeude"]');
   await expect(signs.filter({ hasText: "Hauptgebäude" })).toBeVisible();
   await expect(signs.filter({ hasText: "Werkstatt" })).toBeVisible();
+  // In der Übersicht verdecken keine Raumnamen die Geräte
+  const rooms = page.locator('.topo-sign[data-art="raum"]');
+  const seen = rooms.filter({ visible: true });
+  await expect(rooms).toHaveCount(3);
+  await expect(seen).toHaveCount(0);
   await expectNoA11yViolations(page);
 
   // Nach Gebäuden geordnet; das andere Gebäude bleibt mit Namen stehen, aber blass
@@ -278,8 +283,11 @@ test("Topologie in 3D: Gebäude und Abschnitt hervorheben", async ({
   );
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
+  await spot.selectOption({ label: "B" });
+  await expect(seen).toHaveCount(1);
   await page.getByRole("button", { name: "Alles zeigen" }).click();
   await expect(spot).toHaveValue("");
+  await expect(seen).toHaveCount(0);
   await expect(faint).not.toHaveAttribute("data-ton", "blass");
 
   await cleanUp(page, tag);

@@ -32,10 +32,13 @@ function hitText({ unit, room, zone, site }: NetHit, space: NetSpace): string {
   if (found) {
     return `${found.name}: ${counted(found.units.length, "Gerät", "Geräte")}`;
   }
-  const place =
-    space.zones.find(({ key }) => key === zone)?.title ??
-    space.sites.find(({ key }) => key === site)?.name;
-  return place ? `${place} hervorheben` : "";
+  const place = space.sites.find(({ key }) => key === site);
+  if (place) {
+    const parts = place.zones.length > 1 ? [`${place.zones.length} Abschnitte`] : [];
+    return `${[place.name, ...parts].join(", ")}, ${counted(place.units, "Gerät", "Geräte")}`;
+  }
+  const part = space.zones.find(({ key }) => key === zone);
+  return part ? `${part.title} hervorheben` : "";
 }
 
 function Legend({ net, space }: { net: Net; space: NetSpace }) {

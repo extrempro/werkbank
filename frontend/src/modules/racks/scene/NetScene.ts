@@ -15,7 +15,7 @@ import {
   type BufferGeometry,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { counted, type NetUnit } from "../topology";
+import type { NetUnit } from "../topology";
 import { shortName } from "../topologyLayout";
 import type { Marks, Tone } from "../topologyMarks";
 import {
@@ -367,19 +367,13 @@ export class NetScene extends BaseScene {
   }
 
   private baseOf(site: Site3, { storey }: NetSpace, theme: Theme): Base {
-    const { key, x, y, z, w, d, zones, units } = site;
+    const { key, x, y, z, w, d, zones } = site;
     const size = [w, SLAB, d] as const;
     const at = new Vector3(x, y - SLAB / 2, z);
-    this.sign(
-      "gebaeude",
-      site.name,
-      new Vector3(x, y - SLAB / 2, z + d / 2),
-      { hit: { site: key }, site: key },
-      [
-        ...(zones.length > 1 ? [`${zones.length} Abschnitte`] : []),
-        counted(units, "Gerät", "Geräte"),
-      ].join(", "),
-    );
+    this.sign("gebaeude", site.name, new Vector3(x, y - SLAB / 2, z + d / 2), {
+      hit: { site: key },
+      site: key,
+    });
     const [first] = zones;
     for (const { level, name } of first ? site.levels : []) {
       const beside = first!.x - first!.w / 2 - 0.9;
@@ -506,14 +500,20 @@ export class NetScene extends BaseScene {
     {
       space,
       open,
+      selected,
       room,
       level,
       zone,
       site,
-    }: Pick<NetState, "space" | "open" | "room" | "level" | "zone" | "site">,
+    }: Pick<NetState, "space" | "open" | "selected" | "room" | "level" | "zone" | "site">,
     shown: ReadonlyMap<string, Tone | "leer">,
   ) {
     const home = homeOf(space, zone, site);
+    // In der Übersicht verdeckten die Namen der Räume Geräte und Leitungen
+    const near =
+      zone !== null ||
+      level !== null ||
+      space.sites.some(({ key, zones }) => key === site && zones.length === 1);
     const todo = new Set(
       space.rooms
         .filter(({ units }) => units.some(({ unit }) => open.has(unit.id)))
@@ -524,7 +524,9 @@ export class NetScene extends BaseScene {
       if (hit.room !== undefined) {
         const look = shown.get(hit.room);
         const chosen = hit.room === room;
-        sign.hidden = look === "leer";
+        // Beim gewählten Gerät ist nur hell, was an seinem Weg liegt oder mit ihm ausfällt
+        const told = look === "aus" || (look === "" && (near || selected !== null));
+        sign.hidden = look === "leer" || !(chosen || told);
         // Das Schild des gewählten Raums geht allen vor
         sign.rank = chosen ? -1 : 3;
         element.dataset.ton = chosen ? "wahl" : (look ?? "");
@@ -572,7 +574,11 @@ export class NetScene extends BaseScene {
       mesh.visible = edge.visible = visible;
       mesh.material.color.set(lost ? tone.lost : tone.glass);
       mesh.material.opacity = entry.key === room ? 0.03 : alive ? 0.16 : 0.05;
-      edge.material.color.set(lost ? tone.lost : entry.key === room ? tone.chosen : tone.edge);
+      // Punkte zu klären zeigt der Rand, auch wenn der Name des Raums fehlt
+      const todo = alive && entry.units.some(({ unit }) => open.has(unit.id));
+      edge.material.color.set(
+        lost ? tone.lost : entry.key === room ? tone.chosen : todo ? tone.wrong : tone.edge,
+      );
       edge.material.opacity = alive ? 0.9 : 0.25;
       shown.set(entry.key, visible ? (lost ? "aus" : alive ? "" : "blass") : "leer");
     }
@@ -633,7 +639,7 @@ export class NetScene extends BaseScene {
       mesh.material.depthTest = best !== "weg";
       mesh.renderOrder = best === "weg" ? 6 : best === "aus" ? 5 : 0;
     }
-    this.markSigns({ space, open, room, level, zone, site }, shown);
+    this.markSigns({ space, open, selected, room, level, zone, site }, shown);
     this.dirty = true;
   }
 
@@ -661,7 +667,8 @@ export class NetScene extends BaseScene {
           : art === "etage"
             ? Math.max(4, middle - w)
             : middle - w / 2;
-        const top = ((1 - y) / 2) * height - h / 2;
+        // Der Name eines Gebäudes steht unter der Kante seiner Platte, nicht darauf
+        const top = ((1 - y) / 2) * height - h / 2 + (art === "gebaeude" ? 0.95 * h : 0);
         const own = { left, top, right: left + w, bottom: 0 };
         // Statt zu fehlen, weichen Gebäude abwechselnd nach unten und oben aus, Abschnitte nach oben
         const shifts = art === "gebaeude" ? AROUND : art === "ort" ? [0, -0.6, -1.2, -1.8] : [0];
