@@ -55,12 +55,12 @@ export const RELEASES: readonly Release[] = [
         images: [
           {
             file: "0.434.0-netzplan-vorher.webp",
-            alt: "Bisher: Zwei große Abschnitte mit viel leerer Fläche, ohne Rahmen um das Gebäude, eine VPN-Linie je Standort",
+            alt: "Bisher: Abschnitte ohne Rahmen um das Gebäude und nur eine VPN-Linie je Standort",
             label: "Vorher",
           },
           {
             file: "0.434.0-netzplan-nachher.webp",
-            alt: "Neu: Ein Rahmen mit Namen um jedes Gebäude, kleinere Abschnitte und zwei VPN-Linien je Standort",
+            alt: "Neu: Ein Rahmen mit Namen um jedes Gebäude, knappere Abschnitte und zwei VPN-Linien je Standort",
             label: "Nachher",
           },
         ],
