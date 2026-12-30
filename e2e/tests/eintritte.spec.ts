@@ -118,11 +118,7 @@ test("Aufgabe abhaken, ergänzen und absagen", async ({ page }) => {
 });
 
 test("Arbeitsplatz gleich aus der Aufgabe anlegen", async ({ page }) => {
-  await loginAs(
-    page,
-    [...EDITOR, "Standorte.Admin"],
-    "Bernd Bestand",
-  );
+  await loginAs(page, [...EDITOR, "Standorte.Admin"], "Bernd Bestand");
   const last = unique("Platz");
   const room = `Büro ${last}`;
   await ownRoom(page, last, [room]);
