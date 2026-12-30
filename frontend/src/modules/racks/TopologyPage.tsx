@@ -526,7 +526,7 @@ export function TopologyPage() {
           onClose={() => setTunnels(null)}
           onDone={() => {
             setTunnels(null);
-            setMessage({ kind: "status", text: "Die Gegenseiten sind gespeichert." });
+            setMessage({ kind: "status", text: "Die Angaben zu den Tunneln sind gespeichert." });
             reload();
           }}
         />

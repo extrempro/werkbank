@@ -18,7 +18,8 @@ from werkbank.core.models import AuditLog
 from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring.fortigate.models import FgDevice, FgSnapshot
 from werkbank.modules.racks.models import RackDevice
-from werkbank.modules.racks.tunnels import ANY, Gate, match
+from werkbank.modules.racks.neighbor_models import RackTunnelWay
+from werkbank.modules.racks.tunnels import ANY, Gate, Tunnels, match, way_to
 
 TUNNEL = "/topologie/tunnel"
 HQ, SITE = "198.51.100.1", "198.51.100.2"
@@ -66,6 +67,69 @@ def test_many_dial_in_tunnels_stay_cheap() -> None:
     started = time.monotonic()
     assert not any(unit for _, unit in found(many, gate(2, SITE)))
     assert time.monotonic() - started < 5
+
+
+def test_address_tells_the_way() -> None:
+    assert {way_to(ip) for ip in ("10.1.2.3", "172.31.0.1", "192.168.1.1", "100.64.0.1")} == {
+        "eigen"
+    }
+    assert {way_to(ip) for ip in (HQ, "172.32.0.1", "100.128.0.1")} == {"internet"}
+    assert {way_to(text) for text in (*ANY, "kaputt", "10.0.0.0/8")} == {""}
+
+
+def two_ways(*tunnels: dict[str, Any]) -> Gate:
+    """Außenstandort mit Internet an wan1 und eigener Leitung an wan2"""
+    own = [("wan1", SITE), ("wan2", "10.0.0.2")]
+    return Gate(2, "fg-2", [2], own, list(tunnels))
+
+
+def test_two_ways_to_the_same_site() -> None:
+    hq = Gate(
+        1,
+        "fg-1",
+        [1],
+        [("wan1", HQ), ("wan2", "10.0.0.1")],
+        [tunnel("inet"), tunnel("metro", interface="wan2")],
+        {"wan2": "Metro"},
+    )
+    site = two_ways(tunnel("hq-inet", HQ), tunnel("hq-metro", "10.0.0.1", "wan2"))
+    rows = match([hq, site])
+    # Auch die Einwahl über das zweite Interface findet ihre Gegenseite
+    assert [(row.name, row.unit, row.way) for row in rows] == [
+        ("inet", 2, "internet"),
+        ("metro", 2, "eigen"),
+        ("hq-inet", 1, "internet"),
+        ("hq-metro", 1, "eigen"),
+    ]
+    assert [row.partner.name if row.partner else "" for row in rows] == [
+        "hq-inet",
+        "hq-metro",
+        "inet",
+        "metro",
+    ]
+    links = Tunnels(rows).links()
+    assert [(link.way, link.way_name, link.names_a, link.names_b) for link in links] == [
+        ("eigen", "Metro", ["metro"], ["hq-metro"]),
+        ("internet", "", ["inet"], ["hq-inet"]),
+    ]
+
+
+def test_alias_never_contradicts_the_way() -> None:
+    hq = Gate(1, "fg-1", [1], [("wan2", "10.0.0.1")], [], {"wan2": "Internet Backup"})
+    hq.tunnels.append(tunnel("metro", "10.0.0.2", "wan2"))
+    (row, _) = match([hq, two_ways(tunnel("hq", "10.0.0.1", "wan2"))])
+    assert (row.way, row.way_name) == ("eigen", "")
+
+
+def test_unknown_way_joins_the_only_known_one() -> None:
+    # Hinter einer privaten Adresse kann auch ein Router ins Internet stehen
+    hq = Gate(1, "fg-1", [1], [("wan1", "10.0.0.1")], [tunnel("dyn")])
+    (dyn, _) = rows = match([hq, two_ways(tunnel("hq", HQ))])
+    assert dyn.way == ""
+    for row, unit_id in zip(rows, (2, 1), strict=True):
+        row.unit = unit_id
+    (link,) = Tunnels(rows).links()
+    assert link.way == "internet" and link.names_a == ["dyn"]
 
 
 # --- mit Datenbank --------------------------------------------------------------------------
@@ -253,4 +317,80 @@ def test_fortigate_deleted_while_saving(net: World, sites: dict[str, int]) -> No
 def test_export_names_the_other_side(net: World, sites: dict[str, int]) -> None:
     rows = sheet_rows(net.send("post", "/topologie/export", {}))
     cells = {row[0]: row[-1] for row in rows}
-    assert rows[0][-1] == "VPN zu" and cells["FW-1"] == "FW-2 (Tunnel aussen)"
+    assert rows[0][-1] == "VPN zu" and cells["FW-1"] == "FW-2 (über Internet, Tunnel aussen)"
+
+
+WAY = TUNNEL + "/weg"
+
+
+@pytest.mark.db
+def test_choose_the_way(net: World, sites: dict[str, int]) -> None:
+    def ways() -> dict[str, tuple[str, str]]:
+        return {row["name"]: (row["way"], row["seen_way"]) for row in net.send("get", TUNNEL)}
+
+    assert [link["way"] for link in plan(net)["tunnels"]] == ["internet"]
+    base = {"gate_id": sites["hq"], "tunnel": "aussen"}
+    net.send("put", WAY, {**base, "way": "eigen"})
+    # Es ist derselbe Tunnel: Das andere Ende zieht mit, im Plan bleibt es eine Linie
+    assert ways()["aussen"] == ways()["hq"] == ("eigen", "internet")
+    assert [link["way"] for link in plan(net)["tunnels"]] == ["eigen"]
+    assert {row["name"] for row in net.send("get", TUNNEL) if row["way_by"]} == {"aussen", "hq"}
+    # Vom anderen Ende aus geändert, ersetzt es das erste
+    net.send("put", WAY, {"gate_id": sites["site"], "tunnel": "hq", "way": "internet"})
+    assert ways()["aussen"] == ("internet", "internet")
+    assert net.db.scalar(select(func.count()).select_from(RackTunnelWay)) == 1
+    net.send("put", WAY, {**base, "way": ""})
+    assert net.db.scalar(select(func.count()).select_from(RackTunnelWay)) == 0
+    entries = net.db.scalars(
+        select(AuditLog).where(AuditLog.action == "netzplan.tunnel_weg").order_by(AuditLog.id)
+    ).all()[-3:]
+    assert [entry.details and entry.details["weg"] for entry in entries] == [
+        "eigen",
+        "internet",
+        "nach_adresse",
+    ]
+    assert "aussen" not in str([entry.details for entry in entries])
+    # Ohne Änderung kein Eintrag
+    net.send("put", WAY, {**base, "way": ""})
+    assert net.db.scalar(select(func.max(AuditLog.id))) == entries[-1].id
+    net.send("put", WAY, {**base, "way": "funk"}, 422)
+    net.send("put", WAY, {**base, "tunnel": "nie", "way": "eigen"}, 404)
+
+
+@pytest.mark.db
+def test_way_of_assigned_tunnels_counts_for_both_ends(net: World, sites: dict[str, int]) -> None:
+    wall(net, "FW-3", 14, "FG-3")
+    # Hinter NAT: Die eingetragene Adresse hat keine Firewall
+    third = fortigate(
+        net, "fg-nat", {"serial": "FG-3"}, "10.9.9.9", tunnel("zurueck", "192.0.2.88")
+    )
+    units = {name: unit(plan(net), name)["id"] for name in ("FW-1", "FW-3")}
+    dyn = {"gate_id": sites["hq"], "tunnel": "dyn"}
+    back = {"gate_id": third, "tunnel": "zurueck"}
+    net.send("put", TUNNEL, {**dyn, "state": "zugeordnet", "peer_id": units["FW-3"]})
+    net.send("put", TUNNEL, {**back, "state": "zugeordnet", "peer_id": units["FW-1"]})
+    net.send("put", WAY, {**dyn, "way": "eigen"})
+    rows = {row["name"]: row["way"] for row in net.send("get", TUNNEL)}
+    assert rows["dyn"] == rows["zurueck"] == "eigen"
+    links = [link for link in plan(net)["tunnels"] if units["FW-3"] in (link["a"], link["b"])]
+    assert [link["way"] for link in links] == ["eigen"]
+    # Gehört ein Ende nicht mehr dazu, bleibt das andere für sich
+    net.send("put", TUNNEL, {**dyn, "state": "fremd"})
+    net.send("put", WAY, {**dyn, "way": "internet"})
+    rows = {row["name"]: row["way_by"] for row in net.send("get", TUNNEL)}
+    assert rows["dyn"] and not rows["zurueck"]
+
+
+@pytest.mark.db
+def test_who_chooses_the_way(net: World, sites: dict[str, int]) -> None:
+    body = {"gate_id": sites["hq"], "tunnel": "aussen", "way": "eigen"}
+    net.login([role for role in ALL if not role.startswith("FortiGate")], "weg-ohne-fortigate")
+    net.send("put", WAY, body, 403)
+    net.login([*READER, "FortiGate.Reader"], "weg-liest-nur")
+    net.send("put", WAY, body, 403)
+    _, b = net.areas()
+    net.db.execute(update(RackDevice).values(area_id=b))
+    net.db.commit()
+    net.login([*READER, "FortiGate.Reader"], "rack-a")
+    net.send("put", WAY, body, 403)
+    assert net.db.scalar(select(func.count()).select_from(RackTunnelWay)) == 0

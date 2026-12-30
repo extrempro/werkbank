@@ -201,6 +201,6 @@ export function haNet(apart: boolean, active = true): Topology {
       ...(apart ? [{ id: 2, lost: [4], parts: [] }] : []),
       { id: 3, lost: [], parts: [] },
     ],
-    tunnels: [{ a: 1, b: 5, names_a: ["fern"], names_b: ["hq"] }],
+    tunnels: [{ a: 1, b: 5, names_a: ["fern"], names_b: ["hq"], way: "", way_name: "" }],
   };
 }

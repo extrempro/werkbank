@@ -281,9 +281,10 @@ export function TopologyList({
             ) : (
               <>
                 {unit.depth === null ? "keine Leitung bekannt" : "oben im Plan"}
-                {net.tunnels(unit).map(({ other, name }) => (
-                  <div key={other.id} className="cell-sub">
+                {net.tunnels(unit).map(({ other, name, way, kind }) => (
+                  <div key={`${other.id}-${kind}`} className="cell-sub">
                     VPN zu {name}
+                    {way && `, über ${way}`}
                   </div>
                 ))}
               </>

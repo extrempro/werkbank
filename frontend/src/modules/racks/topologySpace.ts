@@ -458,11 +458,14 @@ function outsideOf(net: Net, units: ReadonlyMap<number, Unit3>, sites: readonly 
     rooms: [spot.room],
     gate: spot.unit,
   }));
+  // Zwei Wege zwischen denselben Firewalls liegen hier übereinander, also genügt eine Linie
+  const drawn = new Set<string>();
   for (const tunnel of net.data.tunnels) {
     const [a, b] = [units.get(tunnel.a), units.get(tunnel.b)];
-    if (a && b) {
+    const key = `vpn-${tunnel.a}-${tunnel.b}`;
+    if (a && b && !drawn.has(key)) {
+      drawn.add(key);
       const route = between(a, b, 0.7);
-      const key = `vpn-${tunnel.a}-${tunnel.b}`;
       ways.push({ ...base, key, route, dashes: dashesOf(route), rooms: [a.room, b.room], tunnel });
     }
   }

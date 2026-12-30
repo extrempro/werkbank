@@ -574,13 +574,20 @@ test("Topologie: VPN-Tunnel ansehen und Gegenseite zuordnen", async ({
       },
     ];
     const tunnels = [
-      { a: wall, b: 987654, names_a: ["vpn-b"], names_b: ["vpn-a"] },
+      ...(["eigen", "internet"] as const).map((way) => ({
+        a: wall,
+        b: 987654,
+        names_a: [way === "eigen" ? "metro-b" : "vpn-b"],
+        names_b: ["vpn-a"],
+        way,
+        way_name: way === "eigen" ? "Metro" : "",
+      })),
     ];
     await route.fulfill({
       json: { ...data, units, tunnels, tunnels_open: sent.length ? 0 : 1 },
     });
   });
-  await page.route("**/api/racks/topologie/tunnel", async (route) => {
+  await page.route("**/api/racks/topologie/tunnel{,/weg}", async (route) => {
     if (route.request().method() === "PUT") {
       sent.push(route.request().postDataJSON());
       await route.fulfill({ json: { ok: true } });
@@ -597,6 +604,12 @@ test("Topologie: VPN-Tunnel ansehen und Gegenseite zuordnen", async ({
       by_oid: null,
       at: null,
       can_edit: true,
+      way: "internet",
+      way_name: "",
+      seen_way: "internet",
+      way_by: "",
+      way_by_oid: null,
+      way_at: null,
     };
     await route.fulfill({
       json: [
@@ -616,8 +629,12 @@ test("Topologie: VPN-Tunnel ansehen und Gegenseite zuordnen", async ({
   await page.getByLabel("Gerät oder Raum suchen").fill(`fw ${tag}`);
   await page.getByRole("option", { name: new RegExp(`^fw ${tag}`) }).click();
   const card = page.getByRole("region", { name: `fw ${tag}`, exact: true });
-  await card.getByRole("tab", { name: "VPN (1)" }).click();
-  await expect(card).toContainText("Tunnel vpn-b, dort vpn-a");
+  await card.getByRole("tab", { name: "VPN (2)" }).click();
+  await expect(card).toContainText("über Metro, Tunnel metro-b, dort vpn-a");
+  await expect(card).toContainText("über Internet, Tunnel vpn-b, dort vpn-a");
+  // Beide Wege mit eigener Linie, in der Legende benannt
+  await expect(page.getByText("VPN über Metro", { exact: true })).toBeVisible();
+  await expect(page.getByText("VPN über Internet", { exact: true })).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 
@@ -626,14 +643,18 @@ test("Topologie: VPN-Tunnel ansehen und Gegenseite zuordnen", async ({
   await dialog
     .getByLabel(`fw ${tag}, einwahl`)
     .selectOption({ label: "Gehört nicht zu uns" });
+  await dialog
+    .getByLabel(`fw ${tag}, vpn-b: läuft über`)
+    .selectOption({ label: "Eigene Leitung" });
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   await dialog.getByRole("button", { name: "Speichern" }).click();
   await expect(
-    page.getByText("Die Gegenseiten sind gespeichert."),
+    page.getByText("Die Angaben zu den Tunneln sind gespeichert."),
   ).toBeInViewport();
   expect(sent).toEqual([
     { gate_id: 1, tunnel: "einwahl", state: "fremd", peer_id: null },
+    { gate_id: 1, tunnel: "vpn-b", way: "eigen" },
   ]);
   await expect(page.getByRole("button", { name: "VPN zuordnen" })).toHaveCount(
     0,

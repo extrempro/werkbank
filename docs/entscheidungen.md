@@ -4,6 +4,8 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 30.12.2026 | Worüber ein VPN-Tunnel läuft, leitet der Netzplan bei jedem Aufruf aus der Gegenadresse ab; gespeichert ist nur, was jemand von Hand festlegt (0.434) | Ändert sich die Konfiguration, stimmt der Plan ohne Zutun. Eine Liste privater Netze statt „nicht global“: Dokumentations- und Sondernetze gelten sonst als eigene Leitung |
+| 30.12.2026 | Gebäude im Netzplan ist der Standort; eine eigene Ebene darüber oder darunter gibt es nicht (0.434) | So nennt es auch die 3D-Ansicht. Abschnitte und Räume bleiben, wo sie in den Standorten gepflegt sind |
 | 30.12.2026 | Klick auf einen Anschluss öffnet eine Blase daneben statt des Kastens unter den Anschlüssen (0.433) | Die Seite sprang bei jedem Klick nach unten und der Anschluss war nicht mehr zu sehen. Eine Spalte daneben hätte den Kacheln dauerhaft Platz genommen |
 | 30.12.2026 | Kabelnummern zählen je Art, vergeben beim Speichern, Zähler in `app_settings` (0.433) | Eine Nummer ist auf dem Kabel schneller geklebt als ein Text erdacht. Der Zähler läuft nur vorwärts, weil die alte Nummer noch am getrennten Kabel kleben kann; Lücken sind der Preis. Eingelesene Kabel bekommen keine, auf ihnen steht sie nicht |
 | 29.12.2026 | Netzplan: Räume mit Core-Switch stehen nur einmal im Plan, möglichst im Feld ihres Abschnitts (0.429) | Derselbe Raum stand in der Mitte und im Feld des Abschnitts und sah aus wie zwei. Der Preis: Die Abschnitte dieser Räume müssen über- und untereinander stehen, der Plan kann dadurch breiter werden und ordnet sich einmal neu |

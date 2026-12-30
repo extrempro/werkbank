@@ -424,8 +424,8 @@ function Tunnels({
     <>
       {known.length === 0 && <p>Zu keinem Tunnel ist die Gegenseite im Plan bekannt.</p>}
       <ul className="unit-rows">
-        {known.map(({ other, name, own, far }) => (
-          <li key={other.id} className="unit-row">
+        {known.map(({ other, name, own, far, way, kind }) => (
+          <li key={`${other.id}-${kind}`} className="unit-row">
             <button
               type="button"
               className="button-link link-title dns-wrap"
@@ -436,6 +436,7 @@ function Tunnels({
             <div className="cell-sub">
               {[
                 other.room?.site,
+                way && `über ${way}`,
                 own.length > 0 && `Tunnel ${own.join(", ")}`,
                 far.length > 0 && `dort ${far.join(", ")}`,
               ]
