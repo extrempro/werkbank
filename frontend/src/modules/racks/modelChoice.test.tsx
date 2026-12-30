@@ -17,6 +17,10 @@ const rackModel = (id: number, name: string, more: Partial<RackModel> = {}): Rac
   ports_text: "24 × Kupfer",
   inventory_model: null,
   photos: { vorn: null, hinten: null },
+  build: "",
+  devices: 0,
+  former: [],
+  old_names: [],
   ...more,
 });
 const catalog = {
@@ -186,6 +190,13 @@ describe("Modell am Gerät wechseln", () => {
     save();
     expect(await screen.findAllByText(/Lösch sie zuerst/)).not.toHaveLength(0);
     expect(sent).toHaveLength(0);
+  });
+
+  it("erkennt das Modell an einem früheren Namen", () => {
+    catalog.models[0]!.old_names = ["alter switch"];
+    open("Alter Switch", { 1: same });
+    catalog.models[0]!.old_names = [];
+    expect(screen.getByRole("radio", { name: /Switch 24/ })).toBeChecked();
   });
 
   it("nimmt mit „Kein Modell“ den Namen weg", async () => {

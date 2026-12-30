@@ -11,7 +11,7 @@ from tests.test_admin_settings import settings_with_key
 from tests.test_auth import client_for, make_app
 from tests.test_racks import ADMIN, EDITOR, PREFIX, READER, World, _clean
 from werkbank.modules.racks.model_change import ports_like_model
-from werkbank.modules.racks.models import FRAME
+from werkbank.modules.racks.models import FRAME, RackDevice, RackModelName
 from werkbank.modules.racks.ports import PortGroupOut, PortOut
 
 
@@ -192,3 +192,21 @@ def test_kind_of_the_model_does_not_fit(world: World) -> None:
     after = world.send("get", path)
     assert after["active"] is True
     assert [group["prefix"] for group in after["ports"]] == ["LAN"]
+
+
+@pytest.mark.db
+def test_former_name_belongs_to_the_model(world: World) -> None:
+    world.login(ADMIN)
+    model = _model(world, "Neu", _item("", 4))
+    device = world.device("SW-1", model_id=model)
+    old = f"{PREFIX} Früher"
+    world.db.add(RackModelName(model_id=model, name=old, merged_as=f"{PREFIX} Neu"))
+    row = world.db.get_one(RackDevice, device)
+    row.model = old
+    world.db.commit()
+    models = world.send("get", "/modelle")["models"]
+    names = {entry["id"]: entry["old_names"] for entry in models}
+    assert names.pop(model) == [old.lower()]
+    assert not any(names.values())
+    world.send("put", f"/geraete/{device}", _body(world, device, model_id=model))
+    assert world.send("get", f"/geraete/{device}")["device"]["model"] == f"{PREFIX} Neu"

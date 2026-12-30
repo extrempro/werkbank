@@ -5356,7 +5356,7 @@ export const AREAS: readonly Area[] = [
                   ["Modell anlegen", "wer Geräte pflegt"],
                   ["Rolle anlegen", "wer einen Bereich pflegt"],
                   [
-                    "Modell ändern oder löschen, Fotos, eigene Felder",
+                    "Modell ändern, zusammenlegen oder löschen, Fotos, eigene Felder",
                     "„Racks & Kabel: Verwalten“",
                   ],
                   [
@@ -5376,6 +5376,24 @@ export const AREAS: readonly Area[] = [
                   "Änderst du ein Modell, bleiben vorhandene Geräte, wie sie sind. An ihnen holst du die neuen Anschlüsse unter „Bearbeiten“ mit „Größe und Anschlüsse“.",
                   "Aus der Art ergibt sich, ob Geräte aktiv oder passiv sind. Nur bei „Sonstiges“ wählst du es; das gilt als Vorschlag für neue Geräte.",
                   "Verknüpfst du es mit einem Modell im IT-Bestand, wird es beim Eintragen eines solchen Geräts vorgeschlagen.",
+                ],
+              },
+              { kind: "heading", text: "Gleiche Modelle zusammenlegen" },
+              {
+                kind: "steps",
+                items: [
+                  "Nimm im Hinweis über der Liste „Vergleichen“ oder wähl mindestens zwei Modelle in der Liste und dann „Zusammenlegen“. Den Hinweis gibt es bei passiven Arten wie Patchfeldern mit gleicher Höhe und gleichen Anschlüssen.",
+                  "Wähl, welches Modell bleibt, und prüf den Namen. Andere Art oder Höhe geht nicht. Bei anderen Anschlüssen steht „weicht ab“, dort entscheidest du selbst.",
+                  "Haben mehrere Modelle Fotos, bestimmst du, von welchem sie kommen. Ersetzt du die des bleibenden Modells, sind sie weg.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Die Geräte bekommen den neuen Modellnamen, auch in anderen Bereichen. Platz, Anschlüsse und Kabel bleiben, wie sie sind.",
+                  "Die alten Namen bleiben gemerkt: Suche, CSV-Dateien und „Aus NetBox holen“ finden darüber das neue Modell.",
+                  "Zum Rückgängigmachen öffne das Modell und nimm unter „Zusammengelegt aus“ den Knopf „Wieder trennen“. Geräte, die inzwischen ein anderes Modell haben, bleiben dabei.",
+                  "Löschst du das Modell, lassen sich auch die alten nicht mehr zurückholen.",
                 ],
               },
               { kind: "heading", text: "Fotos" },

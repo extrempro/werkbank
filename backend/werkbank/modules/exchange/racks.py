@@ -43,6 +43,7 @@ from werkbank.modules.racks.common import (
     room_refs,
     row_order,
 )
+from werkbank.modules.racks.model_names import former_names
 from werkbank.modules.racks.models import (
     EDGES,
     KINDS,
@@ -247,6 +248,14 @@ def _prepare_passive(item: Item) -> None:
     if item.values.get(PASSIVE) and item.values[PASSIVE] != (item.before or {}).get(PASSIVE):
         raise RowError(f"„{PASSIVE}“ gibt es nur bei der Art „{KINDS[CHOICE]}“.")
     item.values[PASSIVE] = ""
+
+
+def current_model(ctx: Context, name: str) -> str:
+    """Heutiger Name eines Modells, das unter dem früheren gesucht wird"""
+    names = ctx.cache.get("frühere Modelle")
+    if names is None:
+        names = ctx.cache["frühere Modelle"] = former_names(ctx.db)
+    return str(names.get(name.lower(), name))
 
 
 class Models(RackTable):
@@ -575,7 +584,11 @@ class Devices(RackTable):
             return clean_area(access_for(ctx), text) if text else ""
         if column == "Notiz":
             return note(text, 4000)
-        return line(text, {"Modell": 120, "Rack": 40}.get(column, 80), column)
+        if column == "Modell":
+            # Ein zusammengelegtes Modell heißt in älteren Dateien und in NetBox noch wie früher
+            name = line(text, 120, column)
+            return current_model(ctx, name)
+        return line(text, {"Rack": 40}.get(column, 80), column)
 
     def _rack(self, ctx: Context, item: Item) -> int | None:
         """Das Rack der Zeile; ergänzt den Raum, damit die Vorschau ihn zeigt"""

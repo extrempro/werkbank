@@ -22,7 +22,8 @@ export interface ModelDraft {
 }
 
 const byName = (models: readonly RackModel[], name: string) =>
-  models.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
+  models.find((entry) => entry.name.toLowerCase() === name.toLowerCase()) ??
+  models.find((entry) => entry.old_names.includes(name.toLowerCase()));
 
 /** Das Gerät kennt nur den Namen seines Modells. */
 export const modelOf = (device: Device, catalog: Catalog): ModelDraft => ({
