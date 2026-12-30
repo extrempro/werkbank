@@ -17,14 +17,18 @@ from werkbank.core.deps import DbDep
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
+from werkbank.modules.network.areas import OwnAreaRef
+from werkbank.modules.network.responsible import Ref
 from werkbank.modules.racks.cables import MAX_STOPS, PATCH, PortRef, port_refs
 from werkbank.modules.racks.cassette_link import CassetteRef, frame_areas, ref_text, refs_of
 from werkbank.modules.racks.common import (
     DbId,
     Reader,
     RoomRef,
+    area_ids,
     audit,
     rack_access,
+    refs,
     request_ip,
     room_refs,
 )
@@ -69,6 +73,8 @@ class CableRow(BaseModel):
     kind_text: str
     # Ein Kabel bleibt immer in einem Raum
     room_id: int | None
+    # Bereiche der beiden Geräte
+    areas: list[int]
     # Geht es nur an einem Ende weiter, ist es `b`
     a: CableEnd
     b: CableEnd
@@ -89,6 +95,9 @@ class CablesOut(BaseModel):
     cables: list[CableRow]
     # Räume, die in der Liste vorkommen
     rooms: list[RoomRef]
+    # Zum Filtern, auch für die festen Leitungen
+    areas: list[Ref]
+    own_areas: list[OwnAreaRef]
 
 
 # --- Weiter hinter dem Patchfeld --------------------------------------------------------------
@@ -174,9 +183,10 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
     if ids is not None:
         query = query.where(RackCable.id.in_(ids))
     cables = list(db.scalars(query))
-    if not cables:
-        return CablesOut(cables=[], rooms=[])
     access = rack_access(db, user)
+    areas, own = refs(access.areas), access.own_areas()
+    if not cables:
+        return CablesOut(cables=[], rooms=[], areas=areas, own_areas=own)
     net = _net(db)
     oids = user_oids(db, [cable.created_by_id for cable in cables])
     cassettes = refs_of(db, {cable.id for cable in cables})
@@ -197,6 +207,7 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
                 kind=a.kind,
                 kind_text=kind_text(a.kind),
                 room_id=a.room_id,
+                areas=area_ids(ends),
                 a=_end(a),
                 b=_end(b),
                 next=_next(net, b),
@@ -213,7 +224,10 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
     used = {row.room_id for row in rows}
     used |= {far.room_id for row in rows for far in (row.next, row.back) if far}
     return CablesOut(
-        cables=rows, rooms=[room for room_id, room in room_refs(db).items() if room_id in used]
+        cables=rows,
+        rooms=[room for room_id, room in room_refs(db).items() if room_id in used],
+        areas=areas,
+        own_areas=own,
     )
 
 

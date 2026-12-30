@@ -166,7 +166,13 @@ export function CablesPage() {
               <strong>Feste Leitungen</strong> sind verlegt und bleiben liegen: von Patchfeld zu
               Patchfeld, meist zwischen zwei Räumen. <InfoTip term="racks.strecke" />
             </>,
-            <RunsTab runs={data.runs} search={search} onMessage={setMessage} onReload={reload} />,
+            <RunsTab
+              runs={data.runs}
+              areas={data}
+              search={search}
+              onMessage={setMessage}
+              onReload={reload}
+            />,
           )}
         </>
       )}

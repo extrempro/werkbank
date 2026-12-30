@@ -51,6 +51,8 @@ const detail = {
     linked: false,
     hints: [],
     poe_gives: 0,
+    free_ports: null,
+    uncabled: false,
     poe_needs: 0,
     stack: null,
     can_edit: true,

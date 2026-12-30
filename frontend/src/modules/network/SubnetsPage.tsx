@@ -7,7 +7,17 @@ import { Feedback } from "../../components/Feedback";
 import { leaveMessage, usePageMessage } from "../../components/nextMessage";
 import { Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
-import { SavedFilters } from "../../components/SavedFilters";
+import {
+  AREA_PARAM,
+  areaPicks,
+  atSite,
+  inArea,
+  PickField,
+  SITE_PARAM,
+  siteOptions,
+  usePick,
+} from "../../components/PickFilter";
+import { optionLabel, SavedFilters } from "../../components/SavedFilters";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { MenuButton } from "../../components/MenuButton";
@@ -240,7 +250,8 @@ export function SubnetsPage() {
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
   const [search, setSearch] = useKept("suche");
-  const [site, setSite] = useState("");
+  const [site, setSite] = usePick(SITE_PARAM);
+  const [area, setArea] = usePick(AREA_PARAM);
   const [filter, setFilter] = useState<Filter>(() => viewParam(FILTERS, "alle"));
   const [found, setFound] = useState<{ query: string; hits: AddressHit[] }>({
     query: "",
@@ -317,6 +328,7 @@ export function SubnetsPage() {
     replaceParams({ auswahl: "" });
   };
   const all = data ? rowsOf(data) : [];
+  const myAreas = (data?.own_areas ?? []).filter((entry) => entry.member);
   const needle = text(query);
   const hitKeys = new Set(hits.map((hit) => `${hit.kind === "intern" ? "n" : "b"}${hit.net_id}`));
   const matchesFilter = (row: Row, value: Filter) =>
@@ -384,17 +396,23 @@ export function SubnetsPage() {
       (row) =>
         matchesFilter(row, filter) &&
         matchesSearch(row) &&
-        (site === "" || String(row.subnet?.site?.id) === site),
+        (row.subnet
+          ? atSite(site, row.subnet.site?.id) && inArea(area, row.subnet.area, myAreas)
+          : site === "" && area === ""),
     )
     .sort(order);
   const tree = sortGroup.group === "uebergeordnet";
   const parents = data?.parents ?? [];
-  const filtered = needle !== "" || filter !== "alle" || site !== "";
+  const filtered = needle !== "" || filter !== "alle" || site !== "" || area !== "";
   /** Netze mit allem, worin sie liegen; dazu übergeordnete Netze, die selbst passen */
   const treeItems = () => {
     const around = new Set(shown.flatMap((row) => row.subnet?.within.map((up) => up.id) ?? []));
     const own = parents.filter(
-      (parent) => site === "" && parentMatches(parent, filter) && matchesSearch(parentRow(parent)),
+      (parent) =>
+        site === "" &&
+        inArea(area, parent.area, myAreas) &&
+        parentMatches(parent, filter) &&
+        matchesSearch(parentRow(parent)),
     );
     for (const parent of own) {
       around.add(parent.id);
@@ -417,7 +435,10 @@ export function SubnetsPage() {
     const group = sortGroup.group;
     lines.sort((left, right) => groupOf(left, group).localeCompare(groupOf(right, group), "de"));
   }
-  const more = useShowMore(STEP, `${needle}|${filter}|${sortGroup.sort.key}|${sortGroup.group}`);
+  const more = useShowMore(
+    STEP,
+    `${needle}|${filter}|${site}|${area}|${sortGroup.sort.key}|${sortGroup.group}`,
+  );
   const visible = lines.slice(0, more.limit);
   const totals = new Map<string, number>();
   for (const row of shown) {
@@ -616,25 +637,30 @@ export function SubnetsPage() {
               ? () => {
                   setSearch("");
                   setFilter("alle");
-                  setSite("");
+                  replaceParams({ [SITE_PARAM]: "", [AREA_PARAM]: "" });
                   sortGroup.reset();
                 }
               : undefined
           }
           more={
-            <label className="filter-field">
-              Standort
-              <select value={site} onChange={(event) => setSite(event.target.value)}>
-                <option value="">alle</option>
-                {data.sites.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <>
+              <PickField
+                label="Standort"
+                value={site}
+                options={siteOptions(data.sites)}
+                onChange={setSite}
+              />
+              {data.areas.length > 0 && (
+                <PickField
+                  label="Bereich"
+                  value={area}
+                  options={areaPicks(data.areas, myAreas.length > 0)}
+                  onChange={setArea}
+                />
+              )}
+            </>
           }
-          moreActive={site ? 1 : 0}
+          moreActive={(site ? 1 : 0) + (area ? 1 : 0)}
           extra={<SortGroupFields state={sortGroup} />}
           saved={
             <SavedFilters
@@ -667,8 +693,15 @@ export function SubnetsPage() {
                   value: site,
                   standard: "",
                   set: setSite,
-                  text: (value) =>
-                    data.sites.find((entry) => String(entry.id) === value)?.name ?? null,
+                  text: (value) => optionLabel(siteOptions(data.sites))(value),
+                },
+                {
+                  key: "bereich",
+                  label: "Bereich",
+                  value: area,
+                  standard: "",
+                  set: setArea,
+                  text: optionLabel(areaPicks(data.areas, myAreas.length > 0), "Bereich "),
                 },
               ]}
             />

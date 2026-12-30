@@ -92,6 +92,8 @@ export interface ListedPoint {
   section: string;
   room: Ref | null;
   area: Ref | null;
+  /** Der Bereich ist mir freigegeben */
+  own_area: boolean;
   needs_poe: boolean;
   device: PlanDevice | null;
   port: { id: number; title: string } | null;

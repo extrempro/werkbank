@@ -4,6 +4,7 @@ import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { AREA_PARAM, areaPicks, NO_SITE, OWN_AREAS, SITE_PARAM } from "../../components/PickFilter";
 import { INVENTORY_LOCATIONS_PATH } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
 import { StateBadge } from "../inventory/AccessPointPins";
@@ -102,7 +103,6 @@ const GROUPS: GroupDef<ListedPoint, Group>[] = [
 const namesText = (names: readonly string[]) =>
   names.slice(0, 3).join(", ") + (names.length > 3 ? ` + ${names.length - 3} weitere` : "");
 
-const NO_SITE = "ohne";
 interface SiteCount {
   id: number;
   name: string;
@@ -118,6 +118,12 @@ export function openBySite(points: readonly ListedPoint[]): SiteCount[] {
       found.set(id, { ...entry, open: entry.open + Number(!placed(point)) });
     }
   }
+  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
+}
+
+/** Alle Bereiche der Liste, nach Namen */
+function areasOf(points: readonly ListedPoint[]) {
+  const found = new Map(points.flatMap(({ area }) => (area ? [[area.id, area] as const] : [])));
   return [...found.values()].sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
 }
 
@@ -172,10 +178,17 @@ function OpenBox({
 
 const FILTERS = [
   { value: "alle", label: "Alle", test: () => true },
+  { value: "online", label: "Online", test: (point: ListedPoint) => stateOf(point) === "online" },
   {
     value: "offline",
     label: "Offline oder fehlt",
     test: (point: ListedPoint) => ["offline", "fehlt"].includes(stateOf(point)),
+  },
+  {
+    value: "ohne-status",
+    label: "Ohne Status",
+    test: (point: ListedPoint) => !["online", "offline", "fehlt"].includes(stateOf(point)),
+    ifAny: true,
   },
   {
     value: "ohne-anschluss",
@@ -330,6 +343,7 @@ export function AccessPointsPage() {
   const firewalls = points?.some((point) => firewallOf(point) !== "") ?? false;
   const unplaced = points?.some((point) => !placed(point)) ?? false;
   const sites = openBySite(points ?? []);
+  const areas = areasOf(points ?? []);
   const mayAssign = points?.some((point) => point.can_place && firewallOf(point) !== "") ?? false;
   const checksVlans = points?.some((point) => point.vlans !== null) ?? false;
   const known = <T extends { key: string }>(entry: T) => firewalls || entry.key !== "firewall";
@@ -399,22 +413,35 @@ export function AccessPointsPage() {
           filters={FILTERS.filter(
             ({ value }) => (unplaced || value !== "neu") && (checksVlans || value !== "vlan-fehlt"),
           )}
-          more={{
-            label: "Standort",
-            options: [
-              ...sites.map(({ id, name, open }) => ({
-                value: String(id),
-                label: open > 0 ? `${name} (${open} ohne Platz)` : name,
-              })),
-              ...(points.some((point) => point.sites.length === 0)
-                ? [{ value: NO_SITE, label: "Ohne Standort" }]
-                : []),
-            ],
-            test: (point, value) =>
-              value === NO_SITE
-                ? point.sites.length === 0
-                : point.sites.some((site) => String(site.id) === value),
-          }}
+          picks={[
+            {
+              param: SITE_PARAM,
+              label: "Standort",
+              options: [
+                ...sites.map(({ id, name, open }) => ({
+                  value: String(id),
+                  label: open > 0 ? `${name} (${open} ohne Platz)` : name,
+                })),
+                ...(points.some((point) => point.sites.length === 0)
+                  ? [{ value: NO_SITE, label: "Ohne Standort" }]
+                  : []),
+              ],
+              test: (point, value) =>
+                value === NO_SITE
+                  ? point.sites.length === 0
+                  : point.sites.some((site) => String(site.id) === value),
+            },
+            {
+              param: AREA_PARAM,
+              label: "Bereich",
+              options: areaPicks(
+                areas,
+                points.some((point) => point.own_area),
+              ),
+              test: (point, value) =>
+                value === OWN_AREAS ? point.own_area : String(point.area?.id) === value,
+            },
+          ]}
           sorts={SORTS.filter(known)}
           groups={GROUPS.filter(known)}
           start={{

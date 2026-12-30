@@ -235,7 +235,12 @@ def test_runs(net: Net) -> None:
 
 def test_list_of_cables(net: Net) -> None:
     """Alle Patchkabel mit dem Gerät am anderen Ende der festen Leitung"""
-    assert net.send("get", "/kabel") == {"cables": [], "rooms": []}
+    assert net.send("get", "/kabel") == {
+        "cables": [],
+        "rooms": [],
+        "areas": [],
+        "own_areas": [],
+    }
     net.run()
     ports = [net.pid(net.pf[n], "3") for n in (0, 1)]
     # Zuerst das Patchfeld genannt: In der Liste steht es trotzdem hinten

@@ -1,6 +1,6 @@
 """API des Bereichs IT-Bestand: Hardware, Inventurnummer, Ausmustern und Stammdaten."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta
 from typing import Annotated, Literal, get_args
 
@@ -17,6 +17,7 @@ from werkbank.core.models import User
 from werkbank.core.palette import PaletteColor
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.modules.inventory.age import is_due
 from werkbank.modules.inventory.hardware_usage import (
     HardwareTodo,
     LoanBrief,
@@ -54,7 +55,7 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplace,
     InventoryWorkplacePurpose,
 )
-from werkbank.modules.inventory.places import RoomPlace, room_place
+from werkbank.modules.inventory.places import RoomPlace, room_place, site_names, site_of_room
 from werkbank.modules.inventory.rack_roles import (
     change_role,
     clean_role_name,
@@ -321,6 +322,10 @@ class HardwareSummary(BaseModel):
     where: str | None = None
     lent: LoanBrief | None = None
     todo: list[HardwareTodo] = []
+    # Standort zu `where`; None: keiner bekannt
+    site_id: int | None = None
+    # Im Bestand und älter als die Nutzungsdauer der Art
+    renewal_due: bool = False
 
 
 class RetireOut(BaseModel):
@@ -936,6 +941,13 @@ class KindChoice(BaseModel):
     name: str
 
 
+def site_choices(db: Session, used: Iterable[int | None]) -> list[KindChoice]:
+    """Standorte, an denen etwas ist, nach Namen."""
+    wanted = {site_id for site_id in used if site_id is not None}
+    names = site_names(db)
+    return [KindChoice(id=key, name=name) for key, name in names.items() if key in wanted]
+
+
 class HardwareListOut(BaseModel):
     items: list[HardwareSummary]
     # Treffer insgesamt (Status, Art, Suche), für „Mehr anzeigen“
@@ -949,13 +961,25 @@ class HardwareListOut(BaseModel):
     # Zahl je Status und offene Punkte, beides über den ganzen Bestand ohne Suche und Filter
     counts: dict[str, int] = {}
     todo: TodoSummary = TodoSummary()
+    # Standorte, an denen etwas ist, für den Filter
+    sites: list[KindChoice] = []
 
 
 def _matches(needle: str, values: list[str | None]) -> bool:
     return any(needle in (value or "").casefold() for value in values)
 
 
-HardwareState = Literal["aktiv", "zugeordnet", "frei", "verliehen", "ausgemustert", "alle"]
+HardwareState = Literal[
+    "aktiv",
+    "zugeordnet",
+    "rack",
+    "frei",
+    "verliehen",
+    "reserviert",
+    "ungeklaert",
+    "ausgemustert",
+    "alle",
+]
 ReasonFilter = Literal["", "ueberfaellig", "weg", "rueckgabe"]
 
 # Sortieren und Gruppieren der Liste (Schlüssel wie in der Oberfläche)
@@ -1031,7 +1055,19 @@ def all_hardware(db: Session) -> list[HardwareSummary]:
     known = holders(db)
     guarantees = warranties(db)
     found = usages(db, rows)
-    return [_summary(row, kinds, models, places, known, guarantees, found[row.id]) for row in rows]
+    sites = site_of_room(db)
+    lifetimes = dict(db.execute(select(InventoryKind.id, InventoryKind.lifetime_years)).all())
+    today = now_utc().date()
+    summaries = []
+    for row in rows:
+        usage = found[row.id]
+        entry = _summary(row, kinds, models, places, known, guarantees, usage)
+        entry.site_id = sites.get(usage.room_id) if usage.room_id else None
+        entry.renewal_due = row.status == STATUS_ACTIVE and is_due(
+            row, lifetimes.get(row.kind_id), today
+        )
+        summaries.append(entry)
+    return summaries
 
 
 def filtered_hardware(
@@ -1041,13 +1077,19 @@ def filtered_hardware(
     kind: int | None,
     warranty: WarrantyFilter = "",
     reason: ReasonFilter = "",
+    site: int | None = None,
+    renewal: bool = False,
 ) -> tuple[list[HardwareSummary], dict[int, str]]:
-    """Treffer nach Status, Art, Garantie, offenem Punkt und Suche; zweiter Wert: Arten mit
-    diesem Status."""
+    """Treffer nach Status, Art, Garantie, offenem Punkt, Standort (0 = ohne), fälliger Erneuerung
+    und Suche; zweiter Wert: Arten mit diesem Status."""
     summaries = [entry for entry in everything if state_matches(entry, state)]
     present = {entry.kind_id: entry.kind for entry in summaries}
     if kind is not None:
         summaries = [entry for entry in summaries if entry.kind_id == kind]
+    if site is not None:
+        summaries = [entry for entry in summaries if (entry.site_id or 0) == site]
+    if renewal:
+        summaries = [entry for entry in summaries if entry.renewal_due]
     if warranty:
         today = now_utc().date()
         summaries = [entry for entry in summaries if warranty_matches(entry, warranty, today)]
@@ -1094,11 +1136,15 @@ def list_hardware(
     group: GroupQuery = "",
     warranty: Annotated[WarrantyFilter, Query()] = "",
     reason: Annotated[ReasonFilter, Query()] = "",
+    site: Annotated[int | None, Query(ge=0, le=MAX_DB_ID)] = None,
+    renewal: bool = False,
 ) -> HardwareListOut:
     """Geräte seitenweise nach Status; ``q`` sucht in Bezeichnung, Art, Hersteller, Modell,
     Serien- und Inventurnummer, Hostname, Standort, Zuordnung und Personen."""
     everything = all_hardware(db)
-    summaries, present = filtered_hardware(everything, state, q, kind, warranty, reason)
+    summaries, present = filtered_hardware(
+        everything, state, q, kind, warranty, reason, site, renewal
+    )
     summaries, groups = arranged_hardware(summaries, sort, group)
     return HardwareListOut(
         items=summaries[offset : offset + limit],
@@ -1114,6 +1160,7 @@ def list_hardware(
             for key in get_args(HardwareState)
         },
         todo=todo_summary({entry.id: entry.todo for entry in everything}),
+        sites=site_choices(db, (entry.site_id for entry in everything)),
     )
 
 

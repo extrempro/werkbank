@@ -140,6 +140,7 @@ from werkbank.modules.racks.places import (
     sync_hardware_room,
     take_out,
 )
+from werkbank.modules.racks.port_use import port_use
 from werkbank.modules.racks.port_vlans import (
     HISTORY_PREFIX,
     WITH_VLANS,
@@ -226,6 +227,10 @@ class DeviceOut(BaseModel):
     # Zahl der Anschlüsse, die PoE liefern bzw. brauchen
     poe_gives: int
     poe_needs: int
+    # Freie Netzwerkanschlüsse; None: kein Switch oder noch ohne eingetragene Kabel
+    free_ports: int | None
+    # Switch, an dem noch kein einziges Kabel eingetragen ist
+    uncabled: bool
     # Switch-Stack, zu dem es gehört
     stack: StackRef | None
     can_edit: bool
@@ -328,6 +333,7 @@ def _devices_out(
     view = _hardware_view(db, {row.hardware_id for row in rows if row.hardware_id})
     counts = _poe_counts(db, [row.id for row in rows])
     stacks = stack_refs(db, rows)
+    switches = port_use(db)
     roles = role_refs(db)
     passive = passive_ids(db, [row.id for row in rows])
     out = []
@@ -345,6 +351,7 @@ def _devices_out(
             if rack and rack.room_id in rooms
             else None
         )
+        use = switches.get(row.id)
         out.append(
             DeviceOut(
                 id=row.id,
@@ -365,6 +372,8 @@ def _devices_out(
                 hints=view.hints(row, rack.room_id if rack else None),
                 poe_gives=counts.get((row.id, power.GIVES), 0),
                 poe_needs=counts.get((row.id, power.NEEDS), 0),
+                free_ports=use.free if use and use.kept else None,
+                uncabled=use is not None and not use.kept,
                 stack=stacks.get(row.id),
                 can_edit=labels.access.may_edit(row.area_id),
                 created_at=row.created_at,

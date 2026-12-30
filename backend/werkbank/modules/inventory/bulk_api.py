@@ -98,6 +98,9 @@ class HardwareExportIn(BaseModel):
     kind: int | None = Field(default=None, ge=1, le=2_000_000_000)
     warranty: WarrantyFilter = ""
     reason: ReasonFilter = ""
+    # Standort, 0 = ohne
+    site: int | None = Field(default=None, ge=0, le=2_000_000_000)
+    renewal: bool = False
     # Reihenfolge wie in der Liste
     sort: str = Field(default="", max_length=60, pattern=r"^([a-z_]+-(auf|ab))?$")
     group: str = Field(default="", max_length=40, pattern=r"^[a-z_]*$")
@@ -339,7 +342,14 @@ def export_hardware(body: HardwareExportIn, user: Reader, db: DbDep) -> Response
         summaries = [entry for entry in summaries if entry.id in wanted]
     else:
         summaries, _ = filtered_hardware(
-            all_hardware(db), body.state, body.q, body.kind, body.warranty, body.reason
+            all_hardware(db),
+            body.state,
+            body.q,
+            body.kind,
+            body.warranty,
+            body.reason,
+            body.site,
+            body.renewal,
         )
     summaries, _groups = arranged_hardware(summaries, body.sort, body.group)
     rows = {

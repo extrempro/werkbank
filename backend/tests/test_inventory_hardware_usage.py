@@ -137,7 +137,8 @@ def test_list_shows_people_room_and_use(db: Session) -> None:
     assert narrow["total"] == 0
     assert narrow["counts"] == body["counts"] and narrow["todo"] == body["todo"]
     assert body["counts"] == {
-        "aktiv": 6, "zugeordnet": 2, "frei": 1, "verliehen": 2, "ausgemustert": 0, "alle": 6,
+        "aktiv": 6, "zugeordnet": 2, "rack": 0, "frei": 1, "verliehen": 2,
+        "reserviert": 0, "ungeklaert": 1, "ausgemustert": 0, "alle": 6,
     }  # fmt: skip
     assert body["todo"]["total"] == 2
     groups = {entry["reason"]: entry for entry in body["todo"]["groups"]}

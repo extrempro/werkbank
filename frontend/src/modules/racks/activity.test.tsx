@@ -38,6 +38,8 @@ const device = (id: number, name: string, more: Partial<Device> = {}): Device =>
   serial: "",
   hints: [],
   poe_gives: 0,
+  free_ports: null,
+  uncabled: false,
   poe_needs: 0,
   stack: null,
   area: null,

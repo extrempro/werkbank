@@ -240,6 +240,22 @@ export function viewParam<T extends string>(allowed: readonly T[], fallback: T):
   return (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
 }
 
+/** Alles hinter dem Fragezeichen der Adresse, für Listen mit mehreren Filtern darin. */
+export function useAddress(): URLSearchParams {
+  const [text, setText] = useState(() => window.location.search);
+  useEffect(() => {
+    const update = () => setText(window.location.search);
+    window.addEventListener("popstate", update);
+    window.addEventListener(NAVIGATE_EVENT, update);
+    update();
+    return () => {
+      window.removeEventListener("popstate", update);
+      window.removeEventListener(NAVIGATE_EVENT, update);
+    };
+  }, []);
+  return new URLSearchParams(text);
+}
+
 /** Wert eines Parameters aus der Adresszeile (z. B. `q` in `/suche?q=teams`), sonst leer. */
 export function useSearchParam(name: string): string {
   const read = () => new URLSearchParams(window.location.search).get(name) ?? "";

@@ -40,6 +40,35 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.456.0",
+    date: "2026-12-30",
+    summary: "Die Statistik zeigt den ganzen IT-Bestand auf einen Blick.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Die Statistik beginnt mit einem Überblick über alles: Geräte, Stellen, Vorgänge, Software, Netz, Racks, Kabel und Access Points, dazu eine Tabelle je Standort. Ein Klick auf eine Zahl öffnet die passende Liste.",
+          "Oben wählst du einen Standort oder einen Pflegebereich. „Meine Bereiche“ zeigt nur, was dir freigegeben ist.",
+          "Neu ist „Planung“: Welches Netz läuft voll, in welchen Raum passt noch ein Gerät, und was fällt aus, wenn eine USV oder ein Switch ausfällt?",
+          "Die bisherigen Auswertungen der Geräte stehen unter „Geräte im Detail“, gekürzt auf die sechs wichtigsten.",
+          "Auch die Listen von Hardware, Arbeitsplätzen, Netzen, VLANs, Racks, Rack-Geräten, Kabeln und Access Points filterst du jetzt nach Standort, im Netz und bei den Racks auch nach Bereich.",
+        ],
+        images: [
+          {
+            file: "0.456.0-statistik-vorher.webp",
+            label: "Vorher",
+            alt: "Statistik mit sechs Kennzahlen nur zu Geräten und Balken je Art, darüber vier Filter und sechs Reiter.",
+          },
+          {
+            file: "0.456.0-statistik-nachher.webp",
+            label: "Nachher",
+            alt: "Statistik mit den Filtern Standort und Pflegebereich und je einer Karte für Geräte, Stellen & Arbeitsplätze und laufende Vorgänge, jeweils mit Gesamtzahl und Aufteilung.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.455.0",
     date: "2026-12-30",
     summary:

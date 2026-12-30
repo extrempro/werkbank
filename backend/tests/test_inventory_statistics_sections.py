@@ -1,7 +1,7 @@
-"""IT-Bestand, Statistik: Auswertungen je Bereich der Seite und ihre Filter."""
+"""IT-Bestand, Statistik: Auswertungen unter „Geräte im Detail“ und ihre Filter."""
 
 from collections.abc import Iterator
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -10,8 +10,6 @@ from sqlalchemy.orm import Session
 
 from tests.inventory_rooms import room_for_tests
 from tests.test_m365_api import client_for
-from werkbank.core.app_settings import ZABBIX_KEY, ZABBIX_OPTIONS_KEY, set_setting
-from werkbank.core.models import AppSetting
 from werkbank.modules.inventory.models import (
     InventoryDepartment,
     InventoryFloor,
@@ -29,10 +27,8 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplace,
     InventoryWorkplacePosition,
 )
-from werkbank.modules.monitoring.zabbix.models import ZbxHost
 
 URL = "/api/inventory/statistics"
-ZABBIX_KEYS = (ZABBIX_KEY, ZABBIX_OPTIONS_KEY)
 
 
 @pytest.fixture
@@ -44,13 +40,11 @@ def db(db_session: Session) -> Iterator[Session]:
             InventoryWorkplace,
             InventoryPosition,
             InventoryKit,
-            ZbxHost,
         ):
             db_session.execute(delete(table))
         db_session.execute(
             delete(InventoryDepartment).where(InventoryDepartment.name.like("Statistik %"))
         )
-        db_session.execute(delete(AppSetting).where(AppSetting.key.in_(ZABBIX_KEYS)))
         db_session.commit()
 
     clean()
@@ -75,16 +69,12 @@ def load(**filters: int) -> dict[str, Any]:
     response = client_for(["Bestand.Reader"], "statistik-bereiche").get(URL, params=filters)
     assert response.status_code == 200, response.text
     data: dict[str, Any] = response.json()
-    data["charts"] = {c["key"]: c for section in data["sections"] for c in section["charts"]}
+    data["charts"] = {c["key"]: c for c in data["charts"]}
     return data
 
 
 def counts(data: dict[str, Any], chart: str) -> dict[str, int]:
     return {item["label"]: item["count"] for item in data["charts"][chart]["items"]}
-
-
-def warned(data: dict[str, Any], chart: str) -> set[str]:
-    return {item["label"] for item in data["charts"][chart]["items"] if item["warn"]}
 
 
 def chosen(data: dict[str, Any], options: str) -> dict[str, int]:
@@ -143,27 +133,8 @@ def test_places_positions_and_filters(db: Session) -> None:
     db.commit()
 
     data = load()
-    assert counts(data, "status") == {
-        "An einer Stelle": 1,
-        "Am Arbeitsplatz": 1,
-        "Im Lager, frei": 2,
-    }
-    assert counts(data, "standort") == {"Testhaus": 2, "Ohne Standort": 2}
-    assert counts(data, "lager") == {"Notebook": 1, "Headset": 1}
-    assert counts(data, "ausstattung") == {
-        "Vollständig": 1,
-        "Es fehlt etwas": 1,
-        "Ohne Vorlage": 1,
-    }
-    assert warned(data, "ausstattung") == {"Es fehlt etwas"}
-    assert counts(data, "stellen") == {
-        "Besetzt mit Hardware": 2,
-        "Unbesetzt mit Hardware": 1,
-        "Unbesetzt ohne Hardware": 1,
-    }
-    assert data["kpis"]["workplaces_gap"] == 1
-    # Ohne Raum: weder am Gerät noch über den Arbeitsplatz
-    assert counts(data, "luecken")["Ohne Raum"] == 2
+    # Das Gerät der Stelle steht im Raum ihres Arbeitsplatzes
+    assert counts(data, "standort") == {"Testhaus": 3, "Ohne Standort": 1}
     assert chosen(data, "departments") == {
         "Statistik Nord": 2,
         "Statistik Süd": 1,
@@ -171,23 +142,17 @@ def test_places_positions_and_filters(db: Session) -> None:
     }
 
     in_north = load(department=north.id)
-    assert in_north["kpis"]["total"] == 2 and in_north["department_id"] == north.id
-    assert counts(in_north, "stellen") == {"Besetzt mit Hardware": 2}
-    assert counts(in_north, "ausstattung") == {"Vollständig": 1, "Es fehlt etwas": 1}
-    # Die Auswahl der Abteilungen zählt weiter alle, die der Standorte nur die gefilterten
+    assert in_north["total"] == 2
+    # Die Auswahl der Abteilungen zählt weiter alle, die Arten nur die gefilterten
     assert chosen(in_north, "departments") == chosen(data, "departments")
-    assert chosen(in_north, "sites") == {"Testhaus": 1, "Ohne Standort": 1}
     without = load(department=0)
-    assert without["kpis"]["total"] == 2
-    assert counts(without, "stellen") == {"Unbesetzt ohne Hardware": 1}
-    assert counts(without, "ausstattung") == {"Ohne Vorlage": 1}
+    assert without["total"] == 2
 
     in_house = load(site=site)
-    assert in_house["kpis"]["total"] == 2
-    assert sum(counts(in_house, "ausstattung").values()) == 3
-    assert counts(load(site=0), "ausstattung") == {}
+    assert in_house["total"] == 3
+    assert load(site=0)["total"] == 1
     both = load(site=site, department=south.id)
-    assert both["kpis"]["total"] == 1 and counts(both, "art") == {"Monitor": 1}
+    assert both["total"] == 1 and counts(both, "art") == {"Monitor": 1}
 
 
 @pytest.mark.db
@@ -206,19 +171,10 @@ def test_retired_devices(db: Session) -> None:
     db.commit()
 
     data = load()
-    assert data["kpis"]["total"] == 0
+    assert data["total"] == 0
     assert counts(data, "jahr") == {str(today.year - 1): 1, str(today.year): 3}
-    assert counts(data, "grund") == {"Ohne Grund": 2, reason.name: 1}
-    assert counts(data, "verbleib") == {
-        "entsorgt": 1,
-        "an Leasing zurück": 1,
-        "ohne Angabe": 1,
-    }
-    note = "Datenträger gelöscht oder vernichtet: 1 von 2 bestätigt."
-    assert data["charts"]["verbleib"]["note"] == note
     only_plain = load(kind=kind(db, plain))
     assert counts(only_plain, "jahr") == {str(today.year): 1}
-    assert only_plain["charts"]["verbleib"]["note"] == ""
 
 
 @pytest.mark.db
@@ -241,60 +197,6 @@ def test_loans_follow_the_filter(db: Session) -> None:
     db.commit()
 
     data = load()
-    assert counts(data, "rueckgabe") == {"Pünktlich": 1, "Bis 7 Tage später": 1}
-    assert warned(data, "rueckgabe") == {"Bis 7 Tage später"}
-    assert data["charts"]["rueckgabe"]["note"] == "Durchschnittliche Dauer: 10 Tage."
-    assert counts(data, "verleih_art") == {"Notebook": 1, "Headset": 1}
     assert sum(counts(data, "monate").values()) == 2
-    # Zurückgegeben: wieder frei im Lager
-    assert counts(data, "status") == {"Im Lager, frei": 2}
     only = load(kind=kind(db, "Headset"))
-    assert counts(only, "rueckgabe") == {"Pünktlich": 1}
-    assert counts(only, "verleih_art") == {"Headset": 1}
-
-
-@pytest.mark.db
-def test_other_sources(db: Session) -> None:
-    now = datetime.now(UTC)
-    for number, days in (("Q-1", 31), ("Q-2", 29)):
-        contact = (now - timedelta(days=days)).isoformat()
-        device(db, number, ninja_id=int(number[2:]), ninja_facts={"last_contact": contact})
-    # Ohne Verbindung zu NinjaOne zählt ein alter Kontakt nicht
-    device(db, "Q-3", ninja_facts={"last_contact": (now - timedelta(days=90)).isoformat()})
-    db.commit()
-    offline = "Seit 30 Tagen nicht online (NinjaOne)"
-    data = load()
-    assert counts(data, "abgleich") == {offline: 1} and warned(data, "abgleich") == {offline}
-    assert data["charts"]["abgleich"]["note"] == "Zabbix ist nicht eingerichtet."
-
-    set_setting(db, ZABBIX_KEY, {"enabled": True}, None)
-    set_setting(db, ZABBIX_OPTIONS_KEY, {"kind_ids": [kind(db, "Notebook")]}, None)
-    db.add(ZbxHost(hostid="1", host="a", name="a", serial="Q-1"))
-    db.add(ZbxHost(hostid="2", host="b", name="b", serial="UNBEKANNT"))
-    db.commit()
-    # Der ganze Bestand, auch wenn die Seite gefiltert ist
-    for data in (load(), load(kind=kind(db, "Headset"))):
-        found = counts(data, "abgleich")
-        assert found["Nicht in Zabbix überwacht"] == 2
-        assert found["In Zabbix ohne Bestandseintrag"] == 1
-        assert "ohne Filter" in data["charts"]["abgleich"]["note"]
-
-
-@pytest.mark.db
-def test_renewal_without_dates(db: Session) -> None:
-    notebook = db.get(InventoryKind, kind(db, "Notebook"))
-    assert notebook is not None
-    device(db, "E-1")
-    device(db, "E-2", purchased_on=date.today())
-    # Erst nach den gezeigten Geschäftsjahren fällig: in keinem Balken
-    notebook.lifetime_years = 9
-    db.commit()
-    try:
-        data = load()
-    finally:
-        notebook.lifetime_years = None
-        db.commit()
-    assert data["kpis"]["renewal_due"] == 0
-    assert list(counts(data, "erneuerung").values()) == [0, 0, 0, 0, 0]
-    assert data["charts"]["erneuerung"]["note"] == "1 Geräte ohne Datum sind nicht dabei."
-    assert "Noch keine Nutzungsdauer" in load()["charts"]["erneuerung"]["note"]
+    assert sum(counts(only, "monate").values()) == 1

@@ -367,6 +367,10 @@ export interface Device extends Entry {
   /** Zahl der Anschlüsse, die PoE liefern bzw. brauchen */
   poe_gives: number;
   poe_needs: number;
+  /** Freie Netzwerkanschlüsse; null: kein Switch oder noch ohne eingetragene Kabel */
+  free_ports: number | null;
+  /** Switch, an dem noch kein einziges Kabel eingetragen ist */
+  uncabled: boolean;
   stack: StackRef | null;
 }
 
@@ -632,6 +636,8 @@ export interface Cable {
   kind: string;
   kind_text: string;
   room_id: number | null;
+  /** Bereiche der beiden Geräte */
+  areas: number[];
   a: CableEnd;
   b: CableEnd;
   next: CableNext | null;
@@ -651,6 +657,9 @@ export interface Cables {
   cables: Cable[];
   /** Räume, die in der Liste vorkommen */
   rooms: TechRoom[];
+  /** Zum Filtern, auch für die festen Leitungen */
+  areas: Ref[];
+  own_areas: OwnArea[];
 }
 
 /** Feste Leitung: verlegt zwischen zwei Patchfeldern */
@@ -664,6 +673,8 @@ export interface Run {
   used: number;
   a: RunEnd;
   b: RunEnd;
+  /** Bereiche der beiden Patchfelder */
+  areas: number[];
   can_edit: boolean;
   created_at: string;
   updated_at: string;

@@ -74,6 +74,7 @@ def test_missing_parts_counts_and_filter(db: Session) -> None:
     assert [rows[key]["todo"] for key in (place, vacant, empty)] == [True, False, False]
     assert body["counts"] == {
         "alle": 3, "einzeln": 3, "geteilt": 0, "pool": 0, "frei": 1, "unvollstaendig": 3,
+        "vollstaendig": 0,
     }  # fmt: skip
     assert body["todo"] == {
         "total": 1,

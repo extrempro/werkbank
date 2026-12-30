@@ -14,6 +14,7 @@ import {
 } from "./api";
 import { seatName } from "./cassettes";
 import { CableSheet } from "./CableSheet";
+import { placePicks } from "./placePicks";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { portTitle, roomLabel, roomPlace } from "./parts";
 
@@ -121,7 +122,7 @@ function Next({ cable, rooms }: { cable: Cable; rooms: readonly TechRoom[] }) {
 
 /** Reiter „Patchkabel“ der Seite „Kabel“; ein Klick zeigt den ganzen Weg im Blatt von rechts. */
 export function CablesTab({
-  data: { cables, rooms },
+  data,
   round,
   search,
   selected,
@@ -137,6 +138,7 @@ export function CablesTab({
   onMessage: (message: FeedbackMessage) => void;
   onReload: () => void;
 }) {
+  const { cables, rooms } = data;
   if (cables.length === 0) {
     return (
       <p className="panel panel-empty">
@@ -216,6 +218,12 @@ export function CablesTab({
             .map((room) => ({ value: String(room.id), label: roomLabel(room) })),
           test: (row, value) => String(row.room_id) === value,
         }}
+        picks={placePicks<Row>(
+          data,
+          rows,
+          (row) => [roomOf(rooms, row.room_id)],
+          (row) => row.areas,
+        )}
         sorts={SORTS}
         groups={groups}
         start={{ sort: { key: "von", up: true }, group: "keine" }}

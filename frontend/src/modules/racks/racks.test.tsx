@@ -155,6 +155,8 @@ const device: Device = {
   serial: "",
   hints: ["Im IT-Bestand inzwischen vergeben."],
   poe_gives: 1,
+  free_ports: null,
+  uncabled: false,
   poe_needs: 0,
   stack: null,
 };
@@ -631,6 +633,36 @@ describe("Racks", () => {
       />,
     );
     expect(screen.getByText(/Eine Abteilung löst sie ab/)).toBeInTheDocument();
+  });
+});
+
+describe("Rack-Geräte aus der Statistik", () => {
+  it("zeigt, worauf der Link zielt", async () => {
+    serve({
+      "GET /api/racks/geraete": {
+        ...devicesData,
+        devices: [
+          { ...device, name: "sw-frei", kind: "switch", kind_text: "Switch", free_ports: 4 },
+          { ...device, id: 24, name: "sw-leer", kind: "switch", uncabled: true },
+          { ...device, id: 25, name: "srv-alt", maintenance_until: "2020-01-31" },
+        ],
+      },
+    });
+    const names = async (query: string) => {
+      window.history.replaceState(null, "", `/bestand/racks/geraete?${query}`);
+      render(<DevicesPage />);
+      await screen.findByRole("table");
+      const found = screen
+        .getAllByRole("rowheader")
+        .map((cell) => /^(sw|srv)-[a-z]+/.exec(cell.textContent ?? "")?.[0]);
+      cleanup();
+      return found;
+    };
+    expect(await names("ansicht=freie-anschluesse")).toEqual(["sw-frei"]);
+    expect(await names("ansicht=ohne-kabel")).toEqual(["sw-leer"]);
+    expect(await names("ansicht=wartung")).toEqual(["srv-alt"]);
+    expect(await names("art=switch")).toEqual(["sw-frei", "sw-leer"]);
+    expect(await names(`standort=${room.site_id}&art=server`)).toEqual(["srv-alt"]);
   });
 });
 

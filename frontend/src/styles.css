@@ -12581,11 +12581,6 @@ td > .budget-row-actions {
   margin-bottom: var(--abstand-4);
 }
 
-.stat-total {
-  margin: 0 0 10px;
-  font-weight: 600;
-}
-
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
@@ -12635,8 +12630,7 @@ td > .budget-row-actions {
 }
 
 .stat-bar-value,
-.stat-legend-value,
-.stat-table .num {
+.stat-legend-value {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -12684,15 +12678,6 @@ td > .budget-row-actions {
   width: 12px;
   height: 12px;
   border-radius: 3px;
-}
-
-.stat-table {
-  margin-top: var(--abstand-3);
-}
-
-.stat-table summary {
-  cursor: pointer;
-  font-weight: 600;
 }
 
 .stat-kpis {
@@ -17149,7 +17134,7 @@ input[type="file"] {
   margin: 0 0 6px;
 }
 
-/* IT-Bestand › Statistik: Kennzahlen, Bereiche und klickbare Balken */
+/* IT-Bestand › Statistik: Karten je Thema, Planung und klickbare Balken */
 .stat-page-head {
   display: flex;
   flex-wrap: wrap;
@@ -17172,6 +17157,7 @@ input[type="file"] {
   min-height: 1.2em;
 }
 
+/* Kennzahlen mit Zusatz, z. B. in der Übersicht der Tickets */
 .stat-kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
@@ -17231,6 +17217,216 @@ input[type="file"] {
   position: absolute;
   top: 8px;
   right: 8px;
+}
+
+.stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: var(--abstand-4);
+  margin-bottom: var(--abstand-4);
+}
+
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: var(--abstand-4);
+}
+
+.stat-tile h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.stat-tile-total {
+  margin: var(--abstand-1) 0 10px;
+  color: var(--farbe-text-leise);
+}
+
+.stat-tile-total b {
+  color: var(--farbe-text);
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.stat-tile-split {
+  display: flex;
+  height: 12px;
+  margin-bottom: var(--abstand-2);
+}
+
+.stat-tile-split i {
+  flex-basis: 0;
+  min-width: 4px;
+  border-radius: 2px;
+}
+
+/* Trennstrich in der Farbe der Karte */
+.stat-tile-split i + i {
+  border-left: 2px solid var(--farbe-flaeche);
+}
+
+.stat-tile ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stat-tile .stat-tile-facts {
+  margin-top: var(--abstand-2);
+  padding-top: var(--abstand-2);
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.stat-tile-line {
+  display: flex;
+  gap: var(--abstand-2);
+  align-items: center;
+  min-height: 32px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: inherit;
+  font-size: 0.9375rem;
+  text-decoration: none;
+}
+
+.stat-tile-line:hover,
+.stat-cell[href]:hover {
+  background: var(--farbe-auswahl);
+}
+
+.stat-tile-line i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.stat-tile-line span {
+  flex: 1;
+  min-width: 0;
+}
+
+.stat-tile-line b {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stat-tone-1 {
+  background: var(--chart-1);
+}
+
+.stat-tone-2 {
+  background: var(--chart-3);
+}
+
+.stat-tone-3 {
+  background: var(--chart-7);
+}
+
+.stat-tone-4 {
+  background: var(--chart-4);
+}
+
+.stat-tone-5 {
+  background: var(--chart-5);
+}
+
+.stat-tone-rest {
+  background: color-mix(in srgb, var(--farbe-text-leise) 50%, transparent);
+}
+
+.stat-tone-warn {
+  background: var(--chart-2);
+}
+
+.stat-attention {
+  color: var(--farbe-zaehler);
+  font-weight: 700;
+}
+
+/* Die Zählerfarbe ist für Flächen gemacht; als Schrift auf Dunkel wäre sie zu schwach */
+:root[data-theme="dunkel"] .stat-attention {
+  color: color-mix(in srgb, var(--chart-2) 70%, white);
+}
+
+.stat-tile-table {
+  width: 100%;
+}
+
+.stat-tile-table tbody th {
+  min-width: 8rem;
+  color: var(--farbe-text);
+  font-size: 0.9375rem;
+}
+
+.stat-tile-table th small {
+  display: block;
+  color: var(--farbe-text-leise);
+  font-weight: 400;
+}
+
+.stat-tile-table :is(th, td) {
+  vertical-align: middle;
+}
+
+.stat-tile-table .num {
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-tile-table td:has(> .stat-cell) {
+  padding: 0;
+}
+
+.stat-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 44px;
+  padding: 0 var(--abstand-3);
+  color: inherit;
+  text-decoration: none;
+}
+
+.stat-answers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--abstand-4);
+}
+
+.stat-answer {
+  max-width: 70ch;
+  margin: 0 0 14px;
+  font-size: 1.125rem;
+}
+
+.stat-need {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-3);
+  margin: 0 0 14px;
+}
+
+.stat-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: var(--abstand-5);
+}
+
+.stat-two h3 {
+  margin: 0 0 var(--abstand-2);
+  font-size: 1rem;
+}
+
+.stat-intro:empty {
+  margin: 0 0 var(--abstand-4);
+}
+
+@media (pointer: coarse) {
+  .stat-tile-line {
+    min-height: 44px;
+  }
 }
 
 .stat-page .project-tabs button.project-tab {

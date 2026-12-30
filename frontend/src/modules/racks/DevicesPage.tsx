@@ -7,7 +7,7 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { RACK_FOUND_PATH, RACKS_PATH } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
-import { formatDay } from "../inventory/api";
+import { formatDay, today } from "../inventory/api";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
   devicePath,
@@ -20,6 +20,7 @@ import {
 import { activityText } from "./activity";
 import { BulkBar } from "./BulkBar";
 import { DeviceCreateForm } from "./DeviceCreateForm";
+import { placePicks } from "./placePicks";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import {
   lacksDepartment,
@@ -189,6 +190,12 @@ export function DevicesPage() {
         text: errorText(problem, "Der Excel-Export ist fehlgeschlagen."),
       }),
     );
+  const day = today();
+  const kinds = [
+    ...new Map((data?.devices ?? []).map(({ kind, kind_text }) => [kind, kind_text] as const)),
+  ]
+    .map(([value, label]) => ({ value, label }))
+    .sort((left, right) => left.label.localeCompare(right.label, "de"));
   const own = data !== null && data.own_areas.length > 0 && !data.can_manage;
 
   return (
@@ -277,6 +284,24 @@ export function DevicesPage() {
             { value: "stack", label: "Im Stack", test: (device) => device.stack !== null },
             { value: "liefert", label: "Liefert PoE", test: (device) => device.poe_gives > 0 },
             { value: "braucht", label: "Braucht PoE", test: (device) => device.poe_needs > 0 },
+            {
+              value: "freie-anschluesse",
+              label: "Switch mit freien Anschlüssen",
+              test: (device) => (device.free_ports ?? 0) > 0,
+              ifAny: true,
+            },
+            {
+              value: "ohne-kabel",
+              label: "Switch ohne Kabel",
+              test: (device) => device.uncabled,
+              ifAny: true,
+            },
+            {
+              value: "wartung",
+              label: "Wartung abgelaufen",
+              test: (device) => device.maintenance_until !== null && device.maintenance_until < day,
+              ifAny: true,
+            },
             ...(data.roles.length > 0 && data.devices.some((device) => !device.role)
               ? [{ value: "ohne-rolle", label: "Ohne Rolle", test: (row: Device) => !row.role }]
               : []),
@@ -301,6 +326,20 @@ export function DevicesPage() {
                   },
                 ]
               : []),
+          ]}
+          picks={[
+            {
+              param: "art",
+              label: "Art",
+              options: kinds,
+              test: (device, value) => device.kind === value,
+            },
+            ...placePicks<Device>(
+              data,
+              data.devices,
+              (device) => [device.place?.room],
+              (device) => [device.area?.id],
+            ),
           ]}
           sorts={SORTS}
           groups={GROUPS}

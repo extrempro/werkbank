@@ -142,10 +142,11 @@ describe("Hilfen", () => {
     expect(matchesView({ ...summary, status: "ausser_betrieb" }, "aktiv")).toBe(false);
   });
 
-  it("zeigt im IT-Bestand nur Software, Zuständigkeiten, Eintritte und Austritte, wenn nur Software-Rechte da sind", () => {
+  it("zeigt im IT-Bestand nur Statistik, Software, Zuständigkeiten, Eintritte und Austritte, wenn nur Software-Rechte da sind", () => {
     const area = areasFor(["Software.Reader"]).find((entry) => entry.id === "bestand");
     expect(area?.home).toBe("/bestand/software");
     expect(area?.groups.flatMap((group) => group.items.map((item) => item.path))).toEqual([
+      "/bestand/statistik",
       "/bestand/software",
       "/bestand/zustaendigkeiten",
       "/bestand/eintritte",

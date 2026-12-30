@@ -38,6 +38,8 @@ const device = {
   serial: "",
   hints: [],
   poe_gives: 0,
+  free_ports: null,
+  uncabled: false,
   poe_needs: 0,
   stack: null,
 } as unknown as Device;

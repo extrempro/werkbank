@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.456.0] – 2026-12-30
+
+### Neu
+
+- **Statistik im IT-Bestand, Überblick über alles:** je Thema eine Karte (Geräte, Stellen & Arbeitsplätze, Vorgänge, Software, Netz, Racks, Anschlüsse & Kabel, Access Points) und eine Tabelle je Standort (`GET /api/inventory/overview`). Jede Zahl öffnet die passende, gefilterte Liste. Filter Standort und Pflegebereich, auch „Meine Bereiche“. Die Seite steht jetzt auch mit reinem Recht auf Netz, Racks oder Software offen; jede Karte verlangt das Recht ihrer Liste.
+- **Statistik, „Planung“:** welches Netz voll läuft, in welchen Raum etwas passt, was mit einer USV oder einem Switch ausfällt (`GET /api/inventory/planning`).
+- **Filter nach Standort** in Hardware, Arbeitsplätzen, Netzen, VLANs, Racks, Rack-Geräten, Kabeln und Access Points, in Netz und Racks auch **nach Bereich**. Hardware filtert nach abgelaufener Nutzungsdauer, Rack-Geräte nach freien Anschlüssen, fehlenden Kabeln und abgelaufener Wartung. Die Filter stehen in der Adresse (`PickFilter.tsx`).
+
+### Geändert
+
+- **Statistik, „Geräte im Detail“:** sechs der bisherigen Auswertungen (Art, Standort, Alter, Betriebssystem, Verleih, Ausmusterung). Die übrigen entfallen, darunter „Datenqualität“; Zahlen wie „Zu ersetzen“ stehen im Überblick.
+
 ## [0.455.0] – 2026-12-30
 
 ### Neu

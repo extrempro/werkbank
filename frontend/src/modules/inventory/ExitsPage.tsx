@@ -50,7 +50,7 @@ import {
   type ReturnItem,
   type ReturnItemState,
 } from "./issuesApi";
-import { useKept } from "../../router";
+import { useKept, viewParam } from "../../router";
 
 type ExitSort = "seit" | "person";
 type ExitFilter = "offen" | "dein" | "geschlossen" | "alle";
@@ -94,7 +94,9 @@ export function ExitsPage({ roles }: { roles: readonly string[] }) {
   const [rows, setRows] = useState<ExitSummary[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [search, setSearch] = useKept("suche");
-  const [filter, setFilter] = useState<ExitFilter>("offen");
+  const [filter, setFilter] = useState<ExitFilter>(() =>
+    viewParam(Object.keys(FILTERS) as ExitFilter[], "offen"),
+  );
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const sortGroup = useSortGroup<ExitSort, "keine">({
     storageKey: "werkbank-austritte-ansicht",

@@ -79,6 +79,19 @@ def used_units(devices: Iterable[RackDevice]) -> float:
     return len(halves) / 2
 
 
+def largest_gap(units: int, devices: Iterable[RackDevice]) -> float:
+    """Größter freier Platz am Stück, vorn und hinten frei"""
+    best = run = 0
+    taken: set[int] = set()
+    for device in _in_units(devices):
+        start, end = _span(device)
+        taken.update(range(int(start * 2), int(end * 2)))
+    for half in range(2, units * 2 + 2):
+        run = 0 if half in taken else run + 1
+        best = max(best, run)
+    return best / 2
+
+
 def top_units(devices: Iterable[RackDevice]) -> float:
     """So hoch ist das Rack belegt (0: leer)."""
     return max((_span(device)[1] - 1 for device in _in_units(devices)), default=0)

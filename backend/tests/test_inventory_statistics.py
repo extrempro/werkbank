@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import HEADERS
 from tests.test_m365_api import client_for
+from werkbank.modules.inventory.age import built_date
 from werkbank.modules.inventory.models import (
     InventoryCase,
     InventoryHardware,
@@ -19,7 +20,7 @@ from werkbank.modules.inventory.models import (
     InventoryModel,
     InventoryRetireReason,
 )
-from werkbank.modules.inventory.statistics import age_label, built_date, fold
+from werkbank.modules.inventory.statistics import age_label, fold
 
 BASE = "/api/inventory"
 
@@ -116,42 +117,35 @@ def test_statistics(db: Session) -> None:
     )
 
     data = reader.get(f"{BASE}/statistics").json()
-    assert data["kpis"]["total"] == 4 and data["kpis"]["free"] == 4
-    assert data["kpis"]["renewal_due"] is None  # keine Nutzungsdauer eingetragen
+    assert data["total"] == 4
     assert {(item["name"], item["count"]) for item in data["makers"]} == {
         ("Hersteller A", 2),
         ("Hersteller B", 1),
         ("Ohne Hersteller", 1),
     }
-    sections = {section["key"]: section for section in data["sections"]}
-    assert list(sections) == ["ueberblick", "alter", "orte", "verleih", "ausmusterung", "daten"]
-    charts = {chart["key"]: chart for section in data["sections"] for chart in section["charts"]}
+    charts = {chart["key"]: chart for chart in data["charts"]}
+    assert list(charts) == ["art", "standort", "alter", "os", "monate", "jahr"]
     kinds = {item["label"]: item["count"] for item in charts["art"]["items"]}
     assert kinds == {"Notebook": 2, "Monitor": 1, "Headset": 1}
     assert charts["art"]["filter"] == "kind"
     assert all(item["value"] for item in charts["art"]["items"])
     ages = {item["label"]: item["count"] for item in charts["alter"]["items"]}
     assert ages["unter 1 Jahr"] == 1 and ages["unbekannt"] == 2
-    status = {item["label"]: item["count"] for item in charts["status"]["items"]}
-    assert status == {"Im Lager, frei": 4}
     os = {item["label"]: item for item in charts["os"]["items"]}
     assert os["Windows 11 Pro"]["count"] == 1 and os["Windows 11 Pro"]["warn"] is False
     assert os["Windows 10 Pro"]["warn"] is True
     assert len(charts["monate"]["items"]) == 12
     assert charts["jahr"]["items"] == [{"label": "2025", "count": 1, "value": None, "warn": False}]
-    missing = {item["label"]: item["count"] for item in charts["luecken"]["items"]}
-    assert missing["Ohne Inventurnummer"] == 4 and missing["Ohne Anschaffungsdatum"] == 2
-    assert "erneuerung" in charts and charts["erneuerung"]["items"] == []
 
     only_a = reader.get(f"{BASE}/statistics", params={"maker": maker_a.id}).json()
-    assert only_a["kpis"]["total"] == 2 and only_a["maker_id"] == maker_a.id
-    assert reader.get(f"{BASE}/statistics", params={"maker": 0}).json()["kpis"]["total"] == 1
+    assert only_a["total"] == 2
+    assert reader.get(f"{BASE}/statistics", params={"maker": 0}).json()["total"] == 1
     assert reader.get(f"{BASE}/statistics", params={"maker": -1}).status_code == 422
     notebooks = reader.get(f"{BASE}/statistics", params={"kind": kind(db, "Notebook")}).json()
-    assert notebooks["kpis"]["total"] == 2
+    assert notebooks["total"] == 2
     # Die Auswahl der Arten zählt unter den übrigen Filtern weiter alle Arten
     assert {item["name"] for item in notebooks["kinds"]} >= {"Notebook", "Monitor"}
-    assert reader.get(f"{BASE}/statistics", params={"site": 0}).json()["kpis"]["total"] == 4
+    assert reader.get(f"{BASE}/statistics", params={"site": 0}).json()["total"] == 4
 
     # Nutzungsdauer: nur Bearbeiter; danach Erneuerungsbedarf
     editor = client_for(["Bestand.Editor"], "statistik-bearbeiter-2")
@@ -164,17 +158,10 @@ def test_statistics(db: Session) -> None:
     old = db.scalars(select(InventoryHardware).where(InventoryHardware.serial == "ST-2")).one()
     old.purchased_on = date.today() - timedelta(days=6 * 365)
     db.commit()
-    renewed = reader.get(f"{BASE}/statistics").json()
-    assert renewed["kpis"]["renewal_due"] == 1
-    charts = {c["key"]: c for section in renewed["sections"] for c in section["charts"]}
-    assert charts["erneuerung"]["items"][0] == {
-        "label": "überfällig",
-        "count": 1,
-        "value": None,
-        "warn": True,
-    }
-    assert len(charts["erneuerung"]["items"]) == 5
-    assert charts["erneuerung_art"]["items"][0]["label"] == "Notebook (5 Jahre)"
+    due = reader.get(f"{BASE}/hardware", params={"renewal": True}).json()
+    assert [item["serial"] for item in due["items"]] == ["ST-2"]
+    facts = reader.get(f"{BASE}/overview").json()["cards"][0]["facts"]
+    assert next(fact for fact in facts if fact["label"] == "Zu ersetzen")["count"] == 1
     editor.put(url, json={"years": None}, headers=HEADERS)
 
 
@@ -250,14 +237,6 @@ def test_loan_statistics(db: Session) -> None:
     )
     db.commit()
     data = client_for(["Bestand.Reader"], "statistik-verleih").get(f"{BASE}/statistics").json()
-    assert data["kpis"]["loans_open"] == 1 and data["kpis"]["loans_overdue"] == 1
-    charts = {c["key"]: c for section in data["sections"] for c in section["charts"]}
-    returns = {item["label"]: item["count"] for item in charts["rueckgabe"]["items"]}
-    assert returns == {
-        "Pünktlich": 1,
-        "Mehr als 7 Tage später": 1,
-        "Noch offen, überfällig": 1,
-    }
-    status = {item["label"]: item["count"] for item in charts["status"]["items"]}
-    assert status["Verliehen"] == 1 and status["Reserviert für einen Verleih"] == 1
-    assert "Durchschnittliche Dauer" in charts["rueckgabe"]["note"]
+    charts = {chart["key"]: chart for chart in data["charts"]}
+    # Auch der erst geplante: Er beginnt in drei Tagen, vielleicht erst im nächsten Monat
+    assert sum(item["count"] for item in charts["monate"]["items"]) in {3, 4}
