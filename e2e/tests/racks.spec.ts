@@ -15,6 +15,7 @@ import {
   openPage,
 } from "./helpers";
 import {
+  chooseDepartment,
   cleanUp,
   headers,
   ownRoom,
@@ -33,19 +34,6 @@ const MANAGE = ["Racks.Reader", "Racks.Editor", "Racks.Admin"];
 const ALL = [...MANAGE, "Bestand.Reader", "Bestand.Editor", "Standorte.Admin"];
 
 const tagOf = (testInfo: TestInfo) => testInfo.project.name;
-
-/** Zuständige Abteilung wählen: wenige als Karten, viele (auch aus anderen Tests) mit Suche. */
-async function chooseDepartment(dialog: Locator, name: string) {
-  const card = dialog.getByRole("radio", { name, exact: true });
-  const search = dialog.getByPlaceholder("Name der Abteilung …");
-  await expect(card.or(search).first()).toBeVisible();
-  if (await card.count()) {
-    await card.check();
-  } else {
-    await search.fill(name);
-    await dialog.getByRole("option", { name, exact: true }).click();
-  }
-}
 
 test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten ansehen", async ({
   page,

@@ -1,6 +1,6 @@
 /** Etagen mit Räumen und Racks über die Schnittstelle, für Tests, die sie nur brauchen. */
 
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { BASE_URL } from "./helpers";
 
 export const headers = { Origin: new URL(BASE_URL).origin };
@@ -55,6 +55,28 @@ export async function postDevice(
   }
   expect(response.ok(), `Gerät: ${await response.text()}`).toBe(true);
   return (await response.json()) as { id: number };
+}
+
+/** Abteilung mit diesem Namen in den Stammdaten; beim Wiederholen gibt es sie schon (409). */
+export async function addDepartment(page: Page, name: string) {
+  const response = await page.request.post("/api/inventory/departments", {
+    headers,
+    data: { name },
+  });
+  expect([201, 409]).toContain(response.status());
+}
+
+/** Zuständige Abteilung wählen: wenige als Karten, viele (auch aus anderen Tests) mit Suche. */
+export async function chooseDepartment(dialog: Locator, name: string) {
+  const card = dialog.getByRole("radio", { name, exact: true });
+  const search = dialog.getByPlaceholder("Name der Abteilung …");
+  await expect(card.or(search).first()).toBeVisible();
+  if (await card.count()) {
+    await card.check();
+  } else {
+    await search.fill(name);
+    await dialog.getByRole("option", { name, exact: true }).click();
+  }
 }
 
 /** Reste eines früheren Laufs entfernen: feste Leitungen, Geräte, Racks (je Profil eigene Namen). */
