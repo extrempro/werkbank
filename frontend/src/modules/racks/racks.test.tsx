@@ -634,7 +634,7 @@ describe("Raum mit Racks", () => {
     render(<RoomPage id={5} />);
     expect(await screen.findByRole("link", { name: /server-01/ })).toHaveAttribute(
       "href",
-      "/bestand/racks/geraete/21",
+      "/bestand/racks/geraete/21?von=rack",
     );
     expect(screen.queryByRole("link", { name: /PF-1/ })).toBeNull();
     expect(screen.getByRole("button", { name: /HE 10 frei, hinten PF-1/ })).toBeInTheDocument();

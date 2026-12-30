@@ -17068,6 +17068,21 @@ input[type="file"] {
   flex: 0 0 auto;
 }
 
+/* Zwei Knöpfe stehen unter dem Text, sonst bliebe ihm am Handy kein Platz */
+.feedback:has(.feedback-both) {
+  flex-wrap: wrap;
+}
+
+.feedback:has(.feedback-both) .feedback-text {
+  flex-basis: 0;
+}
+
+.feedback .feedback-both {
+  order: 1;
+  flex: 1 0 100%;
+  margin: 0;
+}
+
 .feedback-close {
   flex: 0 0 auto;
   width: 44px;
@@ -31880,6 +31895,11 @@ tr[data-art="uebergeordnet"] > th {
   max-width: none;
 }
 
+/* Nach dem Ausbauen: Auch die untersten Höheneinheiten lassen sich über die Meldung rollen */
+.rack-room[data-ausgebaut] .rack-row {
+  padding-bottom: 40vh;
+}
+
 [data-breite="breiter"] .rack-room {
   max-width: none;
 }
@@ -35605,6 +35625,16 @@ tr[data-art="uebergeordnet"] > th {
 .rack-fit {
   border: 2px solid #8fd3a6;
   background: rgb(143 211 166 / 18%);
+}
+
+/* Eben ausgebaut: Der Platz fällt auf, solange die Meldung steht */
+.rack-freed {
+  grid-column: 1;
+  min-width: 0;
+  margin: 1px 0;
+  border: 3px solid #8fd3a6;
+  border-radius: 4px;
+  background: rgb(143 211 166 / 30%);
 }
 
 .rack-target {
