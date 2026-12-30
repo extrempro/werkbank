@@ -765,6 +765,8 @@ export interface DeviceDetail {
   stackable: boolean;
   /** Beim Einbauen zieht der Raum im IT-Bestand mit */
   syncs_room: boolean;
+  /** Das Modell hat seither andere Anschlüsse bekommen, das Gerät noch nicht */
+  outdated: { model_id: number; before: string; after: string } | null;
 }
 
 export interface PortGroupInput {
@@ -943,6 +945,22 @@ export interface ModelChange {
   token: string;
 }
 
+/** Gerät, dessen Modell seither andere Anschlüsse bekommen hat */
+export interface ModelDevice {
+  id: number;
+  name: string;
+  place: string;
+  change: ModelChange;
+}
+
+export interface ModelDevices {
+  model: string;
+  devices: ModelDevice[];
+  /** Insgesamt, die ich pflege */
+  total: number;
+  foreign: number;
+}
+
 export interface InfoInput {
   firmware: string;
   maintenance_until: string | null;
@@ -1101,6 +1119,17 @@ export const linkAddress = (
   address: number,
   input: { port_id: number | null; purpose: string | null; management: boolean },
 ): Saved => putJson(addressUrl(id, kind, address), input);
+/** Neue Adresse vergeben und gleich zuordnen; sie heißt wie das Gerät */
+export const giveAddress = (
+  id: number,
+  input: {
+    subnet_id: number;
+    address: string;
+    port_id: number | null;
+    purpose: string;
+    management: boolean;
+  },
+): Saved => postJson(`${DEVICES}/${id}/adressen`, input);
 export const unlinkAddress = (id: number, kind: AddressKind, address: number): Saved =>
   deleteJson(addressUrl(id, kind, address));
 export const deleteDevice = (id: number): Deleted => deleteJson(`${DEVICES}/${id}`);
@@ -1217,8 +1246,19 @@ export const applyRunBulk = (body: RunBulk) => postJson<BulkDone>(`${RUNS}/bulk/
 
 export const fetchCatalog = () => getJson<Catalog>(`${BASE}/modelle`);
 export const createModel = (input: ModelInput): Saved => postJson(`${BASE}/modelle`, input);
-export const updateModel = (id: number, input: ModelInput): Saved =>
-  putJson(`${BASE}/modelle/${id}`, input);
+/** `outdated`: so viele Geräte haben noch die alten Anschlüsse */
+export const updateModel = (
+  id: number,
+  input: ModelInput,
+): Promise<{ id: number; outdated: number }> => putJson(`${BASE}/modelle/${id}`, input);
+export const fetchModelDevices = (id: number, device: number | null) =>
+  getJson<ModelDevices>(
+    `${BASE}/modelle/${id}/geraete${device === null ? "" : `?device_id=${device}`}`,
+  );
+export const adaptDevices = (id: number, devices: readonly { id: number; preview: string }[]) =>
+  postJson<{ count: number }>(`${BASE}/modelle/${id}/geraete`, { devices });
+/** Das Gerät behält seine Anschlüsse, bis sich das Modell wieder ändert */
+export const keepPorts = (id: number): Saved => deleteJson(`${DEVICES}/${id}/vormerkung`);
 export const deleteModel = (id: number): Deleted => deleteJson(`${BASE}/modelle/${id}`);
 /** Je Modell die Geräte, die seinen Namen tragen */
 export const previewMerge = (ids: number[]) =>

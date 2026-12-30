@@ -283,7 +283,9 @@ export const decidePoint = (
 ) => postJson(`${BASE}/klaeren/${key}`, body);
 /** So viele Kabel, die gehen, nennt der Server auf einmal */
 export const OFFERS_MAX = 500;
-export const fetchOffers = () => getJson<CableOffer[]>(`${BASE}/kabel`);
+/** `device`: nur, was an diesem Gerät steckt */
+export const fetchOffers = (device?: number) =>
+  getJson<CableOffer[]>(`${BASE}/kabel${device === undefined ? "" : `?device_id=${device}`}`);
 export const takeOffers = (offers: readonly CableOffer[]) =>
   postJson<{ affected: number; skipped: number }>(`${BASE}/kabel`, {
     pairs: offers.map(({ a_link, b_link }) => [a_link?.port_id, b_link?.port_id]),

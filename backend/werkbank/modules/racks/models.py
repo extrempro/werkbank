@@ -286,6 +286,10 @@ class RackDevice(Base):
     passive: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))
     # Bezeichnung des Modells; bei verknüpften Geräten steht zusätzlich das aus dem Bestand
     model: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    # Das Modell hat seither andere Anschlüsse bekommen, das Gerät noch nicht (model_devices.py)
+    ports_outdated: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sql_text("false")
+    )
     # Aufgabe des Geräts aus den Stammdaten des IT-Bestands (roles.py)
     role_id: Mapped[int | None] = mapped_column(
         ForeignKey("inventory_rack_roles.id", ondelete="RESTRICT"), index=True

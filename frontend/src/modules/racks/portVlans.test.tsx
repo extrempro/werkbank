@@ -99,6 +99,7 @@ const detail: DeviceDetail = {
   stack: null,
   stackable: true,
   syncs_room: false,
+  outdated: null,
 };
 
 const way = {

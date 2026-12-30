@@ -34,6 +34,7 @@ from werkbank.modules.racks.common import (
     refs,
     request_ip,
 )
+from werkbank.modules.racks.model_change import followers, mark_outdated
 from werkbank.modules.racks.model_names import build_key, former_names, worn_names
 from werkbank.modules.racks.models import KINDS, RackDevice, RackField, RackModel, RackModelName
 from werkbank.modules.racks.photo_view import PhotosOut, photos_of_models
@@ -369,11 +370,19 @@ def update_model(
     row = _model(db, model_id)
     before = model_audit(row)
     _keep_plugs(row, body.ports)
+    ports = row.ports
+    # Umbenannt gehören die Geräte nicht mehr dazu: Sie kennen nur den Namen
+    same = followers(db, row) if row.name.lower() == body.name.lower() else []
     fill_model(db, row, body)
+    if row.ports != ports:
+        mark_outdated(db, row, same)
     details = {"vorher": before, "nachher": model_audit(row)}
     audit(db, user, request_ip(request), "rack_modell.geaendert", "rack_modell", row.id, details)
+    # Wie viele Geräte die Person jetzt anpassen kann
+    access = rack_access(db, user)
+    count = sum(item.ports_outdated and access.may_edit(item.area_id) for item in same)
     db.commit()
-    return {"id": row.id}
+    return {"id": row.id, "outdated": count if row.ports != ports else 0}
 
 
 @router.delete("/modelle/{model_id}")

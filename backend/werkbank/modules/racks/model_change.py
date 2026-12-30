@@ -12,6 +12,7 @@ from collections.abc import Callable, Hashable
 from typing import Any
 
 from pydantic import BaseModel
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.modules.racks import poe as power
@@ -159,6 +160,34 @@ class ModelChangeOut(BaseModel):
     token: str = ""
 
 
+def _same(groups: list[PortGroupOut], wanted: list[PortGroupIn]) -> bool:
+    return len(groups) == len(wanted) and all(
+        _as_is(group, item) for group, item in zip(groups, wanted, strict=True)
+    )
+
+
+def _like(db: Session, row: RackDevice, ports: list[dict[str, Any]]) -> bool:
+    groups = groups_of(db, row.id)
+    return _same(groups, ports_like_model(groups, ports))
+
+
+def followers(db: Session, model: RackModel) -> list[RackDevice]:
+    """Geräte, die genau die Anschlüsse des Modells haben oder schon vorgemerkt sind; vor dem
+    Ändern des Modells aufrufen, danach `mark_outdated`."""
+    rows = db.scalars(
+        select(RackDevice).where(func.lower(RackDevice.model) == func.lower(model.name))
+    )
+    # Ohne Anschlüsse am Modell gibt es nichts, dem ein Gerät folgt
+    return [
+        row for row in rows if row.ports_outdated or (model.ports and _like(db, row, model.ports))
+    ]
+
+
+def mark_outdated(db: Session, model: RackModel, rows: list[RackDevice]) -> None:
+    for row in rows:
+        row.ports_outdated = bool(model.ports) and not _like(db, row, model.ports)
+
+
 def _text_after(groups: dict[int, PortGroupOut], wanted: list[PortGroupIn]) -> str:
     """Wie `text_of`, mit dem PoE, das ohne Angabe am Modell bleibt"""
     parts = []
@@ -199,8 +228,7 @@ def model_change(
     by_id = {group.id: group for group in groups}
     gone = _gone(groups, wanted)
     out = ModelChangeOut(
-        same=len(groups) == len(wanted)
-        and all(_as_is(group, item) for group, item in zip(groups, wanted, strict=True)),
+        same=_same(groups, wanted),
         ports_before=text_of(db, row.id),
         ports_after=_text_after(by_id, wanted),
         renamed=[

@@ -36178,6 +36178,22 @@ button.rack-free:hover {
   border-style: dashed;
 }
 
+.port-tile[data-gesehen] {
+  border-style: dashed;
+}
+
+.model-devices {
+  display: grid;
+  gap: var(--abstand-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model-device-ports {
+  display: block;
+}
+
 .vlan-hint {
   display: flex;
   flex-wrap: wrap;

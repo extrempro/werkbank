@@ -166,6 +166,11 @@ def test_take_over_found_links(net: World) -> None:
         frozenset({ports["SW-1"][0], ports["SW-2"][0]}),
         frozenset({ports["SW-1"][1], ports["FW-1"][1]}),
     }
+    # Am Gerät nur, was dort steckt
+    sw_2 = unit(plan(net), "SW-2")["device_id"]
+    (own,) = net.send("get", f"{OFFERS}?device_id={sw_2}")
+    assert sw_2 in (own["a_link"]["device_id"], own["b_link"]["device_id"])
+    assert net.send("get", f"{OFFERS}?device_id=999999") == []
     # Was kein Switch meldet, lässt sich hier nicht eintragen
     made_up = [ports["SW-1"][3], ports["SW-2"][3]]
     net.send("post", OFFERS, {"pairs": [made_up]}, 409)

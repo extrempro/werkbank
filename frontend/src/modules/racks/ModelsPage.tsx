@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, errorText } from "../../api";
 import { SelectionBar } from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
@@ -16,6 +16,7 @@ import { Link } from "../../components/Link";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
 import { ColorChoice } from "../../components/ColorChoice";
 import { useDirty } from "../../components/useDirty";
+import { ModelDevicesDialog } from "./ModelDevices";
 import { freeColor, PALETTE_OPTIONS, paletteColor, type PaletteColor } from "../../palette";
 import { RACK_DEVICES_PATH } from "../../navigation";
 import { setLeaveGuard, useSearchParam } from "../../router";
@@ -185,12 +186,15 @@ function ModelForm({
   model,
   catalog,
   onPartly,
+  onOutdated,
   ...rest
 }: FormProps & {
   model: RackModel | null;
   catalog: Catalog;
   /** Das Modell steht, ein Foto fehlt noch: Liste neu laden, Fenster bleibt offen */
   onPartly: () => void;
+  /** Gespeichert, aber Geräte haben noch die alten Anschlüsse */
+  onOutdated?: (id: number, text: string) => void;
 }) {
   const [draft, setDraft] = useState(() => modelDraft(model));
   const [photos, setPhotos] = useState<PhotoDraft>({});
@@ -210,9 +214,15 @@ function ModelForm({
   ]);
   const setPhoto = (side: Side, value: PhotoDraft[Side]) =>
     setPhotos((current) => ({ ...current, [side]: value }));
+  const outdated = useRef<number | null>(null);
   const send = async () => {
     const input = modelInput(draft);
-    const saved = await (id === null ? createModel(input) : updateModel(id, input));
+    const saved: { id: number; outdated?: number } = await (id === null
+      ? createModel(input)
+      : updateModel(id, input));
+    if (saved.outdated) {
+      outdated.current = saved.id;
+    }
     if (id === null) {
       setCreated(saved.id);
     }
@@ -235,6 +245,11 @@ function ModelForm({
   return (
     <CatalogDialog
       {...rest}
+      onSaved={(text) =>
+        outdated.current !== null && onOutdated
+          ? onOutdated(outdated.current, text)
+          : rest.onSaved(text)
+      }
       title={stored ? `${stored.name} bearbeiten` : "Modell anlegen"}
       isNew={id === null}
       waiting={Boolean(resizing.vorn || resizing.hinten)}
@@ -248,7 +263,8 @@ function ModelForm({
         <>
           {model && (
             <p className="small field-wide">
-              Gilt für neue Geräte. Vorhandene behalten Größe und Anschlüsse.
+              Gilt für neue Geräte. Vorhandene behalten ihre Größe; ob sie neue Anschlüsse
+              übernehmen, wählst du nach dem Speichern.
               {hasPhotos &&
                 " Änderst du den Namen, zeigen Geräte mit dem bisherigen Namen keine Fotos mehr."}
             </p>
@@ -520,6 +536,8 @@ export function ModelsPage() {
   const [ask, confirmDialog] = useConfirm();
   const selected = useSearchParam("auswahl");
   // Modelle im Fenster zum Zusammenlegen; `clear` hebt danach die Auswahl in der Liste auf
+  // Modell, dessen Geräte noch die alten Anschlüsse haben, samt Rückmeldung
+  const [outdated, setOutdated] = useState<{ id: number; text: string } | null>(null);
   const [merge, setMerge] = useState<{ ids: number[]; clear?: () => void } | null>(null);
 
   useEffect(() => {
@@ -736,6 +754,11 @@ export function ModelsPage() {
           key={model.id}
           {...formProps}
           onPartly={reload}
+          onOutdated={(id, text) => {
+            close();
+            reload();
+            setOutdated({ id, text });
+          }}
           model={model}
           catalog={data}
           onDelete={() =>
@@ -753,6 +776,20 @@ export function ModelsPage() {
               () => deleteModel(model.id),
             )
           }
+        />
+      )}
+      {outdated && (
+        <ModelDevicesDialog
+          model={outdated.id}
+          notice={outdated.text}
+          onClose={() => {
+            setOutdated(null);
+            setMessage({ kind: "status", text: outdated.text });
+          }}
+          onDone={(text) => {
+            setOutdated(null);
+            saved(text);
+          }}
         />
       )}
       {data && manage && merge && (

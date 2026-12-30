@@ -183,14 +183,18 @@ const target = {
   ],
 } as unknown as DeviceDetail;
 
+/** PF-2, von dort wird verbunden: Nach dem Anschluss 3 kommt kein freier mehr */
+const own = { device: { id: 30, name: "PF-2" }, ports: [group([3])] };
+
 interface Call {
   method: string;
   path: string;
   body: unknown;
 }
 
-function serve(answers: Record<string, unknown>): Call[] {
+function serve(more: Record<string, unknown>): Call[] {
   const calls: Call[] = [];
+  const answers: Record<string, unknown> = { "GET /api/racks/geraete/30": own, ...more };
   vi.stubGlobal(
     "fetch",
     vi.fn((input: string, init?: RequestInit) => {
@@ -326,6 +330,47 @@ describe("Weg eines Anschlusses", () => {
     await waitFor(() =>
       expect(changed).toHaveBeenCalledWith("Das Kabel LWL-0008 ist eingetragen."),
     );
+  });
+
+  it("verbindet mehrere hintereinander und wählt auf beiden Seiten den nächsten freien", async () => {
+    const ports = group([3, 4, 5, 6]);
+    // Am zweiten Anschluss steckt schon etwas, der nächste freie ist also der dritte
+    ports.ports[1]!.connected = "SW-9, Anschluss 1";
+    const calls = serve({
+      "GET /api/racks/anschluesse/1": way,
+      "GET /api/racks/geraete/30": { ...own, ports: [ports] },
+      "GET /api/racks/anschluesse/3/freie": free,
+      "GET /api/racks/anschluesse/5/freie": {
+        ...free,
+        number: "LWL-0009",
+        devices: [{ ...free.devices[0]!, ports: free.devices[0]!.ports.slice(1) }],
+      },
+      "GET /api/racks/geraete/40": target,
+      "POST /api/racks/kabel": { id: 2, label: "LWL-0008" },
+    });
+    const changed = show();
+    fireEvent.click(await screen.findByRole("button", { name: "Hier weiter verbinden" }));
+    fireEvent.click(await screen.findByRole("radio", { name: /SW-2/ }));
+    expect(screen.getByRole("button", { name: "Verbinden und schließen" })).toBeVisible();
+    fireEvent.click(await screen.findByRole("button", { name: "Verbinden und nächstes" }));
+    expect(
+      await screen.findByText(
+        /^Kabel LWL-0008 ist eingetragen: PF-2, Anschluss 3 an SFP 1 .*|^Kabel LWL-0008 ist eingetragen: PF-2, Anschluss 3 an SW-2, SFP 1\./,
+      ),
+    ).toHaveRole("status");
+    expect(changed).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "PF-2, Anschluss 3 verbinden" })).toBeVisible();
+    // Das Gerät bleibt, sein nächster Anschluss ist gewählt
+    expect(await screen.findByRole("button", { name: "LWL SFP 2, frei" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Verbinden und schließen" }));
+    await waitFor(() => expect(changed).toHaveBeenCalledWith("2 Kabel sind eingetragen."));
+    expect(calls.filter((call) => call.method === "POST").map((call) => call.body)).toEqual([
+      { port_id: 3, other_id: 71, label: null },
+      { port_id: 5, other_id: 72, label: null },
+    ]);
   });
 
   it.each([
