@@ -37,6 +37,8 @@ from werkbank.modules.inventory.models import (
     InventoryKind,
     InventoryPosition,
     InventoryPositionReview,
+    InventoryWorkplace,
+    InventoryWorkplacePosition,
 )
 from werkbank.modules.inventory.notifications import inventory_notifications
 from werkbank.modules.inventory.people import (
@@ -485,6 +487,43 @@ def test_roles_see_and_do_only_their_part(db: Session) -> None:
 
 
 @pytest.mark.db
+def test_workplace_from_the_task(db: Session) -> None:
+    spot = place(db)
+    entry = create(db, spot.id)
+
+    def row(who: TestClient) -> dict[str, Any]:
+        tasks = who.get(f"{BASE}/{entry['id']}").json()["tasks"]
+        return cast(
+            dict[str, Any], next(t for t in tasks if t["title"] == "Arbeitsplatz einrichten")
+        )
+
+    assert row(client())["can_add_workplace"] is True
+    assert row(client("Bestand.Reader"))["can_add_workplace"] is False
+    # Andere Aufgaben bieten es nicht an
+    assert not any(t["can_add_workplace"] for t in entry["tasks"] if t["kind"] != "eigen")
+
+    desk = InventoryWorkplace(number="ET-AP", note="")
+    db.add(desk)
+    db.flush()
+    db.add(InventoryWorkplacePosition(workplace_id=desk.id, position_id=spot.id))
+    db.commit()
+    try:
+        now = row(client())
+        assert now["can_add_workplace"] is False
+        assert now["workplaces"] == [{"id": desk.id, "number": "ET-AP", "room": ""}]
+        # Ältere Eintritte kennen den Schritt der Vorlage nicht, nur den Titel
+        db.execute(
+            update(InventoryEntryTask).where(InventoryEntryTask.id == now["id"]).values(step="")
+        )
+        db.commit()
+        assert row(client())["workplaces"]
+        assert post(client(), f"{entry['id']}/tasks/{now['id']}/done").status_code == 200
+        assert row(client())["workplaces"]
+    finally:
+        db.delete(desk)
+        db.commit()
+
+
 def test_events_hide_foreign_areas(db: Session) -> None:
     entry = create(db)
     foreign = next(item for item in entry["tasks"] if item["title"] == "Arbeitsplatz einrichten")

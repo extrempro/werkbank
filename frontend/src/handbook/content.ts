@@ -2824,7 +2824,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Von der Aufgabe kommst du direkt weiter: „Ausgabe anlegen“ öffnet die Ausgabe mit der Person, „Auf die Nutzerliste setzen“ trägt sie bei der Software ein. Folgt die Nutzerliste einer Gruppe in Entra, steht ihr Name dabei. Fehlen Lizenzen, steht das an der Lizenz. Wird eine Ausgabe vor dem ersten Tag bereit, geht keine Nachricht an die Person, weil ihr Postfach noch niemand liest.",
+                text: "Von der Aufgabe kommst du direkt weiter: „Arbeitsplatz anlegen“ öffnet die Maske mit der Stelle, danach ist die Aufgabe erledigt und nennt Nummer und Raum. Hat die Stelle schon einen Arbeitsplatz, steht er dort gleich. „Ausgabe anlegen“ öffnet die Ausgabe mit der Person, „Auf die Nutzerliste setzen“ trägt sie bei der Software ein. Folgt die Nutzerliste einer Gruppe in Entra, steht ihr Name dabei. Fehlen Lizenzen, steht das an der Lizenz. Wird eine Ausgabe vor dem ersten Tag bereit, geht keine Nachricht an die Person, weil ihr Postfach noch niemand liest.",
               },
               {
                 kind: "text",
@@ -6340,7 +6340,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Wähle auf der Seite „Rechnungen“ „Rechnung erfassen“. Es öffnet sich ein Fenster über der Liste.",
                   "Hast du den Beleg als PDF (höchstens 15 MB), wähle ihn gleich aus. Er steht dann als Vorschau neben den Feldern, du kannst blättern und vergrößern. Am Handy klappst du die „Vorschau“ auf. Den Beleg kannst du auch später an der Rechnung anhängen.",
-                  "Wähle zuerst den Rechnungssteller. Seine Budgetposten stehen danach oben in der Auswahl.",
+                  "Wähle zuerst den Rechnungssteller. Seine Budgetposten stehen danach oben in der Auswahl. Fehlt die Firma, tipp ihren Namen ein und wähl darunter „als Rechnungssteller anlegen“. Das Fenster bleibt offen, Kundennummer und Notiz ergänzt du später am Partner.",
                   "Trage die interne Rechnungsnummer von der Buchhaltung ein; sie ist Pflicht. Schon beim Tippen siehst du, ob sie richtig aufgebaut und noch frei ist. Bei einem Tippfehler bietet dir die Werkbank die passende Schreibweise zum Übernehmen an.",
                   "Trage die externe Rechnungsnummer vom Beleg ein, wenn es eine gibt, und das Rechnungsdatum. Das Datum bestimmt das Geschäftsjahr. Dieselbe externe Nummer geht beim selben Rechnungssteller nur einmal. Ohne externe Nummer warnt dich die Maske, wenn es schon eine Rechnung mit demselben Rechnungssteller, Datum und Betrag gibt.",
                   "Lege für jeden Budgetposten eine Position an: Wähle den Budgetposten aus der Liste, dann „Netto“ oder „Brutto“, und trag Betrag und Steuersatz ein. Den anderen Wert rechnet die Werkbank. Weicht das Brutto auf der Rechnung um ein paar Cent ab, trag bei „Netto“ unter „Weitere Angaben“ zusätzlich das Brutto laut Rechnung ein. Dort stehen auch Bezeichnung, „Gehört zu einem Projekt“ und „Kommt jährlich wieder“.",

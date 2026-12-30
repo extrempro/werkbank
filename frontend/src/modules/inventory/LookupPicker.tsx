@@ -1,6 +1,6 @@
 import { useCallback } from "react";
-import { ComboField } from "../../components/ComboField";
-import { useListSearch, type ChoiceOption } from "../../components/ListChoice";
+import { ComboField, type ComboFieldProps } from "../../components/ComboField";
+import { useListSearch, type ChoiceOption, type ListItem } from "../../components/ListChoice";
 import { lookup, type LookupItem, type LookupKind, type LookupResult } from "./api";
 
 interface LookupPickerProps {
@@ -91,6 +91,7 @@ export function ListPicker({
   error = null,
   hint,
   id,
+  create,
 }: {
   label: string;
   options: readonly ListOption[];
@@ -101,11 +102,13 @@ export function ListPicker({
   error?: string | null;
   hint?: string;
   id?: string;
+  /** Fehlendes gleich anlegen, siehe `ComboField` */
+  create?: ComboFieldProps<ListItem>["create"];
 }) {
   const search = useListSearch(options);
   const chosen = options.find((option) => String(option.id) === value) ?? null;
   return (
-    <LookupPicker
+    <ComboField<ListItem>
       search={search}
       label={label}
       required={required}
@@ -113,6 +116,7 @@ export function ListPicker({
       error={error}
       hint={hint}
       id={id}
+      create={create}
       value={chosen ? { id: chosen.id, label: chosen.label, detail: chosen.detail ?? "" } : null}
       onChange={(item) => onChange(item ? String(item.id) : "")}
     />
