@@ -4,12 +4,21 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.430.0] – 2026-12-29
+## [0.430.0] – 2026-12-30
 
 ### Geändert
 
 - **Aus NetBox holen, einzelne Geräte:** Schon übernommene Geräte fehlen in den Treffern, die Zählzeile nennt ihre Zahl. „Schon übernommene Geräte anzeigen“ blendet sie ein. Sichtbar bleiben Geräte, die hier noch in keinem Rack stehen oder nur am Namen erkannt sind, mit einem Hinweis am Treffer. Die Suche liest dafür in NetBox über die ersten Treffer hinaus (`nur_neue`, `search_missing` in `modules/exchange/netbox_fetch.py`).
 - **Auswahl mit Suche (`ComboField`):** eigene Zählzeile (`status`) und Eingrenzung außerhalb der Eingabe (`scope`).
+
+## [0.429.0] – 2026-12-29
+
+### Geändert
+
+- **Topologie, Netzplan:** Räume mit Core-Switch stehen nur noch einmal im Plan. Ihre weiteren Switches stehen in demselben Kasten statt noch einmal im Feld des Abschnitts (`topologyLayout.ts`).
+- **Topologie, Netzplan:** Das Feld eines Abschnitts reicht bis zur Mitte und umschließt den Raum mit Core-Switch und Firewall. Die Reihenfolge der Abschnitte kann sich dadurch ändern.
+- **Topologie, Netzplan:** Leitungen zwischen Switches der oberen und der unteren Hälfte laufen neben den Räumen in der Mitte vorbei statt hindurch.
+- **Topologie, Netzplan:** Mehr Abstand zwischen Leitungen und Geräten, Räumen, Abschnitten und Standorten.
 
 ## [0.428.0] – 2026-12-29
 

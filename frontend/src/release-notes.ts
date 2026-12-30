@@ -41,7 +41,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.430.0",
-    date: "2026-12-29",
+    date: "2026-12-30",
     summary: "Beim Holen aus NetBox siehst du nur noch Geräte, die hier fehlen.",
     sections: [
       {
@@ -60,6 +60,34 @@ export const RELEASES: readonly Release[] = [
           {
             file: "0.430.0-netbox-suche-nachher.webp",
             alt: "Jetzt: Die Trefferliste zeigt nur Geräte, die noch fehlen, und nennt die Zahl der ausgeblendeten",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.429.0",
+    date: "2026-12-29",
+    summary:
+      "Im Netzplan stehen Räume mit Core-Switch nur noch einmal, mit mehr Platz um Geräte und Leitungen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Topologie: Steht in einem Raum ein Core-Switch, stehen alle Geräte dieses Raums zusammen in einem Kasten. Er liegt meist im Feld seines Abschnitts.",
+          "Zwischen den Leitungen und den Geräten, Räumen und Gebäuden ist mehr Platz.",
+          "Der Plan ordnet sich dadurch neu. Hast du Geräte von Hand verschoben und sie stehen jetzt ungünstig, stellt „Anordnung ändern“ und dann „Automatisch anordnen“ sie zurück.",
+        ],
+        images: [
+          {
+            file: "0.429.0-netzplan-vorher.webp",
+            alt: "Bisher: Netzplan, in dem der Raum „Technik 1“ zweimal steht, in der Mitte und im Feld seines Abschnitts",
+            label: "Vorher",
+          },
+          {
+            file: "0.429.0-netzplan-nachher.webp",
+            alt: "Jetzt: „Technik 1“ steht einmal im Feld von Abschnitt A, mit Core-Switch, Firewall und den übrigen Switches",
             label: "Nachher",
           },
         ],

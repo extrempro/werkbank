@@ -32077,6 +32077,13 @@ tr[data-art="uebergeordnet"] > th {
   stroke: var(--farbe-rand);
 }
 
+/* Raum im Feld seines Abschnitts */
+.topo-frame.topo-home {
+  fill: color-mix(in srgb, var(--netz-rahmen) 45%, var(--farbe-grund));
+  stroke: var(--farbe-rand-kontrast);
+  stroke-width: 1.2;
+}
+
 .topo .topo-section {
   fill: var(--farbe-text-mittel);
   font-size: 18px;
