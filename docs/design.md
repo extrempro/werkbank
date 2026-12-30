@@ -191,7 +191,7 @@ Für Listen, in denen Einträge einzeln geprüft und entschieden werden: Abweich
 
 Ein VLAN hat überall dieselbe Farbe (`palette.ts`, am VLAN einstellbar) und steht als `VlanTag` da (`modules/network/VlanTag.tsx`): Nummer auf der Farbe, daneben der Name als Link, mehrere als `VlanTags` mit „+ N weitere“. Die Farbe ist nur Zusatz: Sie wiederholt sich ab dem neunten VLAN, darum fehlt die Nummer nie. An Kacheln (`modules/racks/PortNet.tsx`) steht das VLAN untagged unten auf seiner Farbe, dazu „+3“ für weitere tagged; der Vorlesetext beginnt mit dem sichtbaren Text und nennt die Namen.
 
-Abweichungen vom Gelesenen haben an der Kachel einen dicken Rahmen und das Warnzeichen, in der Liste `data-klaeren` und `TodoPill`, und stehen gesammelt ganz oben auf der Seite. Die Liste der Anschlüsse bleibt in der Reihenfolge am Gerät; statt „Gruppieren“ hat sie die drei Ansichten „Je Anschluss“, „Je VLAN“ und „Gleiche zusammen“.
+Gelesenes, zu dem noch nichts eingetragen ist, steht an der Kachel gestrichelt und ohne Farbe (`port-tile-read`), in der Liste mit „nur gelesen“. Abweichungen vom Gelesenen haben an der Kachel einen dicken Rahmen und das Warnzeichen, in der Liste `data-klaeren` und `TodoPill`, und stehen gesammelt ganz oben auf der Seite. Die Liste der Anschlüsse bleibt in der Reihenfolge am Gerät; statt „Gruppieren“ hat sie die drei Ansichten „Je Anschluss“, „Je VLAN“ und „Gleiche zusammen“.
 
 ### Zu klären über der Liste
 
@@ -303,7 +303,13 @@ Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detail
 - **Aussehen:** Pfeil nach links, dahinter nur das Ziel („Einstellungen“, „Alle Geräte“), Linkfarbe, halbfett, ohne Unterstrich. Beim Darüberfahren und mit Fokus eine blaue Fläche, der Pfeil rückt nach links. Klickfläche mindestens 44 px hoch.
 - **Kompakter Kopf** (`compact`, seit 0.382.0): Auf Arbeitsseiten, deren Inhalt die Höhe braucht (bisher nur der Raum mit Racks), steht der Rücksprung als Pfeilknopf links neben der Überschrift, ohne Modul-Label. Name für Screenreader und Tooltip bleiben „Zurück: <Ziel>“.
 - **Screenreader** hören „Zurück: <Ziel>“. Es bleibt ein echter Link mit Adresse, Strg+Klick öffnet einen neuen Tab. Schließt er nur eine Ansicht auf derselben Seite, übernimmt `onBack` das.
-- **Mehrere Wege zur Seite:** Führt der Rücksprung sonst immer zur Liste, obwohl man aus einer anderen Ansicht kam, merkt sich die Adresse die Herkunft (`?von=`), z. B. ein Gerät aus der Rackansicht (`modules/racks/rackReturn.ts`, seit 0.446). Ohne Angabe gilt die Liste.
+- **Mehrere Wege zur Seite (seit 0.453):** Der Rücksprung führt dorthin, woher man kam, und nennt es: „Zurück: sw-1“. Dafür bekommt der `BackLink` einer Detailseite `toOrigin`; sein `to` bleibt das Ziel, wenn es keine Herkunft gibt (Menü, Suche, neuer Tab). Die Herkunft merkt sich die Werkbank im Speicher des Tabs (`router.ts`, `fromHere`), im Verlauf des Browsers steht nur ein Schlüssel dazu. Ein geteilter Link verrät sie also nicht, und nach dem Neuladen oder Abmelden gilt wieder die Liste. Gesetzt wird sie bei Links und klickbaren Zeilen im Inhalt und in Fenstern, nie im Menü. Der ganze Weg bleibt erhalten, auch über mehrere Seiten.
+  - Der Name kommt aus der Überschrift der verlassenen Seite. Passt sie nicht (Zusätze, kurzer Name), trägt das Element mit dem passenden Text `data-herkunft`.
+  - Kam man aus der Liste, die `to` nennt, behält der Link deren gewohnten Namen; Filter und Ansicht der Liste sind wieder da.
+  - Gleichrangige Seiten (Mitglieder eines Stacks) wechseln mit `<Link beside>`: Die Herkunft bleibt.
+  - Listen ohne eigenen Rücksprung, die man auch aus einem anderen Bereich öffnet (Verleih aus dem Ticket), zeigen ihn mit `OriginLink` nur dann.
+  - `?von=` gibt es nur noch für Rack und Gerät (`modules/racks/rackReturn.ts`, seit 0.446), weil dort auch die Stelle im Rack mitkommt.
+- **Suchtext:** Listen merken sich den Suchtext auf demselben Weg mit `useKept("suche")`. Er ist nach „Zurück“ wieder da, steht aber weder in der Adresse noch im Verlauf, weil er Namen enthalten kann.
 - **Nicht dafür:** „Zurück“ in Assistenten und Schritt-Abläufen (Knopf neben „Weiter“), Blättern (Vorige, Nächste), das Pfeilsymbol im Ticket-Kopf (`IconButton`-Muster).
 
 ### Leere Listen

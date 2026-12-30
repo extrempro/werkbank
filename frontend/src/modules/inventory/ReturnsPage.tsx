@@ -1,4 +1,4 @@
-import { BackLink } from "../../components/BackLink";
+import { BackLink, OriginLink } from "../../components/BackLink";
 import {
   ProcessTickets,
   TicketFilterField,
@@ -24,7 +24,7 @@ import { FixedChoice } from "../../components/ListChoice";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_RETURNS_PATH } from "../../navigation";
-import { navigate } from "../../router";
+import { navigateBeside, useKept } from "../../router";
 import { hardwarePath, INVENTORY_EDITOR_ROLE, type LookupItem } from "./api";
 import {
   completeReturn,
@@ -392,7 +392,7 @@ export function ReturnsPage({
   const [filter, setFilter] = useState<ReturnFilter>("offen");
   const [ticketFilter, setTicketFilter] = useState<TicketFilter>("");
   const [reload, setReload] = useState(0);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("suche");
   const query = useDebounced(search);
   const sortGroup = useSortGroup<ReturnSort, "keine">({
     storageKey: "werkbank-bestand-rueckgaben-ansicht",
@@ -417,6 +417,7 @@ export function ReturnsPage({
 
   return (
     <div className="page page-wide">
+      <OriginLink section={INVENTORY_RETURNS_PATH} />
       <header className="page-head project-head">
         <div>
           <p className="module-label">IT-Bestand</p>
@@ -434,7 +435,7 @@ export function ReturnsPage({
             <StartReturnForm
               onStarted={(row) => {
                 setReload(reload + 1);
-                navigate(returnPath(row.id));
+                navigateBeside(returnPath(row.id));
               }}
             />
           </div>
@@ -506,7 +507,7 @@ export function ReturnsPage({
                       type="button"
                       className="case-item"
                       aria-current={entry.id === returnId ? "true" : undefined}
-                      onClick={() => navigate(returnPath(entry.id))}
+                      onClick={() => navigateBeside(returnPath(entry.id))}
                     >
                       <span className="case-item-head">
                         <span className="mono">{entry.number}</span>
@@ -542,7 +543,7 @@ export function ReturnsPage({
             <BackLink
               className="case-back no-print"
               to={INVENTORY_RETURNS_PATH}
-              onBack={() => navigate(INVENTORY_RETURNS_PATH)}
+              onBack={() => navigateBeside(INVENTORY_RETURNS_PATH)}
             >
               Alle Rückgaben
             </BackLink>

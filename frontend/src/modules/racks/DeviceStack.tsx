@@ -27,6 +27,20 @@ import { placeText } from "./DevicesPage";
 import { heText } from "./layout";
 import { TextField } from "./parts";
 
+/** Anderes Mitglied des Stacks: Reiter und Herkunft aus dem Rack bleiben */
+export function besidePath(id: number): string {
+  const now = new URLSearchParams(window.location.search);
+  const kept = new URLSearchParams();
+  for (const name of ["reiter", "von"]) {
+    const value = now.get(name);
+    if (value) {
+      kept.set(name, value);
+    }
+  }
+  const query = kept.toString();
+  return `${devicePath(id)}${query ? `?${query}` : ""}`;
+}
+
 /** Wie der Server */
 const MEMBERS_MAX = 32;
 const NUMBER_MAX = 255;
@@ -89,7 +103,9 @@ export function DeviceStack({
                   {here ? (
                     <strong>{member.name}</strong>
                   ) : (
-                    <Link to={devicePath(member.device_id)}>{member.name}</Link>
+                    <Link beside to={besidePath(member.device_id)}>
+                      {member.name}
+                    </Link>
                   )}{" "}
                   {member.master && <span className="pill pill-info">Master</span>}
                 </span>

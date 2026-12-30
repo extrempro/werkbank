@@ -321,14 +321,15 @@ class FirewallIn(Placement):
 
 
 def _apply_picks(
-    request: Request,
+    ip: str | None,
     body: FirewallIn,
     user: CurrentUser,
     db: Session,
     known: dict[int, SuggestionOut],
     source: Literal["firewall", "switches"],
-) -> dict[str, int]:
-    """Legt die gewählten VLANs an. `lock_nets` hält der Aufrufer."""
+) -> int:
+    """Legt die gewählten VLANs an. `lock_nets` hält der Aufrufer, gespeichert ist es erst mit
+    seinem `commit`."""
     _check_area(access_of(db, user), body.area_id)
     require_department(db, body.department_id)
     _check_placement(db, body)
@@ -342,9 +343,16 @@ def _apply_picks(
         name = plain_text(pick.name, NAME_MAX) or found.name
         numbers.get(pick.number, body.site_id, body.area_id, body.department_id, name)
     lines = [f"{row.id}: {vlan_text(row)}" for row in numbers.added]
-    _audit_many(db, user, _ip(request), f"netz_vlan.aus_{source}", OBJECT, {}, lines)
-    db.commit()
-    return {"count": len(lines)}
+    _audit_many(db, user, ip, f"netz_vlan.aus_{source}", OBJECT, {}, lines)
+    return len(lines)
+
+
+def add_switch_vlans(db: Session, user: CurrentUser, ip: str | None, body: FirewallIn) -> int:
+    """VLANs anlegen, die verknüpfte Switches melden; mit denselben Rechten wie auf der Seite.
+    Sperre und `commit` hat der Aufrufer."""
+    _need_racks(user)
+    _maintainer(db, user)
+    return _apply_picks(ip, body, user, db, _switches(db), "switches")
 
 
 @router.post("/firewall/apply")
@@ -352,7 +360,9 @@ def firewall_apply(request: Request, body: FirewallIn, user: Reader, db: DbDep) 
     _need_firewall(user)
     _maintainer(db, user)
     lock_nets(db)
-    return _apply_picks(request, body, user, db, _firewall(db), "firewall")
+    count = _apply_picks(_ip(request), body, user, db, _firewall(db), "firewall")
+    db.commit()
+    return {"count": count}
 
 
 @router.post("/switches/apply")
@@ -360,7 +370,9 @@ def switches_apply(request: Request, body: FirewallIn, user: Reader, db: DbDep) 
     _need_racks(user)
     _maintainer(db, user)
     lock_nets(db)
-    return _apply_picks(request, body, user, db, _switches(db), "switches")
+    count = add_switch_vlans(db, user, _ip(request), body)
+    db.commit()
+    return {"count": count}
 
 
 # --- Excel ------------------------------------------------------------------------------------

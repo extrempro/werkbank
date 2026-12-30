@@ -37,7 +37,7 @@ import { MenuButton } from "../../components/MenuButton";
 import { PersonName } from "../../components/PersonName";
 import { ReasonNote, TodoGroups, type TodoGroupItem } from "../../components/TodoGroups";
 import { INVENTORY_HARDWARE_PATH, INVENTORY_MASTER_PATH } from "../../navigation";
-import { navigate, setLeaveGuard, useSearchParam } from "../../router";
+import { navigate, setLeaveGuard, useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
   applyHardwareBulk,
@@ -570,7 +570,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
   const [state, setState] = useState<HardwareFilter>("aktiv");
   const [master, setMaster] = useState<MasterData | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKept("suche");
   // Gewählter Grund aus „Zu klären“; in der Adresse, damit er beim Zurückgehen bleibt
   const wanted = useSearchParam("grund");
   const reason = Object.hasOwn(DEVICE_REASONS, wanted) ? wanted : "";

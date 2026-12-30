@@ -348,6 +348,14 @@ def check(world: World) -> Any:
     return world.send("get", CHECK)
 
 
+def take_all(world: World, device: int, **more: Any) -> dict[str, Any]:
+    """Alles, was das Fenster „Gelesene VLANs übernehmen“ anbietet"""
+    query = f"?reading_id={more['reading_id']}" if "reading_id" in more else ""
+    seen = world.send("get", f"{CHECK}/geraete/{device}/angebot{query}")
+    devices = [{"id": row["id"], "value": row["value"]} for row in seen["devices"] if row["ports"]]
+    return {"reading_id": seen["reading_id"], "devices": devices, **more}
+
+
 def _set(world: World, device: int, ports: list[int], **more: Any) -> None:
     world.send("put", f"/geraete/{device}/vlans", {"port_ids": ports, **more})
 
@@ -509,11 +517,16 @@ def test_a_switch_without_vlans_is_only_an_offer(net: World) -> None:
         (30, "V30", []),
         (60, "V60", []),
     ]
-    path = f"{CHECK}/geraete/{device}/uebernehmen"
-    assert net.send("post", path) == {"count": 1, "left": 1}
+    path = f"{CHECK}/geraete/{device}/angebot"
+    body = take_all(net, device)
+    assert net.send("post", path, body) == {"count": 1, "vlans": 0, "left": 1}
     assert _marks(net, device)[0] == (20, [], False)
-    net.send("post", path, code=409)
-    left = check(net)["deviations"]
+    # Was die Person sah, gilt nicht mehr
+    net.send("post", path, body, 409)
+    net.send("post", path, take_all(net, device), 409)
+    # Anschluss 2 bleibt ein Angebot, obwohl am Switch jetzt etwas eingetragen ist
+    assert check(net)["deviations"] == []
+    left = net.send("get", f"{CHECK}/geraete/{device}")["offers"]
     assert [(row["port"], row["missing"]) for row in left] == [("2", [60])]
     take = {"action": "uebernehmen", "value": left[0]["value"]}
     net.send("post", f"{CHECK}/anschluesse/{left[0]['id']}", take, 409)
@@ -532,13 +545,14 @@ def test_all_vlans(net: World) -> None:
     # Zabbix nennt „alle“ nur als Liste: Vollständig heißt, jedes VLAN des Switches ist dabei
     read(net, "9901", [port("1/1/1", 1, "20,30"), port("1/1/2", 1, "20"), port("1/1/3", 20)])
     sync(net)
-    assert [row["port"] for row in check(net)["deviations"]] == ["2", "3"]
+    # Anschluss 3 ist leer: nur ein Angebot
+    assert [row["port"] for row in check(net)["deviations"]] == ["2"]
 
 
 @pytest.mark.db
 def test_many_at_once(net: World, monkeypatch: pytest.MonkeyPatch) -> None:
     device, ports = linked(net)
-    _set(net, device, ports[:1], untagged=_vlan(net, 20))
+    _set(net, device, ports[:3], untagged=_vlan(net, 20))
     _vlan(net, 30)
     read(net, "9901", [port("1", 30), port("2", 30), port("3", 70)])
     sync(net)
@@ -566,7 +580,7 @@ def test_many_at_once(net: World, monkeypatch: pytest.MonkeyPatch) -> None:
     assert (done["affected"], done["skipped"]) == (2, 2)
     assert [row["port"] for row in check(net)["deviations"]] == ["3"]
     lines = sheet_rows(net.send("post", f"{CHECK}/export", {"ids": None}))
-    assert lines[1][:4] == ["SW-1", "3", "kein VLAN", "untagged 70"]
+    assert lines[1][:4] == ["SW-1", "3", "untagged 20", "untagged 70"]
 
 
 @pytest.mark.db
@@ -580,11 +594,13 @@ def test_who_may_do_what(net: World) -> None:
     reading = net.db.scalars(select(RackVlanReading.id)).one()
     take = {"action": "uebernehmen", "value": row["value"]}
     bulk = {"ids": [row["id"]], "values": [row["value"]], "action": "uebernehmen"}
+    offer = {"reading_id": reading, "devices": [{"id": device, "value": "x"}]}
     writes = [
         ("post", f"{CHECK}/anschluesse/{row['id']}", take),
         ("post", f"{CHECK}/bulk/preview", bulk),
         ("post", f"{CHECK}/bulk/apply", bulk),
-        ("post", f"{CHECK}/geraete/{device}/uebernehmen", None),
+        ("get", f"{CHECK}/geraete/{device}/angebot", None),
+        ("post", f"{CHECK}/geraete/{device}/angebot", offer),
         ("get", f"{CHECK}/geraete/{device}/quellen", None),
         ("put", f"{CHECK}/geraete/{device}/quelle", {"choice": "keine"}),
         ("put", f"{CHECK}/geraete/{device}/zuordnung", {"read_port": "1"}),
@@ -735,20 +751,22 @@ def test_switches_of_a_fortigate(net: World) -> None:
 @pytest.mark.db
 def test_the_bell_rings_once(net: World) -> None:
     device, ports = linked(net)
-    _set(net, device, ports[:1], untagged=_vlan(net, 20))
+    work, phones = _vlan(net, 20), _vlan(net, 30)
+    _set(net, device, ports[:1], untagged=work)
+    _set(net, device, ports[1:3], untagged=phones)
     settings = get_settings()
 
     def events() -> list[Any]:
         return list(vlan_notifications(net.db, settings, now_utc()))
 
-    now = read(net, "9901", [port("1", 30), port("2", 20)])
+    now = read(net, "9901", [port("1", 30), port("2", 20), port("3", 30)])
     sync(net)
     first = events()
     assert len(first) == 1 and "2 neue Abweichungen" in first[0].title
     assert first[0].link.endswith("?suche=SW-1")
     # Dieselben noch einmal, unvollständig und zu alt gelesen: kein neues Ereignis
     for more in ({}, {"complete": False}, {"ago": timedelta(hours=30)}):
-        read(net, "9901", [port("1", 30), port("2", 20)], **more)
+        read(net, "9901", [port("1", 30), port("2", 20), port("3", 30)], **more)
         refresh_findings(net.db, now + timedelta(hours=1))
         net.db.commit()
         assert [event.key for event in events()] == [first[0].key]
@@ -818,7 +836,8 @@ def test_only_in_own_areas(net: World) -> None:
     net.send("post", path, {"action": "uebernehmen", "value": foreign["value"]}, 403)
     net.send("put", f"{CHECK}/geraete/{device}/quelle", {"choice": "keine"}, 403)
     net.send("put", f"{CHECK}/geraete/{device}/zuordnung", {"read_port": "1"}, 403)
-    net.send("post", f"{CHECK}/geraete/{device}/uebernehmen", code=403)
+    offer = {"reading_id": 1, "devices": [{"id": device, "value": "x"}]}
+    net.send("post", f"{CHECK}/geraete/{device}/angebot", offer, 403)
     body = {
         "ids": [row["id"] for row in rows.values()],
         "values": [row["value"] for row in rows.values()],
@@ -913,12 +932,13 @@ def test_nothing_differs_after_taking_over(net: World) -> None:
     # Dasselbe VLAN zweimal genannt, und das VLAN ab Werk, das hier niemand angelegt hat
     read(net, "9901", [port("1", 20, "20,30"), port("2", 20, "1,30"), port("3", 20, "1")])
     sync(net)
-    rows = check(net)["deviations"]
+    rows = net.send("get", f"{CHECK}/geraete/{device}")["offers"]
     assert [row["port"] for row in rows] == ["1", "2"]
     for row in rows:
         body = {"action": "uebernehmen", "value": row["value"]}
         net.send("post", f"{CHECK}/anschluesse/{row['id']}", body)
     assert check(net)["deviations"] == []
+    assert net.send("get", f"{CHECK}/geraete/{device}")["offers"] == []
 
 
 @pytest.mark.db
@@ -1070,3 +1090,129 @@ def test_a_source_in_use_is_not_cleaned_up(net: World) -> None:
     store_items(net.db, [], now_utc())
     net.db.commit()
     assert not hold_reading(net.db, reading)
+
+
+@pytest.mark.db
+def test_only_filled_ports_differ(net: World) -> None:
+    device, ports = linked(net)
+    work = _vlan(net, 20)
+    _vlan(net, 30)
+    _set(net, device, ports[:1], untagged=work)
+    read(net, "9901", [port("1", 30), port("2", 20), port("3", 20, "30"), port("4", 1)])
+    sync(net)
+    found = net.send("get", f"{CHECK}/geraete/{device}")
+    assert [row["port"] for row in found["deviations"]] == ["1"]
+    assert [row["port"] for row in found["offers"]] == ["2", "3"]
+    assert found["hint"] == {"ports": 2, "devices": 1} and found["open"] == 1
+    assert len(list(net.db.scalars(select(RackVlanFinding)))) == 1
+    # Einen einzeln übernehmen, einen bewusst leer lassen
+    second, third = found["offers"]
+    take = {"action": "uebernehmen", "value": second["value"]}
+    net.send("post", f"{CHECK}/anschluesse/{second['id']}", take)
+    leave = {"action": "lassen", "value": third["value"], "reason": "Umbau"}
+    net.send("post", f"{CHECK}/anschluesse/{third['id']}", leave)
+    after = net.send("get", f"{CHECK}/geraete/{device}")
+    assert after["offers"] == [] and after["hint"] is None
+    assert [row["port"] for row in after["deviations"] if row["kept"]] == ["3"]
+    net.send(
+        "post",
+        f"{CHECK}/anschluesse/{third['id']}",
+        {"action": "oeffnen", "value": third["value"]},
+    )
+    assert net.send("get", f"{CHECK}/geraete/{device}")["hint"] == {"ports": 1, "devices": 1}
+
+
+def _free_stack(world: World, *areas: int) -> tuple[list[int], list[list[int]], int]:
+    """Zwei Switches als Stack und dazu eine freie Quelle mit demselben Namen"""
+    own, other = ({"area_id": area} for area in areas) if areas else ({}, {})
+    first, ports = _switch(world, "SW-1", 1, **own)
+    second, others = _switch(world, "SW-2", 2, **other)
+    members = [
+        {"device_id": first, "number": 1, "master": True},
+        {"device_id": second, "number": 2, "master": False},
+    ]
+    world.send("post", "/stack", {"name": "Stack-A", "members": members})
+    host(world, "9901", "stack-a")
+    read(world, "9901", [port("1/1/1", 20), port("1/1/2", 60, "20"), port("2/1/1", 60, "20")])
+    sync(world)
+    reading = world.db.scalars(select(RackVlanReading.id)).one()
+    return [first, second], [ports, others], reading
+
+
+@pytest.mark.db
+def test_take_a_whole_stack_at_once(net: World) -> None:
+    (first, second), _, reading = _free_stack(net)
+    site = _own_site(net)
+    _vlan(net, 20, site_id=site)
+    seen = net.send("get", f"{CHECK}/geraete/{second}")
+    assert seen["source"] is None and seen["suggestion"]["reading_id"] == reading
+    assert seen["hint"] == {"ports": 3, "devices": 2}
+    path = f"{CHECK}/geraete/{second}/angebot"
+    net.send("get", path, code=409)
+    offer = net.send("get", f"{path}?reading_id={reading}")
+    assert not offer["linked"] and offer["stack"] == "Stack-A" and offer["site"]["id"] == site
+    assert offer["missing"] == [{"number": 60, "name": "V60"}]
+    big = offer["groups"][0]
+    assert big["found"]["untagged"] == "60" and big["missing"] == [60] and not big["problem"]
+    assert [(row["device_id"], row["names"]) for row in big["ports"]] == [
+        (first, ["2"]),
+        (second, ["1"]),
+    ]
+    # Ansehen verknüpft noch nichts
+    assert net.db.scalars(select(RackVlanSource)).first() is None
+
+    picks = {"items": [{"number": 60, "name": "Drucker"}], "site_id": site}
+    body = take_all(net, second, reading_id=reading)
+    stale = {**body, "devices": [{**body["devices"][0], "value": "alt"}], "vlans": picks}
+    net.send("post", path, stale, 409)
+    # Alles oder nichts: weder verknüpft noch angelegt
+    net.db.expire_all()
+    assert net.db.scalars(select(RackVlanSource)).first() is None
+    assert [row["number"] for row in net.send("get", "/api/netz/vlans")["vlans"]] == [20]
+
+    assert net.send("post", path, {**body, "vlans": picks}) == {"count": 3, "vlans": 1, "left": 0}
+    assert _marks(net, first)[:2] == [(20, [], False), (60, [20], False)]
+    assert _marks(net, second)[0] == (60, [20], False)
+    after = net.send("get", f"{CHECK}/geraete/{first}")
+    assert after["source"]["stack"] and after["hint"] is None and after["deviations"] == []
+
+
+@pytest.mark.db
+def test_take_only_with_rights(net: World) -> None:
+    mine, other = net.areas()
+    net.login(ALL)
+    (first, second), _, reading = _free_stack(net, mine, other)
+    _vlan(net, 20, area_id=mine)
+    body = take_all(net, first, reading_id=reading)
+    path = f"{CHECK}/geraete/{first}/angebot"
+    picks = {"items": [{"number": 60, "name": "Drucker"}], "area_id": other}
+
+    net.login([*READER, "Netz.Reader", *SOURCES], "rack-a")
+    # Die Quelle gilt für den ganzen Stack, der andere Switch gehört jemand anderem
+    net.send("post", path, body, 403)
+    assert net.send("get", f"{CHECK}/geraete/{first}")["hint"] is None
+    net.send("get", f"{CHECK}/geraete/{second}/angebot?reading_id={reading}", code=403)
+    # Ohne Zugriff auf die Quelle gibt es sie nicht
+    net.login([*READER, "Netz.Reader"], "rack-a")
+    net.send("get", f"{path}?reading_id={reading}", code=404)
+    net.send("post", path, body, 404)
+    assert net.send("get", f"{CHECK}/geraete/{first}")["hint"] is None
+
+    net.login(ALL)
+    source = {"choice": "quelle", "reading_id": reading}
+    net.send("put", f"{CHECK}/geraete/{first}/quelle", source)
+    net.login([*READER, "Netz.Reader"], "rack-a")
+    # Verknüpft: der eigene Switch geht, der fremde nicht, und VLANs anlegen darf nicht jeder
+    net.send("post", path, body, 403)
+    own = {**body, "devices": [row for row in body["devices"] if row["id"] == first]}
+    net.send("post", path, {**own, "vlans": picks}, 403)
+    seen = net.send("get", path)
+    assert seen["name"] == "" and seen["can_create"]
+    assert [row["can_edit"] for row in seen["devices"]] == [True, False]
+    own["vlans"] = {**picks, "area_id": mine}
+    assert net.send("get", f"{CHECK}/geraete/{first}")["hint"] == {"ports": 2, "devices": 1}
+    assert net.send("post", path, own) == {"count": 2, "vlans": 1, "left": 0}
+    # Offen ist nur noch der fremde Switch: kein Hinweis, der zu nichts führt
+    assert net.send("get", f"{CHECK}/geraete/{first}")["hint"] is None
+    net.login([*READER, "Netz.Reader"], "niemand")
+    net.send("get", path, code=403)

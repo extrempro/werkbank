@@ -625,7 +625,7 @@ export const HELP = {
   },
   "racks.vlan-abgleich": {
     term: "Eingetragen und gelesen",
-    text: "Eingetragen ist, was in der Werkbank steht, gelesen, was der Switch meldet. Übernommen wird nur, was du auswählst; am Switch ändert die Werkbank nie etwas.",
+    text: "Eingetragen ist, was in der Werkbank steht, gelesen, was der Switch meldet; gestrichelt ist gelesen, aber noch nicht eingetragen. Übernommen wird nur, was du auswählst; am Switch ändert die Werkbank nie etwas.",
     topic: ["it-bestand", "vlan-abgleich"],
   },
   "racks.vlan-quelle": {

@@ -1,4 +1,4 @@
-import { BackLink } from "../../components/BackLink";
+import { BackLink, OriginLink } from "../../components/BackLink";
 import { Field } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { PersonName } from "../../components/PersonName";
@@ -15,7 +15,7 @@ import {
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_LOANS_PATH } from "../../navigation";
-import { navigate } from "../../router";
+import { leaveTo, navigateBeside, useKept } from "../../router";
 import { ListCount, MoreButton, useDebounced, usePagedList } from "./paged";
 import { PersonPicker } from "./PersonPicker";
 import {
@@ -269,7 +269,7 @@ function NewLoanForm({ onCreated }: { onCreated: (loan: Loan) => void }) {
           <button
             type="button"
             className="button button-secondary"
-            onClick={() => navigate(INVENTORY_LOANS_PATH)}
+            onClick={() => leaveTo(INVENTORY_LOANS_PATH)}
           >
             Abbrechen
           </button>
@@ -607,7 +607,7 @@ export function LoansPage({
   const [filter, setFilter] = useState<LoanFilter>("offen");
   const [ticketFilter, setTicketFilter] = useState<TicketFilter>("");
   const [reload, setReload] = useState(0);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("suche");
   const query = useDebounced(search);
   const sortGroup = useSortGroup<LoanSort, "keine">({
     storageKey: "werkbank-bestand-verleih-ansicht",
@@ -634,6 +634,7 @@ export function LoansPage({
 
   return (
     <div className="page page-wide">
+      <OriginLink section={INVENTORY_LOANS_PATH} />
       <header className="page-head project-head">
         <div>
           <p className="module-label">IT-Bestand</p>
@@ -646,7 +647,7 @@ export function LoansPage({
           <button
             type="button"
             className="button button-primary"
-            onClick={() => navigate(loanPath("neu"))}
+            onClick={() => navigateBeside(loanPath("neu"))}
           >
             Neuer Verleih
           </button>
@@ -722,7 +723,7 @@ export function LoansPage({
                       type="button"
                       className="case-item"
                       aria-current={entry.id === loanId ? "true" : undefined}
-                      onClick={() => navigate(loanPath(entry.id))}
+                      onClick={() => navigateBeside(loanPath(entry.id))}
                     >
                       <span className="case-item-head">
                         <span className="mono">{entry.number}</span>
@@ -764,7 +765,7 @@ export function LoansPage({
             <BackLink
               className="case-back"
               to={INVENTORY_LOANS_PATH}
-              onBack={() => navigate(INVENTORY_LOANS_PATH)}
+              onBack={() => navigateBeside(INVENTORY_LOANS_PATH)}
             >
               Alle Ausleihen
             </BackLink>
@@ -773,7 +774,7 @@ export function LoansPage({
             <NewLoanForm
               onCreated={(loan) => {
                 setReload(reload + 1);
-                navigate(loanPath(loan.id));
+                navigateBeside(loanPath(loan.id));
               }}
             />
           ) : loanId === null || loanId === "neu" ? (

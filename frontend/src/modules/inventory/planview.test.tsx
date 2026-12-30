@@ -6,7 +6,11 @@ import { LocationsPage } from "./LocationsPage";
 import { planSpots, PlanView, tagCorner } from "./PlanView";
 import { PlanZoom } from "./PlanZoom";
 
-vi.mock("../../router", () => ({ navigate: vi.fn(), useSearchParam: () => "" }));
+vi.mock("../../router", async (original) => ({
+  ...(await original<typeof import("../../router")>()),
+  navigate: vi.fn(),
+  useSearchParam: () => "",
+}));
 
 afterEach(() => {
   cleanup();

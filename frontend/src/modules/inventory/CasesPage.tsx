@@ -70,6 +70,7 @@ import {
   type GroupOption,
   type SortOption,
 } from "../../components/SortGroup";
+import { useKept } from "../../router";
 
 function formatMoment(value: string): string {
   const date = new Date(value);
@@ -739,7 +740,7 @@ export function CasesPage({ caseId, roles }: { caseId: number | null; roles: rea
   const [filter, setFilter] = useState<CaseFilter>("offen");
   const [kind, setKind] = useState<CaseKind | "alle">("alle");
   const [reload, setReload] = useState(0);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("suche");
   const query = useDebounced(search);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [bulkStatus, setBulkStatus] = useState<"neu" | "arbeit">("arbeit");
@@ -808,7 +809,7 @@ export function CasesPage({ caseId, roles }: { caseId: number | null; roles: rea
   // Alte Adresse mit der Nummer im Pfad: auf die Liste mit Auswahl umleiten
   useEffect(() => {
     if (caseId !== null) {
-      window.history.replaceState(null, "", casePath(caseId));
+      window.history.replaceState(window.history.state, "", casePath(caseId));
       window.dispatchEvent(new Event("werkbank:navigate"));
     }
   }, [caseId]);

@@ -18,7 +18,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { NETZ_CHECK_PATH } from "../../navigation";
-import { navigate, useSearchParam } from "../../router";
+import { navigate, useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
   CHECK_LABELS,
@@ -182,7 +182,7 @@ export function ZonesPage() {
   const [data, setData] = useState<ZoneList | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("suche");
   const [filter, setFilter] = useState<Filter>("alle");
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [check, setCheck] = useState<DnsOverview | null>(null);

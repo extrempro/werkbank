@@ -110,6 +110,13 @@ test("Tickets im IT-Bestand: aus dem Ticket einen Verleih anlegen, Ticket vorbel
     page.getByText(`T-${number} Laptop fürs Homeoffice ${stamp}`),
   ).toBeVisible();
   await expectNoA11yViolations(page);
+
+  // Zurück geht es ins Ticket, nicht in die Liste
+  await page
+    .getByRole("link", { name: `Zurück: Ticket T-${number}` })
+    .first()
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/tickets/${number}$`));
 });
 
 test("Tickets im IT-Bestand: aus dem Ticket einen Eintritt anlegen", async ({

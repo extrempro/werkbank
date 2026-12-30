@@ -917,7 +917,7 @@ export function DeviceAssociationPage() {
     if (params.has("admin")) {
       params.delete("admin");
       const rest = params.toString();
-      window.history.replaceState(null, "", rest ? `${PAGE}?${rest}` : PAGE);
+      window.history.replaceState(window.history.state, "", rest ? `${PAGE}?${rest}` : PAGE);
     }
     return () => window.clearTimeout(timer);
   }, [loadAdmin]);
@@ -938,7 +938,11 @@ export function DeviceAssociationPage() {
 
   const chooseView = (next: DeviceView) => {
     setView(next);
-    window.history.replaceState(null, "", next === "alle" ? PAGE : `${PAGE}?ansicht=${next}`);
+    window.history.replaceState(
+      window.history.state,
+      "",
+      next === "alle" ? PAGE : `${PAGE}?ansicht=${next}`,
+    );
   };
 
   const onDisconnect = async () => {

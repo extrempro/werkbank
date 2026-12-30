@@ -9,7 +9,7 @@ import { useReviewSelection } from "../../components/ReviewSheet";
 import { SearchField } from "../../components/SearchField";
 import { TodoPanel } from "../../components/TodoPanel";
 import { RACK_DEVICES_PATH, RACK_FOUND_PATH } from "../../navigation";
-import { useSearchParam } from "../../router";
+import { useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { DeviceCreateForm } from "./DeviceCreateForm";
 import type { NetStageProps } from "./scene/NetStage";
@@ -218,7 +218,7 @@ export function TopologyPage() {
   const vlan = data?.vlans.some(({ number }) => String(number) === vlanText)
     ? Number(vlanText)
     : null;
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("suche");
   const [todo, setTodo] = useState(false);
   /** bleibt beim Wechsel zum nächsten Gerät */
   const [tab, setTab] = useState<UnitTab>("ueberblick");

@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
-import { navigate } from "../router";
+import { fromHere, navigate, navigateBeside } from "../router";
 
 interface LinkProps {
   to: string;
@@ -10,6 +10,8 @@ interface LinkProps {
   "aria-label"?: string;
   /** Tooltip, z. B. der ganze Name, wenn er gekürzt angezeigt wird */
   title?: string;
+  /** Gleichrangige Seite, z. B. ein anderes Mitglied des Stacks: „Zurück“ bleibt dort dasselbe */
+  beside?: boolean;
 }
 
 /**
@@ -22,13 +24,19 @@ export function isPlainClick(event: MouseEvent<HTMLAnchorElement>): boolean {
 }
 
 /** Verweis innerhalb der Werkbank ohne Neuladen der Seite. */
-export function Link({ to, children, className, title, ...aria }: LinkProps) {
+export function Link({ to, children, className, title, beside, ...aria }: LinkProps) {
   const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!isPlainClick(event)) {
       return;
     }
     event.preventDefault();
-    navigate(to);
+    if (beside) {
+      navigateBeside(to);
+    } else if (event.currentTarget.closest("main, dialog, [role='dialog']")) {
+      fromHere(() => navigate(to));
+    } else {
+      navigate(to);
+    }
     document.getElementById("inhalt")?.focus();
   };
   return (

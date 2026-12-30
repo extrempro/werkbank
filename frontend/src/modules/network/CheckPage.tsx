@@ -19,7 +19,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { ADMIN_CONNECTIONS_PATH, NETZ_DNS_PATH } from "../../navigation";
-import { setLeaveGuard, useSearchParam } from "../../router";
+import { setLeaveGuard, useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
   acceptDnsRow,
@@ -298,7 +298,7 @@ function ExcludedPanel({ run }: { run: DnsRun }) {
 export function CheckPage({ canEdit, isAdmin }: { canEdit: boolean; isAdmin: boolean }) {
   const { data, failed, waiting, late, refresh, awaitRun } = useOverview();
   const view = viewFrom(useSearchParam("ansicht"));
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKept("suche");
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [busy, setBusy] = useState(false);
   const [bulk, setBulk] = useState<"adopt" | "keep" | null>(null);

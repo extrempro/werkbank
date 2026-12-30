@@ -1,13 +1,13 @@
 """Vergleicht die eingetragenen VLANs der Switches mit den gelesenen (spec.md 8d).
 
 Gerechnet wird bei jeder Anzeige neu. Abweichungen gibt es nur bei einem vollständigen, höchstens
-einen Tag alten Stand. Ein Switch ohne jeden Eintrag hat keine Abweichungen, sondern ein Angebot:
-VLANs einzutragen ist freiwillig.
+einen Tag alten Stand. Ein Anschluss ohne Eintrag weicht nicht ab, sondern ist ein Angebot: VLANs
+einzutragen ist freiwillig.
 """
 
 import hashlib
 from collections import defaultdict
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import cached_property, lru_cache
@@ -92,6 +92,11 @@ class PortState:
     def name(self) -> str:
         return port_name(self.port.prefix, self.port.number)
 
+    @property
+    def offered(self) -> bool:
+        """Nur gelesen; wer den Anschluss bewusst so lässt, will es nicht mehr angeboten haben"""
+        return self.entered.empty and self.kept is None
+
     @cached_property
     def value(self) -> str:
         """Fingerabdruck: Ändert sich eine Seite, zählt die Abweichung als neu"""
@@ -121,15 +126,17 @@ class SwitchState:
 
     @property
     def deviations(self) -> list[PortState]:
-        """Alle, auch die bewusst so gelassenen"""
-        return [port for port in self.ports if port.differs] if self.usable and self.entered else []
+        """Wo etwas anderes eingetragen ist, auch die bewusst so gelassenen"""
+        return [port for port in self._differing if not port.offered]
 
     @property
     def offer(self) -> list[PortState]:
-        """Was sich eintragen ließe, solange hier noch gar nichts steht"""
-        if not self.usable or self.entered:
-            return []
-        return [port for port in self.ports if port.differs]
+        """Gelesen, aber an diesem Anschluss steht noch nichts"""
+        return [port for port in self._differing if port.offered]
+
+    @property
+    def _differing(self) -> list[PortState]:
+        return [port for port in self.ports if port.differs] if self.usable else []
 
 
 @dataclass(frozen=True)
@@ -195,7 +202,7 @@ def covers(entered: Side, found: Side, on_switch: frozenset[int]) -> bool:
 
 def _sources(
     db: Session, devices: Collection[RackDevice]
-) -> dict[int, tuple[RackVlanSource, RackVlanReading | None]]:
+) -> Mapping[int, tuple[RackVlanSource, RackVlanReading | None]]:
     """Gerät → Quelle; die eigene geht der des Stacks vor"""
     stack_ids = {row.stack_id for row in devices if row.stack_id is not None}
     rows = db.execute(
@@ -253,14 +260,21 @@ def _side(item: PortVlans, vlans: Vlans) -> Side:
 
 
 def switch_states(
-    db: Session, vlans: Vlans, now: datetime, device_ids: Collection[int] | None = None
+    db: Session,
+    vlans: Vlans,
+    now: datetime,
+    device_ids: Collection[int] | None = None,
+    trial: tuple[RackVlanSource, RackVlanReading] | None = None,
 ) -> list[SwitchState]:
-    """Alle Switches mit ihrem Vergleich, nach Namen. `device_ids`: nur diese."""
+    """Alle Switches mit ihrem Vergleich, nach Namen. `device_ids`: nur diese. `trial`: So sähe es
+    mit dieser Quelle aus, ohne sie zu speichern."""
     query = select(RackDevice).where(RackDevice.kind == WITH_VLANS)
     if device_ids is not None:
         query = query.where(RackDevice.id.in_(device_ids))
     switches = list(db.scalars(query.order_by(RackDevice.name)))
-    sources = _sources(db, switches)
+    sources: Mapping[int, tuple[RackVlanSource, RackVlanReading | None]] = (
+        _sources(db, switches) if trial is None else {device.id: trial for device in switches}
+    )
     sites = sites_of(db, [row.id for row in switches])
     # Auch die übrigen Mitglieder eines Stacks: Zuordnen lässt er sich nur als Ganzes
     stack_ids = {row.stack_id for row in switches if row.stack_id is not None}

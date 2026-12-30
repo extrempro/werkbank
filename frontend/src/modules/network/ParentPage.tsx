@@ -203,7 +203,9 @@ export function ParentPage({ id }: { id: number }) {
   if (failed || !detail) {
     return (
       <div className="page">
-        <BackLink to={NETZ_SUBNETS_PATH}>IP-Adressen</BackLink>
+        <BackLink toOrigin to={NETZ_SUBNETS_PATH}>
+          IP-Adressen
+        </BackLink>
         {failed ? (
           <p role="alert" className="panel panel-empty">
             {failed === "fehlt"
@@ -257,7 +259,9 @@ export function ParentPage({ id }: { id: number }) {
 
   return (
     <div className="page page-wide">
-      <BackLink to={NETZ_SUBNETS_PATH}>IP-Adressen</BackLink>
+      <BackLink toOrigin to={NETZ_SUBNETS_PATH}>
+        IP-Adressen
+      </BackLink>
       <header className="page-head project-head">
         <div>
           <p className="module-label">IT-Bestand · Netz</p>

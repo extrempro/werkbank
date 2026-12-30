@@ -1,6 +1,6 @@
 import { downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
-import type { Ref } from "../network/subnetsApi";
+import type { Placement, Ref } from "../network/subnetsApi";
 
 const BASE = "/api/racks/vlan-abgleich";
 
@@ -68,7 +68,7 @@ export interface SwitchVlans {
   loose: { name: string; text: string; usable: boolean }[];
   /** Von Hand zugeordnet: gelesener Name → Anschluss */
   by_hand: Record<string, number>;
-  /** Anschlüsse, die sich eintragen ließen, solange am Switch noch nichts steht */
+  /** Anschlüsse, an denen etwas gelesen, aber noch nichts eingetragen ist */
   offer: number;
   offer_blocked: number;
   missing: number[];
@@ -83,6 +83,10 @@ export interface SwitchVlans {
 export interface SwitchVlansDetail extends SwitchVlans {
   /** Auch die bewusst so gelassenen */
   deviations: Deviation[];
+  /** Gelesen, an diesen Anschlüssen steht noch nichts */
+  offers: Deviation[];
+  /** So viel ließe sich übernehmen, im Stack an allen Mitgliedern; auch bei einem Vorschlag */
+  hint: { ports: number; devices: number } | null;
   /** Anschlüsse, an denen das Gelesene zum Eintrag passt */
   matching: number[];
   /** Darf VLANs anlegen */
@@ -169,8 +173,53 @@ export const previewVlanDecision = (body: DecideBulk): Promise<BulkPreview> =>
 export const applyVlanDecision = (body: DecideBulk): Promise<BulkDone> =>
   postJson(`${BASE}/bulk/apply`, body);
 
-export const takeSwitchVlans = (device: number): Promise<{ count: number; left: number }> =>
-  postJson(`${BASE}/geraete/${device}/uebernehmen`, {});
+/** Anschlüsse, die dasselbe bekämen */
+export interface OfferGroup {
+  found: VlanSide;
+  ports: { device_id: number; count: number; names: string[] }[];
+  /** VLANs, die sich gleich mit anlegen lassen */
+  missing: number[];
+  /** Warum es auch danach nicht geht; leer: geht */
+  problem: string;
+}
+
+/** Alles Gelesene, das sich an einem Switch oder seinem Stack eintragen ließe */
+export interface VlanOffer {
+  kind: SourceKind;
+  name: string;
+  reading_id: number;
+  linked: boolean;
+  read_at: string | null;
+  state: SourceState;
+  stack: string;
+  site: Ref | null;
+  devices: {
+    id: number;
+    name: string;
+    place: string;
+    can_edit: boolean;
+    ports: number;
+    value: string;
+  }[];
+  groups: OfferGroup[];
+  missing: { number: number; name: string }[];
+  can_create: boolean;
+  /** Mitglieder, deren eigene Quelle beim Verknüpfen des Stacks entfällt */
+  replaces: string[];
+}
+
+export const fetchVlanOffer = (device: number, reading: number | null): Promise<VlanOffer> =>
+  getJson(`${BASE}/geraete/${device}/angebot${reading === null ? "" : `?reading_id=${reading}`}`);
+
+export const takeVlanOffer = (
+  device: number,
+  body: {
+    reading_id: number;
+    devices: { id: number; value: string }[];
+    vlans: ({ items: { number: number; name: string }[] } & Placement) | null;
+  },
+): Promise<{ count: number; vlans: number; left: number }> =>
+  postJson(`${BASE}/geraete/${device}/angebot`, body);
 
 export const fetchReadings = (device: number): Promise<Reading[]> =>
   getJson(`${BASE}/geraete/${device}/quellen`);

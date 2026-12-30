@@ -336,12 +336,10 @@ export function DeviceVlanSource({
           {loose.length > 6 && ` + ${loose.length - 6} weitere`}
         </p>
       )}
-      {(entry.open > 0 || entry.offer > 0) && (
+      {entry.open > 0 && (
         <p>
           <Link to={`${NETZ_VLANS_CHECK_PATH}?suche=${encodeURIComponent(entry.name)}`}>
-            {entry.open > 0
-              ? `${entry.open} ${entry.open === 1 ? "Abweichung" : "Abweichungen"} im Abgleich ansehen`
-              : `Gelesene VLANs von ${portCount(entry.offer)} im Abgleich übernehmen`}
+            {`${entry.open} ${entry.open === 1 ? "Abweichung" : "Abweichungen"} im Abgleich ansehen`}
           </Link>
         </p>
       )}

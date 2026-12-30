@@ -4080,6 +4080,32 @@ details summary {
   text-decoration: none;
 }
 
+/* Kompakter Kopf, von anderswo gekommen: Pfeil mit Namen, am Handy nur der Pfeil */
+.back-named {
+  max-width: 16rem;
+}
+
+.back-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 760px) {
+  .back-named {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .back-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+
 .back-link .icon {
   transition: transform 0.15s ease;
 }
@@ -17334,15 +17360,6 @@ input[type="file"] {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--abstand-2) var(--abstand-4);
-}
-
-.ticket-back {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  color: var(--farbe-link);
 }
 
 .ticket-title {
@@ -36149,6 +36166,39 @@ button.rack-free:hover {
   font-weight: 500;
 }
 
+/* Am Switch gelesen, aber noch nicht eingetragen */
+.port-tile-read {
+  border-top-style: dashed;
+  border-top-color: var(--farbe-rand-stark);
+  color: var(--farbe-text-leise);
+  font-style: italic;
+}
+
+.port-tile:has(.port-tile-read) {
+  border-style: dashed;
+}
+
+.vlan-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2) var(--abstand-4);
+}
+
+.vlan-hint > p {
+  flex: 1 1 20rem;
+  margin: 0;
+}
+
+.vlan-offer-devices {
+  display: grid;
+  gap: var(--abstand-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 /* Farbe des VLANs (palette.ts); die Nummer steht immer dabei (design.md, „VLANs anzeigen“) */
 .port-tile-net[class*="bereich-"],
 .vlan-number {
@@ -36651,6 +36701,10 @@ button.port-tile:hover {
 }
 
 :is(.port-bubble, .port-sheet) .port-net {
+  margin: 0 0 var(--abstand-3);
+}
+
+:is(.port-bubble, .port-sheet) .way-open {
   margin: 0 0 var(--abstand-3);
 }
 

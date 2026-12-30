@@ -46,7 +46,7 @@ import {
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_MASTER_PATH, INVENTORY_POSITIONS_PATH } from "../../navigation";
-import { navigate, setLeaveGuard, useSearchParam } from "../../router";
+import { navigate, setLeaveGuard, useSearchParam, useKept } from "../../router";
 import {
   deviceProblems,
   DevicesError,
@@ -468,7 +468,7 @@ function PositionRow({
 export function PositionsPage({ roles }: { roles: readonly string[] }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
   const [departments, setDepartments] = useState<Department[] | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKept("suche");
   const [creating, setCreating] = useState(false);
   const [round, setRound] = useState(0);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);

@@ -4,14 +4,7 @@ import {
   expectNoA11yViolations,
   loginAs,
 } from "./helpers";
-import {
-  cleanUp,
-  headers,
-  post,
-  type Named,
-  postDevice,
-  postOwned,
-} from "./raeume";
+import { cleanUp, headers, type Named, postDevice, postOwned } from "./raeume";
 import { test } from "./shared";
 
 // Legt einen Switch ohne Bereich an: Das geht nur, solange es keinen gibt. Damit verknüpft auch
@@ -81,20 +74,44 @@ test("VLAN-Abgleich: verknüpfen, übernehmen, Abweichung klären, bewusst so la
   await source.getByRole("button", { name: "Speichern" }).click();
   await expect(source).toBeHidden();
 
-  // Noch steht nichts am Switch: alles auf einmal übernehmen
-  await page.getByRole("button", { name: `Alle übernehmen: ${name}` }).click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: /Anschlüsse übernehmen/ })
-    .click();
-  await expect(page.getByText(/Anschlüsse übernommen\.$/)).toBeVisible();
-  await expect(page.getByText("Nichts passt zur Suche.")).toBeVisible();
-
-  // Zwei Anschlüsse von Hand umstellen: Sie weichen jetzt ab
+  // Noch steht nichts am Switch: Auf seiner Seite ist das Gelesene gestrichelt, einen Anschluss
+  // übernimmt man beim Klick darauf
   const devices = (await (
     await page.request.get("/api/racks/geraete")
   ).json()) as { devices: Named[] };
   const device = devices.devices.find((entry) => entry.name === name)!.id;
+  await page.goto(`/bestand/racks/geraete/${device}`);
+  const hint = page.getByRole("button", { name: "Ansehen und übernehmen" });
+  await expect(hint).toBeVisible();
+  const tiles = page.locator(".port-tile:has(.port-tile-read)");
+  await expect(tiles.first()).toBeVisible();
+  const count = await tiles.count();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await tiles.first().click();
+  await expect(page.getByText("Am Switch gelesen:")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByRole("button", { name: "Übernehmen", exact: true }).click();
+  await expect(page.getByText(/hat jetzt seine VLANs\.$/)).toBeVisible();
+  await expect(tiles).toHaveCount(count - 1);
+
+  // Den Rest auf einmal, aus dem Abgleich
+  await page.goto(`/bestand/netz/vlans/abgleich?suche=${name}`);
+  await page
+    .getByRole("button", { name: `Ansehen und übernehmen: ${name}` })
+    .click();
+  const offer = page.getByRole("dialog", { name: "Gelesene VLANs übernehmen" });
+  const take = offer.getByRole("button", { name: /Anschlüsse übernehmen$/ });
+  await expect(take).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await take.click();
+  await expect(
+    page.getByText(/Anschlüsse haben jetzt ihre VLANs/),
+  ).toBeVisible();
+  await expect(offer).toBeHidden();
+
+  // Zwei Anschlüsse von Hand umstellen: Sie weichen jetzt ab
   const detail = (await (
     await page.request.get(`/api/racks/geraete/${device}`)
   ).json()) as { ports: { ports: { id: number; number: number }[] }[] };
@@ -199,4 +216,36 @@ test("VLAN-Abgleich: verknüpfen, übernehmen, Abweichung klären, bewusst so la
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   await cleanUp(page, tag);
+});
+
+test("Zurück nennt die Liste mit ihrem Suchtext, nach dem Abmelden ist er weg", async ({
+  page,
+}, testInfo) => {
+  const tag = `rueck-${testInfo.project.name}`;
+  await loginAs(page, ROLES, "Rita Rack");
+  const number = { desktop: 3101, tablet: 3102, handy: 3103 }[
+    testInfo.project.name
+  ]!;
+  if (!(await vlans(page)).some((entry) => entry.number === number)) {
+    await postOwned(page, "/api/netz/vlans", { number, name: tag });
+  }
+  await page.goto("/bestand/netz/vlans");
+  await page.getByLabel("Suchen").fill(tag);
+  await page
+    .getByRole("link", { name: new RegExp(tag) })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/vlans\/\d+$/);
+  await page.getByRole("link", { name: "Zurück: VLANs" }).click();
+  await expect(page.getByLabel("Suchen")).toHaveValue(tag);
+  await expectNoA11yViolations(page);
+
+  // Nächste Person im selben Tab
+  await page.evaluate(() =>
+    document.querySelector<HTMLFormElement>("#abmelden")?.submit(),
+  );
+  await page.waitForURL((url) => !url.pathname.startsWith("/bestand"));
+  await loginAs(page, ROLES, "Paul Port");
+  await page.goBack();
+  await expect(page.getByLabel("Suchen")).toHaveValue("");
 });

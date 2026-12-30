@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { navigate } from "../router";
 import { BackLink } from "./BackLink";
+import { Link } from "./Link";
 
 afterEach(() => {
   cleanup();
@@ -29,6 +30,57 @@ describe("BackLink", () => {
     expect(link).toHaveAttribute("title", "Zurück: Racks");
     fireEvent.click(link);
     expect(window.location.pathname).toBe("/bestand/racks");
+  });
+
+  it("führt mit `toOrigin` dorthin, woher man über einen Link kam", () => {
+    act(() => navigate("/bestand/racks/geraete/1?reiter=infos"));
+    const { rerender } = render(
+      <main>
+        <h1>
+          sw-1 <button type="button">Hilfe</button>
+        </h1>
+        <Link to="/bestand/netz/vlans/2">VLAN 20</Link>
+      </main>,
+    );
+    fireEvent.click(screen.getByRole("link", { name: "VLAN 20" }));
+    expect(window.location.pathname).toBe("/bestand/netz/vlans/2");
+    const back = (
+      <BackLink toOrigin to="/bestand/netz/vlans">
+        VLANs
+      </BackLink>
+    );
+    rerender(back);
+    const link = screen.getByRole("link", { name: "Zurück: sw-1" });
+    expect(link).toHaveAttribute("href", "/bestand/racks/geraete/1?reiter=infos");
+    fireEvent.click(link);
+    expect(window.location.search).toBe("?reiter=infos");
+    // Dort gilt wieder, was vorher galt: Man kam nicht über einen Link
+    rerender(
+      <BackLink toOrigin to="/bestand/racks/geraete">
+        Rack-Geräte
+      </BackLink>,
+    );
+    expect(screen.getByRole("link", { name: "Zurück: Rack-Geräte" })).toBeVisible();
+  });
+
+  it("nennt die Liste wie gewohnt, wenn man aus ihr kam, und behält ihren Filter", () => {
+    act(() => navigate("/bestand/netz/vlans?ansicht=klaeren"));
+    const { rerender } = render(
+      <main>
+        <h1>Alle meine VLANs</h1>
+        <Link to="/bestand/netz/vlans/2">VLAN 20</Link>
+      </main>,
+    );
+    fireEvent.click(screen.getByRole("link", { name: "VLAN 20" }));
+    rerender(
+      <BackLink toOrigin to="/bestand/netz/vlans">
+        VLANs
+      </BackLink>,
+    );
+    expect(screen.getByRole("link", { name: "Zurück: VLANs" })).toHaveAttribute(
+      "href",
+      "/bestand/netz/vlans?ansicht=klaeren",
+    );
   });
 
   it("schließt auf derselben Seite statt zu navigieren und behält Strg+Klick", () => {

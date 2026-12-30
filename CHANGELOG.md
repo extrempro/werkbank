@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.453.0] – 2026-12-30
+
+### Neu
+
+- **Gelesene VLANs direkt am Switch übernehmen:** Ein Hinweis oben auf der Seite des Switches öffnet ein Fenster mit allem Gelesenen (`VlanOffer.tsx`, `GET|POST /api/racks/vlan-abgleich/geraete/{id}/angebot`), bei einem Stack für alle Mitglieder. Fehlende VLANs und eine vorgeschlagene Verknüpfung entstehen im selben Schritt, ganz oder gar nicht. Einzeln geht es beim Klick auf den Anschluss.
+- **„Zurück“ nach Herkunft:** Detailseiten führen dorthin zurück, woher man kam, und nennen es (`BackLink` mit `toOrigin`, `fromHere` in `router.ts`). Gemerkt wird das nur im Speicher des Tabs, nicht in der Adresse; nach Neuladen oder Abmelden ist es weg.
+- **Suchtext bleibt:** Nach „Zurück“ steht in Listen wieder, wonach gesucht war (`useKept`).
+
+### Geändert
+
+- **VLAN-Abgleich:** Leere Anschlüsse sind immer ein Angebot und keine Abweichung mehr, auch wenn am Switch schon anderes eingetragen ist. „Alle übernehmen“ (`POST …/geraete/{id}/uebernehmen`) entfällt zugunsten des Fensters. Ohne verknüpften Switch steht nicht mehr „Alles stimmt überein“.
+- **Eintritt aus dem Ticket:** öffnet ein Fenster über dem Ticket. Verleih, Ausgabe und Rückgabe aus dem Ticket haben einen Rückweg dorthin.
+
 ## [0.452.0] – 2026-12-30
 
 ### Neu

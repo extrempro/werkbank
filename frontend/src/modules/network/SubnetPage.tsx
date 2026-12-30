@@ -26,7 +26,7 @@ import {
 } from "../../components/SortGroup";
 import { NETZ_SUBNETS_PATH } from "../../navigation";
 import { leaveMessage } from "../../components/nextMessage";
-import { navigate, setLeaveGuard, useSearchParam } from "../../router";
+import { navigate, setLeaveGuard, useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { DeviceFact } from "./DeviceLinkField";
 import { HistoryList } from "./HistoryList";
@@ -172,7 +172,7 @@ export function SubnetPage({ id }: { id: number }) {
   const [lists, setLists] = useState<SubnetsData | null>(null);
   const [failed, setFailed] = useState<"fehlt" | "fehler" | null>(null);
   const [round, setRound] = useState(0);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("suche");
   const [filter, setFilter] = useState<Filter>("alle");
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   // Die Adresse im Blatt wird gerade im Fenster bearbeitet
@@ -334,7 +334,9 @@ export function SubnetPage({ id }: { id: number }) {
   if (failed || !detail) {
     return (
       <div className="page">
-        <BackLink to={NETZ_SUBNETS_PATH}>IP-Adressen</BackLink>
+        <BackLink toOrigin to={NETZ_SUBNETS_PATH}>
+          IP-Adressen
+        </BackLink>
         {failed ? (
           <p role="alert" className="panel panel-empty">
             {failed === "fehlt"
@@ -414,7 +416,9 @@ export function SubnetPage({ id }: { id: number }) {
 
   return (
     <div className="page page-wide">
-      <BackLink to={NETZ_SUBNETS_PATH}>IP-Adressen</BackLink>
+      <BackLink toOrigin to={NETZ_SUBNETS_PATH}>
+        IP-Adressen
+      </BackLink>
       <header className="page-head project-head">
         <div>
           <p className="module-label">IT-Bestand · Netz</p>

@@ -25,7 +25,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { NETZ_CHECK_PATH, NETZ_DNS_PATH } from "../../navigation";
-import { navigate, setLeaveGuard, useSearchParam } from "../../router";
+import { navigate, setLeaveGuard, useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
   applyRecordBulk,
@@ -120,7 +120,7 @@ export function ZonePage({
   const [data, setData] = useState<ZoneDetail | null>(null);
   const [failed, setFailed] = useState<"fehlt" | "fehler" | null>(null);
   const [round, setRound] = useState(0);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("suche");
   const [filter, setFilter] = useState<Filter>("alle");
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -327,7 +327,9 @@ export function ZonePage({
   if (failed) {
     return (
       <div className="page">
-        <BackLink to={NETZ_DNS_PATH}>DNS-Zonen</BackLink>
+        <BackLink toOrigin to={NETZ_DNS_PATH}>
+          DNS-Zonen
+        </BackLink>
         <p role="alert" className="panel panel-empty">
           {failed === "fehlt"
             ? "Diese Zone gibt es nicht mehr."
@@ -339,7 +341,9 @@ export function ZonePage({
   if (!data || !zone) {
     return (
       <div className="page">
-        <BackLink to={NETZ_DNS_PATH}>DNS-Zonen</BackLink>
+        <BackLink toOrigin to={NETZ_DNS_PATH}>
+          DNS-Zonen
+        </BackLink>
         <p role="status">Wird geladen …</p>
       </div>
     );
@@ -347,7 +351,9 @@ export function ZonePage({
 
   return (
     <div className="page page-wide">
-      <BackLink to={NETZ_DNS_PATH}>DNS-Zonen</BackLink>
+      <BackLink toOrigin to={NETZ_DNS_PATH}>
+        DNS-Zonen
+      </BackLink>
       <header className="page-head project-head">
         <div>
           <p className="module-label">IT-Bestand · Netz</p>

@@ -3559,7 +3559,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Im Ticket steht im Kasten „Im IT-Bestand“, welche Vorgänge verknüpft sind, mit ihrem Stand. Mit „Verleih anlegen“, „Ausgabe anlegen“ oder „Rückgabe anlegen“ öffnest du die Maske, Ticket und Person sind schon eingetragen. „Eintritt anlegen“ übernimmt nur das Ticket, denn wer es meldet, ist selten die neue Person. Das darf auch die Lizenzverwaltung.",
+                  "Im Ticket steht im Kasten „Im IT-Bestand“, welche Vorgänge verknüpft sind, mit ihrem Stand. Mit „Verleih anlegen“, „Ausgabe anlegen“ oder „Rückgabe anlegen“ öffnest du die Maske, Ticket und Person sind schon eingetragen. „Eintritt anlegen“ öffnet ein Fenster über dem Ticket und übernimmt nur das Ticket, denn wer es meldet, ist selten die neue Person. Das darf auch die Lizenzverwaltung.",
                   "Beim Anlegen im IT-Bestand wählst du im Feld „Ticket“ ein Ticket aus. Ohne Eingabe stehen die offenen Tickets der Person oben, sonst suchst du nach Nummer oder Betreff.",
                   "Im Detail eines Vorgangs verknüpfst du unter „Tickets“ weitere Tickets oder löst eine Verknüpfung.",
                 ],
@@ -4179,9 +4179,9 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Verknüpfen: Bei gleicher Seriennummer geschieht das von selbst. Passt nur Adresse oder Name, steht unter „Switches“ ein Vorschlag, den du mit „Passt“ bestätigst. Sonst wählst du mit „Quelle wählen“ den Zabbix-Host oder FortiSwitch.",
-                  "Steht am Switch noch kein VLAN, übernimmst du unter „Noch ohne VLANs“ alles Gelesene auf einmal.",
+                  "Wo noch kein VLAN eingetragen ist, steht das Gelesene gestrichelt auf dem Anschluss. „Ansehen und übernehmen“, oben auf der Seite des Switches oder hier im Abgleich, öffnet ein Fenster mit allen Anschlüssen, bei einem Stack für alle Mitglieder. Für einen einzelnen klickst du auf den Anschluss und wählst „Übernehmen“.",
                   "Klick auf eine Abweichung, hier oder oben auf der Seite des Switches, und wähl, was gelten soll: das Gelesene, das Eingetragene oder „Bewusst so lassen“ mit einem Grund. Mehrere hakst du an.",
-                  "Gibt es ein gelesenes VLAN noch nicht, legst du es mit „VLAN anlegen“ an und machst an derselben Stelle weiter.",
+                  "Gibt es ein gelesenes VLAN noch nicht, legt das Fenster es mit an; du trägst nur den Namen ein. Bei einer Abweichung legst du es mit „VLAN anlegen“ an und machst an derselben Stelle weiter.",
                 ],
               },
               { kind: "heading", text: "Gut zu wissen" },
@@ -4204,6 +4204,10 @@ export const AREAS: readonly Area[] = [
                   [
                     "Was heißt „nicht zugeordnet“?",
                     "Nummer und Beschriftung des Anschlusses waren nicht eindeutig. Ordne ihn auf der Seite des Switches bei den „Geräteinfos“ unter „VLANs lesen aus“ einmal von Hand zu. Anschlüsse in einem Einschub, etwa „3/4“ oder „A1“, erkennt die Werkbank nur, wenn sie hier genauso heißen.",
+                  ],
+                  [
+                    "Ändert „Übernehmen“ etwas, das schon eingetragen ist?",
+                    "Nein, es füllt nur leere Anschlüsse. Wo schon etwas anderes steht, ist es eine Abweichung, und du entscheidest einzeln.",
                   ],
                   ["Wie nehme ich einen Switch ganz aus?", "Wähl als Quelle „Nichts lesen“."],
                 ],

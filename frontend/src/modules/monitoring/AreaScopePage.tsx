@@ -136,7 +136,7 @@ export function AreaScopePage({ config }: { config: AreaScopeConfig }) {
     setAreaId(next);
     const url = new URL(window.location.href);
     url.searchParams.set("bereich", String(next));
-    window.history.replaceState(null, "", url);
+    window.history.replaceState(window.history.state, "", url);
   };
 
   const change = (patch: Partial<Draft>) =>

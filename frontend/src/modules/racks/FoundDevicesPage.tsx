@@ -98,7 +98,9 @@ export function FoundDevicesPage() {
 
   return (
     <div className="page page-wide">
-      <BackLink to={RACK_DEVICES_PATH}>Rack-Geräte</BackLink>
+      <BackLink toOrigin to={RACK_DEVICES_PATH}>
+        Rack-Geräte
+      </BackLink>
       <header className="page-head">
         <p className="module-label">IT-Bestand · Racks &amp; Kabel</p>
         <h1>

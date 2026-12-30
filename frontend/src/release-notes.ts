@@ -40,6 +40,42 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.453.0",
+    date: "2026-12-30",
+    summary:
+      "Gelesene VLANs übernimmst du direkt am Switch, und „Zurück“ führt dorthin, woher du kamst.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Hat die Werkbank an einem Switch VLANs gelesen, die noch nicht eingetragen sind, steht das jetzt oben auf seiner Seite, und die Anschlüsse zeigen sie gestrichelt. „Ansehen und übernehmen“ trägt alles auf einmal ein, bei einem Stack für alle Geräte. Fehlende VLANs legst du dabei gleich mit an.",
+          "Für einen einzelnen Anschluss klickst du ihn an und wählst „Übernehmen“.",
+          "Ein einzelner Eintrag am Switch macht aus den übrigen, leeren Anschlüssen keine Abweichungen mehr.",
+          "Aus einem Ticket öffnet „Eintritt anlegen“ ein Fenster, und du bleibst im Ticket. Von Verleih, Ausgabe und Rückgabe führt „Zurück“ wieder ins Ticket.",
+        ],
+        images: [
+          {
+            file: "0.453.0-vlans-vorher.webp",
+            label: "Vorher",
+            alt: "Seite eines Switches: Die Anschlüsse zeigen nur ihre Nummern, von den gelesenen VLANs steht nichts da.",
+          },
+          {
+            file: "0.453.0-vlans-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Seite mit dem Hinweis „An 96 Anschlüssen sind VLANs gelesen, aber noch nicht eingetragen“, dem Knopf „Ansehen und übernehmen“ und gestrichelten Anschlüssen mit der gelesenen VLAN-Nummer.",
+          },
+        ],
+      },
+      {
+        area: "Überall",
+        entries: [
+          "„Zurück“ oben auf einer Seite führt dorthin, woher du kamst, und nennt das Ziel, zum Beispiel vom VLAN zurück zum Switch.",
+          "Dein Suchtext steht nach „Zurück“ noch in der Liste.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.452.0",
     date: "2026-12-30",
     summary: "Auch Netze, VLANs und Racks brauchen jetzt eine zuständige Abteilung.",

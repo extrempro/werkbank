@@ -27,7 +27,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { NETZ_AREAS_PATH, NETZ_IPS_PATH } from "../../navigation";
-import { navigate, useSearchParam, viewParam } from "../../router";
+import { navigate, useSearchParam, viewParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { addressKey } from "./ipsApi";
 import type { Chosen } from "./ownArea";
@@ -239,7 +239,7 @@ export function SubnetsPage() {
   const [data, setData] = useState<SubnetsData | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("suche");
   const [site, setSite] = useState("");
   const [filter, setFilter] = useState<Filter>(() => viewParam(FILTERS, "alle"));
   const [found, setFound] = useState<{ query: string; hits: AddressHit[] }>({

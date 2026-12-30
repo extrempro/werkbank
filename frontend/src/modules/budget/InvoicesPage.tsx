@@ -24,7 +24,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { BUDGET_INVOICES_PATH } from "../../navigation";
-import { navigate, useSearchParam, viewParam } from "../../router";
+import { navigate, useSearchParam, viewParam, useKept } from "../../router";
 import {
   bookInvoice,
   BUDGET_EDITOR_ROLES,
@@ -226,7 +226,7 @@ export function InvoicesPage({
     navigate(next === null ? BUDGET_INVOICES_PATH : invoicePath(next.id, data?.list.year));
   };
   const [round, setRound] = useState(0);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("suche");
   const [statusFilter, setStatusFilter] = useState<InvoiceFilter>(() =>
     viewParam(INVOICE_FILTERS, "alle"),
   );

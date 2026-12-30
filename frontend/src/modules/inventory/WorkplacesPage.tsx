@@ -41,7 +41,7 @@ import { optionLabel, SavedFilters } from "../../components/SavedFilters";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_MASTER_PATH, INVENTORY_WORKPLACES_PATH } from "../../navigation";
-import { navigate, setLeaveGuard, useSearchParam } from "../../router";
+import { navigate, setLeaveGuard, useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { Icon } from "../../components/Icon";
 import { MenuButton } from "../../components/MenuButton";
@@ -663,7 +663,7 @@ function WorkplaceRow({
 export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
   const [filter, setFilter] = useState<WorkplaceFilter>("alle");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKept("suche");
   // Fehlendes Teil aus „Zu klären“; in der Adresse, damit es beim Zurückgehen bleibt
   const reason = useSearchParam("grund").slice(0, 80);
   const setReason = (next: string) => replaceParams({ grund: next });

@@ -207,7 +207,7 @@ test("Racks: Raum kennzeichnen, Rack und Gerät anlegen, von beiden Seiten anseh
   await expect(bubble).toHaveCount(0);
   await page.getByRole("link", { name: "Im Rack zeigen" }).click();
   await expect(
-    page.getByRole("link", { name: new RegExp(`server-${tag}`) }),
+    page.getByRole("link", { name: new RegExp(`^server-${tag}`) }),
   ).toBeFocused();
 
   await loginAs(page, ALL, "Rita Rack");

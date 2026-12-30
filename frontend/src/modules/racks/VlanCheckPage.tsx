@@ -24,7 +24,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { NETZ_VLANS_PATH } from "../../navigation";
-import { navigate } from "../../router";
+import { navigate, useKept } from "../../router";
 import { vlans as vlanCount } from "../network/VlanForms";
 import { devicePath } from "./api";
 import { portCount } from "./portVlans";
@@ -37,7 +37,6 @@ import {
   saveVlanSource,
   sourceText,
   STATE_NAMES,
-  takeSwitchVlans,
   type DecideAction,
   type DecideBulk,
   type Deviation,
@@ -46,6 +45,7 @@ import {
 } from "./vlanCheckApi";
 import { DeviationDialog, MissingVlans, Side, type Missing } from "./VlanDeviation";
 import { sideText } from "./vlanSide";
+import { VlanOfferDialog } from "./VlanOffer";
 import { SourceForm, SourceStatus } from "./VlanSource";
 
 const FILTERS = ["offen", "meine", "gelassen"] as const;
@@ -86,19 +86,42 @@ function startFilter(): Filter {
 
 // --- Angebote -------------------------------------------------------------------------------
 
-/** Switches, an denen noch nichts steht: alles auf einmal übernehmen, zählt nicht als Abweichung. */
+interface OfferRow {
+  entry: SwitchVlans;
+  /** Name des Stacks oder Switches */
+  name: string;
+  members: SwitchVlans[];
+  ports: number;
+}
+
+/** Ein Stack hat eine Quelle: Er steht einmal da und wird auf einmal übernommen. */
+function offerRows(switches: readonly SwitchVlans[]): OfferRow[] {
+  const found = new Map<number, SwitchVlans[]>();
+  for (const entry of switches) {
+    if (entry.offer > 0 && entry.source) {
+      found.set(entry.source.id, [...(found.get(entry.source.id) ?? []), entry]);
+    }
+  }
+  return [...found.values()].flatMap((members) => {
+    const entry = members.find((row) => row.can_edit) ?? members[0];
+    return entry
+      ? {
+          entry,
+          name: entry.source?.stack && entry.stack ? entry.stack.name : entry.name,
+          members,
+          ports: members.reduce((sum, row) => sum + row.offer, 0),
+        }
+      : [];
+  });
+}
+
+/** Gelesen, aber noch nicht eingetragen; zählt nicht als Abweichung. */
 function Offers({
   rows,
-  canCreate,
-  busy,
   onTake,
-  onMissing,
 }: {
-  rows: SwitchVlans[];
-  canCreate: boolean;
-  busy: boolean;
+  rows: readonly OfferRow[];
   onTake: (entry: SwitchVlans) => void;
-  onMissing: (missing: Missing) => void;
 }) {
   const [all, setAll] = useState(false);
   if (rows.length === 0) {
@@ -107,50 +130,47 @@ function Offers({
   const shown = all ? rows : rows.slice(0, OFFERS);
   return (
     <section aria-labelledby="vlan-angebote">
-      <h2 id="vlan-angebote">Noch ohne VLANs</h2>
+      <h2 id="vlan-angebote">Gelesen, noch nicht eingetragen</h2>
       <p className="small">
-        An diesen Switches ist noch nichts eingetragen. Das ist nur ein Angebot und zählt nicht als
-        Abweichung.
+        An diesen Anschlüssen steht in der Werkbank noch kein VLAN. Das ist nur ein Angebot und
+        zählt nicht als Abweichung.
       </p>
       <ul className="vlan-offers">
-        {shown.map((entry) => (
-          <li key={entry.id} className="panel vlan-offer">
-            <div>
-              <Link to={devicePath(entry.id)}>{entry.name}</Link>
-              <p className="small">
-                Gelesen: {portCount(entry.offer)} mit VLANs.
-                {entry.offer_blocked > 0 &&
-                  (entry.missing.length > 0
-                    ? ` ${entry.offer_blocked === entry.offer ? "Dafür" : `Für ${entry.offer_blocked} davon`} fehlt noch VLAN ${entry.missing.join(", ")}.`
-                    : ` ${entry.offer_blocked} davon lassen sich nicht zuordnen: Bau den Switch zuerst an seinem Standort ein.`)}
-              </p>
-            </div>
-            <div className="actions">
-              {entry.missing.length > 0 && canCreate && (
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  onClick={() =>
-                    onMissing({ numbers: entry.missing, site: entry.site?.id ?? null })
-                  }
-                >
-                  {entry.missing.length === 1 ? "VLAN anlegen" : "VLANs anlegen"}
-                </button>
+        {shown.map(({ entry, name, members, ports }) => {
+          const missing = [...new Set(members.flatMap((row) => row.missing))].sort(
+            (left, right) => left - right,
+          );
+          return (
+            <li key={entry.id} className="panel vlan-offer">
+              <div>
+                {members.length > 1 && <strong>{name}: </strong>}
+                {members.map((row, index) => (
+                  <span key={row.id}>
+                    {index > 0 && ", "}
+                    <Link to={devicePath(row.id)}>{row.name}</Link>
+                  </span>
+                ))}
+                <p className="small">
+                  Gelesen: {portCount(ports)} mit VLANs.
+                  {missing.length > 0 &&
+                    ` ${missing.length === 1 ? "VLAN" : "Die VLANs"} ${missing.join(", ")} ${missing.length === 1 ? "fehlt" : "fehlen"} noch.`}
+                </p>
+              </div>
+              {entry.can_edit && (
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    aria-label={`Ansehen und übernehmen: ${name}`}
+                    onClick={() => onTake(entry)}
+                  >
+                    Ansehen und übernehmen
+                  </button>
+                </div>
               )}
-              {entry.can_edit && entry.offer > entry.offer_blocked && (
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  aria-label={`Alle übernehmen: ${entry.name}`}
-                  disabled={busy}
-                  onClick={() => onTake(entry)}
-                >
-                  Alle übernehmen
-                </button>
-              )}
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
       {rows.length > shown.length && (
         <button type="button" className="button button-ghost" onClick={() => setAll(true)}>
@@ -329,12 +349,14 @@ export function VlanCheckPage() {
   const [data, setData] = useState<VlanCheck | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [round, setRound] = useState(0);
-  const [search, setSearch] = useState(
-    () => new URLSearchParams(window.location.search).get("suche") ?? "",
+  const [search, setSearch] = useKept(
+    "suche",
+    new URLSearchParams(window.location.search).get("suche") ?? "",
   );
   const [filter, setFilter] = useState<Filter>(startFilter);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [missing, setMissing] = useState<Missing | null>(null);
+  const [taking, setTaking] = useState<SwitchVlans | null>(null);
   const [choosing, setChoosing] = useState<SwitchVlans | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [reason, setReason] = useState("");
@@ -435,25 +457,6 @@ export function VlanCheckPage() {
   const bulk = useBulkRun<DecideBulk>({ ...bulkActions, onExport: exportRows, ask });
   const review = useReviewSelection(shown, (row) => String(row.id));
 
-  const takeAll = (entry: SwitchVlans) => {
-    const count = entry.offer - entry.offer_blocked;
-    ask(
-      {
-        title: `Gelesene VLANs von ${entry.name} übernehmen?`,
-        text: `${portCount(count)} ${count === 1 ? "bekommt" : "bekommen"} die VLANs, die der Switch meldet. Eingetragen wird nur in der Werkbank, am Switch ändert sich nichts.`,
-        action: `${portCount(count)} übernehmen`,
-      },
-      () => {
-        setBusy(true);
-        return takeSwitchVlans(entry.id)
-          .then(
-            (result) => done(`${entry.name}: ${portCount(result.count)} übernommen.`),
-            (problem: unknown) => fail(errorText(problem, "Das ließ sich nicht übernehmen.")),
-          )
-          .finally(() => setBusy(false));
-      },
-    );
-  };
   const confirmSource = (entry: SwitchVlans) => {
     if (!entry.suggestion) {
       return;
@@ -469,7 +472,9 @@ export function VlanCheckPage() {
 
   const head = (
     <>
-      <BackLink to={NETZ_VLANS_PATH}>VLANs</BackLink>
+      <BackLink toOrigin to={NETZ_VLANS_PATH}>
+        VLANs
+      </BackLink>
       <header className="page-head">
         <p className="module-label">IT-Bestand · Netz</p>
         <h1>VLAN-Abgleich</h1>
@@ -513,7 +518,7 @@ export function VlanCheckPage() {
   });
   const filtered = needle !== "" || filter !== "offen";
   const total = found.filter(matches[filter]).length;
-  const offers = switchRows.filter((entry) => entry.offer > 0);
+  const offers = offerRows(switchRows);
   const columns = data.can_edit ? 4 : 3;
 
   return page(
@@ -558,15 +563,7 @@ export function VlanCheckPage() {
         }
         extra={<SortGroupFields state={sortGroup} />}
       />
-      {filter !== "gelassen" && (
-        <Offers
-          rows={offers}
-          canCreate={data.can_create}
-          busy={busy}
-          onTake={takeAll}
-          onMissing={setMissing}
-        />
-      )}
+      {filter !== "gelassen" && <Offers rows={offers} onTake={setTaking} />}
       <section aria-labelledby="vlan-abweichungen">
         <h2 id="vlan-abweichungen">
           {filter === "gelassen" ? "Bewusst so gelassen" : "Abweichungen"}
@@ -577,7 +574,11 @@ export function VlanCheckPage() {
               ? "Nichts passt zur Suche."
               : filter === "gelassen"
                 ? "Es gibt keine Ausnahmen."
-                : "Alles stimmt überein."}
+                : !data.switches.some((entry) => entry.source)
+                  ? "Noch ist kein Switch verknüpft. Unten wählst du, woraus gelesen wird."
+                  : offers.length > 0
+                    ? "Was eingetragen ist, stimmt überein."
+                    : "Alles stimmt überein."}
           </p>
         ) : (
           <>
@@ -792,6 +793,21 @@ export function VlanCheckPage() {
           onDone={(count) => {
             setMissing(null);
             done(`${vlanCount(count)} ${count === 1 ? "ist" : "sind"} angelegt.`);
+          }}
+        />
+      )}
+      {taking && (
+        <VlanOfferDialog
+          device={taking.id}
+          reading={null}
+          onCancel={() => setTaking(null)}
+          onError={(value) => {
+            setTaking(null);
+            fail(value);
+          }}
+          onSaved={(value) => {
+            setTaking(null);
+            done(value);
           }}
         />
       )}

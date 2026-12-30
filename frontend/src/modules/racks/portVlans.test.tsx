@@ -101,6 +101,15 @@ const detail: DeviceDetail = {
   syncs_room: false,
 };
 
+const way = {
+  port_id: 101,
+  stops: [],
+  cable: null,
+  can_connect: false,
+  can_label: false,
+  poe_hint: "",
+};
+
 function serve(shown: DeviceDetail, choices: PortVlan[] = vlans, source: unknown = null) {
   const sent: { path: string; body: unknown }[] = [];
   vi.stubGlobal(
@@ -116,7 +125,9 @@ function serve(shown: DeviceDetail, choices: PortVlan[] = vlans, source: unknown
             ? choices
             : input === "/api/racks/vlan-abgleich/geraete/7"
               ? source
-              : [];
+              : /^\/api\/racks\/anschluesse\/\d+$/.test(input)
+                ? way
+                : [];
       return Promise.resolve(
         new Response(JSON.stringify(answer), {
           status: 200,
@@ -345,6 +356,8 @@ describe("VLANs lesen aus", () => {
     can_edit: true,
     can_link: true,
     deviations: [],
+    offers: [],
+    hint: null,
     matching: [],
     can_create: true,
   };
@@ -436,6 +449,50 @@ describe("VLANs lesen aus", () => {
     expect(within(dialog).getByText("1 von 1")).toBeTruthy();
   });
 
+  const offered = {
+    ...fresh,
+    deviations: [],
+    matching: [],
+    offers: [
+      deviation(1, { entered: side("") }),
+      deviation(3, {
+        entered: side(""),
+        found: { untagged: "60", tagged: ["20 Clients"], more: 2, everything: false },
+        problem: "VLAN 60 ist noch nicht angelegt",
+        missing: [60],
+      }),
+    ],
+    offer: 2,
+    hint: { ports: 2, devices: 1 },
+  };
+
+  it("zeigt Gelesenes gestrichelt, wo noch nichts steht, und übernimmt es am Anschluss", async () => {
+    window.history.replaceState(null, "", "/bestand/racks/geraete/7");
+    const plain = {
+      ...detail,
+      vlans: [],
+      ports: detail.ports.map((group) => ({
+        ...group,
+        ports: group.ports.map((port) => ({ ...port, vlan: null, tagged: [], vlan_all: false })),
+      })),
+    };
+    serve(plain, vlans, offered);
+    render(<DevicePage id={7} />);
+    expect(await screen.findByText(/An 2 Anschlüssen sind VLANs gelesen/)).toBeVisible();
+    const tiles = screen.getAllByRole("button", { name: /noch nicht eingetragen.*Weg zeigen$/ });
+    expect(tiles.map((tile) => tile.querySelector(".port-tile-read")?.textContent)).toEqual([
+      "40",
+      "60 +3",
+    ]);
+    expect(tiles.some((tile) => tile.dataset.abweichung)).toBe(false);
+    expect(screen.getAllByText("nur gelesen")).toHaveLength(2);
+    fireEvent.click(tiles[0] as HTMLElement);
+    const bubble = await screen.findByText("Am Switch gelesen:");
+    const box = bubble.closest(".hint-box") as HTMLElement;
+    fireEvent.click(within(box).getByRole("button", { name: "Übernehmen" }));
+    expect(await screen.findByText("Anschluss 1 hat jetzt seine VLANs.")).toBeVisible();
+  });
+
   it("sagt „stimmt überein“ oben nur, wenn etwas verglichen ist und nichts abweicht", async () => {
     window.history.replaceState(null, "", "/bestand/racks/geraete/7");
     const same = { ...fresh, deviations: [], open: 0, offer: 0, matching: [103] };
@@ -473,14 +530,16 @@ describe("VLANs lesen aus", () => {
 
   it("sagt am Anschluss, ob der Switch dazu passt", () => {
     const show = (id: number) => {
-      const decide = vi.fn();
+      const [decide, take] = [vi.fn(), vi.fn()];
       const entry = detail.ports[0]?.ports.find((found) => found.id === id) as Port;
       const view = render(
         <PortNet
           port={entry}
           vlans={vlans}
           read={fresh as unknown as SwitchVlansDetail}
+          busy={false}
           onDecide={decide}
+          onTake={take}
         />,
       );
       return { text: view.container.textContent, decide, view };

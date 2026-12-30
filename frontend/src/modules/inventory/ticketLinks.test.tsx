@@ -181,7 +181,8 @@ describe("Kasten am Ticket", () => {
       },
     });
     render(<TicketProcessesPanel number={9} headingId="x" />);
-    expect(await screen.findByRole("link", { name: "Eintritt anlegen" })).toBeVisible();
+    // Ein Fenster über dem Ticket, keine andere Seite
+    expect(await screen.findByRole("button", { name: "Eintritt anlegen" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "Ausgabe anlegen" })).toBeNull();
   });
 

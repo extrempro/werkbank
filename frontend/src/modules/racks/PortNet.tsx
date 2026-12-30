@@ -10,6 +10,7 @@ import {
   carries,
   portCount,
   portSpan,
+  readParts,
   taggedOf,
   tileParts,
   untaggedOf,
@@ -29,11 +30,24 @@ export function TileNet({
   port,
   vlans,
   highlight,
+  offer,
 }: {
   port: Port;
   vlans: readonly PortVlan[];
   highlight: number | null;
+  /** Am Switch gelesen, hier steht noch nichts: gestrichelt */
+  offer?: Deviation;
 }) {
+  if (offer && highlight === null) {
+    const [main, more] = readParts(offer.found);
+    return (
+      <span className="port-tile-net port-tile-read">
+        {main}
+        {main && more && <> </>}
+        {more && <small>{more}</small>}
+      </span>
+    );
+  }
   const [main, more] = tileParts(port, vlans, highlight);
   const vlan =
     highlight === null
@@ -155,15 +169,21 @@ export function PortNet({
   port,
   vlans,
   read,
+  busy,
   onDecide,
+  onTake,
 }: {
   port: Port;
   vlans: readonly PortVlan[];
   /** null: Hier wird nichts gelesen, oder es fehlt das Recht */
   read: SwitchVlansDetail | null;
+  busy: boolean;
   onDecide: (row: Deviation) => void;
+  /** Gelesenes an diesem Anschluss eintragen */
+  onTake: (row: Deviation) => void;
 }) {
   const untagged = untaggedOf(port, vlans);
+  const offer = read?.offers.find((row) => row.id === port.id);
   const deviation = read?.deviations.find((row) => row.id === port.id);
   const readAt = read?.matching.includes(port.id) ? read.source?.read_at : null;
   return (
@@ -194,6 +214,24 @@ export function PortNet({
           </div>
         )}
       </dl>
+      {offer && (
+        <div className="hint-box way-open">
+          <span>
+            <strong>Am Switch gelesen:</strong> {sideText(offer.found)}.
+            {offer.problem && ` ${offer.problem}.`}
+          </span>
+          {offer.can_edit && (
+            <button
+              type="button"
+              className="button button-secondary"
+              disabled={busy}
+              onClick={() => onTake(offer)}
+            >
+              {offer.problem ? "Ansehen und übernehmen" : "Übernehmen"}
+            </button>
+          )}
+        </div>
+      )}
       {deviation && (
         <div className={deviation.kept ? "hint-box way-open" : "hint-box hint-warn way-open"}>
           <span>

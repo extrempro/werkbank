@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Icon } from "../../components/Icon";
+import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { EntryFromTicket } from "./EntryFromTicket";
 import {
   fetchTicketProcesses,
   newFromTicketPath,
@@ -19,6 +21,9 @@ const KINDS: ProcessKind[] = ["verleih", "ausgabe", "rueckgabe", "eintritt"];
  */
 export function TicketProcessesPanel({ number, headingId }: { number: number; headingId: string }) {
   const [data, setData] = useState<TicketProcesses | null>(null);
+  const [round, setRound] = useState(0);
+  const [entry, setEntry] = useState(false);
+  const [message, setMessage] = useState<FeedbackMessage | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -30,7 +35,7 @@ export function TicketProcessesPanel({ number, headingId }: { number: number; he
     return () => {
       active = false;
     };
-  }, [number]);
+  }, [number, round]);
 
   const kinds = KINDS.filter((kind) =>
     kind === "eintritt" ? data?.can_create_entry : data?.can_create,
@@ -66,19 +71,55 @@ export function TicketProcessesPanel({ number, headingId }: { number: number; he
         )}
         {kinds.length > 0 && (
           <div className="process-create">
-            {kinds.map((kind) => (
-              <Link
-                key={kind}
-                to={newFromTicketPath(kind, number, data.reporter_mail)}
-                className="button button-secondary with-icon"
-              >
-                <Icon name="plus" small />
-                {PROCESS_LABELS[kind]} anlegen
-              </Link>
-            ))}
+            {kinds.map((kind) => {
+              const label = (
+                <>
+                  <Icon name="plus" small />
+                  {PROCESS_LABELS[kind]} anlegen
+                </>
+              );
+              // Der Eintritt ist ein Fenster: Es öffnet sich über dem Ticket
+              return kind === "eintritt" ? (
+                <button
+                  key={kind}
+                  type="button"
+                  className="button button-secondary with-icon"
+                  onClick={() => setEntry(true)}
+                >
+                  {label}
+                </button>
+              ) : (
+                <Link
+                  key={kind}
+                  to={newFromTicketPath(kind, number, data.reporter_mail)}
+                  className="button button-secondary with-icon"
+                >
+                  {label}
+                </Link>
+              );
+            })}
           </div>
         )}
       </div>
+      {entry && (
+        <EntryFromTicket
+          ticket={number}
+          onFail={(text) => {
+            setEntry(false);
+            setMessage({ kind: "alert", text });
+          }}
+          onClose={() => setEntry(false)}
+          onSaved={() => {
+            setEntry(false);
+            setRound((current) => current + 1);
+            setMessage({
+              kind: "status",
+              text: "Eintritt angelegt und verknüpft. Die Bereiche sehen ihre Aufgaben jetzt.",
+            });
+          }}
+        />
+      )}
+      <Feedback message={message} onClose={() => setMessage(null)} />
     </section>
   );
 }

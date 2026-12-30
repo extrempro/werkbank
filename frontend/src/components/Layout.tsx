@@ -545,14 +545,18 @@ export function Layout({ me }: LayoutProps) {
   const evergreenMoved = evergreenRoute?.moved ?? null;
   useEffect(() => {
     if (evergreenMoved) {
-      window.history.replaceState(null, "", evergreenMoved);
+      window.history.replaceState(window.history.state, "", evergreenMoved);
       window.dispatchEvent(new Event("werkbank:navigate"));
     }
   }, [evergreenMoved]);
   // Alte Adresse des DNS-Abgleichs (Monitoring) führt auf IT-Bestand › Netz.
   useEffect(() => {
     if (path === MONITORING_DNS_PATH) {
-      window.history.replaceState(null, "", `${NETZ_CHECK_PATH}${window.location.search}`);
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${NETZ_CHECK_PATH}${window.location.search}`,
+      );
       window.dispatchEvent(new Event("werkbank:navigate"));
     }
   }, [path]);
@@ -560,7 +564,7 @@ export function Layout({ me }: LayoutProps) {
   useEffect(() => {
     const moved = movedRunPath(path, window.location.search);
     if (moved) {
-      window.history.replaceState(null, "", moved);
+      window.history.replaceState(window.history.state, "", moved);
       window.dispatchEvent(new Event("werkbank:navigate"));
     }
   }, [path]);
