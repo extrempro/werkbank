@@ -169,7 +169,12 @@ describe("Standorte: Hilfsfunktionen", () => {
 
   it("begrenzt Rechtecke auf den Grundriss", () => {
     expect(clampRect({ x: -5, y: 95, w: 20, h: 10 })).toEqual({ x: 0, y: 90, w: 20, h: 10 });
-    expect(clampRect({ x: 1.234, y: 2, w: 0.2, h: 300 })).toEqual({ x: 1.23, y: 0, w: 1, h: 100 });
+    expect(clampRect({ x: 1.234, y: 2, w: 0.2, h: 300 })).toEqual({
+      x: 1.23,
+      y: 0,
+      w: 0.3,
+      h: 100,
+    });
     expect(rectFromPoints({ x: 40, y: 30 }, { x: 10, y: 50 })).toEqual({
       x: 10,
       y: 30,

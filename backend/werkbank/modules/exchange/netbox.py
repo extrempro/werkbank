@@ -19,7 +19,7 @@ from functools import cached_property
 
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from werkbank.core.hidden_chars import strip_direction
 from werkbank.core.roles import Role
@@ -71,10 +71,10 @@ from werkbank.modules.network.subnets import _site_names
 from werkbank.modules.network.zonefile import TTL_MAX
 from werkbank.modules.racks.activity import device_active, is_active
 from werkbank.modules.racks.common import RACK_ROLES
-from werkbank.modules.racks.models import KINDS, RackDevice, RackModel
+from werkbank.modules.racks.models import KINDS, RackDevice, RackModel, RackPort, RackPortGroup
 from werkbank.modules.racks.port_vlans import WITH_VLANS, sites_of
 from werkbank.modules.racks.ports import check_groups
-from werkbank.modules.racks.supply import FLOWS, PLUGS
+from werkbank.modules.racks.supply import FIBER, FLOWS, PLUGS
 
 Row = dict[str, str]
 Net = ipaddress.IPv4Network | ipaddress.IPv6Network
@@ -335,6 +335,7 @@ class Translator:
         self.ports = _ports(sources)
         self.flows = _flows(sources, self.ports)
         self.plugs = _plugs(sources, self.ports)
+        self.own_forms = _own_forms(ctx) if self.reads_racks else {}
         self.cables = _cable_column(sources)
         self.twice = _twice(sources) | self.renamed.clashes
         self.labels = {
@@ -1108,6 +1109,12 @@ class Translator:
                 out.add(device)
         return out
 
+    def _form(self, here: tuple[str, str], number: int) -> str:
+        """Steckerform aus NetBox. Ein neuer Anschluss einer vorhandenen Gruppe übernimmt deren
+        Form: Eine von Hand geänderte hielte ihn sonst auf."""
+        own, count = self.own_forms.get((here[0], here[1].casefold()), ("", 0))
+        return "" if own and number > count else self.plugs.get(here, "")
+
     def _unsure(self, device: str) -> str:
         """Grund, warum die Anschlüsse eines Geräts nicht sicher zuzuordnen sind"""
         if device.casefold() in self.twice:
@@ -1160,7 +1167,7 @@ class Translator:
             ]
             here = row["device"].casefold(), port.prefix
             cells += [self.flows.get(here, "")] if source.kind in FLOW_OF else []
-            cells += [self.plugs.get(here, "")] if source.kind in PLUG_LISTS else []
+            cells += [self._form(here, port.number)] if source.kind in PLUG_LISTS else []
             if with_vlans:
                 cells += self._port_vlans(row, port.name)
             out.rows.append((line, cells))
@@ -1596,6 +1603,21 @@ def _flows(
         key: next(iter(flows))
         for key, flows in found.items()
         if key[0] in spread and len(flows) == 1
+    }
+
+
+def _own_forms(ctx: Context) -> dict[tuple[str, str], tuple[str, int]]:
+    """Gerät und Bezeichnung → Steckerform und Anzahl der LWL-Anschlüsse in der Werkbank"""
+    query = (
+        select(RackDevice.name, RackPortGroup.prefix, RackPortGroup.plug, func.count(RackPort.id))
+        .join(RackPortGroup, RackPortGroup.device_id == RackDevice.id)
+        .join(RackPort, RackPort.group_id == RackPortGroup.id)
+        .where(RackPortGroup.kind == FIBER, RackPortGroup.plug != "")
+        .group_by(RackPortGroup.id, RackDevice.name)
+    )
+    return {
+        (name.casefold(), prefix.casefold()): (plug, count)
+        for name, prefix, plug, count in ctx.db.execute(query)
     }
 
 

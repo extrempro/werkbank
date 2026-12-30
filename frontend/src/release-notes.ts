@@ -62,6 +62,34 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.441.0",
+    date: "2026-12-30",
+    summary: "Kleine Technikräume findest und zeichnest du auf dem Grundriss jetzt leichter.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Ist ein Serverraum oder Etagenverteiler zu klein für seine Nummer, steht sie auf einem Fähnchen daneben. Ein Klick darauf öffnet den Raum.",
+          "Wählst du einen kleinen Raum, fährt der Grundriss heran. „Alle Räume“ zeigt wieder den ganzen Plan.",
+          "Unter „Räume bearbeiten“ lassen sich jetzt auch sehr kleine Räume einzeichnen. Vorher zog das Einrasten sie oft zusammen, und es kam „Der Raum ist zu klein“.",
+          "Ziehst du dort mit dem Finger, zeigt eine Lupe die Stelle unter dem Finger.",
+        ],
+        images: [
+          {
+            file: "0.441.0-technikraum-vorher.webp",
+            alt: "Grundriss einer Etage: Die drei Technikräume sind kleine grüne Flächen, ihre Nummern sind nicht zu lesen",
+            label: "Vorher",
+          },
+          {
+            file: "0.441.0-technikraum-nachher.webp",
+            alt: "Derselbe Grundriss: Die drei Technikräume sind zu sehen, ihre Nummern stehen auf Fähnchen mit Linie daneben",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.440.0",
     date: "2026-12-30",
     summary:

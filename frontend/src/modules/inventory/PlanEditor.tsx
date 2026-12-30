@@ -14,9 +14,12 @@ import { Field, Segmented } from "../../components/Field";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { useModal } from "../../components/nav/useModal";
+import { PlanLens, RoomArea } from "./PlanLens";
+import { needsFlag, placeFlags, rememberLast } from "./planFlags";
 import { ApiError, errorText } from "../../api";
 import {
   clampRect,
+  ROOM_MIN,
   createRoom,
   deleteRoom,
   pointToPlan,
@@ -105,7 +108,11 @@ type Gesture =
   | (Grab & { kind: "ecke" });
 
 const MAX_CORNERS = 24;
-const MAX_ZOOM = 12;
+const MAX_ZOOM = 24;
+/** Kürzere Seite auf dem Bildschirm, unter der sich Punkte nicht mehr sicher greifen lassen */
+const GRIPPABLE = 90;
+/** So weit rastet eine Ecke ein, auf dem Bildschirm */
+const SNAP_PX = 14;
 const HISTORY = 80;
 /** So lange nach dem letzten Feinschritt wird gespeichert */
 const NUDGE_SAVE_MS = 500;
@@ -263,6 +270,29 @@ export function PlanEditor({
     setCustom({ scale, x: size.width / 2 - at[0] * scale, y: size.height / 2 - at[1] * scale });
   };
 
+  const fullyShown = (shape: Shape) =>
+    shape.points
+      .map(toScreen)
+      .every(([x, y]) => x >= 0 && y >= 0 && x <= size.width && y <= size.height);
+
+  /** Zu klein zum Greifen? Dann heranfahren, sonst bleibt die Ansicht. */
+  const zoomIfSmall = (shape: Shape | undefined) => {
+    if (shape && smallSide(shape.points) * view.scale < GRIPPABLE) {
+      zoomToRoom(shape);
+    }
+  };
+  // Beim Öffnen gleich zum gewählten Raum
+  const started = useRef(false);
+  useEffect(() => {
+    if (!started.current && size.width > 0) {
+      started.current = true;
+      zoomIfSmall(current?.shape);
+    }
+  });
+  const [flagsFor] = useState(() => rememberLast(placeFlags));
+  // Lupe neben dem Finger, der die Stelle sonst verdeckt
+  const [lens, setLens] = useState<{ at: Pt; point: Pt } | null>(null);
+
   useEffect(() => {
     const element = stage.current;
     if (!element) {
@@ -412,8 +442,11 @@ export function PlanEditor({
 
   const problemOf = (shape: Shape): string | null => {
     const box = boxOf(shape.points);
-    if (box.right - box.left < PLAN_WIDTH * 0.01 || box.bottom - box.top < height * 0.01) {
-      return "Der Raum ist zu klein. Zoom näher heran.";
+    if (
+      box.right - box.left < PLAN_WIDTH * (ROOM_MIN / 100) ||
+      box.bottom - box.top < height * (ROOM_MIN / 100)
+    ) {
+      return "Der Raum ist zu klein. Zieh ihn etwas größer auf.";
     }
     return isSimple(shape.points) ? null : "Die Seiten des Raums dürfen sich nicht kreuzen.";
   };
@@ -551,10 +584,17 @@ export function PlanEditor({
       setSelected(null);
     }
   };
-  const pickRoom = (id: number | null) => {
+  /** ``bring``: ohne Antippen gewählt (Auswahlfeld), dann muss der Raum auch zu sehen sein */
+  const pickRoom = (id: number | null, bring = false) => {
     flushNudge();
     setSelected(id);
     setCorner(null);
+    const shape = rooms.find((entry) => entry.room.id === id)?.shape;
+    if (bring && shape && !fullyShown(shape)) {
+      zoomToRoom(shape);
+    } else {
+      zoomIfSmall(shape);
+    }
   };
   const finish = (shape: Shape) => {
     dropDraft();
@@ -564,8 +604,10 @@ export function PlanEditor({
       return;
     }
     setFresh(shape);
+    zoomIfSmall(shape);
   };
-  const snapped = (at: Pt, skip: number | null, axis: boolean) => {
+  /** ``from``: vorige Ecke; Einrasten darf einen kleinen Raum nicht auf null zusammenziehen */
+  const snapped = (at: Pt, skip: number | null, axis: boolean, from?: Pt) => {
     const inside = clampPoint(at, height);
     if (!snapping) {
       return { point: inside, guide: NO_GUIDE };
@@ -573,17 +615,56 @@ export function PlanEditor({
     const others = rooms
       .filter((entry) => entry.room.id !== skip)
       .map((entry) => entry.shape.points);
-    return snapPoint(inside, others, 14 / view.scale, axis);
+    const [dx, dy] = from ? [Math.abs(inside[0] - from[0]), Math.abs(inside[1] - from[1])] : [];
+    const drawn =
+      dx === undefined || dy === undefined
+        ? Infinity
+        : axis
+          ? Math.min(dx, dy)
+          : Math.hypot(dx, dy);
+    return snapPoint(inside, others, Math.min(SNAP_PX / view.scale, drawn * 0.45), axis);
   };
+  // Technikräume, in die ihre Nummer nicht passt, bekommen ein Fähnchen, auch zum Antippen
+  const onScreen = rooms.map((entry) => {
+    const box = boxOf(entry.shape.points.map(toScreen));
+    return {
+      id: entry.room.id,
+      kind: entry.room.kind,
+      text: entry.number,
+      box: { x: box.left, y: box.top, w: box.right - box.left, h: box.bottom - box.top },
+    };
+  });
+  const tiny = onScreen.filter(
+    (entry) => entry.kind && entry.id !== selected && needsFlag(entry.box, entry.text),
+  );
+  const flags = flagsFor(
+    tiny,
+    onScreen
+      .filter((entry) => !tiny.includes(entry))
+      .flatMap(({ id, box, text }) => [
+        { box, weight: id === selected ? 900 : 14 },
+        { box: { x: box.x + 6, y: box.y + 5, w: text.length * 8 + 6, h: 20 }, weight: 260 },
+      ]),
+    size,
+  );
   const roomAt = (at: Pt) =>
     current && contains(current.shape.points, at)
       ? current
       : ([...rooms].reverse().find((entry) => contains(entry.shape.points, at)) ?? null);
 
+  const lastCorner = draft.at(-1);
+
   const tap = (at: Pt) => {
     const point = toPlan(at);
     if (tool === "auswahl") {
-      const hit = roomAt(point);
+      const flagged = [...flags].find(
+        ([, flag]) =>
+          at[0] >= flag.x - 6 &&
+          at[0] <= flag.x + flag.w + 6 &&
+          at[1] >= flag.y - 9 &&
+          at[1] <= flag.y + flag.h + 9,
+      );
+      const hit = flagged ? rooms.find((entry) => entry.room.id === flagged[0]) : roomAt(point);
       if (hit?.room.id !== selected) {
         pickRoom(hit?.room.id ?? null);
       }
@@ -597,7 +678,7 @@ export function PlanEditor({
       finish({ points: draft, rect: false });
       return;
     }
-    const next = snapped(point, null, tool === "rechteck").point;
+    const next = snapped(point, null, tool === "rechteck", lastCorner).point;
     setGuide(NO_GUIDE);
     setHover(null);
     if (tool === "rechteck") {
@@ -640,7 +721,9 @@ export function PlanEditor({
     setCorner(after + 1);
   };
 
+  const showLens = (touch: boolean, at: Pt, point: Pt) => touch && setLens({ at, point });
   const cancelGesture = () => {
+    setLens(null);
     const running = gesture.current;
     gesture.current = null;
     setGuide(NO_GUIDE);
@@ -718,7 +801,7 @@ export function PlanEditor({
     if (!before) {
       // Maus ohne Taste: Vorschau der nächsten Ecke
       if (event.pointerType === "mouse" && tool !== "auswahl" && !fresh) {
-        const next = snapped(toPlan(at), null, tool === "rechteck");
+        const next = snapped(toPlan(at), null, tool === "rechteck", lastCorner);
         setGuide(next.guide);
         setHover(next.point);
       }
@@ -765,9 +848,10 @@ export function PlanEditor({
       if (draft.length === 0) {
         setDraft([snapped(toPlan(running.at), null, true).point]);
       }
-      const next = snapped(point, null, true);
+      const next = snapped(point, null, true, draft[0] ?? toPlan(running.at));
       setGuide(next.guide);
       setHover(next.point);
+      showLens(running.touch, at, next.point);
       return;
     }
     const others = rooms
@@ -784,6 +868,7 @@ export function PlanEditor({
       setGuide(next.guide);
     } else {
       const next = snapped(point, running.id, running.from.rect);
+      showLens(running.touch, at, next.point);
       setGuide(next.guide);
       if (running.from.rect) {
         points = dragRectCorner(running.from.points, running.corner, next.point);
@@ -808,6 +893,7 @@ export function PlanEditor({
     if (!pointers.current.delete(event.pointerId)) {
       return;
     }
+    setLens(null);
     if (event.type === "pointercancel") {
       cancelGesture();
       return;
@@ -836,7 +922,12 @@ export function PlanEditor({
     }
     if (running.kind === "aufziehen") {
       const first = draft[0];
-      const last = snapped(toPlan(screenPoint(event.clientX, event.clientY)), null, true).point;
+      const last = snapped(
+        toPlan(screenPoint(event.clientX, event.clientY)),
+        null,
+        true,
+        first,
+      ).point;
       if (first) {
         finish({ points: quad(first, last), rect: true });
       }
@@ -1069,6 +1160,7 @@ export function PlanEditor({
               // Größe der Schrift in der Zeichenfläche, damit sie bei jedem Zoom in der Ecke sitzt
               const tag = tagSpot(shape.points, [40 / view.scale, 20 / view.scale]);
               const label = toScreen(tag.at);
+              const flagged = flags.has(room.id);
               return (
                 <g
                   key={room.id}
@@ -1084,16 +1176,31 @@ export function PlanEditor({
                     points={path(shape.points.map(toScreen))}
                     hatch={room.kind ? hatchId : null}
                   />
-                  <text
-                    x={label[0] + tag.x * 10}
-                    y={label[1] + tag.y * 15}
-                    textAnchor={tag.x > 0 ? "start" : "end"}
-                  >
-                    {number}
-                  </text>
+                  {!flagged && (
+                    <text
+                      x={label[0] + tag.x * 10}
+                      y={label[1] + tag.y * 15}
+                      textAnchor={tag.x > 0 ? "start" : "end"}
+                    >
+                      {number}
+                    </text>
+                  )}
                 </g>
               );
             })}
+            {[...flags].map(([id, flag]) => (
+              <g
+                key={`f${id}`}
+                className="plan-flag-svg"
+                data-ruhig={tool !== "auswahl" || undefined}
+              >
+                <line x1={flag.line[0]} y1={flag.line[1]} x2={flag.line[2]} y2={flag.line[3]} />
+                <rect x={flag.x} y={flag.y} width={flag.w} height={flag.h} rx={6} />
+                <text x={flag.x + flag.w / 2} y={flag.y + flag.h / 2 + 1}>
+                  {rooms.find((entry) => entry.room.id === id)?.number}
+                </text>
+              </g>
+            ))}
             {tool === "auswahl" &&
               handles.map((handle) => {
                 const at = toScreen(handle.point);
@@ -1157,6 +1264,25 @@ export function PlanEditor({
               return <circle key={index} className="plan-guide" cx={at[0]} cy={at[1]} r={15} />;
             })}
           </svg>
+          {lens && (
+            <PlanLens
+              finger={lens.at}
+              stageWidth={size.width}
+              point={lens.point}
+              scale={view.scale * 2.5}
+              rotation={rotation}
+              height={height}
+              image={image}
+              rooms={rooms.map(({ room, shape }) => ({
+                id: room.id,
+                points: shape.points,
+                tech: Boolean(room.kind),
+                on: room.id === selected,
+              }))}
+              outline={outline}
+              hatch={hatchId}
+            />
+          )}
           <p className="plan-editor-hint small" role="status">
             {hint}
           </p>
@@ -1210,7 +1336,7 @@ export function PlanEditor({
                     {...control}
                     value={current?.room.id ?? ""}
                     onChange={(event) =>
-                      pickRoom(event.target.value ? Number(event.target.value) : null)
+                      pickRoom(event.target.value ? Number(event.target.value) : null, true)
                     }
                   >
                     <option value="">Raum wählen</option>
@@ -1356,17 +1482,10 @@ export function PlanEditor({
   );
 }
 
-/** Fläche eines Raums; Technikräume sind wie in der Ansicht zusätzlich schraffiert. */
-function RoomArea({ points, hatch }: { points: string; hatch: string | null }) {
-  return (
-    <>
-      <polygon points={points} />
-      {hatch && (
-        <polygon points={points} className="plan-hatched" style={{ fill: `url(#${hatch})` }} />
-      )}
-    </>
-  );
-}
+const smallSide = (points: readonly Pt[]) => {
+  const box = boxOf(points);
+  return Math.min(box.right - box.left, box.bottom - box.top);
+};
 
 /** Feinschritt an der Ecke eines Rechtecks; die Reihenfolge der Ecken bleibt. */
 function moveRectCorner(points: readonly Pt[], index: number, to: Pt): Pt[] {

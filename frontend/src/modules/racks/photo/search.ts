@@ -15,6 +15,8 @@ export interface Block extends HoleGroup {
   check?: boolean;
   /** gezogener Rahmen: Damit lässt sich die Anzahl noch ändern */
   frame?: Hole;
+  /** einzelne Öffnungen vor dem Zusammenfassen zu Paaren */
+  openings?: Hole[];
 }
 let last = 0;
 export function blockWith(group: HoleGroup & Pick<Block, "check" | "frame">): Block {

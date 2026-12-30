@@ -298,6 +298,12 @@ describe("Anschlüsse auf dem Bild", () => {
     press("Andere Art");
     press(/^LC klein/);
     expect(screen.getByRole("button", { name: /^2-mal LC/ })).toHaveFocus();
+    // Doch einzelne: Der Weg zurück nimmt keine Öffnung weg
+    press("Andere Art");
+    press(/^SFP/);
+    expect(screen.getByRole("button", { name: /^4-mal SFP/ })).toBeInTheDocument();
+    press("Andere Art");
+    press(/^LC klein/);
     await take();
     expect(state.rows).toMatchObject([{ kind: "lwl", plug: "LC", prefix: "LC", count: "2" }]);
     // Schon eingetragen: Eine andere Form ändert die Anzahl nicht mehr

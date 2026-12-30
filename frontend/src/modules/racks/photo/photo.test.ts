@@ -305,8 +305,40 @@ describe("Bild und Zeilen", () => {
       ["A", ""],
       ["B", "QSFP"],
     ]);
-    const open = enterGroups([changed("")], [rows[1]!], "vorn", "switch");
-    expect(open.rows).toMatchObject([{ prefix: "B", plug: "" }]);
+    const open = enterGroups([changed("")], rows, "vorn", "switch");
+    expect(open.rows.map(({ prefix, plug }) => [prefix, plug])).toEqual([
+      ["A", ""],
+      ["B", ""],
+    ]);
+    expect(open.groups[0]!.row).toBe(1);
+  });
+
+  it("vertauscht beim Wechsel der Form keine Zeilen und kürzt keine andere", () => {
+    const lwl = (prefix: string, plug: PortRow["plug"], count = 4) =>
+      input({ kind: "lwl", prefix, plug, count });
+    const both = portRows([lwl("A", "LC"), lwl("B", "SC")]);
+    const [b, a] = [1, 0].map((former) => block(4, { kind: "lwl", plug: "", former }));
+    const next = enterGroups([b!, a!], both, "vorn", "switch");
+    expect(next.groups.map(({ row }) => row)).toEqual([1, 0]);
+    expect(next.rows.map(({ plug }) => plug)).toEqual(["", ""]);
+    // „B“ hat schon die neue Form, ist aber nicht eingezeichnet
+    const rest = portRows([lwl("A", "LC"), lwl("B", "SC", 8)]);
+    const one = enterGroups(
+      [block(4, { kind: "lwl", plug: "SC", former: 0 })],
+      rest,
+      "vorn",
+      "switch",
+    );
+    expect(one.rows.map(({ prefix, plug, count }) => [prefix, plug, count])).toEqual([
+      ["A", "SC", "4"],
+      ["B", "SC", "8"],
+    ]);
+    const power = portRows([
+      input({ kind: "strom", prefix: "A", plug: "C13" }),
+      input({ kind: "strom", prefix: "B", plug: "C19", count: 8 }),
+    ]);
+    const dose = [block(4, { kind: "strom", plug: "C19", former: 0 })];
+    expect(targetsOf(dose, power, "vorn")[0]?.prefix).toBe("A");
   });
 
   it("schickt die Steckerform nur mit, wenn sie zur Art passt", () => {

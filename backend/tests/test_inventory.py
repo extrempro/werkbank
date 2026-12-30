@@ -470,7 +470,9 @@ def test_locations_rooms_and_plan(db: Session) -> None:
     assert editor.post(f"{url}/rooms", json=room, headers=HEADERS).status_code == 409
     for bad in (
         {**room, "name": "Rand", "x": 90, "w": 20},
-        {**room, "name": "Klein", "w": 0.5},
+        {**room, "name": "Schmal", "w": 0.29},
+        {**room, "name": "Flach", "h": 0.2},
+        {**room, "name": "Null", "w": 0},
         {**room, "name": "Minus", "y": -1},
     ):
         assert editor.post(f"{url}/rooms", json=bad, headers=HEADERS).status_code == 422, bad
@@ -480,6 +482,18 @@ def test_locations_rooms_and_plan(db: Session) -> None:
         headers=HEADERS,
     ).json()
     assert moved["rooms"][0]["x"] == 30.12
+    # Technikräume sind auf großen Grundrissen klein: bis 0,3 % je Seite, auch mit Ecken
+    square = [[70, 70], [70.3, 70], [70.3, 70.3], [70, 70.3]]
+    for corners in ([], square):
+        small = {"name": "1.13", "x": 70, "y": 70, "w": 0.3, "h": 0.3, "corners": corners}
+        answer = editor.post(f"{url}/rooms", json=small, headers=HEADERS)
+        assert answer.status_code == 201, answer.text
+        [saved] = [entry for entry in answer.json()["rooms"] if entry["name"] == "1.13"]
+        assert (saved["w"], saved["h"]) == (0.3, 0.3)
+        line = {**small, "corners": [[70, 70], [70.3, 70], [70.3, 70.01], [70, 70.01]]}
+        room_url = f"{BASE}/rooms/{saved['id']}"
+        assert editor.put(room_url, json=line, headers=HEADERS).status_code == 422
+        assert editor.delete(room_url, headers=HEADERS).status_code == 200
 
     # Grundriss: nur echte Bilder, abrufbar nur mit Rolle
     refused = editor.put(

@@ -61,8 +61,8 @@ Keeper = Annotated[CurrentUser, Depends(require_roles(Role.LOCATIONS_ADMIN))]
 # Obergrenze wie die Spalte (INTEGER), sonst scheitert erst die Datenbank
 MAX_ID = 2_147_483_647
 ObjectId = Annotated[int, Path(ge=1, le=MAX_ID)]
-# Kleinstes Rechteck eines Raums in Prozent
-ROOM_MIN = 1.0
+# Kleinstes Rechteck eines Raums in Prozent. Technikräume sind auf großen Grundrissen oft unter 1 %
+ROOM_MIN = 0.3
 
 
 def _not_found() -> HTTPException:

@@ -28,19 +28,24 @@ const fits = (group: HoleGroup, row: PortRow | null): row is PortRow =>
   row !== null && Number(row.count) === group.holes.length;
 
 /** Zu welcher Zeile jeder Block gehört, höchstens einer je Zeile; null: noch zu keiner. Zuerst
- * zählt die feste Zuordnung, dann die gleiche Art, dann die Zeile vor einem Wechsel der Art. */
+ * zählt die feste Zuordnung, auch wenn jemand nur die Form anders gewählt hat, dann die gleiche
+ * Art, dann die Zeile vor einem Wechsel der Art. */
 export function targetsOf(
   groups: readonly HoleGroup[],
   rows: readonly PortRow[],
   side: Side,
 ): (PortRow | null)[] {
   const here = rows.filter((row) => row.side === side);
-  const chosen = new Set(groups.map((group) => group.row).filter((key) => key !== undefined));
+  // Eine andere Form ändert nicht, welche Anschlüsse es sind: Der Block bleibt an seiner Zeile
+  const keyOf = (group: HoleGroup) =>
+    group.row ?? here.find((row) => row.key === group.former && kindOf(row) === group.kind)?.key;
+  const keys = groups.map(keyOf);
+  const chosen = new Set(keys.filter((key) => key !== undefined));
   const used = new Set<number>();
-  return groups.map((group) => {
+  return groups.map((group, index) => {
     // Fest zugeordnet: Ist die Zeile weg, gehört ihr Platz auf dem Bild keiner anderen
-    if (group.row !== undefined) {
-      return here.find((row) => row.key === group.row) ?? null;
+    if (keys[index] !== undefined) {
+      return here.find((row) => row.key === keys[index]) ?? null;
     }
     const free = here.filter((row) => !used.has(row.key));
     const open = free.filter((row) => !chosen.has(row.key));
@@ -48,8 +53,6 @@ export function targetsOf(
       alike.find((row) => Number(row.count) === group.holes.length) ?? alike[0];
     const found =
       best(open.filter((row) => kindOf(row) === group.kind && samePlug(row, group))) ??
-      // Nur die Form ist anders gewählt: Die Zeile bleibt dieselbe
-      open.find((row) => row.key === group.former && kindOf(row) === group.kind) ??
       best(open.filter((row) => openPlug(row, group))) ??
       open.find((row) => row.key === group.former);
     if (found) {

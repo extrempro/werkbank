@@ -260,7 +260,11 @@ class Models(RackTable):
         PASSIVE_COLUMN,
         Column("Höhe (HE)", "z. B. 1 oder 1,5", keep_empty=True),
         Column("Halbe Tiefe", "ja oder nein", keep_empty=True),
-        Column("Anschlüsse", "z. B. 24 Kupfer; 4 LWL (SFP); 1 Strom"),
+        Column(
+            "Anschlüsse",
+            "z. B. 24 Kupfer; 4 LWL (Uplink) [SFP]; 1 Strom. Ohne Steckerform bleibt bei LWL die "
+            "vorhandene",
+        ),
     )
 
     def load(self, ctx: Context, ids: Collection[int] | None) -> dict[int, Values]:

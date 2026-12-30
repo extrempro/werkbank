@@ -57,19 +57,25 @@ export function PortCard({
   const setKind = ({ kind, plug }: PortForm) => {
     const former = block.row ?? block.former;
     // Frisch gefunden sind es einzelne Öffnungen, bei LC und Co. ist erst das Paar ein Anschluss
-    const pairs =
-      PAIRED.includes(plug) && former === undefined && block.rows === 1
-        ? pairsOf(block.holes)
-        : null;
+    const fresh = former === undefined && block.rows === 1;
+    const pairs = fresh && PAIRED.includes(plug) ? pairsOf(block.holes) : null;
+    // Doch etwas anderes: Die Öffnungen zählen wieder einzeln
+    const single = fresh && !PAIRED.includes(plug) ? block.openings : undefined;
+    const holes = pairs ?? single;
     onChange({
       kind,
       plug,
       check: false,
       row: undefined,
       former,
-      ...(pairs && { holes: pairs, order: "wechsel", frame: undefined }),
+      ...(holes && {
+        holes,
+        order: "wechsel",
+        frame: undefined,
+        openings: pairs ? block.holes : undefined,
+      }),
     });
-    if (pairs) {
+    if (holes) {
       onNumber(null);
     }
     setChoosing(false);

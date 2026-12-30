@@ -24,6 +24,7 @@ import {
   type RoomRect,
 } from "./api";
 import { tagSpot } from "./planGeometry";
+import { NARROW, needsFlag, placeFlags, rememberLast, type Flag, type Px } from "./planFlags";
 import { roomPlaces } from "./RoomList";
 
 /** Platz eines Arbeitsplatzes im Grundriss, in Prozent der Etage. */
@@ -98,6 +99,9 @@ function styleOf(rect: RoomRect) {
  * Räume mit Ecken zeichnet ein SVG im Knopf; nur ihre Fläche nimmt Klicks an. Eingezeichnet und
  * geändert wird in ``PlanEditor``.
  *
+ * Welche Räume ein Fähnchen brauchen, hängt von ihrer Größe auf dem Bildschirm ab: Beim Vergrößern
+ * verschwinden sie von selbst.
+ *
  * ``byKind`` färbt nach Art. Technikräume sind zusätzlich schraffiert und tragen ein Symbol, damit
  * der Unterschied nicht nur an der Farbe hängt.
  */
@@ -109,6 +113,7 @@ export function PlanView({
   numbers = true,
   placing = false,
   byKind = false,
+  flagsAround,
   label,
   roomText = (room) => roomPlaces(room) || "Keine Arbeitsplätze",
   onSelect,
@@ -127,6 +132,11 @@ export function PlanView({
   placing?: boolean;
   /** Technikräume von Büros und übrigen Räumen abheben */
   byKind?: boolean;
+  /**
+   * Technikräume, in die ihr Schild nicht passt, bekommen ein Fähnchen daneben; es weicht diesen
+   * Access Points aus. Ohne Angabe gibt es keine Fähnchen.
+   */
+  flagsAround?: readonly { x: number | null; y: number | null }[];
   label: string;
   /** Zeile im Info-Fenster eines Raums */
   roomText?: (room: Room) => string;
@@ -158,6 +168,19 @@ export function PlanView({
     document.addEventListener("pointerdown", close, true);
     return () => document.removeEventListener("pointerdown", close, true);
   }, [touchTip, openSpot]);
+  const [flagsFor] = useState(() => rememberLast(roomFlags));
+  // Breite auf dem Bildschirm; 0, solange sie nicht bekannt ist
+  const [wide, setWide] = useState(0);
+  const measured = flagsAround !== undefined;
+  useEffect(() => {
+    const element = box.current;
+    if (!measured || !element || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(() => setWide(element.clientWidth));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [measured]);
   const rotation: PlanRotation = floor.plan?.rotation ?? 0;
   const turned = rotation === 90 || rotation === 270;
   // Lage eines Raums in der Anzeige
@@ -213,6 +236,35 @@ export function PlanView({
     }
   };
 
+  const inPixels = (rect: RoomRect): Px => ({
+    x: (rect.x / 100) * wide,
+    y: (rect.y / 100) * wide * tall,
+    w: (rect.w / 100) * wide,
+    h: (rect.h / 100) * wide * tall,
+  });
+  const narrow = wide < NARROW;
+  const numberOf = (room: Room) => splitRoomName(room.name)?.number ?? room.name;
+  const flags =
+    flagsAround && wide > 0
+      ? flagsFor(
+          floor.rooms.map((room) => ({
+            id: room.id,
+            tech: Boolean(room.kind),
+            text: numbers ? numberOf(room) : "",
+            box: inPixels(viewOf(room)),
+          })),
+          spots.map((spot) => inPixels({ ...pointToView(spot, rotation), w: 0, h: 0 })),
+          flagsAround.flatMap(({ x, y }) =>
+            x === null || y === null
+              ? []
+              : [inPixels({ ...pointToView({ x, y }, rotation), w: 0, h: 0 })],
+          ),
+          { width: wide, height: wide * tall },
+        )
+      : NO_FLAGS;
+  // Schraffur bleibt beim Vergrößern gleich fein
+  const hatch = wide > 0 ? 900 / wide : 0.9;
+
   const tipRoom =
     placing || openSpot !== null || hoverRoom === selectedId
       ? undefined
@@ -265,6 +317,10 @@ export function PlanView({
           : null;
         const tech = byKind && Boolean(room.kind);
         const selected = room.id === selectedId || highlighted.includes(room.id);
+        const flag = flags.get(room.id);
+        const corner = inPixels(rect);
+        // Das Fähnchen misst ab der Innenkante, Technikräume ohne Ecken haben 2 px Rand
+        const edge = shape ? 0 : 2;
         return (
           <div
             key={room.id}
@@ -273,6 +329,7 @@ export function PlanView({
               byKind ? (tech ? "plan-room-tech" : "plan-room-office") : "",
               selected ? "plan-room-on" : "",
               shape ? "plan-room-shape" : "",
+              flag ? "plan-room-flagged" : "",
             ]
               .filter(Boolean)
               .join(" ")}
@@ -299,12 +356,12 @@ export function PlanView({
                     <>
                       <pattern
                         id={`${hatchId}-${room.id}`}
-                        width="0.9"
-                        height="0.9"
+                        width={hatch}
+                        height={hatch}
                         patternUnits="userSpaceOnUse"
                         patternTransform="rotate(45)"
                       >
-                        <rect width="0.3" height="0.9" className="plan-hatch" />
+                        <rect width={hatch / 3} height={hatch} className="plan-hatch" />
                       </pattern>
                       <polygon
                         points={shape.map((corner) => corner.join()).join(" ")}
@@ -315,7 +372,21 @@ export function PlanView({
                   )}
                 </svg>
               )}
-              {numbers && (
+              {flag && (
+                <span
+                  className={narrow ? "plan-flag plan-flag-narrow" : "plan-flag"}
+                  style={{
+                    left: flag.x - corner.x - edge,
+                    top: flag.y - corner.y - edge,
+                    width: flag.w,
+                    height: flag.h,
+                  }}
+                >
+                  {(!narrow || !numbers) && <Icon name="rack" small />}
+                  {numbers && numberOf(room)}
+                </span>
+              )}
+              {numbers && !flag && (
                 <span
                   className={
                     tag ? "plan-tag plan-tag-frei" : `plan-tag plan-tag-${tagCorner(rect, inRoom)}`
@@ -331,13 +402,20 @@ export function PlanView({
                   }
                 >
                   {tech && <Icon name="rack" small />}
-                  {splitRoomName(room.name)?.number ?? room.name}
+                  {numberOf(room)}
                 </span>
               )}
             </button>
           </div>
         );
       })}
+      {flags.size > 0 && (
+        <svg className="plan-flag-lines" aria-hidden="true">
+          {[...flags].map(([id, { line }]) => (
+            <line key={id} x1={line[0]} y1={line[1]} x2={line[2]} y2={line[3]} />
+          ))}
+        </svg>
+      )}
       {spots.map((stored) => {
         const spot = { ...stored, ...pointToView(stored, rotation) };
         const className = spot.on
@@ -470,6 +548,36 @@ export function PlanView({
       {children}
     </div>
   );
+}
+
+const NO_FLAGS: ReadonlyMap<number, Flag> = new Map();
+
+/** Fähnchen der kleinen Technikräume, in Pixeln; ``spots`` und ``points`` sind Punkte. */
+function roomFlags(
+  rooms: { id: number; tech: boolean; text: string; box: Px }[],
+  spots: Px[],
+  points: Px[],
+  size: { width: number; height: number },
+): ReadonlyMap<number, Flag> {
+  const tiny = rooms.filter((room) => room.tech && needsFlag(room.box, room.text));
+  if (tiny.length === 0) {
+    return NO_FLAGS;
+  }
+  const around = [
+    ...rooms
+      .filter((room) => !tiny.includes(room))
+      .flatMap(({ box, text }) => [
+        { box, weight: 14 },
+        // Schild mit der Nummer, meist links oben
+        ...(text
+          ? [{ box: { x: box.x + 2, y: box.y + 2, w: text.length * 8 + 6, h: 18 }, weight: 260 }]
+          : []),
+      ]),
+    ...spots.map(({ x, y }) => ({ box: { x: x - 9, y: y - 9, w: 18, h: 18 }, weight: 500 })),
+    // Symbol und Name darunter
+    ...points.map(({ x, y }) => ({ box: { x: x - 34, y: y - 24, w: 68, h: 66 }, weight: 1600 })),
+  ];
+  return placeFlags(tiny, around, size, size.width < NARROW);
 }
 
 /** Seitenverhältnis des Grundrisses, wie er zu sehen ist */
