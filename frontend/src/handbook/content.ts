@@ -4994,6 +4994,7 @@ export const AREAS: readonly Area[] = [
                   "PoE ist Strom über das Netzwerkkabel. Unter „Anschlüsse ändern“ wählst du je Gruppe „liefert“ oder „braucht“, bei „Nur Nummern“ auch für einzelne, z. B. „1-24, 40“. Ein gefüllter Blitz heißt „liefert“, ein leerer „braucht“.",
                   "Der Standard ist freiwillig: PoE (af) gibt bis 15 Watt, PoE+ (at) bis 30 und PoE++ (bt) bis 90.",
                   "Hat das Modell Fotos, stehen sie über den Anschlüssen und im Rack. Der Knopf „Fotos“ im Raum blendet sie aus.",
+                  "Ist am Modell festgelegt, welcher Anschluss wo sitzt, klickst du ihn am PC und Tablet auch direkt auf dem Foto an. Hat das Gerät andere Anschlüsse als sein Modell, geht das nur bei denen, die noch passen.",
                 ],
               },
               { kind: "heading", text: "Angaben und Rolle" },

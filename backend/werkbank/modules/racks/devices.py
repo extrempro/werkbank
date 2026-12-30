@@ -123,7 +123,7 @@ from werkbank.modules.racks.models import (
     RackPort,
     RackPortGroup,
 )
-from werkbank.modules.racks.photo_view import PhotosOut, photos_of_devices
+from werkbank.modules.racks.photo_view import PhotosOut, photos_of_device
 from werkbank.modules.racks.places import (
     check_edge,
     check_place,
@@ -505,7 +505,7 @@ def read_device(device_id: DbId, user: Reader, db: DbDep) -> DeviceDetailOut:
         ports=ports,
         vlans=mark_vlans(db, row.id, ports) if has_vlans else [],
         has_vlans=has_vlans,
-        photos=photos_of_devices(db, [row]).get(row.id, PhotosOut()),
+        photos=photos_of_device(db, row, ports),
         stack=stack_of(db, row.stack_id, labels.access, addresses=netz),
         stackable=row.kind == STACKABLE,
         syncs_room=row.hardware_id is not None and user.has_any_role(Role.INVENTORY_EDITOR),

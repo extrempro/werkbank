@@ -95,9 +95,14 @@ def stored_layout(
 
 
 def fitting(
-    layout: list[dict[str, Any]], ports: list[dict[str, Any]], side: str
+    layout: list[dict[str, Any]],
+    ports: list[dict[str, Any]],
+    side: str,
+    *,
+    of_device: bool = False,
 ) -> list[LayoutOut]:
-    """Nur, was noch zu den Anschlüssen passt"""
+    """Nur, was noch zu den Anschlüssen passt. Am Gerät (`of_device`) zählt eine fehlende
+    Steckerform nicht als Widerspruch: Ältere Geräte haben noch keine."""
     known = _on_side(ports, side)
     out = []
     for item in layout:
@@ -106,7 +111,9 @@ def fitting(
             port is not None
             and port["count"] == len(item["holes"])
             and port["kind"] == item.get("kind")
-            and (port.get("plug") or "") == item.get("plug")
+            and (
+                (port.get("plug") or "") == item.get("plug") or (of_device and not port.get("plug"))
+            )
         ):
             out.append(LayoutOut(prefix=item["prefix"], holes=item["holes"]))
     return out

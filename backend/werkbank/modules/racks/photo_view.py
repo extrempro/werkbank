@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from werkbank.modules.inventory.models import InventoryHardware
 from werkbank.modules.racks.models import RackDevice, RackModel, RackModelPhoto
 from werkbank.modules.racks.photo_layout import LayoutOut, fitting
+from werkbank.modules.racks.ports import PortGroupOut
 
 
 class PhotoOut(BaseModel):
@@ -30,7 +31,7 @@ class PhotosOut(BaseModel):
 
 
 def photos_of_models(
-    db: Session, ports: dict[int, list[dict[str, Any]]] | None = None
+    db: Session, ports: dict[int, list[dict[str, Any]]] | None = None, *, of_device: bool = False
 ) -> dict[int, PhotosOut]:
     """Kennung des Modells → Fotos, ohne die Bilder selbst zu laden. Mit `ports` (Anschlüsse je
     Modell) kommt auch mit, wo sie auf dem Foto sitzen."""
@@ -48,17 +49,16 @@ def photos_of_models(
             url=f"/api/racks/modelle/{model_id}/foto/{side}?v={etag}",
             width=width,
             height=height,
-            layout=fitting(layout, ports.get(model_id, []), side) if ports is not None else [],
+            layout=fitting(layout, ports.get(model_id, []), side, of_device=of_device)
+            if ports is not None
+            else [],
         )
         setattr(out.setdefault(model_id, PhotosOut()), side, photo)
     return out
 
 
-def photos_of_devices(db: Session, devices: Collection[RackDevice]) -> dict[int, PhotosOut]:
-    """Kennung des Geräts → Fotos seines Modells"""
-    photos = photos_of_models(db)
-    if not photos or not devices:
-        return {}
+def _models_of(db: Session, devices: Collection[RackDevice]) -> dict[int, int]:
+    """Kennung des Geräts → Kennung seines Modells"""
     by_name: dict[str, int] = {}
     by_inventory: dict[int, int] = {}
     for model_id, name, inventory_id in db.execute(
@@ -81,6 +81,27 @@ def photos_of_devices(db: Session, devices: Collection[RackDevice]) -> dict[int,
         found = by_name.get(row.model.lower())
         if found is None:
             found = by_inventory.get(hardware.get(row.hardware_id or 0) or 0)
-        if found is not None and found in photos:
-            out[row.id] = photos[found]
+        if found is not None:
+            out[row.id] = found
     return out
+
+
+def photos_of_devices(db: Session, devices: Collection[RackDevice]) -> dict[int, PhotosOut]:
+    """Kennung des Geräts → Fotos seines Modells"""
+    photos = photos_of_models(db)
+    if not photos or not devices:
+        return {}
+    models = _models_of(db, devices)
+    return {device: photos[model] for device, model in models.items() if model in photos}
+
+
+def photos_of_device(
+    db: Session, device: RackDevice, groups: Collection[PortGroupOut]
+) -> PhotosOut:
+    """Fotos für die Seite eines Geräts, mit der Lage seiner eigenen Anschlüsse, soweit sie noch
+    denen des Modells entsprechen"""
+    model = _models_of(db, [device]).get(device.id)
+    if model is None:
+        return PhotosOut()
+    ports = [{**group.model_dump(exclude={"ports"}), "count": len(group.ports)} for group in groups]
+    return photos_of_models(db, {model: ports}, of_device=True).get(model, PhotosOut())
