@@ -74,7 +74,7 @@ export function CableSheet({
             <Link to={devicePath(a.device_id, port)} className="button button-primary">
               Am Gerät öffnen
             </Link>
-            {cable.can_edit && (
+            {cable.can_rename && (
               <button
                 type="button"
                 className="button button-secondary"

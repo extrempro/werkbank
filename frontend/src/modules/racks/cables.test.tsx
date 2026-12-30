@@ -79,7 +79,14 @@ const way: Way = {
   device_id: 10,
   device: "SW-1",
   can_label: true,
-  cable: { id: 1, label: "L-001", other: "PF-1, Anschluss 2", can_edit: true, cassette: null },
+  cable: {
+    id: 1,
+    label: "L-001",
+    other: "PF-1, Anschluss 2",
+    can_edit: true,
+    can_rename: true,
+    cassette: null,
+  },
   stops,
   open_ends: [3],
   can_connect: true,
@@ -415,7 +422,7 @@ describe("Weg eines Anschlusses", () => {
         ...way,
         can_label: false,
         can_connect: false,
-        cable: { ...way.cable, can_edit: false },
+        cable: { ...way.cable, can_edit: false, can_rename: false },
       },
     });
     show();
@@ -466,6 +473,7 @@ describe("Alle Kabel", () => {
     next: null,
     back: null,
     can_edit: true,
+    can_rename: true,
     created_at: "2026-12-01T08:00:00Z",
     created_by: "Ina Beispiel",
     created_by_oid: null,
@@ -480,6 +488,7 @@ describe("Alle Kabel", () => {
       a: end(5, "SRV-1", "1"),
       b: end(6, "PF-K", "7", { label: "Dose 1.07" }),
       can_edit: false,
+      can_rename: false,
     }),
     entry(3, "L-003", { next: { ...beyond, end: end(8, "PF-2", "9"), plugged: false } }),
   ];

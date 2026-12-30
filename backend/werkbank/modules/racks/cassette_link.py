@@ -103,6 +103,33 @@ def refs_of(db: Session, cable_ids: Collection[int]) -> dict[int, CassetteRef]:
     }
 
 
+def frame_areas(db: Session, cable_ids: Collection[int]) -> dict[int, int | None]:
+    """Je Kabel aus einer Kassette der Bereich des Rahmens: Die Nummer gehört zur Kassette, ändern
+    darf sie nur, wer den Rahmen pflegt."""
+    rows = db.execute(
+        select(RackCassette.cable_id, RackDevice.area_id)
+        .join(RackDevice, RackDevice.id == RackCassette.device_id)
+        .where(RackCassette.cable_id.in_(cable_ids))
+    ).all()
+    return {cable_id: area_id for cable_id, area_id in rows if cable_id is not None}
+
+
+def rename(db: Session, user: CurrentUser, cable_id: int, label: str) -> None:
+    """Kabel umbenannt: Seine Kassette heißt genauso, auch nach dem Trennen, mit Verlauf am
+    Rahmen."""
+    found = db.execute(
+        select(RackCassette, RackDevice)
+        .join(RackDevice, RackDevice.id == RackCassette.device_id)
+        .where(RackCassette.cable_id == cable_id)
+    ).first()
+    if found is None:
+        return
+    row, frame = found
+    key = f"Nummer von Kassette {row.slot}"
+    before, row.label = row.label, label
+    log(db, user, frame, {key: before}, {key: label}, CABLES)
+
+
 def ref_text(ref: CassetteRef | None) -> str:
     return f"{ref.device}, Kassette {ref.slot}" if ref else ""
 

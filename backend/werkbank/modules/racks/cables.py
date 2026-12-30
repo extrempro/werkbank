@@ -58,6 +58,7 @@ router.add_api_route("/kabelnummern", cable_numbers.save_numbers, methods=["PUT"
 PATCH = "patchfeld"
 # So viele Stationen zeigt der Weg in jede Richtung; mehr hat kein echtes Kabel
 MAX_STOPS = 40
+NOT_YOUR_FRAME = "Die Nummer gehört zur Kassette, und ihr Rahmen gehört nicht zu deinen Bereichen."
 NOT_MOUNTED = "Bau das Gerät zuerst in ein Rack ein, dann lässt es sich verbinden."
 
 
@@ -236,6 +237,8 @@ class CableOut(BaseModel):
     # Anderes Ende, z. B. „SW-1, Anschluss 5“
     other: str
     can_edit: bool
+    # Aus einer Kassette: nur, wer auch den Rahmen pflegt
+    can_rename: bool
     cassette: CassetteRef | None
 
 
@@ -423,6 +426,7 @@ def read_way(port_id: DbId, user: Reader, db: DbDep) -> WayOut:
     ends = {chain[0].id: chain[0], chain[-1].id: chain[-1]}
     other = right.stops[0][0] if right.stops else None
     cable = db.get(RackCable, start.cable_id) if start.cable_id is not None else None
+    can_edit = any_own(access, [start, *([other] if other else [])])
     return WayOut(
         port_id=start.id,
         port=start.name,
@@ -436,7 +440,9 @@ def read_way(port_id: DbId, user: Reader, db: DbDep) -> WayOut:
             id=cable.id,
             label=cable.label,
             other=other.title if other else "",
-            can_edit=any_own(access, [start, *([other] if other else [])]),
+            can_edit=can_edit,
+            can_rename=can_edit
+            and all(map(access.may_edit, cassette_link.frame_areas(db, [cable.id]).values())),
             cassette=cassette_link.refs_of(db, [cable.id]).get(cable.id),
         )
         if cable is not None
@@ -903,13 +909,19 @@ def set_label(
     cable, ends = _own_cable(db, user, cable_id)
     before = cable.label
     if before != body.label:
-        if unique:
+        frames = cassette_link.frame_areas(db, [cable.id])
+        if not all(map(rack_access(db, user).may_edit, frames.values())):
+            raise HTTPException(status_code=403, detail=NOT_YOUR_FRAME)
+        # Kassetten sind auch beim Einlesen nie doppelt: Ihre Nummer ist ein Etikett
+        if unique or frames:
             cable_numbers.check_number(db, body.label, cable.id)
+        elif seat := cassette_link.by_label(db, body.label, ends[0].kind, ends[0].room_id):
+            seat.cable_id = cable.id
+            db.flush()
+            cassette_link.log_plugged(db, user, {cable.id: [ref.title for ref in ends]})
         cable.label = body.label
-        # Die Nummer gehört zur Kassette und bleibt auch nach dem Trennen
-        db.execute(
-            update(RackCassette).where(RackCassette.cable_id == cable.id).values(label=body.label)
-        )
+        if frames:
+            cassette_link.rename(db, user, cable.id, body.label)
         log_ends(db, user, [(ends, before, body.label)])
         _audit(db, request, user, "geaendert", cable, ends, vorher=before)
         db.commit()

@@ -163,10 +163,10 @@ describe("Seite eines Kassettenrahmens", () => {
     );
     click("Kassette tauschen", bubble);
     const swap = await screen.findByRole("alertdialog");
-    expect(swap).toHaveTextContent("bekommt die Nummer CU-0004, CU-0002 wird nicht noch einmal");
+    expect(swap).toHaveTextContent("bekommt die Nummer CU-0004, CU-0002 gilt nicht mehr");
     click("Tauschen", swap);
     await waitFor(() =>
-      expect(sent.some(({ key }) => key === "POST /api/racks/kassetten/102/tausch")).toBe(true),
+      expect(bodyOf("POST /api/racks/kassetten/102/tausch")).toEqual({ label: "CU-0002" }),
     );
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     click("Herausnehmen", bubble);

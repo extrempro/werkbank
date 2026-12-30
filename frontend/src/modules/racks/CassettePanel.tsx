@@ -90,12 +90,12 @@ function CassetteBubble({
     ask(
       {
         title: `Kassette ${slot} tauschen?`,
-        text: `Die neue Kassette bekommt ${next ? `die Nummer ${next}` : "keine Nummer"}${label ? `, ${label} wird nicht noch einmal vergeben` : ""}.${state === "gesteckt" ? " Die Verbindung bleibt eingetragen." : ""}`,
+        text: `Die neue Kassette bekommt ${next ? `die Nummer ${next}` : "keine Nummer"}${label ? `, ${label} gilt nicht mehr` : ""}.${state === "gesteckt" ? " Die Verbindung bleibt eingetragen." : ""}`,
         action: "Tauschen",
       },
       () =>
         run(
-          swapCassette(id).then(
+          swapCassette(id, label).then(
             (now) =>
               `Kassette ${slot} ist getauscht${now.label ? ` und heißt jetzt ${now.label}` : ""}.`,
           ),
@@ -105,7 +105,7 @@ function CassetteBubble({
     ask(
       {
         title: `Kassette ${slot} herausnehmen?`,
-        text: `Der Platz ist danach leer.${label ? ` Die Nummer ${label} vergibt die Werkbank nicht noch einmal.` : ""}`,
+        text: "Der Platz ist danach leer.",
         action: "Herausnehmen",
         danger: true,
       },
@@ -131,6 +131,7 @@ function CassetteBubble({
         label,
         other: there.title,
         can_edit: true,
+        can_rename: false,
         cassette: { id, device_id: 0, device: name, slot },
       },
       onChanged,

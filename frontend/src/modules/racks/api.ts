@@ -471,6 +471,8 @@ export interface Way {
     label: string;
     other: string;
     can_edit: boolean;
+    /** Aus einer Kassette: nur, wer auch den Rahmen pflegt */
+    can_rename: boolean;
     /** null: loses Patchkabel */
     cassette: CassetteRef | null;
   } | null;
@@ -617,6 +619,8 @@ export interface Cable {
   /** Hinter `a`; nur zwischen zwei Patchfeldern */
   back: CableNext | null;
   can_edit: boolean;
+  /** Aus einer Kassette: nur, wer auch den Rahmen pflegt */
+  can_rename: boolean;
   /** Kassette, aus der es kommt; null: loses Patchkabel */
   cassette: CassetteRef | null;
   created_at: string;
@@ -1092,8 +1096,9 @@ export const insertCassettes = (device: number, input: CassetteInput & { slots: 
   postJson<{ count: number }>(frameUrl(device), input);
 export const updateCassette = (id: number, input: CassetteInput) =>
   putJson<{ count: number }>(cassetteUrl(id), input);
-export const swapCassette = (id: number) =>
-  postJson<{ label: string }>(`${cassetteUrl(id)}/tausch`, {});
+/** `label`: Nummer der Kassette, die weggeht */
+export const swapCassette = (id: number, label: string) =>
+  postJson<{ label: string }>(`${cassetteUrl(id)}/tausch`, { label });
 export const reportCassette = (id: number, defect: boolean) =>
   putJson<{ count: number }>(`${cassetteUrl(id)}/defekt`, { defect });
 export const removeCassette = (id: number) => deleteJson(cassetteUrl(id));

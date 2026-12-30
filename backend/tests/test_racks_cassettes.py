@@ -1,5 +1,6 @@
 """Racks & Kabel: Kassettenrahmen, jede Kassette ein Patchkabel mit eigener Nummer."""
 
+import base64
 import os
 import threading
 from collections.abc import Iterator
@@ -9,7 +10,7 @@ from typing import Any, get_args
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, delete, inspect, select
+from sqlalchemy import create_engine, delete, inspect, select, text
 from sqlalchemy.orm import Session
 
 from tests.conftest import BACKEND_DIR
@@ -92,8 +93,20 @@ def test_migration_up_and_down(migrated_db: None) -> None:
     cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
     engine = create_engine(os.environ["DATABASE_URL"])
     try:
+        with engine.begin() as db:
+            db.execute(text("DELETE FROM rack_models WHERE name = 'MIGTEST Rahmen'"))
+            db.execute(
+                text(
+                    "INSERT INTO rack_models (name, kind, units, half_depth, ports)"
+                    " VALUES ('MIGTEST Rahmen', 'kassettenrahmen', 1, false, '[]'::jsonb)"
+                )
+            )
         command.downgrade(cfg, "0208-1")
         assert "rack_cassettes" not in inspect(engine).get_table_names()
+        with engine.begin() as db:
+            kinds = "SELECT kind FROM rack_models WHERE name = 'MIGTEST Rahmen'"
+            assert db.scalar(text(kinds)) == "kabelfuehrung"
+            db.execute(text("DELETE FROM rack_models WHERE name = 'MIGTEST Rahmen'"))
         command.upgrade(cfg, "head")
         assert "rack_cassettes" in inspect(engine).get_table_names()
     finally:
@@ -208,7 +221,15 @@ def test_swap_defect_and_remove(net: Frame) -> None:
     cable = net.pull(1, 1)["id"]
     row = net.slot(1)
     # Steckt sie, bleibt die Verbindung, das Kabel heißt neu
-    assert net.send("post", f"/kassetten/{row['id']}/tausch") == {"label": "CU-0003"}
+    assert net.send("post", f"/kassetten/{row['id']}/tausch", {"label": "CU-0001"}) == {
+        "label": "CU-0003"
+    }
+    # Zwei zugleich: Der zweite sieht noch die alte Nummer
+    net.send("post", f"/kassetten/{row['id']}/tausch", {"label": "CU-0001"}, 409)
+    # Ohne Nummer im Auftrag bleibt sie, wie sie inzwischen ist
+    red = {"cable": "cat6a-utp", "length": 180, "color": "rot"}
+    net.send("put", f"/kassetten/{row['id']}", red)
+    assert net.slot(1)["label"] == "CU-0003"
     assert (
         net.slot(1)["cable_id"] == cable
         and net.way(net.copper(1)[0])["cable"]["label"] == "CU-0003"
@@ -224,7 +245,7 @@ def test_swap_defect_and_remove(net: Frame) -> None:
     assert net.send("put", f"/kassetten/{other}/defekt", {"defect": True}) == {"count": 0}
     net.pull(2, 2, 409)
     assert net.send("get", f"/anschluesse/{net.copper(2)[0]}/freie")["frames"] == []
-    net.send("post", f"/kassetten/{other}/tausch")
+    net.send("post", f"/kassetten/{other}/tausch", {"label": "CU-0002"})
     assert (net.slot(2)["defect"], net.slot(2)["label"]) == (False, "CU-0004")
     net.send("delete", f"/kassetten/{other}")
     net.send("delete", f"/kassetten/{other}", None, 404)
@@ -345,6 +366,47 @@ def test_file_finds_the_cassette_by_its_number(net: Frame) -> None:
         assert by_label(net.db, label, wrong_kind, place) is None
 
 
+CABLE_HEAD = "Von Gerät;Von Anschluss;Nach Gerät;Nach Anschluss;Bezeichnung"
+
+
+def _read_in(net: Frame, port: int, label: str) -> tuple[str, str]:
+    """Liest ein Kabel aus einer Datei ein; liefert Stand und Grund aus der Vorschau"""
+    text = f"{CABLE_HEAD}\nSW-1;{port};SRV-1;NIC {port};{label}\n"
+    files = [{"name": "k.csv", "data": base64.b64encode(text.encode()).decode()}]
+    path = "/api/austausch/import"
+    [row] = net.send("post", f"{path}/preview", {"files": files})["rows"]
+    if row["status"] != "fehler":
+        body = {"files": files, "rows": {row["key"]: row["digest"]}}
+        net.send("post", f"{path}/apply", body)
+    return row["status"], row["reason"]
+
+
+def test_file_never_doubles_a_cassette(net: Frame) -> None:
+    net.insert([1, 2, 3])
+    cable = net.pull(1, 1)["id"]
+    # Kabel aus Kassette 1 auf die Nummer von Kassette 2: Fehler in der Zeile
+    status, reason = _read_in(net, 1, "CU-0002")
+    assert status == "fehler" and "hat schon eine Kassette" in reason
+    # Eine freie Bezeichnung geht, auch die Kassette heißt so, mit Verlauf am Rahmen
+    _read_in(net, 1, "Neu")
+    assert (net.slot(1)["label"], net.slot(1)["cable_id"]) == ("Neu", cable)
+    assert "Nummer von Kassette 1: CU-0001 → Neu" in net.seen()
+    # Neues Kabel mit der Nummer einer freien Kassette, dann ein loses, das so umbenannt wird
+    _read_in(net, 2, "CU-0002")
+    loose = net.plug(*net.copper(3), "lose")
+    _read_in(net, 3, "CU-0003")
+    assert net.slot(2)["cable_id"] and net.slot(3)["cable_id"] == loose
+    assert net.count(RackCable) == 3
+
+
+def test_assign_keeps_the_label_without_a_number(net: Frame) -> None:
+    net.insert([1], label="", length=250)
+    cable = net.plug(*net.copper(1), "Alt 7")
+    pairs = {"pairs": [{"cassette_id": net.slot(1)["id"], "cable_id": cable}]}
+    net.send("post", f"/geraete/{net.frame}/kassetten/zuordnen", pairs)
+    assert net.slot(1)["label"] == "Alt 7" == net.way(net.copper(1)[0])["cable"]["label"]
+
+
 def test_export(net: Frame) -> None:
     net.insert([1, 2])
     net.pull(1, 1)
@@ -363,7 +425,7 @@ def test_rights(net: Frame) -> None:
         ("post", path, {**base, "slots": [5]}),
         ("post", f"{path}/zuordnen", {"pairs": [{"cassette_id": cassette, "cable_id": 1}]}),
         ("put", f"/kassetten/{cassette}", base),
-        ("post", f"/kassetten/{cassette}/tausch", None),
+        ("post", f"/kassetten/{cassette}/tausch", {"label": "CU-0001"}),
         ("put", f"/kassetten/{cassette}/defekt", {"defect": True}),
         ("delete", f"/kassetten/{cassette}", None),
     ]
@@ -384,7 +446,7 @@ def test_rights(net: Frame) -> None:
         net.send(method, where, body, 403)
     net.login(EDITOR, "kassette-pflege")
     assert net.view()["can_edit"] and net.view()["can_connect"]
-    net.send("post", f"/kassetten/{cassette}/tausch")
+    net.send("post", f"/kassetten/{cassette}/tausch", {"label": "CU-0001"})
 
 
 def test_areas(net: Frame) -> None:
@@ -403,8 +465,15 @@ def test_areas(net: Frame) -> None:
     # Fremder Rahmen: stecken geht mit einem eigenen Ende, ändern nicht
     net.insert([5], 403)
     assert not net.view()["can_edit"] and net.view()["can_connect"]
-    net.send("post", f"/kassetten/{cassette}/tausch", None, 403)
+    net.send("post", f"/kassetten/{cassette}/tausch", {"label": "CU-0001"}, 403)
     cable = net.pull(1, 1)["id"]
+    # Die Nummer gehört zur Kassette: Umbenennen darf nur, wer den Rahmen pflegt
+    shown = net.way(net.copper(1)[1])["cable"]
+    assert shown["can_edit"] and not shown["can_rename"]
+    row = next(row for row in net.send("get", "/kabel")["cables"] if row["id"] == cable)
+    assert row["can_edit"] and not row["can_rename"]
+    net.send("put", f"/kabel/{cable}", {"label": "Anders"}, 403)
+    assert net.slot(1)["label"] == "CU-0001"
     first = net.send("get", f"/kassetten/{net.slot(3)['id']}/anschluesse")
     assert [d["name"] for d in first] == ["SRV-1"]
     net.send("delete", f"/kabel/{cable}")

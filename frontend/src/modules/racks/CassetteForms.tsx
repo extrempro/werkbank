@@ -239,9 +239,11 @@ export function CassetteForm({
       action="Speichern"
       onSubmit={() =>
         state.save([], () =>
-          updateCassette(cassette.id, { ...make, label: label.trim() }).then(() =>
-            onSaved(`Kassette ${cassette.slot} ist gespeichert.`),
-          ),
+          updateCassette(cassette.id, {
+            ...make,
+            // Unverändert: Dann gilt, was inzwischen dort steht
+            label: label === cassette.label ? null : label.trim(),
+          }).then(() => onSaved(`Kassette ${cassette.slot} ist gespeichert.`)),
         )
       }
       onCancel={onCancel}
@@ -359,8 +361,8 @@ export function AssignForm({ device, frame, onSaved, onCancel }: FormProps) {
                 <span>
                   <strong>{cable.label || "Ohne Nummer"}</strong>
                   <span className="small">{endsText(cable)}</span>
-                  {seat && seat.label !== cable.label && (
-                    <span className="small">heißt danach {seat.label || "nicht mehr"}</span>
+                  {seat?.label && seat.label !== cable.label && (
+                    <span className="small">heißt danach {seat.label}</span>
                   )}
                 </span>
                 <select

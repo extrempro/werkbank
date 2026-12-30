@@ -70,7 +70,7 @@ async function portsOf(page: Page, device: number) {
 test("Kassettenrahmen: einsetzen, zuordnen, verbinden, im Rack sehen, trennen", async ({
   page,
 }, testInfo) => {
-  const tag = `kassette-${testInfo.project.name}`;
+  const tag = `rahmen-${testInfo.project.name}`;
   await loginAs(page, ROLES, "Rita Rack");
   await cleanUp(page, tag);
   const floor = await ownRoom(page, tag);

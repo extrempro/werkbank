@@ -302,15 +302,22 @@ def change(
     return _saved(db, request, user, frame, "geaendert", {key: before}, {key: after})
 
 
+class SwapIn(BaseModel):
+    # Nummer der Kassette, die weggeht: Zwei zugleich tauschen sonst zweimal
+    label: str = Field(max_length=40)
+
+
 class SwapOut(BaseModel):
     label: str
 
 
 @router.post("/kassetten/{cassette_id}/tausch")
-def swap(request: Request, cassette_id: DbId, user: Reader, db: DbDep) -> SwapOut:
+def swap(request: Request, cassette_id: DbId, body: SwapIn, user: Reader, db: DbDep) -> SwapOut:
     """Neue Kassette gleicher Bauart am selben Platz, mit neuer Nummer. Steckt sie, bleibt die
     Verbindung."""
     row, frame = _own_cassette(db, user, cassette_id)
+    if row.label != body.label:
+        raise conflict("Die Kassette ist inzwischen getauscht oder umbenannt.")
     key, before = f"Kassette {row.slot}", _state(row)
     label = cable_numbers.take_number(db, user, row.kind)
     row.defect = False
@@ -449,6 +456,8 @@ def assign(
         row, owner = check_seat(db, pair.cassette_id, ends[0].kind, ends[0].room_id)
         if owner.id != frame.id:
             raise invalid("Diese Kassette sitzt in einem anderen Rahmen.")
+        # Ohne eigene Nummer bekommt die Kassette die des Kabels
+        row.label = row.label or cable.label
         key = f"Kassette {row.slot}"
         renamed[0][key], renamed[1][key] = cable.label, row.label
         named.append((ends, cable.label, row.label))
