@@ -40,6 +40,41 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.433.0",
+    date: "2026-12-30",
+    summary:
+      "Beim Klick auf einen Anschluss bleibt die Seite stehen, und neue Kabel bekommen von selbst eine Nummer.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Klickst du an einem Switch, einer Firewall oder einem anderen Rack-Gerät auf einen Anschluss, steht gleich daneben, was dort steckt. Dort verbindest, trennst und beschriftest du auch. Die Seite springt nicht mehr nach unten.",
+          "„Ganzer Weg“ zeigt alle Stationen des Kabels in einem Blatt von rechts.",
+          "Beim Verbinden siehst du das Gerät am anderen Ende mit allen Anschlüssen. Freie klickst du an, belegte sind grau, gestrichelte passen nicht zum Kabel.",
+          "Neue Kabel bekommen von selbst die nächste Nummer, z. B. CU-0001 für Kupfer und LWL-0001 für LWL. Steht auf dem Kabel etwas anderes, trägst du es unter „Ändern“ ein. Vorhandene Kabel bleiben, wie sie sind.",
+          "Wer Racks verwaltet, stellt die Kabelnummern unter „Rack-Modelle“ ein.",
+        ],
+        images: [
+          {
+            file: "0.433.0-anschluss-vorher.webp",
+            alt: "Bisher: Nach dem Klick auf einen Anschluss ist die Seite nach unten gesprungen, der Weg steht unter den Anschlüssen",
+            label: "Vorher",
+          },
+          {
+            file: "0.433.0-anschluss-nachher.webp",
+            alt: "Jetzt: Neben dem angeklickten Anschluss steht eine Blase mit Ziel, Kabelnummer, VLANs und Knöpfen",
+            label: "Nachher",
+          },
+          {
+            file: "0.433.0-verbinden.webp",
+            alt: "Fenster „Verbinden“ mit dem gewählten Switch und allen seinen Anschlüssen, darunter die Nummer des neuen Kabels",
+            caption: "Beim Verbinden siehst du das ganze Gerät",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.432.0",
     date: "2026-12-30",
     summary:

@@ -191,6 +191,7 @@ test("Senkrechte Steckdosenleiste: einbauen, ansehen, Stromweg bis zur USV", asy
   await page.goto(
     `/bestand/racks/geraete/${server.id}?anschluss=${server.port("Netzteil 1")}`,
   );
+  await page.getByRole("button", { name: "Ganzer Weg" }).click();
   const way = page.getByRole("region", { name: /^Weg ab/ });
   await expect(
     way.getByText(`Von srv ${tag}, Netzteil 1 bis usv ${tag}, Ausgang 1.`),
@@ -198,6 +199,8 @@ test("Senkrechte Steckdosenleiste: einbauen, ansehen, Stromweg bis zur USV", asy
   await expect(way.getByRole("link", { name: /pdu-a/ })).toContainText(
     "Strom über Eingang 1",
   );
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "Geräteinfos" }).click();
   const supply = page.getByRole("region", { name: /Stromversorgung/ });
   await expect(supply.getByText(/hängt nur an einer USV/)).toBeVisible();

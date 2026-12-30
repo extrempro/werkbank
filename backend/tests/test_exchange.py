@@ -446,6 +446,12 @@ def test_never_moves_connections(ex: Exchange) -> None:
     row = ex.apply(turned)["rows"][0]
     assert row["changes"] == [{"field": "Bezeichnung", "before": "L-1", "after": "L-9"}]
     assert ex.count(RackCable) == 2
+    # Was auf dem Kabel steht, zählt auch dann, wenn die Kabelnummer schon vorkommt
+    known = ex.db.scalar(select(RackCable).where(RackCable.label != "L-9"))
+    assert known is not None
+    known.label = "LWL-0001"
+    ex.db.commit()
+    assert ex.apply(turned.replace("L-9", "LWL-0001"))["rows"][0]["status"] == "geaendert"
 
 
 @pytest.mark.db

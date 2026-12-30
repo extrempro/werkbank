@@ -2,6 +2,7 @@ import {
   UNITS_MAX,
   type Edge,
   type Mounted,
+  type Port,
   type PortGroup,
   type RackView,
   type Side,
@@ -217,4 +218,14 @@ export function freeRuns(ports: readonly PanelPort[], start: number): PanelPort[
   const rest = from < 0 ? [] : ports.slice(from);
   const end = rest.findIndex((port) => port.used || port.kind !== rest[0]?.kind);
   return end < 0 ? rest : rest.slice(0, end);
+}
+
+/** Paare übereinander: 1 oben, 2 darunter, wie bei Switches mit zwei Reihen */
+export function columnsOf(group: PortGroup): Port[][] {
+  const size = Math.max(1, group.rows);
+  const out: Port[][] = [];
+  for (let index = 0; index < group.ports.length; index += size) {
+    out.push(group.ports.slice(index, index + size));
+  }
+  return out;
 }

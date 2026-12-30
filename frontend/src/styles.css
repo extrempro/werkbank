@@ -35105,7 +35105,183 @@ button.port-tile:hover {
    Am PC von links nach rechts, auf schmalen Flächen von oben nach unten */
 .way {
   container-type: inline-size;
-  scroll-margin-block: 96px;
+}
+
+/* Im Blatt von rechts hat der Weg keinen eigenen Kasten */
+.detail-sheet .way {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.detail-sheet .way .rack-head {
+  display: block;
+}
+
+.detail-sheet .way h2 {
+  padding-right: 56px;
+}
+
+.detail-sheet .way .actions {
+  margin-top: var(--abstand-2);
+}
+
+/* Blase am angeklickten Anschluss (PortBubble.tsx): fest im Fenster, mit Spitze zur Kachel;
+   unter der Kopfzeile (30). Am Handy dasselbe als Blatt von unten */
+.port-bubble {
+  position: fixed;
+  z-index: 25;
+  box-sizing: border-box;
+  width: 340px;
+  max-width: calc(100vw - 16px);
+  padding: var(--abstand-3) var(--abstand-4) var(--abstand-4);
+  border: 1px solid var(--farbe-blase-rand);
+  border-radius: 12px;
+  background: var(--farbe-blase);
+  color: var(--farbe-blase-text);
+  box-shadow: var(--schatten-blase);
+}
+
+.port-bubble::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: calc(var(--pfeil-x) - 6px);
+  width: 12px;
+  height: 12px;
+  border-top: 1px solid var(--farbe-blase-rand);
+  border-left: 1px solid var(--farbe-blase-rand);
+  background: var(--farbe-blase);
+  transform: rotate(45deg);
+}
+
+.port-bubble[data-oben]::before {
+  top: auto;
+  bottom: -7px;
+  transform: rotate(225deg);
+}
+
+.port-sheet {
+  box-sizing: border-box;
+  padding: var(--abstand-4);
+  padding-bottom: calc(var(--abstand-4) + env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+
+.port-bubble-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2);
+}
+
+.port-bubble-head h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  overflow-wrap: anywhere;
+}
+
+.port-bubble-head h2:focus {
+  outline: none;
+}
+
+.port-bubble-head small {
+  color: var(--farbe-text-mittel);
+  font-weight: 500;
+}
+
+.port-bubble-end {
+  margin-bottom: var(--abstand-3);
+  overflow-wrap: anywhere;
+}
+
+.port-bubble-end p {
+  margin: 0;
+}
+
+:is(.port-bubble, .port-sheet) .port-net {
+  margin: 0 0 var(--abstand-3);
+}
+
+:is(.port-bubble, .port-sheet) .actions {
+  margin: 0;
+}
+
+/* Am Handy läge die Rückmeldung sonst auf den Knöpfen des Blatts */
+body:has(.port-sheet) .feedback-region {
+  top: calc(var(--kopf-hoehe) + var(--abstand-4));
+  bottom: auto;
+}
+
+/* „Verbinden“: das Gerät am anderen Ende mit allen Anschlüssen */
+.target-device {
+  display: grid;
+  gap: var(--abstand-3);
+  padding: var(--abstand-3) var(--abstand-4);
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+}
+
+.target-device p {
+  margin: 0;
+}
+
+.target-device .port-tiles {
+  margin-top: var(--abstand-2);
+}
+
+.target-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--abstand-1) var(--abstand-3);
+}
+
+.target-device .port-tile:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  font-weight: 500;
+}
+
+.target-device .port-tile[aria-pressed="true"] {
+  background: var(--farbe-primaer);
+  color: var(--farbe-auf-primaer);
+  font-weight: 700;
+}
+
+.target-group:not([data-passt]) .port-tile {
+  border-style: dashed;
+  background: none;
+}
+
+/* 24 Anschlüsse eines Patchfelds passen so am PC in eine Reihe */
+@media (pointer: fine) {
+  .target-device .port-tile {
+    width: 34px;
+  }
+}
+
+.cable-number {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-3);
+  margin: 0;
+}
+
+.cable-number-kind {
+  display: grid;
+  gap: var(--abstand-2);
+  margin: 0;
+  padding: var(--abstand-3) var(--abstand-4);
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+}
+
+.cable-number-kind p {
+  margin: 0;
 }
 
 .run-lines thead th:first-child {

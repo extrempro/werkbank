@@ -204,7 +204,6 @@ export function CableSide({
           key={port}
           portId={port}
           round={round}
-          quiet
           stopPath={(stop) =>
             stop.room
               ? roomPath(stop.room.id, { from, solid, cables: { port: stop.port_id } })

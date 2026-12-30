@@ -36,6 +36,7 @@ import {
   type RackRole,
   type Side,
 } from "./api";
+import { CableNumbersSection } from "./CableNumbers";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import {
   ModelFields,
@@ -530,7 +531,7 @@ export function ModelsPage() {
           <h1>Rack-Modelle</h1>
           <p className="page-sub">
             Vorlagen mit Größe und Anschlüssen für neue <Link to={RACK_DEVICES_PATH}>Geräte</Link>,
-            dazu die Rollen und eigenen Felder der Geräte.
+            dazu die Rollen und eigenen Felder der Geräte und die Nummern der Kabel.
             {data && !manage && " Ändern und löschen kann sie, wer „Verwalten“ hat."}
           </p>
         </div>
@@ -654,6 +655,14 @@ export function ModelsPage() {
             </ul>
           )}
         </section>
+      )}
+      {data && (
+        <CableNumbersSection
+          editing={selected === "kabelnummern"}
+          onEdit={() => open("kabelnummern")}
+          onClose={close}
+          onSaved={saved}
+        />
       )}
       {data?.can_create && selected === "modell-neu" && (
         <ModelForm {...formProps} onPartly={reload} model={null} catalog={data} />

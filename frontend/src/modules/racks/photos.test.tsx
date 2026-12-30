@@ -45,7 +45,10 @@ function serve(answer: Answer): string[] {
     vi.fn((path: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
       calls.push(`${method} ${path}`);
-      const { status = 200, body } = answer(method, path);
+      const { status = 200, body } =
+        path === "/api/racks/kabelnummern"
+          ? { body: { ranges: [], can_edit: false } }
+          : answer(method, path);
       return Promise.resolve(
         new Response(JSON.stringify(body), {
           status,

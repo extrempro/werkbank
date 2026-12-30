@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, errorText } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { devicePath, disconnectCable, fetchWay, type Way, type WayStop } from "./api";
+import { devicePath, fetchWay, type Way, type WayStop } from "./api";
 import { accessPointPath } from "./accessPoints";
+import { askDisconnect } from "./askDisconnect";
 import { CableForm, ConnectForm } from "./CableForms";
 import { portTitle } from "./parts";
 import { SupplyWays } from "./SupplyWays";
@@ -25,13 +26,13 @@ export function WayPanel({
   net = null,
   onChanged,
   stopPath = (stop) => devicePath(stop.device_id, stop.port_id),
-  quiet = false,
   closeText = "Weg ausblenden",
 }: {
   portId: number;
   /** zählt hoch, wenn sich am Gerät etwas geändert hat */
   round: number;
-  onClose: () => void;
+  /** ohne Angabe gibt es den Knopf zum Schließen nicht, z. B. im Blatt */
+  onClose?: () => void;
   /** ohne Angabe gibt es „Anschluss bearbeiten“ nicht */
   onLabel?: () => void;
   /** ohne Angabe gibt es „VLANs eintragen“ nicht */
@@ -41,8 +42,6 @@ export function WayPanel({
   onChanged: (message: string) => void;
   /** Wohin eine Station führt; ohne Angabe zum Gerät */
   stopPath?: (stop: WayStop) => string;
-  /** Nicht hinspringen: Der Weg ist schon in der Zeichnung zu sehen */
-  quiet?: boolean;
   /** Beschriftung des Knopfs, der den Weg schließt */
   closeText?: string;
 }) {
@@ -52,8 +51,6 @@ export function WayPanel({
   const [open, setOpen] = useState<WayStop | "kabel" | null>(null);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [ask, confirmDialog] = useConfirm();
-  const heading = useRef<HTMLHeadingElement>(null);
-  const loaded = way !== null;
 
   useEffect(() => {
     let active = true;
@@ -72,14 +69,6 @@ export function WayPanel({
       active = false;
     };
   }, [portId, round]);
-
-  // Der Weg steht unter den Anschlüssen; auf kleinen Bildschirmen wäre er sonst nicht zu sehen
-  useEffect(() => {
-    if (loaded && !quiet) {
-      heading.current?.focus({ preventScroll: true });
-      heading.current?.closest("section")?.scrollIntoView?.({ block: "nearest" });
-    }
-  }, [loaded, quiet]);
 
   if (failed || !way) {
     return (
@@ -107,28 +96,14 @@ export function WayPanel({
   const mounted = start?.room != null;
   const disconnect = () =>
     cable &&
-    ask(
-      {
-        title: "Kabel trennen?",
-        text: `Das Kabel${cable.label ? ` ${cable.label}` : ""} zwischen ${title} und ${cable.other} wird ausgetragen. Beide Anschlüsse sind danach frei.`,
-        action: "Kabel trennen",
-        danger: true,
-      },
-      () =>
-        disconnectCable(cable.id).then(
-          () => onChanged("Das Kabel ist getrennt."),
-          (problem: unknown) =>
-            setMessage({
-              kind: "alert",
-              text: errorText(problem, "Das Kabel ließ sich nicht trennen."),
-            }),
-        ),
+    askDisconnect(ask, title, cable, onChanged, (problem) =>
+      setMessage({ kind: "alert", text: errorText(problem, "Das Kabel ließ sich nicht trennen.") }),
     );
 
   return (
     <section className="panel rack-section way" aria-labelledby="weg-titel">
       <div className="rack-head">
-        <h2 id="weg-titel" ref={heading} tabIndex={-1} className="dns-wrap">
+        <h2 id="weg-titel" className="dns-wrap">
           {net ? (
             title
           ) : (
@@ -171,9 +146,11 @@ export function WayPanel({
               VLANs eintragen
             </button>
           )}
-          <button type="button" className="button button-ghost" onClick={onClose}>
-            {closeText}
-          </button>
+          {onClose && (
+            <button type="button" className="button button-ghost" onClick={onClose}>
+              {closeText}
+            </button>
+          )}
         </div>
       </div>
       {net}
@@ -238,9 +215,9 @@ export function WayPanel({
           key={open.port_id}
           port={open}
           onCancel={() => setOpen(null)}
-          onSaved={() => {
+          onSaved={(text) => {
             setOpen(null);
-            onChanged("Das Kabel ist eingetragen.");
+            onChanged(text);
           }}
         />
       )}

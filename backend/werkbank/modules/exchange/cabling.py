@@ -638,13 +638,15 @@ class Cables(RackTable):
         label = values.get("Bezeichnung", "")
         if item.id is not None:
             body = cables.CableIn(label=label)
-            return cables.rename_cable(ctx.request, item.id, body, ctx.user, ctx.db)["id"]
+            return cables.set_label(ctx.request, item.id, body, ctx.user, ctx.db, unique=False)[
+                "id"
+            ]
         ends = [
             find_port(ctx, values[device], values[port]).id
             for device, port in (CABLE_ENDS.a, CABLE_ENDS.b)
         ]
         connect = cables.ConnectIn(port_id=ends[0], other_id=ends[1], label=label)
-        return cables.connect(ctx.request, connect, ctx.user, ctx.db)["id"]
+        return cables.plug_in(ctx.request, connect, ctx.user, ctx.db, unique=False).id
 
 
 # --- Feste Leitungen --------------------------------------------------------------------------
