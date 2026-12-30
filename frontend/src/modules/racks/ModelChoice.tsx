@@ -71,18 +71,29 @@ export function modelChangeProblems(draft: ModelDraft, preview: Preview): Proble
   return text ? [{ id: "geraet-modell", label: "Modell", text }] : [];
 }
 
-export const modelChangeInput = (draft: ModelDraft, preview: Preview, kept: string) => {
+/** Ohne Wahl bleibt nur ein Name, zu dem es kein Rack-Modell gibt; sonst hat das Gerät keins mehr. */
+export function modelChangeInput(
+  draft: ModelDraft,
+  preview: Preview,
+  { model }: Device,
+  { models }: Catalog,
+) {
   const change = draft.take ? preview?.change : null;
   return {
-    model: draft.id ? "" : kept,
+    model: draft.id || byName(models, model) ? "" : model,
     model_id: draft.id ? Number(draft.id) : null,
     model_ports: change?.same === false,
-    cuts_seen: change ? change.cuts.length + change.access_points.length : 0,
+    preview: change?.token ?? "",
   };
-};
+}
 
-const sizeText = ({ units, half_depth }: { units: number; half_depth: boolean }) =>
-  `${heText(units)} HE, ${half_depth ? "halbe" : "ganze"} Tiefe`;
+/** Höhe steht als Text da, wie sie im Fenster eingetragen ist */
+export interface SizeDraft {
+  units: string;
+  half: boolean;
+}
+
+const sizeText = ({ units, half }: SizeDraft) => `${units} HE, ${half ? "halbe" : "ganze"} Tiefe`;
 
 /** Modell wählen und entscheiden, ob das Gerät auch dessen Größe und Anschlüsse bekommt. */
 export function ModelChoice({
@@ -90,6 +101,7 @@ export function ModelChoice({
   catalog,
   draft,
   preview,
+  size,
   error,
   onChange,
 }: {
@@ -97,6 +109,8 @@ export function ModelChoice({
   catalog: Catalog;
   draft: ModelDraft;
   preview: Preview;
+  /** Was gerade im Fenster steht */
+  size: SizeDraft;
   error: string | null;
   onChange: (draft: ModelDraft) => void;
 }) {
@@ -152,7 +166,7 @@ export function ModelChoice({
         />
       )}
       {chosen && draft.take && (
-        <Changes detail={detail} model={chosen} change={preview?.change ?? null} />
+        <Changes detail={detail} model={chosen} size={size} change={preview?.change ?? null} />
       )}
     </>
   );
@@ -163,10 +177,12 @@ const nameOf = (prefix: string) => (prefix ? `„${prefix}“` : "ohne Bezeichnu
 function Changes({
   detail,
   model,
+  size,
   change,
 }: {
   detail: DeviceDetail;
   model: RackModel;
+  size: SizeDraft;
   change: ModelChange | null;
 }) {
   const { device } = detail;
@@ -182,6 +198,9 @@ function Changes({
     .filter((port) => change.gone.includes(port.id));
   const labels = gone.filter((port) => port.label !== "").length;
   const vlans = gone.filter(hasVlans).length;
+  const addresses = detail.addresses.filter(
+    ({ port_id }) => port_id !== null && change.gone.includes(port_id),
+  ).length;
   const cut = [
     ...change.cuts.map((text) => `Kabel ${text}`),
     ...change.access_points.map((name) => `Access Point ${name}`),
@@ -190,7 +209,10 @@ function Changes({
     labels > 0 && `${labels === 1 ? "eine Beschriftung" : `${labels} Beschriftungen`}`,
     vlans > 0 && `die VLANs an ${vlans === 1 ? "einem Anschluss" : `${vlans} Anschlüssen`}`,
   ].filter(Boolean);
-  const sizes = [sizeText(device), sizeText(model)];
+  const sizes = [
+    sizeText({ units: heText(device.units), half: device.half_depth }),
+    sizeText(size),
+  ];
   return (
     <div className="field-wide model-change" role="status">
       <div className="hint-box">
@@ -215,7 +237,11 @@ function Changes({
           ))}
         </ul>
       </div>
-      {change.problem && <p className="hint-box hint-warn">{change.problem}</p>}
+      {[change.problem, change.kind_problem].filter(Boolean).map((text) => (
+        <p key={text} className="hint-box hint-warn">
+          {text}
+        </p>
+      ))}
       {cut.length > 0 && (
         <div className="hint-box hint-warn">
           <p>
@@ -232,6 +258,18 @@ function Changes({
       )}
       {lost.length > 0 && (
         <p className="hint-box hint-warn">Außerdem fällt weg: {lost.join(" und ")}.</p>
+      )}
+      {addresses > 0 && (
+        <p className="hint-box hint-warn">
+          {addresses === 1 ? "Eine IP-Adresse bleibt" : `${addresses} IP-Adressen bleiben`} am
+          Gerät, aber ohne Anschluss.
+        </p>
+      )}
+      {!detail.can_see_addresses && gone.length > 0 && (
+        <p className="hint-box hint-warn">
+          {gone.length === 1 ? "Ein Anschluss fällt" : `${gone.length} Anschlüsse fallen`} weg. Ob
+          dort VLANs oder IP-Adressen eingetragen sind, siehst du nur mit dem Recht „Netz“.
+        </p>
       )}
     </div>
   );

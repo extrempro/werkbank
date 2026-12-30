@@ -11,6 +11,7 @@ from tests.test_admin_settings import settings_with_key
 from tests.test_auth import client_for, make_app
 from tests.test_racks import ADMIN, EDITOR, PREFIX, READER, World, _clean
 from werkbank.modules.racks.model_change import ports_like_model
+from werkbank.modules.racks.models import FRAME
 from werkbank.modules.racks.ports import PortGroupOut, PortOut
 
 
@@ -57,6 +58,8 @@ def test_second_switch_of_a_stack_keeps_its_number() -> None:
     groups = [_group(1, "Gi2/0/", 48), _group(2, "Te2/1/", 4, "lwl")]
     model = [_item("Gi1/0/", 48), _item("Te1/1/", 4, "lwl")]
     assert _match(groups, *model) == [(1, "Gi2/0/"), (2, "Te2/1/")]
+    # Was dazukommt, zählt mit derselben Nummer
+    assert _match(groups[:1], *model) == [(1, "Gi2/0/"), (None, "Te2/1/")]
     # Hieße danach etwas doppelt, gilt die Bezeichnung des Modells
     clash = [_item("Gi1/0/", 48), _item("Gi2/0/", 4, "lwl")]
     assert _match([_group(1, "Gi2/0/", 48)], *clash) == [(1, "Gi1/0/"), (None, "Gi2/0/")]
@@ -111,12 +114,15 @@ def test_change_with_preview(world: World) -> None:
     assert after["device"]["model"] == f"{PREFIX} Neu"
     assert after["ports"][0]["prefix"] == "A"
 
-    # Mehr zu trennen, als die Vorschau genannt hat: Nichts ändert sich
+    # Ohne passende Vorschau, auch bei gleich vielen Kabeln: Nichts ändert sich
     take = {"model_id": new, "model_ports": True, "units": 2}
     world.send("put", path, _body(world, device, **take), 409)
+    world.send("put", f"/anschluesse/{ends[0][1]}", {"label": "Neu"})
+    world.send("put", path, _body(world, device, **take, preview=preview["token"]), 409)
     assert world.send("get", path)["device"]["units"] == 1
 
-    world.send("put", path, _body(world, device, **take, cuts_seen=1))
+    token = world.send("get", f"{path}/modell/{new}")["token"]
+    world.send("put", path, _body(world, device, **take, preview=token))
     after = world.send("get", path)
     assert after["device"]["units"] == 2
     assert [(g["prefix"], len(g["ports"])) for g in after["ports"]] == [("Port", 4), ("SFP", 1)]
@@ -138,7 +144,8 @@ def test_who_and_what_is_refused(world: World) -> None:
     world.send("put", path, _body(world, device, model_id=999_999), 409)
     world.send("get", f"{path}/modell/999999", code=404)
     world.send("get", f"/geraete/999999/modell/{model}", code=404)
-    body = _body(world, device, model_id=model, model_ports=True)
+    token = world.send("get", f"{path}/modell/{model}")["token"]
+    body = _body(world, device, model_id=model, model_ports=True, preview=token)
     world.login(READER)
     world.send("get", f"{path}/modell/{model}")
     world.send("put", path, body, 403)
@@ -158,3 +165,30 @@ def test_model_without_ports_takes_none_away(world: World) -> None:
     assert world.send("get", f"{path}/modell/{model}")["same"] is True
     world.send("put", path, _body(world, device, model_id=model, model_ports=True))
     assert world.send("get", path)["ports"] == before
+
+
+@pytest.mark.db
+def test_kept_poe_is_in_the_preview(world: World) -> None:
+    world.login(ADMIN)
+    gives = {"role": "liefert", "standard": "at"}
+    old, new = _model(world, "PoE", _item("", 4, poe=gives)), _model(world, "Ohne", _item("", 8))
+    path = f"/geraete/{world.device('SW-1', model_id=old)}"
+    preview = world.send("get", f"{path}/modell/{new}")
+    assert "liefert PoE+ (at) an 1-4" in preview["ports_after"]
+
+
+@pytest.mark.db
+def test_kind_of_the_model_does_not_fit(world: World) -> None:
+    world.login([*ADMIN, "Netz.Reader", "Netz.Editor", "Netz.Admin"])
+    device = world.device("SW-1", "switch")
+    path = f"/geraete/{device}"
+    frame = world.model(FRAME)
+    assert "keine Anschlüsse" in world.send("get", f"{path}/modell/{frame}")["kind_problem"]
+    strip = _model(world, "Leiste", _item("LAN", 1), kind="leiste")
+    preview = world.send("get", f"{path}/modell/{strip}")
+    assert preview["kind_problem"] == ""
+    take = {"kind": "leiste", "model_id": strip, "model_ports": True, "preview": preview["token"]}
+    world.send("put", path, _body(world, device, **take))
+    after = world.send("get", path)
+    assert after["active"] is True
+    assert [group["prefix"] for group in after["ports"]] == ["LAN"]

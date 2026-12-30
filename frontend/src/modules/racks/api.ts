@@ -879,8 +879,8 @@ export interface DeviceInput extends DeviceBase {
   model_id: number | null;
   /** Auch die Anschlüsse des Modells übernehmen */
   model_ports: boolean;
-  /** Kabel und Access Points, die laut Vorschau dabei getrennt werden */
-  cuts_seen: number;
+  /** Prüfwert der gezeigten Vorschau */
+  preview: string;
   units: number;
   half_depth: boolean;
 }
@@ -899,6 +899,9 @@ export interface ModelChange {
   gone: number[];
   /** Warum es nicht geht; leer: es geht */
   problem: string;
+  /** Was gegen die Art des Modells spricht */
+  kind_problem: string;
+  token: string;
 }
 
 export interface InfoInput {

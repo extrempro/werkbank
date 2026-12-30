@@ -117,7 +117,7 @@ from werkbank.modules.racks.kind_change import (
 from werkbank.modules.racks.model_change import (
     MODEL_GONE,
     ModelChangeOut,
-    groups_for,
+    checked_groups,
     model_change,
 )
 from werkbank.modules.racks.models import (
@@ -952,8 +952,8 @@ class DeviceIn(DeviceBase):
     model_id: DbId | None = None
     # Auch die Anschlüsse des gewählten Modells übernehmen
     model_ports: bool = False
-    # Kabel und Access Points, die laut Vorschau dabei getrennt werden (model_change.py)
-    cuts_seen: int = Field(default=0, ge=0)
+    # Prüfwert der gezeigten Vorschau (model_change.py)
+    preview: str = Field(default="", max_length=64)
     units: HalfUnits
     half_depth: bool = False
 
@@ -998,7 +998,7 @@ def preview_model(device_id: DbId, model_id: DbId, user: Reader, db: DbDep) -> M
     row, model = _device(db, device_id), db.get(RackModel, model_id)
     if model is None:
         raise HTTPException(status_code=404, detail=MODEL_GONE)
-    return model_change(db, row, model)
+    return model_change(db, row, model)[0]
 
 
 @router.put("/geraete/{device_id}")
@@ -1011,10 +1011,14 @@ def update_device(
     check_department(db, body.department_id)
     model = _chosen_model(db, body.model_id)
     before = device_values(db, row)
-    if body.model_ports:
+    groups = None
+    if model is not None and body.model_ports:
+        # Vor jeder Änderung: Eine andere Art nimmt schon PoE und VLANs mit
+        groups = checked_groups(db, row, model, body.preview)
         before.update(_port_values(db, row.id))
     passive = chosen_passive(row, body.kind, body.passive)
-    if problem := kind_problem(db, row, body.kind, passive):
+    network = any(group.kind in NETWORK for group in groups) if groups is not None else None
+    if problem := kind_problem(db, row, body.kind, passive, network):
         raise conflict(problem.text)
     linked = row.hardware_id
     role_id = _role_for(db, request, user, body, row)
@@ -1037,9 +1041,9 @@ def update_device(
                 check_place(db, rack, row.unit, row, row.side)
             if row.hardware_id != linked:
                 sync_hardware_room(db, user, request_ip(request), row, rack)
-    if model is not None and model.ports and body.model_ports:
+    if groups is not None:
         _flush(db)
-        _replace_ports(db, request, user, row, groups_for(db, row, model, body.cuts_seen))
+        _replace_ports(db, request, user, row, groups)
     return save_device(db, request, user, row, before, ports=body.model_ports)
 
 

@@ -6,6 +6,7 @@ VLANs; der Rest fällt weg, und die Vorschau nennt es vorher. Hat das Modell kei
 hinterlegt, bleiben die des Geräts.
 """
 
+import hashlib
 import re
 from collections.abc import Callable, Hashable
 from typing import Any
@@ -13,8 +14,11 @@ from typing import Any
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from werkbank.modules.racks import poe as power
+from werkbank.modules.racks.activity import NETWORK
 from werkbank.modules.racks.cables import mark_connections
 from werkbank.modules.racks.common import conflict
+from werkbank.modules.racks.kind_change import kind_problem
 from werkbank.modules.racks.models import RackDevice, RackModel
 from werkbank.modules.racks.ports import (
     RUN_BEHIND,
@@ -22,16 +26,17 @@ from werkbank.modules.racks.ports import (
     PortGroupOut,
     PortOut,
     groups_of,
-    model_summary,
+    power_text,
+    summary,
     text_of,
 )
 
 MODEL_GONE = "Dieses Modell gibt es nicht mehr."
-CABLES_CHANGED = (
-    "Am Gerät ist inzwischen mehr angeschlossen, als die Vorschau gezeigt hat. Lad die Seite neu."
+PREVIEW_OLD = (
+    "Am Gerät oder am Modell hat sich seit der Vorschau etwas geändert. Lad die Seite neu."
 )
 # „Gi2/0/“: Die erste Zahl zählt die Geräte eines Stacks, am Modell steht immer die erste
-MEMBER = re.compile(r"(\D*)\d+(/.*)")
+MEMBER = re.compile(r"(\D*)(\d+)(/.*)")
 
 
 def _name(prefix: str) -> str:
@@ -41,7 +46,12 @@ def _name(prefix: str) -> str:
 def _member(prefix: str) -> str | None:
     """Bezeichnung ohne die Nummer im Stack; None: keine von dieser Form"""
     found = MEMBER.fullmatch(prefix.lower())
-    return "#".join(found.groups()) if found else None
+    return f"{found[1]}#{found[3]}" if found else None
+
+
+def _number(prefix: str) -> str:
+    found = MEMBER.fullmatch(prefix)
+    return found[2] if found else ""
 
 
 def _pairs(
@@ -85,13 +95,17 @@ def ports_like_model(groups: list[PortGroupOut], ports: list[dict[str, Any]]) ->
     counted = _pairs(left, right, lambda g: len(g.ports), lambda i: i.count)
     for old, new in (*named, *stacked, *counted):
         out[new].id = groups[old].id
+    # Der zweite Switch im Stack heißt weiter „Gi2/0/“, auch bei Anschlüssen, die dazukommen
+    numbers = {_number(ports[new]["prefix"]): _number(groups[old].prefix) for old, new in stacked}
+    for item in right.values():
+        if number := numbers.get(_number(item.prefix)):
+            item.prefix = MEMBER.sub(rf"\g<1>{number}\g<3>", item.prefix)
     for old, new in stacked:
-        # Der zweite Switch im Stack heißt weiter „Gi2/0/“
         out[new].prefix = groups[old].prefix
     names = [_name(item.prefix) for item in out]
     if len(set(names)) < len(names):
-        for _, new in stacked:
-            out[new].prefix = ports[new]["prefix"]
+        for item, port in zip(out, ports, strict=True):
+            item.prefix = port["prefix"]
     return out
 
 
@@ -135,27 +149,60 @@ class ModelChangeOut(BaseModel):
     cuts: list[str] = []
     # Access Points, die ihren Anschluss verlieren
     access_points: list[str] = []
-    # Kennungen der Anschlüsse, die wegfallen, mit Beschriftung und VLANs
+    # Kennungen der Anschlüsse, die wegfallen, mit Beschriftung, VLANs und IP-Adressen
     gone: list[int] = []
     # Warum es nicht geht; leer: es geht
     problem: str = ""
+    # Was gegen die Art des Modells spricht; gilt nicht, wenn jemand sie danach von Hand ändert
+    kind_problem: str = ""
+    # Prüfwert über alles, was die Vorschau nennt; Speichern verlangt denselben
+    token: str = ""
 
 
-def model_change(db: Session, row: RackDevice, model: RackModel) -> ModelChangeOut:
+def _text_after(groups: dict[int, PortGroupOut], wanted: list[PortGroupIn]) -> str:
+    """Wie `text_of`, mit dem PoE, das ohne Angabe am Modell bleibt"""
+    parts = []
+    for item in wanted:
+        old = groups.get(item.id or 0)
+        if old is not None and item.poe is None:
+            kept = {port.number: (port.poe, port.poe_standard) for port in old.ports}
+            poe = [(n, *kept.get(n, ("", ""))) for n in range(1, item.count + 1)]
+        else:
+            poe = [(number, *item.poe_at(number)) for number in range(1, item.count + 1)]
+        flow = item.flow or (old.flow if old else "")
+        plug = item.plug or (old.plug if old else "")
+        text = power.summary(poe) or power_text(item.prefix, flow, plug)
+        parts.append((item.kind, item.prefix, item.count, text))
+    return summary(parts)
+
+
+def _kind_text(db: Session, row: RackDevice, model: RackModel) -> str:
+    network = any(item["kind"] in NETWORK for item in model.ports) if model.ports else None
+    found = kind_problem(db, row, model.kind, model.passive, network)
+    return found.text if found else ""
+
+
+def model_change(
+    db: Session, row: RackDevice, model: RackModel
+) -> tuple[ModelChangeOut, list[PortGroupIn] | None]:
+    """Vorschau und die Anschlüsse, die das Gerät bekommt; None: Seine bleiben."""
     if not model.ports:
         # Nichts hinterlegt heißt nicht „hat keine“, z. B. aus NetBox ohne Vorlagen
         text = text_of(db, row.id)
-        return ModelChangeOut(same=True, ports_before=text, ports_after=text)
+        out = ModelChangeOut(
+            same=True, ports_before=text, ports_after=text, kind_problem=_kind_text(db, row, model)
+        )
+        return out, None
     groups = groups_of(db, row.id)
     mark_connections(db, groups)
     wanted = ports_like_model(groups, model.ports)
     by_id = {group.id: group for group in groups}
     gone = _gone(groups, wanted)
-    return ModelChangeOut(
+    out = ModelChangeOut(
         same=len(groups) == len(wanted)
         and all(_as_is(group, item) for group, item in zip(groups, wanted, strict=True)),
         ports_before=text_of(db, row.id),
-        ports_after=model_summary([item.model_dump() for item in wanted]),
+        ports_after=_text_after(by_id, wanted),
         renamed=[
             RenamedOut(before=by_id[item.id].prefix, after=item.prefix)
             for item in wanted
@@ -165,17 +212,20 @@ def model_change(db: Session, row: RackDevice, model: RackModel) -> ModelChangeO
         access_points=[port.access_point for port in gone if port.access_point],
         gone=[port.id for port in gone],
         problem=RUN_BEHIND if any(port.run for port in gone) else "",
+        kind_problem=_kind_text(db, row, model),
     )
+    seen = [out.model_dump_json(exclude={"kind_problem"})]
+    seen += [item.model_dump_json() for item in wanted]
+    seen += [f"{port.id} {port.label}" for port in gone]
+    out.token = hashlib.sha256("\n".join(seen).encode()).hexdigest()
+    return out, wanted
 
 
-def groups_for(db: Session, row: RackDevice, model: RackModel, cuts_seen: int) -> list[PortGroupIn]:
-    """Anschlüsse, die das Gerät mit diesem Modell bekommt. `cuts_seen`: so viele Kabel und Access
-    Points hat die Vorschau genannt; mehr trennt das Speichern nicht."""
-    groups = groups_of(db, row.id)
-    mark_connections(db, groups)
-    wanted = ports_like_model(groups, model.ports)
-    gone = _gone(groups, wanted)
-    cuts = sum((port.connected != "") + (port.access_point != "") for port in gone)
-    if cuts > cuts_seen:
-        raise conflict(CABLES_CHANGED)
+def checked_groups(
+    db: Session, row: RackDevice, model: RackModel, token: str
+) -> list[PortGroupIn] | None:
+    """Anschlüsse, die das Gerät mit diesem Modell bekommt, wenn die Vorschau noch stimmt."""
+    change, wanted = model_change(db, row, model)
+    if change.token != token:
+        raise conflict(PREVIEW_OLD)
     return wanted

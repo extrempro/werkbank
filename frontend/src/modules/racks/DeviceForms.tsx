@@ -234,7 +234,7 @@ export function DeviceForm({
         name: name.trim(),
         kind,
         passive,
-        ...modelChangeInput(model, preview, device.model),
+        ...modelChangeInput(model, preview, device, catalog),
         units: height ?? 0,
         half_depth: half,
         hardware_id: hardware?.id ?? null,
@@ -279,6 +279,7 @@ export function DeviceForm({
         catalog={catalog}
         draft={model}
         preview={preview}
+        size={{ units, half }}
         error={problemFor(state.problems, "geraet-modell")}
         onChange={pickModel}
       />

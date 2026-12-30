@@ -49,6 +49,8 @@ const same: ModelChange = {
   access_points: [],
   gone: [],
   problem: "",
+  kind_problem: "",
+  token: "abc",
 };
 const other: ModelChange = {
   ...same,
@@ -60,7 +62,7 @@ const other: ModelChange = {
   gone: [7],
 };
 
-function open(model: string, changes: Record<number, ModelChange>) {
+function open(model: string, changes: Record<number, ModelChange>, netz = true) {
   const sent: unknown[] = [];
   vi.stubGlobal(
     "fetch",
@@ -93,7 +95,8 @@ function open(model: string, changes: Record<number, ModelChange>) {
     },
     serial: "",
     hardware: null,
-    addresses: [],
+    addresses: [{ id: 5, port_id: 7 }],
+    can_see_addresses: netz,
     ports: [{ id: 3, kind: "lwl", prefix: "SFP", ports: [{ id: 7, label: "Uplink", tagged: [] }] }],
   } as unknown as DeviceDetail;
   const none = () => undefined;
@@ -133,13 +136,15 @@ describe("Modell am Gerät wechseln", () => {
     expect(screen.getByText("Access Point AP-1")).toBeInTheDocument();
     expect(screen.getByText(/eine Beschriftung/)).toBeInTheDocument();
     expect(screen.getByText(/„A“ heißen danach „Port“/)).toBeInTheDocument();
+    expect(screen.getByText(/Eine IP-Adresse bleibt am/)).toBeInTheDocument();
+    expect(screen.queryByText(/nur mit dem Recht „Netz“/)).toBeNull();
     expect(height()).toBe("2");
     save();
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({
       model_id: 2,
       model_ports: true,
-      cuts_seen: 2,
+      preview: "abc",
       units: 2,
       half_depth: false,
     });
@@ -154,7 +159,7 @@ describe("Modell am Gerät wechseln", () => {
     expect(height()).toBe("1");
     save();
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ model_id: 2, model_ports: false, cuts_seen: 0, units: 1 });
+    expect(sent[0]).toMatchObject({ model_id: 2, model_ports: false, preview: "", units: 1 });
   });
 
   it("holt fehlende Anschlüsse nach, wenn der Name schon stimmt", async () => {
@@ -162,7 +167,7 @@ describe("Modell am Gerät wechseln", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Größe und Anschlüsse" }));
     save();
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ model_id: 1, model_ports: true, cuts_seen: 0 });
+    expect(sent[0]).toMatchObject({ model_id: 1, model_ports: true, preview: "abc" });
   });
 
   it("fragt nichts, wenn alles passt, und behält einen unbekannten Namen", async () => {
@@ -181,5 +186,22 @@ describe("Modell am Gerät wechseln", () => {
     save();
     expect(await screen.findAllByText(/Lösch sie zuerst/)).not.toHaveLength(0);
     expect(sent).toHaveLength(0);
+  });
+
+  it("nimmt mit „Kein Modell“ den Namen weg", async () => {
+    const sent = open("Switch 24", { 1: same });
+    fireEvent.click(screen.getByRole("radio", { name: "Kein Modell" }));
+    save();
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ model: "", model_id: null, model_ports: false });
+  });
+
+  it("sagt ohne Recht „Netz“, was nicht zu sehen ist, und nennt Gründe gegen die Art", async () => {
+    open("Switch 24", { 1: same, 2: { ...other, kind_problem: "Erst Kassetten heraus." } }, false);
+    fireEvent.click(screen.getByRole("radio", { name: /Switch 48/ }));
+    expect(await screen.findByText(/nur mit dem Recht „Netz“/)).toBeInTheDocument();
+    expect(screen.getByText("Erst Kassetten heraus.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/^Höhe in/), { target: { value: "3" } });
+    expect(screen.getByText(/danach 3 HE/)).toBeInTheDocument();
   });
 });
