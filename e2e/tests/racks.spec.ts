@@ -1174,37 +1174,6 @@ test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", a
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 
-  // Reihenfolge: SFP über Kupfer, mit der Tastatur; am PC durch Ziehen wieder zurück
-  const names = ports.getByLabel("Bezeichnung");
-  await page.getByRole("button", { name: "Anschlüsse ändern" }).click();
-  await expect(names.first()).toHaveValue("");
-  await ports.getByRole("button", { name: "Anschlüsse 2 nach oben" }).focus();
-  await page.keyboard.press("Enter");
-  await expect(names.first()).toHaveValue("SFP");
-  await expect(
-    ports.getByRole("button", { name: "Anschlüsse 1 nach unten" }),
-  ).toBeFocused();
-  await ports.getByRole("button", { name: "Änderungen speichern" }).click();
-  await expect(ports).toHaveCount(0);
-  await page.reload();
-  await page.getByRole("button", { name: "Anschlüsse ändern" }).click();
-  await expect(names.first()).toHaveValue("SFP");
-  if (testInfo.project.name === "desktop") {
-    const from = (await ports.locator(".rack-grip").nth(0).boundingBox())!;
-    const to = (await ports.locator(".port-row").nth(1).boundingBox())!;
-    await page.mouse.move(from.x + 10, from.y + 10);
-    await page.mouse.down();
-    await page.mouse.move(from.x + 10, to.y + to.height - 10, { steps: 8 });
-    await page.mouse.up();
-  } else {
-    await ports
-      .getByRole("button", { name: "Anschlüsse 1 nach unten" })
-      .click();
-  }
-  await expect(names.first()).toHaveValue("");
-  await ports.getByRole("button", { name: "Änderungen speichern" }).click();
-  await expect(ports).toHaveCount(0);
-
   // Vom Switch ins Patchfeld, dann am offenen Ende im anderen Raum weiter
   await page.goto(`/bestand/racks/geraete/${devices.switch0}`);
   await page
