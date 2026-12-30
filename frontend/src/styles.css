@@ -34399,6 +34399,7 @@ tr[data-art="uebergeordnet"] > th {
 }
 
 .device-photo-stage .photo-spot:not([data-aus]):hover,
+.device-photo-stage .photo-spot[data-gezeigt],
 .device-photo-stage .photo-spot[data-gewaehlt] {
   z-index: 1;
   outline: 3px solid #0b57d0;
@@ -34420,49 +34421,6 @@ tr[data-art="uebergeordnet"] > th {
   padding: 0;
 }
 
-.model-photo-status {
-  margin: var(--abstand-1) 0 0;
-}
-
-.model-photo-status:empty {
-  margin: 0;
-}
-
-/* Untereinander: Zuschneiden und Anschlüsse brauchen die ganze Breite */
-.model-photo-list {
-  display: grid;
-  gap: var(--abstand-5);
-  margin-top: var(--abstand-3);
-}
-
-.model-photo {
-  display: grid;
-  gap: var(--abstand-2);
-  min-width: 0;
-}
-
-.model-photo > * {
-  min-width: 0;
-  margin-block: 0;
-}
-
-.photo-front {
-  display: block;
-  max-width: 100%;
-  max-height: 480px;
-  border-radius: 4px;
-}
-
-.photo-corners > .photo-front {
-  width: 100%;
-}
-
-.photo-done {
-  display: flex;
-  align-items: center;
-  gap: var(--abstand-1);
-}
-
 .photo-stage {
   position: relative;
   width: fit-content;
@@ -34471,18 +34429,11 @@ tr[data-art="uebergeordnet"] > th {
   line-height: 0;
 }
 
-.photo-stage > canvas:first-child,
-.photo-stage > img {
+.photo-stage > canvas:first-child {
   display: block;
   max-width: 100%;
   height: auto;
   border-radius: 4px;
-}
-
-/* Hochkant fotografierte Leisten bleiben ganz sichtbar */
-.photo-stage > img {
-  max-height: 480px;
-  user-select: none;
 }
 
 .photo-stage svg {
@@ -34569,8 +34520,7 @@ tr[data-art="uebergeordnet"] > th {
 }
 
 .photo-port,
-.photo-port-frame,
-.photo-port-picked {
+.photo-port-frame {
   position: absolute;
   box-sizing: border-box;
   border-radius: 2px;
@@ -34601,12 +34551,6 @@ tr[data-art="uebergeordnet"] > th {
   box-shadow: 0 0 0 2px #fff;
 }
 
-.photo-port-picked {
-  z-index: 1;
-  outline: 3px solid #0b57d0;
-  box-shadow: 0 0 0 5px #fff;
-}
-
 [data-color="0"] {
   --gruppe: #4da3ff;
 }
@@ -34623,59 +34567,518 @@ tr[data-art="uebergeordnet"] > th {
   --gruppe: #e58cff;
 }
 
-.photo-groups {
-  display: grid;
-  gap: var(--abstand-3);
-  margin: var(--abstand-3) 0;
-  padding: 0;
-  list-style: none;
-}
-
-.photo-groups > li,
-.photo-port-edit {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--abstand-2) var(--abstand-3);
-  padding: var(--abstand-3);
-  border: 1px solid var(--farbe-rand);
-  border-radius: 8px;
-}
-
-.photo-port-edit {
-  margin: var(--abstand-3) 0;
-}
-
-.photo-groups .field,
-.photo-port-edit .field {
-  flex: 1 1 150px;
-  min-width: 0;
-  margin: 0;
-}
-
-.photo-group-head,
-.photo-group-note,
-.photo-port-edit > .field-hint {
-  flex-basis: 100%;
-  margin: 0;
-}
-
-.photo-group-head {
-  display: flex;
-  align-items: center;
-  gap: var(--abstand-2);
-}
-
-.photo-group-note {
-  font-weight: 600;
-}
-
 .photo-group-color {
   flex: none;
   width: 16px;
   height: 16px;
   border-radius: 4px;
   background: var(--gruppe);
+}
+
+/* Je Seite eine Karte im Fenster „Modell“ */
+.model-photo-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: var(--abstand-4);
+  margin-top: var(--abstand-3);
+}
+
+.model-photo-list > .model-photo {
+  display: grid;
+  align-content: start;
+  gap: var(--abstand-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--abstand-4);
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+}
+
+.model-photo > * {
+  min-width: 0;
+  margin-block: 0;
+}
+
+.photo-front {
+  display: block;
+  max-width: 100%;
+  max-height: 480px;
+  border-radius: 4px;
+}
+
+.photo-corners > .photo-front {
+  width: 100%;
+}
+
+.model-photo > .photo-front {
+  max-height: 150px;
+}
+
+.model-photo-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--abstand-2);
+  min-height: 72px;
+  border: 1px dashed var(--farbe-rand-kontrast);
+  border-radius: 8px;
+  color: var(--farbe-text-leise);
+}
+
+.model-photo-ports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1) var(--abstand-4);
+  padding: 0;
+  list-style: none;
+}
+
+.model-photo-ports li {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+/* Anschlüsse mit Zeichnung und Namen (modules/racks/PortForms.tsx) */
+.port-drawing {
+  flex: none;
+  width: 48px;
+  height: 34px;
+}
+
+.model-photo-ports .port-drawing {
+  width: 28px;
+  height: 20px;
+}
+
+.port-forms {
+  display: grid;
+  gap: var(--abstand-4);
+}
+
+.port-forms-title {
+  margin: 0 0 var(--abstand-2);
+}
+
+.port-forms-title span {
+  color: var(--farbe-text-leise);
+}
+
+.port-forms-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: var(--abstand-2);
+}
+
+.port-form {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+  min-height: 56px;
+  padding: var(--abstand-2) var(--abstand-3);
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 8px;
+  background: var(--farbe-flaeche);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.port-form:hover {
+  background: var(--farbe-hover);
+}
+
+.port-form[aria-pressed="true"] {
+  border-color: var(--farbe-primaer);
+  box-shadow: inset 0 0 0 1px var(--farbe-primaer);
+  background: var(--farbe-auswahl);
+}
+
+.port-form small {
+  display: block;
+  color: var(--farbe-text-leise);
+}
+
+.port-form[aria-pressed="true"] small {
+  color: var(--farbe-auswahl-text);
+}
+
+.plug-field {
+  grid-column: span 2;
+  min-width: 0;
+}
+
+.plug-field[data-open] {
+  grid-column: 1 / -1;
+}
+
+.plug-button {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 340px;
+  min-height: 44px;
+  padding: var(--abstand-1) var(--abstand-3);
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 8px;
+  background: var(--farbe-flaeche);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plug-button .port-drawing {
+  width: 34px;
+  height: 24px;
+}
+
+.plug-button small {
+  color: var(--farbe-text-leise);
+}
+
+.plug-choice {
+  display: grid;
+  justify-items: start;
+  gap: var(--abstand-3);
+  margin-top: var(--abstand-2);
+  padding: var(--abstand-3);
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+}
+
+.plug-choice > .port-forms {
+  width: 100%;
+}
+
+/* Fotofenster (modules/racks/photo/PhotoWindow.tsx) */
+.photo-window {
+  height: min(860px, calc(100dvh - 48px));
+}
+
+.photo-window .form-dialog-head {
+  align-items: center;
+}
+
+.photo-window h2 small {
+  font-size: 1rem;
+  font-weight: 400;
+  color: var(--farbe-text-leise);
+}
+
+.photo-window h3 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.photo-window .form-dialog-body > *,
+.photo-window .form-dialog-body p {
+  margin-block: 0;
+}
+
+.photo-window .form-dialog-body .port-forms-title,
+.photo-window .photo-corners > .form-label {
+  margin-bottom: var(--abstand-2);
+}
+
+.photo-window .form-dialog-body .hint-box,
+.photo-window .form-dialog-body h3 + .form-hint {
+  margin-top: var(--abstand-2);
+}
+
+.photo-steps {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  gap: var(--abstand-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.photo-steps button {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-height: 44px;
+  padding: 0 var(--abstand-4) 0 var(--abstand-2);
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: var(--farbe-text-mittel);
+  font: inherit;
+  cursor: pointer;
+}
+
+.photo-steps button:disabled {
+  cursor: default;
+}
+
+.photo-steps button[aria-current] {
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+  font-weight: 600;
+}
+
+.photo-step-number {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font-size: 0.875rem;
+}
+
+.photo-outcome {
+  flex: 1 1 260px;
+  font-size: 0.875rem;
+}
+
+.photo-current {
+  display: grid;
+  gap: var(--abstand-2);
+  margin: 0;
+}
+
+.photo-picture {
+  display: block;
+  width: 100%;
+  border-radius: 4px;
+}
+
+.photo-picture[data-upright] {
+  width: auto;
+  max-width: 100%;
+  max-height: 60vh;
+}
+
+.photo-ports,
+.photo-cards,
+.photo-card-body,
+.photo-palette {
+  display: grid;
+  gap: var(--abstand-4);
+}
+
+.photo-ports > *,
+.photo-card-body > * {
+  min-width: 0;
+  margin-block: 0;
+}
+
+.photo-ports-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2) var(--abstand-4);
+}
+
+/* Das Bild bleibt beim Blättern in den Karten stehen */
+.photo-ports-stage {
+  width: 100%;
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  background: var(--farbe-flaeche);
+  user-select: none;
+}
+
+.photo-ports-stage:has([data-upright]) {
+  width: fit-content;
+}
+
+.photo-ports-stage[data-setting] {
+  outline: 3px solid var(--farbe-primaer);
+  outline-offset: -1px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.photo-port[data-faint] {
+  opacity: 0.4;
+}
+
+.photo-port[data-picked] {
+  z-index: 1;
+  outline: 3px solid #0b57d0;
+  box-shadow: 0 0 0 5px #fff;
+}
+
+.photo-setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-3) var(--abstand-4);
+  padding: var(--abstand-3) var(--abstand-4);
+  border-radius: 8px;
+  background: var(--farbe-info-flaeche);
+  color: var(--farbe-info-text);
+}
+
+.photo-setting > p {
+  flex: 1 1 260px;
+}
+
+.photo-setting > .actions {
+  margin: 0;
+}
+
+.photo-cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--abstand-3);
+  padding: 0;
+  list-style: none;
+}
+
+.photo-cards > li,
+.photo-palette {
+  min-width: 0;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+}
+
+.photo-cards > li[data-open] {
+  grid-column: 1 / -1;
+}
+
+.photo-cards > li[data-check] {
+  border-color: var(--farbe-warn-rand-stark);
+}
+
+.photo-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 60px;
+  padding: var(--abstand-2) var(--abstand-3);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.photo-card-head:hover {
+  background: var(--farbe-hover);
+}
+
+.photo-card-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.photo-card-name small {
+  display: block;
+  color: var(--farbe-text-leise);
+}
+
+[data-check] > .photo-card-head small {
+  font-weight: 600;
+  color: var(--farbe-warn-text);
+}
+
+.photo-card-head[aria-expanded="true"] > svg:last-child {
+  transform: rotate(180deg);
+}
+
+.photo-card-body {
+  padding: var(--abstand-1) var(--abstand-3) var(--abstand-3);
+}
+
+.photo-card-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: var(--abstand-3) var(--abstand-5);
+}
+
+.photo-card-fields > .field {
+  flex: 0 1 260px;
+  min-width: 0;
+  margin: 0;
+}
+
+.photo-card-fields > .button {
+  margin-top: 26px;
+}
+
+.photo-count > span:last-child {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  margin-top: var(--abstand-1);
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 8px;
+}
+
+.photo-count output {
+  min-width: 36px;
+  text-align: center;
+  font-weight: 600;
+}
+
+.photo-count button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.photo-count button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.photo-palette {
+  padding: var(--abstand-4);
+}
+
+@media (max-width: 760px) {
+  .photo-window {
+    height: 100dvh;
+  }
+
+  .photo-window .form-dialog-head {
+    flex-wrap: wrap;
+    gap: var(--abstand-1);
+  }
+
+  .photo-window .form-dialog-head h2 {
+    flex: 1;
+  }
+
+  .photo-steps {
+    flex-basis: 100%;
+    order: 1;
+    justify-content: flex-start;
+  }
+
+  .photo-steps button {
+    padding-right: var(--abstand-3);
+  }
+
+  .photo-outcome {
+    flex-basis: 100%;
+  }
+
+  .photo-card-fields > .button {
+    margin-top: 0;
+  }
 }
 
 /* Ziehen: freie Plätze leuchten auf, das Ziel ist eine feste Fläche mit Text */
@@ -35512,6 +35915,12 @@ a.vlan-tag .vlan-number:last-child {
 
 button.port-tile {
   cursor: pointer;
+}
+
+/* Die Maus zeigt auf diesen Anschluss oben auf dem Foto */
+.port-tile[data-gezeigt]:not([aria-pressed="true"]) {
+  outline: 3px solid var(--farbe-text);
+  outline-offset: 1px;
 }
 
 button.port-tile:hover {

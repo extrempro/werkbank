@@ -1441,6 +1441,9 @@ def _port_kind(kind: str, text: str) -> str:
         lower,
     ):
         return ""
+    # „Juniper VCP“ (Virtual Chassis Port) ist dasselbe unter anderem Namen
+    if "stack" in lower or "vcp" in lower:
+        return "Stacking"
     if re.search(r"base-t|base-c[xr]|xdsl", lower) or lower in ("", "other", "andere", "sonstige"):
         return "Kupfer"
     return "LWL"

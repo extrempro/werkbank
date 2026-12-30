@@ -42,7 +42,7 @@ import { placeText } from "./DevicesPage";
 import { vlans as vlanCount } from "../network/VlanForms";
 import { columnsOf } from "./layout";
 import { SIDE_NAMES } from "./ModelPhotos";
-import { PhotoPanel } from "./PhotoPanel";
+import { missingOf, PhotoPanel } from "./PhotoPanel";
 import { PortBubble, type PortSource } from "./PortBubble";
 import { Hints } from "./parts";
 import { DeviationPanel, PortNet, TileNet, VlanLegend } from "./PortNet";
@@ -56,6 +56,35 @@ import { WayPanel } from "./WayPanel";
 import { poeSummary, poeText } from "./poe";
 
 const FLOW_NAMES = { eingang: "Eingang", ausgang: "Ausgang" };
+
+/** „LWL (A)“, „Strom (Netzteil, C14, Eingang)“ */
+function titleOf(group: PortGroup) {
+  const flow = group.flow && FLOW_NAMES[group.flow];
+  const extra = [
+    group.prefix,
+    group.plug !== group.prefix && group.plug,
+    flow !== group.prefix && flow,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return `${group.kind_text}${extra ? ` (${extra})` : ""}`;
+}
+
+/** Sagt, was auf dem Foto fehlt und warum, statt es stillschweigend wegzulassen */
+function MissingOnPhoto({ photo, groups }: { photo: Photo; groups: readonly PortGroup[] }) {
+  const missing = missingOf(photo, groups);
+  if (missing.length === 0) {
+    return null;
+  }
+  return (
+    <p className="small">
+      Nicht auf dem Foto markiert: {missing.map(titleOf).join(", ")}.{" "}
+      {photo.unused
+        ? "Am Modell heißen sie anders, oder Anzahl oder Art sind anders."
+        : "Sie sind am Modell nicht eingezeichnet."}
+    </p>
+  );
+}
 
 /** Anschlüsse einer Seite als Kacheln; ein Klick öffnet die Blase daneben. Was steckt oder beschriftet ist,
  *  steht zusätzlich als Text darunter. */
@@ -93,6 +122,10 @@ function PortPanel({
   onPort: (port: Port, from: PortSource) => void;
 }) {
   const phone = useMediaQuery(PHONE_QUERY);
+  // Worauf die Maus zeigt, geht vor dem Fokus: Der bleibt nach einem Klick auf der Kachel stehen
+  const [hovered, setHovered] = useState<number | null>(null);
+  const [focused, setFocused] = useState<number | null>(null);
+  const pointed = photo && !phone ? (hovered ?? focused) : null;
   if (groups.length === 0 && !photo) {
     return null;
   }
@@ -108,19 +141,14 @@ function PortPanel({
           selected={selected}
           highlight={highlight}
           picks={picks}
+          pointed={pointed}
+          onPoint={setHovered}
           onPort={(port) => onPort(port, "bild")}
         />
       )}
+      {photo && !phone && <MissingOnPhoto photo={photo} groups={groups} />}
       {groups.map((group) => {
-        const flow = group.flow && FLOW_NAMES[group.flow];
-        const extra = [
-          group.prefix,
-          group.plug !== group.prefix && group.plug,
-          flow !== group.prefix && flow,
-        ]
-          .filter(Boolean)
-          .join(", ");
-        const title = `${group.kind_text}${extra ? ` (${extra})` : ""}`;
+        const title = titleOf(group);
         const power = poeSummary(group.ports);
         const named = group.ports.filter(
           (port) => port.label || port.connected || port.access_point,
@@ -170,6 +198,7 @@ function PortPanel({
                         data-belegt={port.connected ? true : undefined}
                         data-beschriftet={port.label || port.access_point ? true : undefined}
                         data-abweichung={off ? true : undefined}
+                        data-gezeigt={port.id === pointed || undefined}
                         data-vlan={
                           !strom && highlight !== null && carries(port, highlight)
                             ? true
@@ -179,6 +208,10 @@ function PortPanel({
                         aria-pressed={picks ? picks.has(port.id) : port.id === selected}
                         disabled={picks !== null && strom}
                         title={hover.filter(Boolean).join(", ")}
+                        onMouseEnter={() => setHovered(port.id)}
+                        onMouseLeave={() => setHovered(null)}
+                        onFocus={() => setFocused(port.id)}
+                        onBlur={() => setFocused(null)}
                         onClick={() => onPort(port, "kachel")}
                       >
                         <span className="port-tile-number">

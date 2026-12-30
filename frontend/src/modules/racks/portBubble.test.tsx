@@ -359,6 +359,42 @@ describe("Anschlüsse auf dem Foto", () => {
     window.history.replaceState(null, "", "/");
   });
 
+  it("hebt denselben Anschluss oben und unten hervor, mit der Maus und mit der Tastatur", async () => {
+    serve({ "GET /api/racks/geraete/7": withPhoto });
+    render(<DevicePage id={7} />);
+    const second = await tile(2);
+    fireEvent.mouseEnter(second);
+    expect(spot(102)).toHaveAttribute("data-gezeigt");
+    fireEvent.mouseLeave(second);
+    expect(spot(102)).not.toHaveAttribute("data-gezeigt");
+    fireEvent.mouseEnter(spot(103));
+    expect(await tile(3)).toHaveAttribute("data-gezeigt");
+    fireEvent.mouseLeave(spot(103));
+    act(() => second.focus());
+    expect(spot(102)).toHaveAttribute("data-gezeigt");
+    act(() => second.blur());
+    expect(document.querySelector("[data-gezeigt]")).toBeNull();
+  });
+
+  it("sagt, welche Anschlüsse auf dem Foto fehlen und warum", async () => {
+    const show = async (photo: object) => {
+      const vorn = { ...withPhoto.photos.vorn, ...photo };
+      serve({ "GET /api/racks/geraete/7": { ...withPhoto, photos: { vorn, hinten: null } } });
+      const view = render(<DevicePage id={7} />);
+      await tile(1);
+      const text = screen.queryByText(/^Nicht auf dem Foto markiert/)?.textContent;
+      view.unmount();
+      return text;
+    };
+    expect(await show({ layout: layout.slice(1), unused: true })).toMatch(
+      /Kupfer.* Am Modell heißen sie anders/,
+    );
+    expect(await show({ layout: layout.slice(1), unused: false })).toMatch(/nicht eingezeichnet/);
+    // Vollständig, oder das Foto ist nur ein Bild
+    expect(await show({ layout: layout.slice(0, 1), unused: false })).toBeUndefined();
+    expect(await show({ layout: [], unused: false })).toBeUndefined();
+  });
+
   it("wählt bei „Mehrere wählen“ auch auf dem Foto, am Handy nur über die Kacheln", async () => {
     serve({ "GET /api/racks/geraete/7": withPhoto });
     const view = render(<DevicePage id={7} />);

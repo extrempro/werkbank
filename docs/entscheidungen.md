@@ -4,6 +4,8 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 30.12.2026 | Stromanschlüsse auf Fotos sucht die Werkbank nur auf Rückseiten und nur Kaltgeräte-Eingänge (C14); die Art von Netzwerkanschlüssen ist hinten immer zu bestätigen | Probe an rund 145 Rückseiten: kein Fund zu viel; an Vorderseiten gab es Fehlfunde. Kupfer, LWL und Stacking sehen hinten zu ähnlich aus, eine falsch eingetragene Art fiele erst beim Verkabeln auf |
+| 30.12.2026 | Heißen Anschlüsse am Gerät anders als am Modell, ordnet die Werkbank sie auf dem Foto nicht nach Anzahl zu; Ausnahme ist nur ein Block, der sichtbar aus Steckmodulen besteht (`at_device`) | Ein Rahmen am falschen Anschluss führt zum falschen Kabel. Fehlendes nennt ein Satz unter dem Foto |
 | 30.12.2026 | Eine Kassette ist das Patchkabel selbst, kein Halt im Weg: Der Kassettenrahmen hat keine Anschlüsse, die Kassette verweist auf höchstens ein Kabel (0.438) | Als Patchfeld angelegt entstünden je Strecke zwei Kabel mit zwei Nummern, obwohl nur eins im Rack steckt |
 | 30.12.2026 | Bei Kabeln aus einer Kassette gehört die Nummer zur Kassette und bleibt nach dem Trennen, anders als bei losen Kabeln (0.438) | Das Etikett klebt auf der Kassette, und sie wird immer wieder benutzt. Erst eine neue Kassette am selben Platz bekommt eine neue Nummer |
 | 30.12.2026 | Reicht eine Kassette nicht, warnt die Oberfläche nur (0.438) | Die Werkbank kennt nur Höheneinheiten, nicht den echten Weg. Wer davorsteht, weiß es besser |
