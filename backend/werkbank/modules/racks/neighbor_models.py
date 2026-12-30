@@ -139,3 +139,23 @@ class RackTunnelPeer(Base):
     )
     by: Mapped[str] = mapped_column(String(200), default="", server_default="")
     by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class RackTunnelWay(Base):
+    """Worüber ein IPsec-Tunnel läuft, wenn die Adressen es falsch oder gar nicht sagen. Gilt für
+    beide Enden; das jüngere geht vor."""
+
+    __tablename__ = "rack_tunnel_ways"
+    __table_args__ = (
+        UniqueConstraint("fortigate_id", "tunnel", name="uq_rack_tunnel_ways_tunnel"),
+        CheckConstraint("way IN ('internet', 'eigen')", name="known_way"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fortigate_id: Mapped[int] = mapped_column(ForeignKey("mon_fg_devices.id", ondelete="CASCADE"))
+    tunnel: Mapped[str] = mapped_column(String(TUNNEL_NAME))
+    # internet; eigen: eigene Leitung, z. B. eine Standleitung
+    way: Mapped[str] = mapped_column(String(10))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

@@ -1,16 +1,30 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { Field } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { PersonName } from "../../components/PersonName";
 import { setLeaveGuard } from "../../router";
-import { anchorOf, fetchTunnels, savePeer, type Net, type TunnelRow } from "./topology";
+import {
+  anchorOf,
+  fetchTunnels,
+  savePeer,
+  saveWay,
+  wayName,
+  type Net,
+  type TunnelRow,
+  type TunnelWay,
+} from "./topology";
 
 const keyOf = (row: TunnelRow) => `${row.gate_id}-${row.name}`;
 const NOT_OURS = "fremd";
 
 const chosenIn = (row: TunnelRow) =>
   row.state === "fremd" ? NOT_OURS : row.state === "zugeordnet" ? String(row.peer_id) : "";
+
+const setWayIn = (row: TunnelRow): TunnelWay => (row.way_by ? row.way : "");
+const WAYS = { internet: "Internet", eigen: "Eigene Leitung" };
+/** Eine Leitung im Plan hat ein Tunnel nur, wenn seine Gegenseite dort steht */
+const isDrawn = (row: TunnelRow) => row.state === "erkannt" || row.state === "zugeordnet";
 
 /** Was die Firewall als Gegenseite eingetragen hat */
 const remoteText = (row: TunnelRow) =>
@@ -32,6 +46,54 @@ function Known({ row }: { row: TunnelRow }) {
   return <p className="small">{text}</p>;
 }
 
+/** Worüber der Tunnel läuft: nach den Adressen oder von Hand */
+function WayField({
+  row,
+  title,
+  value,
+  onChange,
+}: {
+  row: TunnelRow;
+  title: string;
+  value: TunnelWay;
+  onChange: (way: TunnelWay) => void;
+}) {
+  const seen = row.seen_way === "" ? "nicht zu erkennen" : WAYS[row.seen_way];
+  return (
+    <Field
+      label={`${title}: läuft über`}
+      wide
+      hint={
+        <>
+          {/* Der Alias gehört zur Schnittstelle und hilft beim Wiedererkennen */}
+          {[remoteText(row), row.way_name].filter(Boolean).join(", ")}
+          {row.way_at && (
+            <>
+              {" · "}
+              <PersonName oid={row.way_by_oid} name={row.way_by} />, {formatDateTime(row.way_at)}
+            </>
+          )}
+        </>
+      }
+    >
+      {(control) => (
+        <select
+          {...control}
+          value={value}
+          onChange={(event) => onChange(event.target.value as TunnelWay)}
+        >
+          <option value="">Automatisch: {seen}</option>
+          {Object.entries(WAYS).map(([way, name]) => (
+            <option key={way} value={way}>
+              {name}
+            </option>
+          ))}
+        </select>
+      )}
+    </Field>
+  );
+}
+
 /** VPN-Tunnel der Firewalls: wohin sie führen, und die Gegenseite, wo die Werkbank sie nicht kennt */
 export function TunnelsDialog({
   net,
@@ -47,6 +109,7 @@ export function TunnelsDialog({
 }) {
   const [rows, setRows] = useState<TunnelRow[] | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [ways, setWays] = useState<Record<string, TunnelWay>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -69,7 +132,9 @@ export function TunnelsDialog({
     .filter((row) => gate === null || row.unit_id === gate)
     .sort((a, b) => Number(b.state === "offen") - Number(a.state === "offen"));
   const changed = shown.filter((row) => (draft[keyOf(row)] ?? chosenIn(row)) !== chosenIn(row));
-  const editable = shown.some((row) => row.can_edit && !["erkannt", "fehlt"].includes(row.state));
+  const rerouted = shown.filter((row) => (ways[keyOf(row)] ?? setWayIn(row)) !== setWayIn(row));
+  const editable = shown.some((row) => row.can_edit && row.state !== "fehlt");
+  const touched = changed.length + rerouted.length > 0;
 
   const save = async () => {
     setBusy(true);
@@ -77,6 +142,9 @@ export function TunnelsDialog({
     try {
       for (const row of changed) {
         await savePeer(row, draft[keyOf(row)] ?? "");
+      }
+      for (const row of rerouted) {
+        await saveWay(row, ways[keyOf(row)] ?? "");
       }
     } catch (problem) {
       // Was schon gespeichert ist, steht danach richtig da
@@ -93,23 +161,19 @@ export function TunnelsDialog({
     <FormDialog
       title={unitId === null ? "VPN-Tunnel" : `VPN-Tunnel von ${nameOf(unitId)}`}
       sub="Aus der Konfiguration der FortiGates. Ob ein Tunnel gerade steht, siehst du hier nicht."
-      dirty={changed.length > 0}
+      dirty={touched}
       busy={busy}
       error={error}
       onClose={onClose}
       onSubmit={(event) => {
         event.preventDefault();
-        if (changed.length > 0 && !busy) {
+        if (touched && !busy) {
           void save();
         }
       }}
       actions={
         editable && (
-          <button
-            type="submit"
-            className="button button-primary"
-            disabled={busy || changed.length === 0}
-          >
+          <button type="submit" className="button button-primary" disabled={busy || !touched}>
             Speichern
           </button>
         )
@@ -120,14 +184,16 @@ export function TunnelsDialog({
       {shown.map((row) => {
         const title = unitId === null ? `${nameOf(row.unit_id)}, ${row.name}` : row.name;
         const fixed = row.state === "erkannt" || row.state === "fehlt" || !row.can_edit;
-        return fixed ? (
-          <section key={keyOf(row)} className="field field-wide" aria-label={title}>
+        const peer = fixed ? (
+          <section className="field field-wide" aria-label={title}>
             <strong className="field-label dns-wrap">{title}</strong>
             <Known row={row} />
+            {isDrawn(row) && !row.can_edit && wayName(row) && (
+              <p className="small">läuft über {wayName(row)}</p>
+            )}
           </section>
         ) : (
           <Field
-            key={keyOf(row)}
             label={title}
             wide
             hint={
@@ -166,6 +232,19 @@ export function TunnelsDialog({
               </select>
             )}
           </Field>
+        );
+        return (
+          <Fragment key={keyOf(row)}>
+            {peer}
+            {isDrawn(row) && row.can_edit && (
+              <WayField
+                row={row}
+                title={title}
+                value={ways[keyOf(row)] ?? setWayIn(row)}
+                onChange={(way) => setWays({ ...ways, [keyOf(row)]: way })}
+              />
+            )}
+          </Fragment>
         );
       })}
     </FormDialog>

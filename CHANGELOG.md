@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.434.0] – 2026-12-30
+
+### Neu
+
+- **Topologie, Netzplan:** Um jeden Standort liegt ein Rahmen mit dem Namen des Gebäudes (`housed` in `topologyLayout.ts`).
+- **Topologie, VPN-Tunnel:** Der Plan unterscheidet Tunnel über das Internet und über eine eigene Leitung. Zwei Wege zwischen denselben Firewalls sind zwei Linien, Karte, Liste und Excel nennen den Weg. Erkannt wird er an der Gegenadresse, von Hand lässt er sich festlegen (`rack_tunnel_ways`, Migration 0206, `PUT /api/racks/topologie/tunnel/weg`).
+
+### Geändert
+
+- **Topologie, Netzplan:** Abschnitte sind nur noch so breit und hoch, wie ihre eigenen Räume brauchen. Im Feld um einen Raum mit Core-Switch stehen die Verteiler nebeneinander, wo Platz ist.
+- **Topologie, VPN-Tunnel:** Wählt sich dieselbe Gegenstelle an zwei Schnittstellen ein, werden beide Tunnel erkannt.
+
 ## [0.433.0] – 2026-12-30
 
 ### Neu

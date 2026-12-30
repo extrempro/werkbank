@@ -149,7 +149,7 @@ describe("Netzplan in 3D", () => {
     const [a, b] = data.units.filter(({ kind }) => kind === "firewall").map(({ id }) => id);
     const space = spaceOf({
       ...data,
-      tunnels: [{ a: a!, b: b!, names_a: ["hq"], names_b: ["aussen"] }],
+      tunnels: [{ a: a!, b: b!, names_a: ["hq"], names_b: ["aussen"], way: "", way_name: "" }],
     });
     const [tunnel, ...more] = space.ways.filter((way) => way.tunnel);
     expect(more).toEqual([]);
@@ -175,7 +175,9 @@ describe("Netzplan in 3D", () => {
       const space = spaceOf({
         ...data,
         tunnels: gates.flatMap((a, index) =>
-          gates.slice(index + 1).map((b) => ({ a, b, names_a: ["a"], names_b: ["b"] })),
+          gates
+            .slice(index + 1)
+            .map((b) => ({ a, b, names_a: ["a"], names_b: ["b"], way: "", way_name: "" })),
         ),
       });
       const outside = space.ways.filter(({ gate, tunnel }) => gate ?? tunnel);

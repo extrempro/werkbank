@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.434.0",
+    date: "2026-12-30",
+    summary: "Der Netzplan zeigt Gebäude und beide VPN-Wege zu einem Standort.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Topologie, Netzplan: Jedes Gebäude hat jetzt einen Rahmen mit seinem Namen. Die Abschnitte liegen darin.",
+          "Abschnitte sind nur noch so groß, wie es ihre Geräte brauchen. Hast du Geräte von Hand verschoben, können sie dadurch versetzt stehen. Dann hilft „Anordnung ändern“ und „Automatisch anordnen“.",
+          "Führen zwei VPN-Tunnel auf verschiedenen Wegen zum selben Standort, siehst du zwei Linien: einmal über das Internet, einmal über die eigene Leitung. Karte und Liste nennen den Weg.",
+          "Hat die Werkbank den Weg falsch erkannt, änderst du ihn in der Karte der Firewall unter „VPN“ mit „Tunnel und Gegenseiten“.",
+        ],
+        images: [
+          {
+            file: "0.434.0-netzplan-vorher.webp",
+            alt: "Bisher: Abschnitte ohne Rahmen um das Gebäude und nur eine VPN-Linie je Standort",
+            label: "Vorher",
+          },
+          {
+            file: "0.434.0-netzplan-nachher.webp",
+            alt: "Neu: Ein Rahmen mit Namen um jedes Gebäude, knappere Abschnitte und zwei VPN-Linien je Standort",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.433.0",
     date: "2026-12-30",
     summary:
