@@ -45,7 +45,10 @@ const KINDS = [
   { value: "2", label: "Monitor" },
 ];
 
+let kindsLoaded = true;
+
 function List() {
+  const [ready, setReady] = useState(kindsLoaded);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("");
   const sortGroup = useSortGroup<"name" | "datum", "keine" | "ort">({
@@ -85,23 +88,29 @@ function List() {
               value: kind,
               standard: "",
               set: setKind,
-              text: (value) => KINDS.find((entry) => entry.value === value)?.label ?? null,
+              text: (value) =>
+                ready ? (KINDS.find((entry) => entry.value === value)?.label ?? null) : undefined,
             },
           ]}
         />
       }
       more={
-        <label>
-          Art
-          <select value={kind} onChange={(event) => setKind(event.target.value)}>
-            <option value="">Alle</option>
-            {KINDS.map((entry) => (
-              <option key={entry.value} value={entry.value}>
-                {entry.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <>
+          <button type="button" onClick={() => setReady(true)}>
+            Arten laden
+          </button>
+          <label>
+            Art
+            <select value={kind} onChange={(event) => setKind(event.target.value)}>
+              <option value="">Alle</option>
+              {KINDS.map((entry) => (
+                <option key={entry.value} value={entry.value}>
+                  {entry.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
       }
     />
   );
@@ -124,6 +133,7 @@ beforeEach(() => {
   stored = [];
   requests = [];
   refuse = null;
+  kindsLoaded = true;
   onMessage.mockReset();
   window.localStorage.clear();
   window.history.replaceState(null, "", "/liste");
@@ -181,7 +191,7 @@ describe("SavedFilters", () => {
 
   it("speichert unter einem Namen, mit bereinigter Suche", async () => {
     render(<List />);
-    fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: " Raum\u00a01 " } });
+    fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: " Raum\u00a01\u200b " } });
     await open();
     expect(screen.getByText("Du hast hier noch keine Filter gespeichert.")).toBeInTheDocument();
     pick(/Aktuellen Filter speichern/);
@@ -249,6 +259,56 @@ describe("SavedFilters", () => {
       kind: "alert",
       text: expect.stringContaining("Den Wert für Art gibt es hier nicht") as string,
     });
+  });
+
+  it("vergisst den gewählten Filter, sobald nichts mehr gefiltert ist", async () => {
+    stored = [{ id: 4, name: "Monitore", werte: { art: "2" } }];
+    render(<List />);
+    await open();
+    pick(/^Monitore/);
+    fireEvent.change(screen.getByLabelText("Art"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "neu" } });
+    expect(trigger()).toHaveAccessibleName("Gespeicherte Filter");
+  });
+
+  it("prüft Werte nach, sobald sie geladen sind, und schließt die Warnung beim nächsten Filter", async () => {
+    stored = [
+      { id: 5, name: "Weg", werte: { suche: "a", art: "99" } },
+      { id: 6, name: "Gut", werte: { art: "2" } },
+    ];
+    kindsLoaded = false;
+    render(<List />);
+    await open();
+    pick(/^Weg/);
+    expect(onMessage).not.toHaveBeenCalled();
+    pick(/Arten laden/);
+    expect(onMessage).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Art")).toHaveValue("");
+    expect(trigger()).toHaveAccessibleName("Weg geändert, Gespeicherte Filter");
+    await open();
+    pick(/^Gut/);
+    expect(onMessage).toHaveBeenLastCalledWith(null);
+  });
+
+  it("behält Neues, wenn eine ältere Antwort des Servers später kommt", async () => {
+    render(<List />);
+    fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "x" } });
+    await open();
+    fireEvent.click(trigger());
+    let answer: (value: Response) => void = () => undefined;
+    vi.mocked(fetch).mockImplementationOnce(
+      () => new Promise<Response>((resolve) => (answer = resolve)),
+    );
+    fireEvent.click(trigger());
+    pick(/Aktuellen Filter speichern/);
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Neu" } });
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(trigger()).toHaveAccessibleName("Neu, Gespeicherte Filter"));
+    await act(async () => {
+      answer(json({ filter: [] }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(trigger()).toHaveAccessibleName("Neu, Gespeicherte Filter");
   });
 
   it("sagt, wenn die Filter nicht geladen werden konnten", async () => {

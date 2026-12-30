@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { deleteJson, errorText, getJson, postJson, putJson } from "../api";
 import { setLeaveGuard } from "../router";
 import { useConfirm } from "./ConfirmDialog";
@@ -54,6 +54,16 @@ export const optionLabel =
 const SORT = "sortierung";
 const GROUP = "gruppe";
 
+/** Höchstlänge eines Werts, wie sie der Server annimmt */
+const VALUE_MAX = 200;
+
+/**
+ * Text, wie der Server ihn annimmt: ohne Umbrüche, geschützte Leerzeichen und unsichtbare Zeichen,
+ * wie sie beim Einfügen aus der Zwischenablage mitkommen.
+ */
+const cleanText = (text: string) =>
+  [...text.replace(/\s+/g, " ").replace(/\p{C}/gu, "").trim()].slice(0, VALUE_MAX).join("").trim();
+
 /** Antwort des Servers; Unlesbares fällt weg */
 function parseList(answer: unknown): SavedFilter[] {
   const entries = (answer as { filter?: unknown } | null)?.filter;
@@ -81,7 +91,7 @@ function NameDialog({
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const save = async () => {
-    const text = name.trim().replace(/\s+/g, " ");
+    const text = cleanText(name);
     if (!text) {
       setProblem("Gib dem Filter einen Namen.");
       return;
@@ -265,11 +275,17 @@ export function SavedFilters<S extends string, G extends string>({
   list: string;
   fields: readonly SavedField[];
   sortGroup: SortGroup<S, G>;
-  onMessage: (message: FeedbackMessage) => void;
+  /** Meldung der Seite; null schließt sie */
+  onMessage: (message: FeedbackMessage | null) => void;
 }) {
   const [list, setList] = useState<SavedFilter[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [chosen, setChosen] = useState<number | null>(null);
+  /** Angewendet, bevor alle Werte geprüft werden konnten */
+  const unchecked = useRef<SavedFilter | null>(null);
+  /** Zählt Änderungen an der Liste: Eine ältere Antwort des Servers gilt danach nicht mehr */
+  const changes = useRef(0);
+  const warned = useRef(false);
   const [dialog, setDialog] = useState<{ item: SavedFilter | null } | null>(null);
   const [ask, confirmDialog] = useConfirm();
 
@@ -280,10 +296,7 @@ export function SavedFilters<S extends string, G extends string>({
     [GROUP]: standard.group,
   };
   const current: Values = {
-    // Leerraum aus der Zwischenablage (geschützt, Umbruch) nimmt der Server nicht an
-    ...Object.fromEntries(
-      fields.map((field) => [field.key, field.value.replace(/\s+/g, " ").trim().slice(0, 200)]),
-    ),
+    ...Object.fromEntries(fields.map((field) => [field.key, cleanText(field.value)])),
     [SORT]: `${sortGroup.sort.key}-${sortGroup.sort.up ? "auf" : "ab"}`,
     [GROUP]: sortGroup.group,
   };
@@ -314,6 +327,10 @@ export function SavedFilters<S extends string, G extends string>({
 
   // Aktiv ist, was genau passt; sonst der zuletzt gewählte, solange noch etwas gefiltert ist
   const filtered = !same(current, standards);
+  if (!filtered && chosen !== null) {
+    // Filter aufgehoben: Was danach eingestellt wird, hat mit dem gewählten nichts mehr zu tun
+    setChosen(null);
+  }
   const candidates = filtered ? (list ?? []) : [];
   const exact =
     candidates.find((item) => item.id === chosen && same(item.werte, current)) ??
@@ -322,9 +339,13 @@ export function SavedFilters<S extends string, G extends string>({
   const changed = active !== undefined && exact === undefined;
 
   const done = (text: string) => onMessage({ kind: "status", text });
-  const load = () =>
+  const load = () => {
+    const before = changes.current;
     void getJson<unknown>(`${BASE}?liste=${listKey}`).then(
       (answer) => {
+        if (before !== changes.current) {
+          return;
+        }
         try {
           setList(parseList(answer));
           setFailed(null);
@@ -335,28 +356,59 @@ export function SavedFilters<S extends string, G extends string>({
       (error: unknown) =>
         setFailed(errorText(error, "Die gespeicherten Filter konnten nicht geladen werden.")),
     );
+  };
+  const change = (edit: (items: SavedFilter[]) => SavedFilter[]) => {
+    changes.current += 1;
+    setList((before) => edit(before ?? []));
+  };
   const replace = (next: SavedFilter) =>
-    setList((before) => (before ?? []).map((item) => (item.id === next.id ? next : item)));
+    change((items) => items.map((item) => (item.id === next.id ? next : item)));
 
-  const apply = (item: SavedFilter) => {
-    const gone: string[] = [];
-    for (const field of fields) {
+  /** Felder, deren gespeicherten Wert es nicht (oder: noch nicht geladen) gibt */
+  const fieldsWith = (item: SavedFilter, text: null | undefined) =>
+    fields.filter((field) => {
       const value = valueOf(item.werte, field.key);
-      const missing = value !== field.standard && field.text(value) === null;
-      if (missing) {
-        gone.push(field.label);
-      }
-      field.set(missing ? field.standard : value);
+      return value !== field.standard && field.text(value) === text;
+    });
+  const warn = (item: SavedFilter, gone: readonly SavedField[]) => {
+    warned.current = true;
+    onMessage({
+      kind: "alert",
+      text: `„${item.name}“ passt nicht mehr ganz: Den Wert für ${gone.map((field) => field.label).join(" und ")} gibt es hier nicht. Die Liste zeigt deshalb mehr als gedacht.`,
+    });
+  };
+  const apply = (item: SavedFilter) => {
+    const gone = fieldsWith(item, null);
+    for (const field of fields) {
+      field.set(gone.includes(field) ? field.standard : valueOf(item.werte, field.key));
     }
     sortGroup.choose(valueOf(item.werte, SORT), valueOf(item.werte, GROUP));
     setChosen(item.id);
+    unchecked.current = fieldsWith(item, undefined).length > 0 ? item : null;
     if (gone.length > 0) {
-      onMessage({
-        kind: "alert",
-        text: `„${item.name}“ passt nicht mehr ganz: Den Wert für ${gone.join(" und ")} gibt es hier nicht. Die Liste zeigt deshalb mehr als gedacht.`,
-      });
+      warn(item, gone);
+    } else if (warned.current) {
+      // Die Warnung galt dem Filter davor
+      warned.current = false;
+      onMessage(null);
     }
   };
+  // Vor dem Laden der Auswahl angewendet: nachholen, sobald sich die Werte prüfen lassen
+  useEffect(() => {
+    const item = unchecked.current;
+    if (!item || fieldsWith(item, undefined).length > 0) {
+      return;
+    }
+    unchecked.current = null;
+    // Inzwischen von Hand Geändertes bleibt
+    const gone = fieldsWith(item, null).filter(
+      (field) => field.value === valueOf(item.werte, field.key),
+    );
+    if (gone.length > 0) {
+      gone.forEach((field) => field.set(field.standard));
+      warn(item, gone);
+    }
+  });
 
   const save = async (item: SavedFilter | null, name: string): Promise<string | null> => {
     try {
@@ -366,7 +418,7 @@ export function SavedFilters<S extends string, G extends string>({
       } else {
         const body = { liste: listKey, name, werte: current };
         const created = await postJson<SavedFilter>(BASE, body, { quiet: true });
-        setList((before) => [...(before ?? []), created]);
+        change((items) => [...items, created]);
         setChosen(created.id);
         done(`„${name}“ ist gespeichert.`);
       }
@@ -414,7 +466,7 @@ export function SavedFilters<S extends string, G extends string>({
       () =>
         deleteJson<unknown>(`${BASE}/${item.id}`, { quiet: true }).then(
           () => {
-            setList((before) => (before ?? []).filter((entry) => entry.id !== item.id));
+            change((items) => items.filter((entry) => entry.id !== item.id));
             done(`„${item.name}“ ist gelöscht.`);
           },
           (error: unknown) => fail(error, "Der Filter konnte nicht gelöscht werden."),

@@ -382,6 +382,10 @@ export function InvoicesPage({
   const invoicers = [...new Map(entries.map((entry) => [entry.invoicer_id, entry.invoicer_name]))]
     .map(([id, name]) => ({ id, name }))
     .sort((left, right) => left.name.localeCompare(right.name, "de"));
+  // Aus einem gespeicherten Filter oder einem anderen Jahr: Die Auswahl zeigt auch dann, was gilt
+  const otherInvoicer = invoicers.some((entry) => String(entry.id) === invoicerFilter)
+    ? undefined
+    : data?.partners.find((entry) => String(entry.id) === invoicerFilter);
   const accountNumbers = [
     ...new Map(
       entries.flatMap((entry) =>
@@ -637,7 +641,7 @@ export function InvoicesPage({
                   standard: "",
                   set: setInvoicerFilter,
                   text: (value) =>
-                    invoicers.find((entry) => String(entry.id) === value)?.name ?? null,
+                    data.partners.find((entry) => String(entry.id) === value)?.name ?? null,
                 },
                 {
                   key: "konto",
@@ -645,7 +649,8 @@ export function InvoicesPage({
                   value: accountFilter,
                   standard: "",
                   set: setAccountFilter,
-                  text: (value) => accountNumbers.find(([number]) => number === value)?.[1] ?? null,
+                  text: (value) =>
+                    accountNumbers.find(([number]) => number === value)?.[1] ?? `Konto ${value}`,
                 },
               ]}
             />
@@ -659,6 +664,7 @@ export function InvoicesPage({
                   onChange={(event) => setInvoicerFilter(event.target.value)}
                 >
                   <option value="">alle</option>
+                  {otherInvoicer && <option value={otherInvoicer.id}>{otherInvoicer.name}</option>}
                   {invoicers.map((entry) => (
                     <option key={entry.id} value={entry.id}>
                       {entry.name}
@@ -673,6 +679,10 @@ export function InvoicesPage({
                   onChange={(event) => setAccountFilter(event.target.value)}
                 >
                   <option value="">alle</option>
+                  {accountFilter !== "" &&
+                    !accountNumbers.some(([number]) => number === accountFilter) && (
+                      <option value={accountFilter}>Konto {accountFilter}</option>
+                    )}
                   {accountNumbers.map(([number, text]) => (
                     <option key={number} value={number}>
                       {text}

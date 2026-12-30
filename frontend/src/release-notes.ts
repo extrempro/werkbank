@@ -48,7 +48,7 @@ export const RELEASES: readonly Release[] = [
         area: "Allgemein",
         entries: [
           "Neben den Filtern steht jetzt „Gespeicherte Filter“. Stell Suche und Filter ein, gib ihnen dort einen Namen und hol sie später mit einem Klick zurück, auch an einem anderen Gerät.",
-          "Gespeichert werden auch Sortierung und Gruppierung. Nur du siehst deine Filter, und von selbst stellt sich keiner ein: Beim Öffnen zeigt eine Liste weiter alles.",
+          "Gespeichert werden auch Sortierung und Gruppierung. Nur du siehst deine Filter, und von selbst stellt sich keiner ein. Sortierung und Gruppierung bleiben wie bisher so, wie du sie zuletzt hattest.",
           "Das geht bei Tickets, Hardware, Stellen, Arbeitsplätzen, Rechnungen und Netzen.",
         ],
         images: [

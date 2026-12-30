@@ -62,6 +62,7 @@ def test_names_are_unique_per_list(migrated_db: None) -> None:
     client = person("filter-b")
     first = add(client, "Größe").json()
     assert add(client, "GRÖSSE").status_code == 409
+    assert add(client, "Gro\u0308ße").status_code == 409
     assert add(client, "Größe", liste="tickets").status_code == 201
     other = add(client, "Andere").json()
     clash = client.put(f"{BASE}/{other['id']}", json={"name": "größe"}, headers=HEADERS)

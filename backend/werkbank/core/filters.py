@@ -5,11 +5,12 @@ Der Server deutet die Werte nicht. Die Liste prüft sie beim Anwenden selbst
 Rechteprüfung: Ein gespeicherter Filter gibt nichts frei.
 """
 
+import unicodedata
 import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -33,6 +34,8 @@ Name = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=60),
     AfterValidator(_printable),
+    # Gleich aussehende Namen (ö als ein oder zwei Zeichen) sollen auch als gleich gelten
+    BeforeValidator(lambda name: unicodedata.normalize("NFC", name) if type(name) is str else name),
 ]
 FieldKey = Annotated[str, StringConstraints(max_length=20, pattern=r"^[a-z]+$")]
 FieldValue = Annotated[str, StringConstraints(max_length=200), AfterValidator(_printable)]
