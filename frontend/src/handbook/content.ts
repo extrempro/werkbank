@@ -4682,7 +4682,8 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Core-Switches und Firewalls stehen in der Mitte ihres Standorts, zusammen mit allen anderen Geräten ihres Raums in einem Kasten. Er liegt meist im Feld seines Abschnitts, sonst steht der Abschnitt unter dem Namen des Raums. Die übrigen Switches stehen nach Abschnitt und Raum darum herum. An Standorten ohne Core-Switch stehen die Firewalls oben in ihrem Raum. Den Raum nimmt der Plan vom Rack: Steht „Ohne Raum“ da, setz das Gerät in ein Rack.",
-                  "Klick auf ein Gerät: Sein Weg zur Firewall ist hervorgehoben, was bei einem Ausfall ohne Netz ist, wird rot. Die Karte nennt Anschlüsse, Ort und Modell.",
+                  "Klick auf ein Gerät: Sein Weg zur Firewall ist hervorgehoben, was bei einem Ausfall ohne Netz ist, wird rot. In der Karte stehen oben Name, Raum und IP-Adresse, darunter die Reiter: „Überblick“ zeigt, was ohne das Gerät kein Netz hat und woran es hängt, „Leitungen“ alle Verbindungen nach Raum, „VPN“ die Tunnel einer Firewall, „Gerät“ Modell, Platz und belegte Anschlüsse.",
+                  "Klick in der Karte auf ein anderes Gerät springt dorthin. Der Reiter bleibt dabei stehen.",
                   "„Gerät oder Raum suchen“ springt zum Gerät. Mit „VLAN“ siehst du nur, wo ein VLAN ankommt; dafür brauchst du das Recht „Netz“.",
                   "Zoomen: Plan anklicken und das Mausrad nutzen, am Handy zwei Finger, oder „+“ und „−“. „Alles zeigen“ holt den ganzen Plan zurück, „Vollbild“ macht ihn groß.",
                   "Leitungen: Sie laufen mit Abstand nebeneinander. Was am selben Core-Switch hängt, läuft gebündelt. Zeig mit der Maus auf eine Leitung: Sie wird kräftig, die übrigen treten zurück, und beide Enden werden genannt.",
@@ -4701,7 +4702,7 @@ export const AREAS: readonly Area[] = [
                   "Stehen beide im selben Raum, sind sie im Plan ein Gerät. In den Racks bleiben es zwei.",
                   "Stehen sie in verschiedenen Räumen oder gehören sie zu verschiedenen Bereichen, siehst du beide, verbunden mit einer doppelten Linie „HA“. Die Linie ist kein Kabel.",
                   "Der gefüllte Punkt oder „aktiv“ zeigt, welche beim letzten Abruf gearbeitet hat. Dafür brauchst du das Recht, die FortiGates anzusehen.",
-                  "Die Karte sagt, was passiert, wenn nur eine ausfällt und wenn beide ausfallen. Geräte, die nur an einer hängen, nennt sie mit Namen: Dort fehlt eine zweite Leitung.",
+                  "Die Karte zeigt getrennt, was passiert, wenn nur eine ausfällt und wenn beide ausfallen. Geräte, die nur an einer hängen, siehst du dort mit Namen: Eine zweite Leitung fehlt.",
                   "Hängen die beiden an verschiedenen Switches, rechnet die Werkbank damit, dass der Verbund umschaltet, sobald die aktive keinen Weg mehr hat. Ob das bei euch so eingestellt ist, weiß sie nicht; die Karte weist darauf hin.",
                   "Antwortet die FortiGate länger als einen Tag nicht, steht in der Karte, von wann die Angaben sind.",
                   "VPN-Tunnel gelten für beide zusammen.",
@@ -4710,7 +4711,7 @@ export const AREAS: readonly Area[] = [
               { kind: "heading", text: "Wenn ein ganzer Raum ausfällt" },
               {
                 kind: "text",
-                text: "Klick im Netzplan oder in 3D auf einen Raum, such ihn unter „Gerät oder Raum suchen“ oder wähl in der Karte eines Geräts „Ausfall des Raums zeigen“. Blau ist, was im Raum steht, rot, was dadurch in anderen Räumen ohne Netz ist. Gerechnet ist, dass alle Switches und Firewalls darin zugleich ausfallen. Feste Leitungen, die nur durch den Raum führen, zählen weiter. Steht nur ein Teil eines Stacks im Raum, zählt der ganze Stack als ausgefallen. Für Geräte ohne bekannte Leitung lässt sich nichts sagen; das steht dann dabei.",
+                text: "Klick im Netzplan oder in 3D auf einen Raum, such ihn unter „Gerät oder Raum suchen“ oder wähl in der Karte eines Geräts den Knopf „Ausfall von … zeigen“ mit dem Namen des Raums. Blau ist, was im Raum steht, rot, was dadurch in anderen Räumen ohne Netz ist. Gerechnet ist, dass alle Switches und Firewalls darin zugleich ausfallen. Feste Leitungen, die nur durch den Raum führen, zählen weiter. Steht nur ein Teil eines Stacks im Raum, zählt der ganze Stack als ausgefallen. Für Geräte ohne bekannte Leitung lässt sich nichts sagen; das steht dann dabei.",
               },
               { kind: "heading", text: "Punkte klären" },
               {
@@ -4746,7 +4747,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Die Tunnel stammen aus der Konfiguration der FortiGates. Ob ein Tunnel gerade steht, zeigt der Plan nicht.",
-                  "Klick auf eine Firewall nennt ihre Tunnel und die andere Seite. „VPN-Tunnel“ in der Karte zeigt alle, auch die zu fremden Firmen. Fehlt eine Firewall im Plan, leg sie zuerst unter „Gefundene Geräte“ an.",
+                  "Klick auf eine Firewall und dann auf den Reiter „VPN“ nennt ihre Tunnel und die andere Seite. „Tunnel und Gegenseiten“ zeigt alle, auch die zu fremden Firmen. Fehlt eine Firewall im Plan, leg sie zuerst unter „Gefundene Geräte“ an.",
                   "„VPN zuordnen“ erscheint, wenn die Werkbank eine Gegenseite nicht erkennt, zum Beispiel bei Einwahl oder wechselnder Adresse. Wähl dort die Firewall oder „Gehört nicht zu uns“. Das musst du je Tunnel nur einmal tun.",
                   "Ein Tunnel zählt nicht als Kabel und nicht beim Ausfall.",
                 ],

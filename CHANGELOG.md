@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.432.0] – 2026-12-30
+
+### Geändert
+
+- **Topologie, Angaben zu einem Gerät:** neu aufgebaut, in Netzplan, 3D und Liste gleich (`TopologyUnit.tsx`). Name, Raum und IP-Adresse stehen fest oben, darunter die Reiter „Überblick“, „Leitungen“, „VPN“ und „Gerät“. Der Ausfall steht als Zahl da, beim HA-Verbund getrennt für eine Firewall und den ganzen Verbund. Nachbarn sind anklickbar, ab 13 Leitungen gibt es eine Suche. Neu sind belegte Anschlüsse und Zuständige.
+- **Topologie, Angaben zu einem Gerät:** VLANs je Verbindung stehen nicht mehr in der Karte, sondern nur noch am Gerät selbst; die Auswahl „VLAN“ im Plan bleibt.
+
+### Behoben
+
+- **Topologie, Netzplan:** Ändert sich die Größe der Fläche, während die Ansicht zu einem Gerät fährt, kommt sie trotzdem dort an (`cableCamera.ts`).
+
 ## [0.430.0] – 2026-12-30
 
 ### Geändert

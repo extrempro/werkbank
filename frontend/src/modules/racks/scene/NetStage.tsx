@@ -115,7 +115,7 @@ export default function NetStage({
       : near;
   const hasCard = Boolean(card);
   const covered = useMemo(
-    () => ({ right: hasCard && !phone ? 380 : 0, bottom: hasCard && phone ? 280 : 0 }),
+    () => ({ right: hasCard && !phone ? 410 : 0, bottom: hasCard && phone ? 390 : 0 }),
     [hasCard, phone],
   );
 

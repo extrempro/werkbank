@@ -15,7 +15,8 @@ import { DeviceCreateForm } from "./DeviceCreateForm";
 import type { NetStageProps } from "./scene/NetStage";
 import { SceneLost } from "./scene/SceneLost";
 import { CablesDialog } from "./TopologyCables";
-import { DeviceLinks, RoomFacts, TopologyFacts } from "./TopologyFacts";
+import { RoomFacts } from "./TopologyFacts";
+import { UnitCard, type UnitTab } from "./TopologyUnit";
 import { TopologyList } from "./TopologyList";
 import { TopologyPlan } from "./TopologyPlan";
 import { PointDialog } from "./TopologyPoint";
@@ -219,6 +220,8 @@ export function TopologyPage() {
     : null;
   const [search, setSearch] = useState("");
   const [todo, setTodo] = useState(false);
+  /** bleibt beim Wechsel zum nächsten Gerät */
+  const [tab, setTab] = useState<UnitTab>("ueberblick");
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [cables, setCables] = useState(false);
   /** VPN-Tunnel ansehen: einer Firewall oder alle */
@@ -265,34 +268,22 @@ export function TopologyPage() {
   );
   const nameOf = (id: number) => net?.units.get(id)?.name ?? "";
 
-  const unitCard = (unit: NetUnit, move: ReactNode) => (
-    <Card key={unit.id} title={unit.name} kind={kindText(unit)} onClose={() => select(null)}>
-      {net && <TopologyFacts net={net} unit={unit} onRoom={selectRoom} />}
-      <div className="actions">
-        {net && net.issues(unit)[0] && (
-          <button
-            type="button"
-            className="button button-primary"
-            onClick={() => review.open(net.issues(unit)[0]?.key ?? "")}
-          >
-            Klären
-          </button>
-        )}
-        <DeviceLinks unit={unit} />
-        {unit.tunnels > 0 && (
-          <button
-            type="button"
-            className="button button-secondary"
-            aria-haspopup="dialog"
-            onClick={() => setTunnels(unit.id)}
-          >
-            VPN-Tunnel
-          </button>
-        )}
-        {move}
-      </div>
-    </Card>
-  );
+  const unitCard = (unit: NetUnit, move: ReactNode) =>
+    net && (
+      <UnitCard
+        key={unit.id}
+        net={net}
+        unit={unit}
+        tab={tab}
+        onTab={setTab}
+        onUnit={select}
+        onRoom={selectRoom}
+        onTunnels={() => setTunnels(unit.id)}
+        onReview={review.open}
+        onClose={() => select(null)}
+        move={move}
+      />
+    );
   const roomCard = (entry: NetRoom) => (
     <Card
       key={`raum-${entry.id}`}

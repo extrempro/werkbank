@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   carries,
+  assumedText,
+  blindText,
   directText,
   issueText,
-  lostText,
-  lostTexts,
   Net,
+  oldText,
+  outagesOf,
   roomTexts,
-  upText,
   type NetUnit,
   type Topology,
 } from "./topology";
@@ -40,49 +41,52 @@ const corners = (path: string) =>
     .map((part) => part.split(" ").map(Number) as [number, number]);
 
 describe("Netzplan: Texte", () => {
-  it("sagt, woran ein Gerät hängt", () => {
-    expect(upText(net, named("sw-1"))).toBe(
-      "sw-1 hängt an core-1 (Anschluss 49, dort 1). Weiterer Weg: core-2 (Anschluss 50, dort 1).",
-    );
-    expect(upText(net, named("sw-3"))).toBe(
-      "sw-3 hängt an sw-2 (Anschluss 49, dort 48). Einen zweiten Weg gibt es nicht.",
-    );
-    expect(upText(net, named("core-1"))).toBe(
-      "core-1 hängt an fw-1 (Anschluss 24, dort 1). Direkt verbunden mit core-2 (Anschluss 23, dort 23).",
-    );
-    expect(upText(net, named("fw-1"))).toContain("nimmt die Werkbank an");
-    expect(upText(net, named("lose"))).toBe("Woran lose hängt, ist nicht bekannt.");
+  it("sagt je Fall, wer bei einem Ausfall ohne Netz ist", () => {
+    const [only, ...more] = outagesOf(net, named("sw-2"));
+    expect(more).toEqual([]);
+    expect(only).toMatchObject({ title: "", direct: "12 Endgeräte und 1 Access Point" });
+    expect(only!.lost.map(({ name }) => name)).toEqual(["sw-3"]);
+    // Endgeräte daran sind betroffen: keine Entwarnung für alles
+    expect(outagesOf(net, unit(1, "a", { end_devices: 1 }))[0]).toMatchObject({
+      lost: [],
+      calm: "Kein anderer Switch betroffen",
+      direct: "1 Endgerät",
+    });
+    expect(outagesOf(net, named("sw-1"))[0]!.calm).toBe("Kein anderes Gerät betroffen");
   });
 
-  it("sagt, was bei einem Ausfall ohne Netz ist", () => {
-    expect(lostText(net, named("sw-2"))).toBe(
-      "Fällt sw-2 aus, ist 1 weiteres Gerät ohne Netz (Verteiler 2). Direkt daran: 12 Endgeräte und 1 Access Point.",
-    );
-    expect(lostText(net, named("sw-1"))).toBe(
-      "Fällt sw-1 aus, verliert kein anderer Switch das Netz.",
-    );
-    expect(lostText(net, named("lose"))).toContain("ohne Verbindungen nicht sagen");
-    const stack = unit(1, "stapel", { members: 2, end_devices: 1 });
-    expect(lostText(net, stack)).toBe(
-      "Fällt der ganze Stack aus, trifft es nur, was direkt daran hängt: 1 Endgerät.",
-    );
-    const lost = NET.units.map((entry) => entry.id);
-    const many = new Net({
-      ...NET,
-      units: NET.units.map((entry, index) => ({ ...entry, room: room(index, `R${index}`) })),
-    });
-    expect(lostText(many, { ...named("sw-2"), lost })).toContain("und 4 weitere Räume");
+  it("fasst den HA-Verbund zusammen, wenn jedes Mitglied verzichtbar ist", () => {
+    const data = haNet(false);
+    const { ha } = data.units[0]!;
+    const cases = (more: Partial<typeof ha>) =>
+      outagesOf(new Net(data), { ...data.units[0]!, ha: { ...ha!, ...more } }).map(
+        ({ title, lost, calm }) => [title, lost.map(({ name }) => name).join(", ") || calm],
+      );
+    expect(cases({})).toEqual([
+      ["Nur fw-a", "fw-b übernimmt"],
+      ["Nur fw-b", "sw-b"],
+      ["Ganzer Verbund", "sw-a, sw-b"],
+    ]);
+    const members = ha!.members.map((member) => ({ ...member, lost: [] }));
+    expect(cases({ members })[0]).toEqual(["Nur eine Firewall", "Die andere übernimmt"]);
+    // Ohne bekannte Leitung wird nichts zusammengefasst
+    const blind = members.map((member) => ({ ...member, linked: member.name === "fw-a" }));
+    expect(cases({ members: blind }).map(([title]) => title)).toEqual([
+      "Nur fw-a",
+      "Nur fw-b",
+      "Ganzer Verbund",
+    ]);
   });
 
   it("nennt mehrere Firewalls im selben Netz als Annahme", () => {
     const inner = unit(8, "fw-innen", { kind: "firewall", depth: 0 });
     const alone = new Net({ ...NET, units: [...NET.units, inner] });
-    expect(lostText(alone, named("sw-2"))).not.toContain("Gerechnet");
+    expect(assumedText(alone, named("sw-2"))).not.toContain("Gerechnet");
     const both = new Net({ ...alone.data, links: [...NET.links, link(8, 8, 4)] });
-    expect(lostText(both, named("sw-2"))).toContain(
+    expect(assumedText(both, named("sw-2"))).toContain(
       "Gerechnet ist mit fw-1 und fw-innen als Weg ins Internet; führt nicht jede dorthin, trifft es mehr Geräte.",
     );
-    expect(lostText(both, named("sw-1"))).toContain("Gerechnet ist mit");
+    expect(assumedText(both, named("sw-1"))).toContain("Gerechnet ist mit");
   });
 
   it("nennt, was direkt daran hängt, und schweigt ohne Angaben", () => {
@@ -745,9 +749,7 @@ describe("Netzplan: Anordnung", () => {
     const data = haNet(true);
     data.units[0]!.ha!.members[0]!.linked = false;
     const net = new Net(data);
-    expect(lostTexts(net, data.units[0]!).join(" ")).toContain(
-      "Für fw-a ist keine Leitung bekannt.",
-    );
+    expect(blindText(data.units[0]!.ha!)).toContain("Für fw-a ist keine Leitung bekannt.");
     // Beide Mitglieder sind ein Weg ins Internet, nicht zwei
     expect(net.gates(data.units[2]!)).toEqual(["fw-a / fw-b"]);
   });
@@ -757,7 +759,7 @@ describe("Netzplan: Anordnung", () => {
     const net = new Net(data);
     const text = (from: Net, id: number) => roomTexts(from, from.rooms.get(id)!).join(" ");
     // Umschalten ist angenommen, beim Switch und beim Raum
-    expect(lostText(net, data.units[2]!)).toContain("Gerechnet ist, dass er umschaltet");
+    expect(assumedText(net, data.units[2]!)).toContain("Gerechnet ist, dass er umschaltet");
     expect(text(net, 1)).toContain("Gerechnet ist, dass er umschaltet");
     const ha = data.units[0]!.ha!;
     const even = new Net({
@@ -785,8 +787,8 @@ describe("Netzplan: Anordnung", () => {
     expect(roomTexts(net, net.rooms.get(1)!).join(" ")).toContain("Vom Stack sw-b steht nur");
     const [wall] = data.units;
     wall!.ha!.old = true;
-    expect(lostTexts(net, wall!)[0]).toMatch(/^Die Angaben zum HA-Verbund sind vom 29\.12\.2026\./);
+    expect(oldText(wall!.ha!)).toMatch(/^Die Angaben zum HA-Verbund sind vom 29\.12\.2026\./);
     wall!.ha!.read_at = null;
-    expect(lostTexts(net, wall!)[0]).toMatch(/^Diese FortiGates werden nicht mehr abgerufen\./);
+    expect(oldText(wall!.ha!)).toMatch(/^Diese FortiGates werden nicht mehr abgerufen\./);
   });
 });
