@@ -4757,8 +4757,10 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Die Etagen liegen übereinander, darauf stehen die Räume mit ihren Geräten. So siehst du, welche Leitung durch welche Etage läuft.",
                   "Klick auf einen Raum geht heran und zeigt, was mit ihm ausfällt. Klick auf ein Gerät darin zeigt seinen Weg, was mit ihm ausfällt und die Karte wie im Netzplan.",
-                  "Jedes Gebäude steht auf einer eigenen Platte mit seinem Namen. Seine Abschnitte sind Blöcke mit eigenem Umriss und einer Lücke dazwischen.",
-                  "Klick auf eine Platte, einen Block oder ein Namensschild hebt das Gebäude oder den Abschnitt hervor. Der Rest bleibt blass stehen. Dasselbe geht über die Auswahl „Ort“.",
+                  "Jedes Gebäude steht auf einer eigenen Platte, darunter steht sein Name. Seine Abschnitte sind Blöcke mit eigenem Umriss und einer Lücke dazwischen.",
+                  "Klick auf eine Platte, einen Block oder einen Namen hebt das Gebäude oder den Abschnitt hervor. Der Rest bleibt blass stehen. Dasselbe geht über die Auswahl „Ort“.",
+                  "Die Namen der Räume siehst du, wenn du auf einen Raum zeigst oder einen Abschnitt oder eine Etage auswählst. Bei einem gewählten Gerät stehen sie an seinem Weg und an allem, was mit ihm ausfällt.",
+                  "Zeig auf ein Gebäude, um zu sehen, wie viele Abschnitte und Geräte es hat.",
                   "Vor den Gebäuden liegt am Boden die Linie „Internet“. Daran hängen alle Firewalls, bei denen es ins Internet geht.",
                   "„Etage“ zeigt nur eine Ebene. „Alles zeigen“ holt den Rest zurück.",
                   "Ziehen dreht, mit der rechten Maustaste verschiebst du. Mit der Tastatur: Pfeiltasten drehen, „+“ und „−“ zoomen, „0“ stellt zurück.",

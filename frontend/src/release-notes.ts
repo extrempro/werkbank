@@ -40,6 +40,32 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.431.0",
+    date: "2026-12-30",
+    summary: "In der 3D-Ansicht der Topologie verdecken die Namen keine Geräte und Leitungen mehr.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Topologie in 3D: Die Namen von Gebäuden und Abschnitten stehen kleiner und ohne Kasten neben den Gebäuden. Zeig auf ein Gebäude, um zu sehen, wie viele Abschnitte und Geräte es hat.",
+          "Die Namen der Räume siehst du, wenn du auf einen Raum zeigst oder einen Abschnitt oder eine Etage auswählst. Bei einem gewählten Gerät stehen sie an seinem Weg und an allem, was mit ihm ausfällt.",
+        ],
+        images: [
+          {
+            file: "0.431.0-topologie-namen-vorher.webp",
+            alt: "Bisherige 3D-Ansicht: große Schilder mit Namen von Gebäuden, Abschnitten und Räumen verdecken Geräte und Leitungen",
+            label: "Vorher",
+          },
+          {
+            file: "0.431.0-topologie-namen-nachher.webp",
+            alt: "Neue 3D-Ansicht: Namen der Gebäude unter ihrer Platte, Namen der Abschnitte über dem Dach, Geräte und Leitungen sind frei",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.430.0",
     date: "2026-12-30",
     summary: "Beim Holen aus NetBox siehst du nur noch Geräte, die hier fehlen.",

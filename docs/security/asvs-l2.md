@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 30.12.2026 | 0.431.0 | Topologie in 3D: Namen ohne Kasten | nur Versionsdateien | unabhängiger Prüfer; `scene/NetStage.test.tsx`, `e2e/tests/topologie.spec.ts` |
 | 30.12.2026 | 0.430.0 | Aus NetBox holen: schon übernommene Geräte in der Suche ausblenden | nur Versionsdateien | unabhängiger Prüfer; `tests/test_exchange_netbox_api.py`, `exchange.test.tsx`, `austausch.spec.ts` |
 | 29.12.2026 | 0.429.0 | Netzplan: Räume mit Core-Switch nur einmal, größere Abstände | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `topology.test.ts` |
 | 29.12.2026 | 0.428.0 | Pflegebereiche: hinterlegte Abteilung, eigener Bereich vorausgewählt | `backend/migrations/versions/0205_bereich_abteilung.py`, Versionsdateien | unabhängiger Prüfer; `tests/test_network_subnets.py`, `tests/test_migration_0205.py`, `tests/test_exchange_netbox_api.py`, `ownArea.test.ts` |
