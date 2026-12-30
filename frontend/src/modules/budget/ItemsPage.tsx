@@ -64,6 +64,7 @@ import {
   previewItemBulk,
   type ItemBulk,
   type ItemBulkField,
+  withPartner,
 } from "./api";
 import { ReadOnlyNote } from "./shared";
 import { InvoiceDialog, invoiceSavedMessage } from "./InvoiceDialog";
@@ -1072,6 +1073,7 @@ export function ItemsPage({
           invoice={null}
           suggestion={dialog.suggestion}
           partners={partners}
+          onPartner={(partner) => setPartners((current) => withPartner(current, partner))}
           items={dialog.items}
           startMonth={overview.settings.start_month}
           numberExample={overview.settings.invoice_number?.example ?? null}

@@ -667,6 +667,12 @@ export function updateContract(id: number, update: ContractUpdate): Promise<Cont
   return putJson<Contract>(`/api/budget/contracts/${id}`, update);
 }
 
+/** Liste mit dem neuen oder geänderten Partner, nach Namen geordnet. */
+export const withPartner = (partners: readonly Partner[], partner: Partner): Partner[] =>
+  [...partners.filter((entry) => entry.id !== partner.id), partner].sort((left, right) =>
+    left.name.localeCompare(right.name, "de"),
+  );
+
 /** Rollen eines Partners in Worten. */
 export function partnerRoles(partner: Partner): string {
   if (partner.is_contract_partner && partner.is_invoicer) {

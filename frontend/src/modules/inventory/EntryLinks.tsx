@@ -4,6 +4,7 @@ import { ConfirmButton } from "../../components/ConfirmDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_ISSUES_PATH, LICENSING_POSITIONS_PATH } from "../../navigation";
+import { workplacePath } from "./api";
 import {
   declineReported,
   fetchReported,
@@ -72,6 +73,19 @@ function PackageLinks({ entry }: { entry: Entry }) {
   );
 }
 
+/** Arbeitsplätze der Stelle, auch nach dem Erledigen */
+export function WorkplaceLinks({ task }: { task: EntryTask }) {
+  return task.workplaces?.map((place) => (
+    <p key={place.id} className="small">
+      Arbeitsplatz{" "}
+      <Link to={workplacePath(place.id)} className="mono">
+        {place.number}
+      </Link>
+      {place.room && `, ${place.room}`}
+    </p>
+  ));
+}
+
 /** Was an einer offenen Aufgabe weiterhilft: Verweise, Gruppen, Stand. */
 export function TaskLinks({ task, entry }: { task: EntryTask; entry: Entry }) {
   if (task.kind === "geraete") {
@@ -79,6 +93,9 @@ export function TaskLinks({ task, entry }: { task: EntryTask; entry: Entry }) {
   }
   if (task.kind === "lizenz") {
     return <PackageLinks entry={entry} />;
+  }
+  if (task.can_add_workplace) {
+    return <p className="small">Mit „Arbeitsplatz anlegen“ ist die Stelle schon gewählt.</p>;
   }
   if (task.groups.length > 0 && !task.waiting) {
     return (

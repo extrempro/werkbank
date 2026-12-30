@@ -24,7 +24,7 @@ import {
 import { ENTRY_TEMPLATES_PATH, LICENSING_POSITIONS_PATH } from "../../navigation";
 import { viewParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
-import { formatDate, positionPath, today } from "./api";
+import { createWorkplace, formatDate, positionPath, today, workplaceName } from "./api";
 import {
   cancelEntry,
   ENTRY_AREAS,
@@ -39,7 +39,7 @@ import {
   type EntrySummary,
   type EntryTask,
 } from "./entriesApi";
-import { newIssuePath, ReportedPeople, TaskLinks } from "./EntryLinks";
+import { newIssuePath, ReportedPeople, TaskLinks, WorkplaceLinks } from "./EntryLinks";
 import {
   EntryAccountDialog,
   EntryChangeDialog,
@@ -50,6 +50,7 @@ import {
 import { EntryMailSection } from "./EntryMailSection";
 import { SuccessionNote, TakeoverDialog } from "./EntrySuccession";
 import { ProcessTickets } from "./ProcessTickets";
+import { EMPTY_WORKPLACE, loadChoices, WorkplaceForm, type Choices } from "./WorkplacesPage";
 
 type EntrySort = "tag" | "person" | "angelegt";
 type EntryFilter = "offen" | "dein" | "geschlossen" | "alle";
@@ -400,7 +401,7 @@ function EntryRow({ row, onOpen }: { row: EntrySummary; onOpen: () => void }) {
   );
 }
 
-type Run = (action: () => Promise<Entry>, text: string) => Promise<void>;
+type Run = (action: () => Promise<Entry>, text: string, failed?: string) => Promise<void>;
 type SheetDialog = "angaben" | "aufgabe" | "konto" | "uebergabe" | null;
 
 /** Lädt einen Eintritt und führt Schritte daran aus; jede Antwort ist der neue Stand. */
@@ -428,14 +429,15 @@ function useEntry(id: number, onChanged: (text: string) => void) {
         : text,
     );
   };
-  const run: Run = (action, text) => {
+  const run: Run = (action, text, failed) => {
     setBusy(true);
     setError(null);
     return action()
       .then(
         (entry) => saved(entry, text),
         (problem: unknown) => {
-          setError(errorText(problem, "Das hat nicht geklappt."));
+          const reason = errorText(problem, "Das hat nicht geklappt.");
+          setError(failed ? `${failed} ${reason}` : reason);
           // Vielleicht hat inzwischen jemand anderes etwas geändert
           return fetchEntry(id).then(setData, () => undefined);
         },
@@ -471,6 +473,8 @@ function EntrySheet({
 }) {
   const { data, error, busy, run, saved, setError } = useEntry(row.id, onChanged);
   const [dialog, setDialog] = useState<SheetDialog>(null);
+  // Aufgabe „Arbeitsplatz einrichten“, für die gerade einer angelegt wird
+  const [placing, setPlacing] = useState<{ task: EntryTask; choices: Choices } | null>(null);
   const shown = data ?? row;
   const done = (text: string) => (entry: Entry) => {
     setDialog(null);
@@ -523,6 +527,14 @@ function EntrySheet({
               run={run}
               onAccount={() => setDialog("konto")}
               onTakeover={() => setDialog("uebergabe")}
+              onWorkplace={(task) => {
+                setError(null);
+                loadChoices().then(
+                  (choices) => setPlacing({ task, choices }),
+                  (problem: unknown) =>
+                    setError(errorText(problem, "Die Auswahllisten konnten nicht geladen werden.")),
+                );
+              }}
             />
           ))}
           {data?.mail && <EntryMailSection entry={data} mail={data.mail} busy={busy} run={run} />}
@@ -538,6 +550,35 @@ function EntrySheet({
           )}
         </div>
       </ReviewSheet>
+      {data?.position && placing && (
+        <WorkplaceForm
+          title="Arbeitsplatz anlegen"
+          sub={`Für den Eintritt von ${data.name}. Die Stelle ist schon gewählt, die Aufgabe ist danach erledigt.`}
+          choices={placing.choices}
+          initial={{ ...EMPTY_WORKPLACE, position_ids: [data.position.id] }}
+          creating
+          single
+          save={createWorkplace}
+          onSaved={(place) => {
+            setPlacing(null);
+            const name = `Arbeitsplatz ${workplaceName(place)}`;
+            if (!place.positions.some((entry) => entry.id === data.position?.id)) {
+              // In der Maske wurde die Stelle wieder herausgenommen
+              void run(
+                () => fetchEntry(data.id),
+                `${name} ist angelegt, gehört aber nicht zur Stelle. Die Aufgabe bleibt offen.`,
+              );
+              return;
+            }
+            void run(
+              () => setEntryTask(data.id, placing.task.id, "done"),
+              `${name} ist angelegt, die Aufgabe ist erledigt.`,
+              `${name} ist angelegt, die Aufgabe ließ sich aber nicht abhaken.`,
+            );
+          }}
+          onCancel={() => setPlacing(null)}
+        />
+      )}
       {data && dialog === "angaben" && (
         <WithEntryOptions
           onFail={(text) => {
@@ -696,6 +737,7 @@ function AreaSection({
   run,
   onAccount,
   onTakeover,
+  onWorkplace,
 }: {
   area: EntryArea;
   open: number;
@@ -705,6 +747,7 @@ function AreaSection({
   run: Run;
   onAccount: () => void;
   onTakeover: () => void;
+  onWorkplace: (task: EntryTask) => void;
 }) {
   const id = `eintritt-${area}`;
   const tasks = entry.tasks.filter((task) => task.area === area);
@@ -730,6 +773,7 @@ function AreaSection({
               run={run}
               onAccount={onAccount}
               onTakeover={onTakeover}
+              onWorkplace={onWorkplace}
             />
           ))}
         </ul>
@@ -771,6 +815,7 @@ function TaskRow({
   run,
   onAccount,
   onTakeover,
+  onWorkplace,
 }: {
   task: EntryTask;
   entry: Entry;
@@ -779,6 +824,7 @@ function TaskRow({
   run: Run;
   onAccount: () => void;
   onTakeover: () => void;
+  onWorkplace: (task: EntryTask) => void;
 }) {
   const isDone = task.done_at !== null;
   const issuePath = newIssuePath(task, entry, roles);
@@ -813,6 +859,7 @@ function TaskRow({
         )
       )}
       {active && !isDone && <TaskLinks task={task} entry={entry} />}
+      <WorkplaceLinks task={task} />
       <div className="actions">
         {task.kind === "konto" && !isDone && entry.can_account && active && (
           <button
@@ -848,6 +895,16 @@ function TaskRow({
             Stelle übergeben
           </button>
         )}
+        {task.can_add_workplace && active && (
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={busy}
+            onClick={() => onWorkplace(task)}
+          >
+            Arbeitsplatz anlegen
+          </button>
+        )}
         {issuePath && active && (
           <Link to={issuePath} className="button button-primary">
             Ausgabe anlegen
@@ -868,7 +925,9 @@ function TaskRow({
           <button
             type="button"
             className={
-              task.can_assign || issuePath ? "button button-secondary" : "button button-primary"
+              task.can_assign || task.can_add_workplace || issuePath
+                ? "button button-secondary"
+                : "button button-primary"
             }
             disabled={busy}
             aria-label={`Erledigt: ${task.title}`}

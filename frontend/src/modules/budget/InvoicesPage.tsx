@@ -53,6 +53,7 @@ import {
   exportInvoices,
   previewInvoiceBulk,
   type InvoiceBulk,
+  withPartner,
 } from "./api";
 import { InvoiceDialog, invoiceSavedMessage } from "./InvoiceDialog";
 import { InvoiceSheet } from "./InvoiceSheet";
@@ -992,6 +993,12 @@ export function InvoicesPage({
           invoice={mask.kind === "bearbeiten" ? mask.invoice : null}
           suggestion={mask.kind === "neu" ? mask.suggestion : null}
           partners={data.partners}
+          onPartner={(partner) =>
+            setData(
+              (current) =>
+                current && { ...current, partners: withPartner(current.partners, partner) },
+            )
+          }
           items={data.items}
           startMonth={data.startMonth}
           listYear={data.list.year}

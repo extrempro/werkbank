@@ -736,6 +736,42 @@ test("Mehrere Budgetposten bearbeiten, exportieren und löschen", async ({
   ).toBeVisible();
 });
 
+test("Fehlenden Rechnungssteller beim Erfassen anlegen", async ({ page }) => {
+  await loginAs(page, ["Budget.Editor"], "Bea Budget");
+  const firm = `Neue Firma ${test.info().project.name} ${Date.now()} GmbH`;
+  await page.goto("/budget/rechnungen");
+  await page.getByRole("button", { name: "Rechnung erfassen" }).click();
+  const form = page.getByRole("dialog", { name: "Rechnung erfassen" });
+  const number = form.getByRole("textbox", {
+    name: /^Interne Rechnungsnummer/,
+  });
+  await number.fill("RE-neu");
+  const box = form.getByRole("combobox", { name: /^Rechnungssteller/ });
+  await box.fill(firm);
+  await expect(
+    form.getByRole("option", {
+      name: `„${firm}“ als Rechnungssteller anlegen`,
+    }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await box.press("ArrowDown");
+  await box.press("Enter");
+  const name = form.getByLabel(/^Name der Firma/);
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue(firm);
+  await expectNoA11yViolations(page);
+  await form.getByRole("button", { name: "Anlegen und wählen" }).click();
+  await expect(
+    form.getByText(`„${firm}“ ist als Rechnungssteller angelegt.`),
+  ).toBeVisible();
+  // Das Fenster blieb offen, das schon Eingetragene steht noch da
+  await expect(number).toHaveValue("RE-neu");
+  await expect(
+    form.getByRole("button", { name: /^Rechnungssteller ändern/ }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
 test("Rechnung aus einem Posten und aus der Auswahl erfassen", async ({
   page,
 }) => {
