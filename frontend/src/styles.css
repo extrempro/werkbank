@@ -36386,6 +36386,19 @@ button.rack-free:hover {
   content: "";
 }
 
+.new-invoicer {
+  display: grid;
+  gap: var(--abstand-3);
+  padding: var(--abstand-4);
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+  background: var(--farbe-grund);
+}
+
+.new-invoicer p {
+  margin: 0;
+}
+
 .model-devices {
   display: grid;
   gap: var(--abstand-3);

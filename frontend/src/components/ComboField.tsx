@@ -52,6 +52,8 @@ export interface ComboFieldProps<T extends ComboItem> {
   freeText?: { text: string; onText: (text: string) => void; maxLength?: number };
   /** Eigene Darstellung eines Treffers (z. B. mit Avatar); Vorgabe: Name und Zusatz */
   renderItem?: (item: T) => ReactNode;
+  /** Steht am Ende der Treffer, solange keiner genau so heißt, z. B. „„X“ anlegen“ */
+  create?: { label: (query: string) => string; onCreate: (query: string) => void };
 }
 
 /**
@@ -79,6 +81,7 @@ export function ComboField<T extends ComboItem>({
   onEscape,
   freeText,
   renderItem,
+  create,
 }: ComboFieldProps<T>) {
   const [ownQuery, setOwnQuery] = useState("");
   const query = freeText ? freeText.text : ownQuery;
@@ -127,7 +130,18 @@ export function ComboField<T extends ComboItem>({
   }, [search, scope, settled, open, value, tooShort]);
 
   const items = tooShort ? [] : (result?.items ?? []).filter((item) => !exclude.includes(item.id));
-  const selected = active < 0 ? -1 : Math.min(active, Math.max(items.length - 1, 0));
+  const typed = query.trim();
+  // Erst wenn die Suche zur Eingabe fertig ist, sonst stünde es kurz bei jedem Zeichen da
+  const offer =
+    create &&
+    typed &&
+    result &&
+    settled === query &&
+    !items.some((item) => item.label.toLocaleLowerCase("de") === typed.toLocaleLowerCase("de"))
+      ? create
+      : null;
+  const count = items.length + (offer ? 1 : 0);
+  const selected = active < 0 ? -1 : Math.min(active, Math.max(count - 1, 0));
   const optionId = (index: number) => `${listId}-${index}`;
   const floating = useFloating(anchor, open && !value);
 
@@ -138,19 +152,25 @@ export function ComboField<T extends ComboItem>({
       setQuery("");
     }
   };
+  const createNew = () => {
+    setOpen(false);
+    offer?.onCreate(typed);
+  };
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown") {
       event.preventDefault();
       setOpen(true);
-      setActive(items.length ? (selected + 1) % items.length : start);
-    } else if (event.key === "ArrowUp" && items.length) {
+      setActive(count ? (selected + 1) % count : start);
+    } else if (event.key === "ArrowUp" && count) {
       event.preventDefault();
-      setActive(selected < 0 ? items.length - 1 : (selected - 1 + items.length) % items.length);
+      setActive(selected < 0 ? count - 1 : (selected - 1 + count) % count);
     } else if (event.key === "Enter" && open) {
       event.preventDefault();
       const item = selected >= 0 ? items[selected] : undefined;
       if (item) {
         choose(item);
+      } else if (offer && selected === items.length) {
+        createNew();
       } else {
         setOpen(false);
       }
@@ -249,9 +269,7 @@ export function ComboField<T extends ComboItem>({
           aria-autocomplete="list"
           aria-expanded={open}
           aria-controls={listId}
-          aria-activedescendant={
-            open && selected >= 0 && items.length ? optionId(selected) : undefined
-          }
+          aria-activedescendant={open && selected >= 0 && count ? optionId(selected) : undefined}
           aria-required={required || undefined}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
@@ -302,6 +320,17 @@ export function ComboField<T extends ComboItem>({
               )}
             </li>
           ))}
+          {offer && (
+            <li
+              id={optionId(items.length)}
+              role="option"
+              aria-selected={selected === items.length}
+              onMouseEnter={() => setActive(items.length)}
+              onClick={createNew}
+            >
+              <span className="floating-main">{offer.label(typed)}</span>
+            </li>
+          )}
         </ul>
       </div>
       {failed && (

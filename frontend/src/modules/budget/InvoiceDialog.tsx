@@ -41,6 +41,7 @@ import {
   type ItemStatus,
   type Partner,
 } from "./api";
+import { NewInvoicer } from "./NewInvoicer";
 import { FormStep } from "./shared";
 
 interface FormProps {
@@ -49,6 +50,8 @@ interface FormProps {
   /** Nur bei neuer Rechnung: Vorbelegung aus Budgetposten (Partner, Posten, offener Rest). */
   suggestion?: InvoiceSuggestion | null;
   partners: Partner[];
+  /** Neu angelegt oder jetzt auch Rechnungssteller: gehört ab sofort in `partners` */
+  onPartner: (partner: Partner) => void;
   items: Item[];
   /** Monat, mit dem das Geschäftsjahr beginnt, und das gerade gezeigte Jahr als Vorgabe. */
   startMonth: number;
@@ -210,12 +213,16 @@ export function invoiceSavedMessage(
   };
 }
 
+const focusLater = (id: string) =>
+  void window.setTimeout(() => document.getElementById(id)?.focus(), 0);
+
 /** Maske für eine Rechnung im Dialog: links der Beleg mit Vorschau, rechts die Angaben und die
  *  Verteilung auf Budgetposten. Den Beleg lädt „Speichern“ nach der Rechnung hoch. */
 export function InvoiceDialog({
   invoice,
   suggestion = null,
   partners,
+  onPartner,
   items,
   startMonth,
   listYear,
@@ -232,6 +239,9 @@ export function InvoiceDialog({
         ? String(fromItems.invoicer_id)
         : "",
   );
+  // Name der Firma, die gerade angelegt wird; null: keine
+  const [newName, setNewName] = useState<string | null>(null);
+  const [newNote, setNewNote] = useState<string | null>(null);
   const [number, setNumber] = useState(invoice?.number ?? "");
   const [internal, setInternal] = useState(invoice?.internal_number ?? "");
   const [date, setDate] = useState(invoice?.invoice_date ?? "");
@@ -262,6 +272,7 @@ export function InvoiceDialog({
     date,
     lines.map((line) => ({ ...line, more: false })),
     total,
+    newName,
   ]);
   const [untouched] = useState(content);
   // Status der Budgetposten im Geschäftsjahr des Rechnungsdatums, für die Auswahl
@@ -591,17 +602,47 @@ export function InvoiceDialog({
           <ErrorSummary problems={shown} />
           <FormStep title="Angaben vom Beleg">
             <div className="field-wide">
-              <ListPicker
-                label="Rechnungssteller"
-                id="rechnung-steller"
-                required
-                placeholder="Name des Rechnungsstellers …"
-                hint="Danach stehen seine Budgetposten oben in der Auswahl."
-                options={partnerChoices.map((entry) => ({ id: entry.id, label: entry.name }))}
-                value={invoicerId}
-                onChange={setInvoicerId}
-                error={problemFor(shown, "rechnung-steller")}
-              />
+              {newName !== null ? (
+                <NewInvoicer
+                  name={newName}
+                  partners={partners}
+                  onCancel={() => {
+                    setNewName(null);
+                    focusLater("rechnung-steller");
+                  }}
+                  onSaved={(saved, text) => {
+                    onPartner(saved);
+                    setInvoicerId(String(saved.id));
+                    setNewNote(text);
+                    setNewName(null);
+                    focusLater("rechnung-intern");
+                  }}
+                />
+              ) : (
+                <ListPicker
+                  label="Rechnungssteller"
+                  id="rechnung-steller"
+                  create={{
+                    label: (name) => `„${name}“ als Rechnungssteller anlegen`,
+                    onCreate: setNewName,
+                  }}
+                  required
+                  placeholder="Name des Rechnungsstellers …"
+                  hint="Danach stehen seine Budgetposten oben in der Auswahl."
+                  options={partnerChoices.map((entry) => ({ id: entry.id, label: entry.name }))}
+                  value={invoicerId}
+                  onChange={(value) => {
+                    setInvoicerId(value);
+                    setNewNote(null);
+                  }}
+                  error={problemFor(shown, "rechnung-steller")}
+                />
+              )}
+              {newNote && (
+                <p role="status" className="hint-box hint-ok">
+                  {newNote}
+                </p>
+              )}
             </div>
             <div className="field-with-action">
               <Field

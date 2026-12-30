@@ -243,6 +243,7 @@ export function WorkplaceForm({
   notice = null,
   initial,
   creating = false,
+  single = false,
   save,
   onSaved,
   onCancel,
@@ -255,6 +256,8 @@ export function WorkplaceForm({
   initial: WorkplaceInput;
   /** Neu anlegen: Raum ist Pflicht, Platz im Grundriss wählbar */
   creating?: boolean;
+  /** Nur dieser eine, ohne „nächsten eintragen“ */
+  single?: boolean;
   save: (body: WorkplaceNew) => Promise<Workplace>;
   /** next: Die Maske bleibt für den nächsten Arbeitsplatz offen. */
   onSaved: (workplace: Workplace, next: boolean) => void;
@@ -347,7 +350,7 @@ export function WorkplaceForm({
         submit(false);
       }}
       actions={
-        creating ? (
+        creating && !single ? (
           <CreateActions
             label="Arbeitsplatz anlegen"
             nextLabel="Anlegen und nächsten eintragen"
@@ -356,7 +359,7 @@ export function WorkplaceForm({
           />
         ) : (
           <button type="submit" className="button button-primary" disabled={busy}>
-            Änderungen speichern
+            {creating ? "Arbeitsplatz anlegen" : "Änderungen speichern"}
           </button>
         )
       }
@@ -521,7 +524,7 @@ export function WorkplaceForm({
   );
 }
 
-const EMPTY_WORKPLACE: WorkplaceInput = {
+export const EMPTY_WORKPLACE: WorkplaceInput = {
   room_id: null,
   shared: false,
   pool: false,

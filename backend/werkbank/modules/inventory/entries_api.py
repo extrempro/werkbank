@@ -87,6 +87,9 @@ from werkbank.modules.inventory.models import (
     InventoryIssue,
     InventoryPersonState,
     InventoryPosition,
+    InventoryRoom,
+    InventoryWorkplace,
+    InventoryWorkplacePosition,
 )
 from werkbank.modules.inventory.people import (
     PeopleError,
@@ -215,6 +218,12 @@ class EntryListOut(BaseModel):
     entries: list[EntrySummary]
 
 
+class EntryWorkplaceOut(BaseModel):
+    id: int
+    number: str
+    room: str
+
+
 class EntryTaskOut(BaseModel):
     id: int
     kind: str
@@ -236,6 +245,9 @@ class EntryTaskOut(BaseModel):
     can_assign: bool = False
     # Nachfolge: „Stelle übergeben“
     can_take_over: bool = False
+    # „Arbeitsplatz einrichten“: was die Stelle schon hat, und ob sich hier einer anlegen lässt
+    workplaces: list[EntryWorkplaceOut] = []
+    can_add_workplace: bool = False
 
 
 class IssueRef(BaseModel):
@@ -549,17 +561,44 @@ def _summaries(db: Session, rows: list[InventoryEntry], user: CurrentUser) -> li
     return [_summary(row, positions.get(row.position_id or 0), user, today) for row in rows]
 
 
+def _is_workplace_task(task: InventoryEntryTask) -> bool:
+    """Aufgabe aus den mitgelieferten Vorlagen; ältere Eintritte kennen nur den Titel."""
+    return (
+        task.kind == CUSTOM
+        and task.area == "bestand"
+        and (task.step == "platz" or task.title.strip().lower() == "arbeitsplatz einrichten")
+    )
+
+
+def _workplaces(db: Session, entry: InventoryEntry) -> list[EntryWorkplaceOut]:
+    if entry.position_id is None:
+        return []
+    rows = db.execute(
+        select(InventoryWorkplace.id, InventoryWorkplace.number, InventoryRoom.name)
+        .join(
+            InventoryWorkplacePosition,
+            InventoryWorkplacePosition.workplace_id == InventoryWorkplace.id,
+        )
+        .outerjoin(InventoryRoom, InventoryRoom.id == InventoryWorkplace.room_id)
+        .where(InventoryWorkplacePosition.position_id == entry.position_id)
+        .order_by(InventoryWorkplace.number)
+    )
+    return [EntryWorkplaceOut(id=key, number=number, room=room or "") for key, number, room in rows]
+
+
 def _task_out(
     entry: InventoryEntry,
     task: InventoryEntryTask,
     user: CurrentUser,
     oid: str | None,
     quota: QuotaInfo | None,
+    workplaces: list[EntryWorkplaceOut],
 ) -> EntryTaskOut:
     mine = user.has_any_role(*EDIT[task.area]) and entry.state != ENTRY_CANCELLED
     by_hand = task.kind not in (*MUST, TAKEOVER)
     done = task.done_at is not None
     blocked = waiting(entry, task)
+    place = _is_workplace_task(task)
     return EntryTaskOut.model_validate(
         {
             "id": task.id,
@@ -576,6 +615,15 @@ def _task_out(
             "groups": list(quota.groups) if quota and quota.follows_group else [],
             "can_assign": (
                 mine and not done and not blocked and quota is not None and not quota.follows_group
+            ),
+            "workplaces": workplaces if place else [],
+            "can_add_workplace": (
+                place
+                and mine
+                and not done
+                and not blocked
+                and not workplaces
+                and entry.position_id is not None
             ),
             "can_take_over": mine and task.kind == TAKEOVER and not done and not blocked,
             "can_drop": (
@@ -672,6 +720,7 @@ def entry_out(db: Session, entry: InventoryEntry, user: CurrentUser) -> EntryOut
     summary = _summaries(db, [entry], user)[0]
     quotas = quota_infos(db, [task.quota_id for task in tasks if task.quota_id is not None])
     issues = issues_of(db, entry) if "bestand" in can_read else []
+    workplaces = _workplaces(db, entry) if any(map(_is_workplace_task, tasks)) else []
     return EntryOut(
         **summary.model_dump(),
         first_name=entry.first_name,
@@ -681,7 +730,12 @@ def entry_out(db: Session, entry: InventoryEntry, user: CurrentUser) -> EntryOut
         template_name=entry.template_name,
         tasks=[
             _task_out(
-                entry, task, user, oid_of(oids, task.done_by_id), quotas.get(task.quota_id or 0)
+                entry,
+                task,
+                user,
+                oid_of(oids, task.done_by_id),
+                quotas.get(task.quota_id or 0),
+                workplaces,
             )
             for task in tasks
         ],

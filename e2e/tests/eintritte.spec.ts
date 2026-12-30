@@ -4,7 +4,9 @@ import {
   confirmDialog,
   expectNoA11yViolations,
   loginAs,
+  pickFromList,
 } from "./helpers";
+import { ownRoom } from "./raeume";
 
 const ORIGIN = new URL(BASE_URL).origin;
 const EDITOR = ["Bestand.Editor"];
@@ -112,6 +114,32 @@ test("Aufgabe abhaken, ergänzen und absagen", async ({ page }) => {
   await sheet.getByRole("button", { name: "Eintritt absagen" }).click();
   await confirmDialog(page, "Absagen", true);
   await expect(sheet.getByText("Abgesagt").first()).toBeVisible();
+  await expectNoA11yViolations(page);
+});
+
+test("Arbeitsplatz gleich aus der Aufgabe anlegen", async ({ page }) => {
+  await loginAs(page, [...EDITOR, "Standorte.Admin"], "Bernd Bestand");
+  const last = unique("Platz");
+  const room = `Büro ${last}`;
+  await ownRoom(page, last, [room]);
+  const id = await addEntry(page, last);
+  await page.goto(`/bestand/eintritte?auswahl=${id}`);
+  const sheet = page.getByRole("dialog", { name: `Eintritt: Ina ${last}` });
+  await sheet.getByRole("button", { name: "Arbeitsplatz anlegen" }).click();
+  const form = page.getByRole("dialog", { name: "Arbeitsplatz anlegen" });
+  // Die Stelle des Eintritts ist schon gewählt, offen ist nur der Raum
+  await expect(form.getByText(`Empfang ${last}`).first()).toBeVisible();
+  await pickFromList(form, /^Raum/, room);
+  await expectNoA11yViolations(page);
+  await form.getByRole("button", { name: "Arbeitsplatz anlegen" }).click();
+  await expect(form).toBeHidden();
+  await expect(
+    page.getByText(/ist angelegt, die Aufgabe ist erledigt\./),
+  ).toBeVisible();
+  await expect(
+    sheet.getByRole("button", { name: /öffnen: Arbeitsplatz einrichten/ }),
+  ).toBeVisible();
+  await expect(sheet.getByText(`, ${room}`)).toBeVisible();
   await expectNoA11yViolations(page);
 });
 

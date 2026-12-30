@@ -2057,6 +2057,67 @@ describe("Rechnungen", () => {
     expect(await screen.findByText("Rechnung RE-2 ist gelöscht.")).toBeVisible();
   });
 
+  it("legt einen fehlenden Rechnungssteller an, ohne die Rechnung zu verlassen", async () => {
+    const calls = stubFetch({
+      ...routes,
+      "POST /api/budget/partners": { ...partner, id: 77, name: "Neue Firma GmbH" },
+    });
+    render(<InvoicesPage roles={["Budget.Editor"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Rechnung erfassen" }));
+    const form = within(screen.getByRole("dialog", { name: "Rechnung erfassen" }));
+    fireEvent.change(form.getByLabelText(/^Interne Rechnungsnummer/), {
+      target: { value: "RE-3" },
+    });
+    // Wer genau so heißt, wird nicht ein zweites Mal angeboten
+    const box = form.getByRole("combobox", { name: /^Rechnungssteller/ });
+    fireEvent.focus(box);
+    fireEvent.change(box, { target: { value: "beispiel software gmbh" } });
+    expect(await form.findByRole("option", { name: "Beispiel Software GmbH" })).toBeVisible();
+    expect(form.queryByRole("option", { name: /anlegen/ })).toBeNull();
+
+    fireEvent.change(box, { target: { value: "Neue Firma GmbH" } });
+    await form.findByRole("option", { name: "„Neue Firma GmbH“ als Rechnungssteller anlegen" });
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    fireEvent.keyDown(box, { key: "Enter" });
+    const name = await form.findByLabelText(/^Name der Firma/);
+    expect(name).toHaveValue("Neue Firma GmbH");
+    // Enter legt die Firma an und schickt nicht die Rechnung ab
+    fireEvent.keyDown(name, { key: "Enter" });
+    expect(
+      await form.findByText("„Neue Firma GmbH“ ist als Rechnungssteller angelegt."),
+    ).toBeVisible();
+    expect(
+      calls.find((call) => call.method === "POST" && call.url.endsWith("/partners"))?.body,
+    ).toMatchObject({ name: "Neue Firma GmbH", is_invoicer: true, is_contract_partner: false });
+    expect(calls.some((call) => call.method === "POST" && call.url.endsWith("/invoices"))).toBe(
+      false,
+    );
+    expect(form.getByRole("button", { name: /^Rechnungssteller ändern/ })).toBeVisible();
+    expect(form.getByLabelText(/^Interne Rechnungsnummer/)).toHaveValue("RE-3");
+  });
+
+  it("macht einen vorhandenen Vertragspartner zum Rechnungssteller", async () => {
+    const known = { ...partner, id: 78, name: "Nur Vertrag GmbH", is_invoicer: false };
+    const calls = stubFetch({
+      ...routes,
+      "GET /api/budget/partners": [partner, known],
+      "PUT /api/budget/partners/78": { ...known, is_invoicer: true },
+    });
+    render(<InvoicesPage roles={["Budget.Editor"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Rechnung erfassen" }));
+    const form = within(screen.getByRole("dialog", { name: "Rechnung erfassen" }));
+    await pick(form, /^Rechnungssteller/, "Nur Vertrag GmbH");
+    expect(await form.findByText(/gibt es schon als Vertragspartner/)).toBeVisible();
+    fireEvent.click(form.getByRole("button", { name: "Diese Firma wählen" }));
+    expect(
+      await form.findByText("„Nur Vertrag GmbH“ ist jetzt auch Rechnungssteller."),
+    ).toBeVisible();
+    expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({
+      is_contract_partner: true,
+      is_invoicer: true,
+    });
+  });
+
   it("prüft die Eingaben und erfasst eine Rechnung", async () => {
     const calls = stubFetch({
       ...routes,

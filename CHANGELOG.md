@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.455.0] – 2026-12-30
+
+### Neu
+
+- **Rechnungssteller beim Erfassen anlegen:** Fehlt die Firma, bietet die Suche in der Rechnungsmaske das Anlegen an (`ComboField` mit `create`, `NewInvoicer.tsx`). Vorhandene Partner werden Rechnungssteller, statt doppelt zu entstehen.
+- **Arbeitsplatz aus dem Eintritt anlegen:** Die Aufgabe „Arbeitsplatz einrichten“ öffnet die Maske mit der Stelle, ist danach erledigt und nennt Nummer und Raum (`can_add_workplace`, `workplaces` an der Aufgabe).
+
 ## [0.454.0] – 2026-12-30
 
 ### Neu

@@ -99,6 +99,10 @@ export interface EntryTask {
   can_assign: boolean;
   /** Nachfolge: „Stelle übergeben“ */
   can_take_over?: boolean;
+  /** „Arbeitsplatz einrichten“: Arbeitsplätze, die die Stelle schon hat */
+  workplaces?: { id: number; number: string; room: string }[];
+  /** Hier lässt sich einer anlegen: Die Stelle hat noch keinen */
+  can_add_workplace?: boolean;
 }
 
 /** Mail am ersten Tag und Info an die Führungskraft. */

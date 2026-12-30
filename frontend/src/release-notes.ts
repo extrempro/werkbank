@@ -40,6 +40,50 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.455.0",
+    date: "2026-12-30",
+    summary:
+      "Ein fehlender Rechnungssteller und der Arbeitsplatz für einen Eintritt entstehen dort, wo du sie brauchst.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Fehlt beim Erfassen einer Rechnung die Firma, tippst du ihren Namen ein und legst sie gleich an. Was du schon eingetragen hast, bleibt stehen.",
+        ],
+        images: [
+          {
+            file: "0.455.0-rechnung-vorher.webp",
+            label: "Vorher",
+            alt: "Fenster „Rechnung erfassen“: Die Suche nach „Neue Firma GmbH“ findet nichts.",
+          },
+          {
+            file: "0.455.0-rechnung-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Suche bietet „„Neue Firma GmbH“ als Rechnungssteller anlegen“ an.",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Eintritt legst du bei „Arbeitsplatz einrichten“ den Arbeitsplatz direkt an. Die Stelle ist schon gewählt, danach ist die Aufgabe erledigt und nennt Nummer und Raum.",
+        ],
+        images: [
+          {
+            file: "0.455.0-eintritt-vorher.webp",
+            label: "Vorher",
+            alt: "Aufgabe „Arbeitsplatz einrichten“ im Eintritt nur mit „Erledigt“ und „Entfällt“.",
+          },
+          {
+            file: "0.455.0-eintritt-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Aufgabe mit dem Knopf „Arbeitsplatz anlegen“.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.454.0",
     date: "2026-12-30",
     summary:

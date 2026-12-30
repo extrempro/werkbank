@@ -8,6 +8,7 @@ import {
   workdaysBefore,
   type Entry,
   type EntryOptions,
+  type EntryTask,
   type EntryStep,
   type EntrySummary,
 } from "./entriesApi";
@@ -242,6 +243,33 @@ describe("Eintritte: Blatt", () => {
     await vi.waitFor(() =>
       expect(calls.map((call) => call.url)).toEqual(["/api/inventory/entries/5/tasks/3/done"]),
     );
+  });
+
+  it("bietet das Anlegen des Arbeitsplatzes an und nennt danach den Platz", async () => {
+    const position = { id: 9, number: "ST-9", name: "Einkauf", department: "", license_id: null };
+    const [first, second, third] = entry.tasks;
+    const sheet = (changes: Partial<EntryTask>) => ({
+      "/api/inventory/entries/5": {
+        ...entry,
+        position,
+        tasks: [first!, second!, { ...third!, ...changes }],
+      },
+    });
+    stub(sheet({ can_add_workplace: true }));
+    await openSheet();
+    expect(screen.getByRole("button", { name: "Arbeitsplatz anlegen" })).toBeTruthy();
+    expect(screen.getByText(/ist die Stelle schon gewählt/)).toBeTruthy();
+    cleanup();
+    stub(
+      sheet({
+        done_at: "2026-12-02T08:00:00Z",
+        workplaces: [{ id: 4, number: "AP-001", room: "Büro A01" }],
+      }),
+    );
+    await openSheet();
+    expect(screen.queryByRole("button", { name: "Arbeitsplatz anlegen" })).toBeNull();
+    expect(screen.getByRole("link", { name: "AP-001" }).getAttribute("href")).toContain("/4");
+    expect(screen.getByText(/, Büro A01/)).toBeTruthy();
   });
 
   it("sagt erst nach Rückfrage ab und lässt Aufgaben entfallen", async () => {
