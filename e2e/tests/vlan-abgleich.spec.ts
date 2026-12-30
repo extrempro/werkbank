@@ -4,13 +4,7 @@ import {
   expectNoA11yViolations,
   loginAs,
 } from "./helpers";
-import {
-  cleanUp,
-  headers,
-  type Named,
-  postDevice,
-  postOwned,
-} from "./raeume";
+import { cleanUp, headers, type Named, postDevice, postOwned } from "./raeume";
 import { test } from "./shared";
 
 // Legt einen Switch ohne Bereich an: Das geht nur, solange es keinen gibt. Damit verknüpft auch
