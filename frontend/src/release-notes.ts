@@ -50,7 +50,7 @@ export const RELEASES: readonly Release[] = [
           "Topologie, Netzplan: Jedes Gebäude hat jetzt einen Rahmen mit seinem Namen. Die Abschnitte liegen darin.",
           "Abschnitte sind nur noch so groß, wie es ihre Geräte brauchen. Hast du Geräte von Hand verschoben, können sie dadurch versetzt stehen. Dann hilft „Anordnung ändern“ und „Automatisch anordnen“.",
           "Führen zwei VPN-Tunnel auf verschiedenen Wegen zum selben Standort, siehst du zwei Linien: einmal über das Internet, einmal über die eigene Leitung. Karte und Liste nennen den Weg.",
-          "Hat die Werkbank den Weg falsch erkannt, änderst du ihn in der Karte der Firewall unter „VPN-Tunnel“.",
+          "Hat die Werkbank den Weg falsch erkannt, änderst du ihn in der Karte der Firewall unter „VPN“ mit „Tunnel und Gegenseiten“.",
         ],
         images: [
           {
@@ -61,6 +61,35 @@ export const RELEASES: readonly Release[] = [
           {
             file: "0.434.0-netzplan-nachher.webp",
             alt: "Neu: Ein Rahmen mit Namen um jedes Gebäude, knappere Abschnitte und zwei VPN-Linien je Standort",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.432.0",
+    date: "2026-12-30",
+    summary:
+      "Klick auf einen Switch oder eine Firewall in der Topologie zeigt aufgeräumte Details.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Topologie: Name, Raum und IP-Adresse stehen jetzt fest oben, der Rest ist auf Reiter verteilt: „Überblick“, „Leitungen“, „VPN“ und „Gerät“.",
+          "Auf einen Blick siehst du, wie viele Geräte ohne Netz sind, wenn dieses ausfällt. Die Namen klappst du auf.",
+          "Klick auf ein verbundenes Gerät springt direkt dorthin.",
+          "Neu im Reiter „Gerät“: wie viele Anschlüsse belegt sind und wer zuständig ist.",
+        ],
+        images: [
+          {
+            file: "0.432.0-geraetedetails-vorher.webp",
+            alt: "Bisher: Die Karte zu einem Switch beschreibt Anschluss und Ausfall in ganzen Sätzen, „Gerät öffnen“ ist abgeschnitten",
+            label: "Vorher",
+          },
+          {
+            file: "0.432.0-geraetedetails-nachher.webp",
+            alt: "Jetzt: Die Karte zeigt oben Raum, Name und IP-Adresse, darunter Reiter und die Zahl der Geräte ohne Netz",
             label: "Nachher",
           },
         ],

@@ -54,7 +54,7 @@ import type { Places } from "./topologyMoves";
 /** Darunter ist die übliche Schrift nicht mehr zu lesen: größere Namen, dafür ohne Anschlüsse */
 const SMALL = 0.62;
 /** Platz, den die Karte einnimmt, in Pixeln */
-const CARD = { w: 370, h: 300 };
+const CARD = { w: 410, h: 390 };
 /** So weit (Pixel) bewegt sich die Maus auch bei einem Klick */
 const STILL = 4;
 /** Umschalt und Pfeiltaste verschieben ein Gerät um so viel */

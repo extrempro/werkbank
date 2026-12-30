@@ -166,6 +166,8 @@ export class CameraControl {
   private frame: Size = { width: 0, height: 0 };
   private step = 0;
   private settle = 0;
+  /** Ziel der laufenden Fahrt */
+  private goal: Area | null = null;
   private shown: View = { scale: 1, all: true, least: false, most: false };
 
   constructor(
@@ -226,6 +228,7 @@ export class CameraControl {
   stop() {
     cancelAnimationFrame(this.step);
     this.step = 0;
+    this.goal = null;
   }
 
   destroy() {
@@ -245,6 +248,7 @@ export class CameraControl {
       const part = Math.min(1, Math.max(0, (time - start) / 420));
       this.put(between(from, to, part, this.frame), part >= 1 && all);
       this.step = part < 1 ? requestAnimationFrame(run) : 0;
+      this.goal = part < 1 ? this.goal : null;
     };
     this.step = requestAnimationFrame(run);
   }
@@ -289,9 +293,13 @@ export class CameraControl {
 
   resize(frame: Size) {
     const first = this.frame.width === 0;
+    const goal = this.goal;
     this.frame = frame;
     this.stop();
-    if (first) {
+    if (goal) {
+      // Die Karte zum Gerät macht die Fläche am Handy höher: Die Fahrt dorthin geht weiter
+      this.goTo(goal);
+    } else if (first) {
       this.begin();
     } else if (this.all && this.plan) {
       this.put(wholeView(frame, this.plan), true);
@@ -310,6 +318,7 @@ export class CameraControl {
     const to = this.plan && viewOf(area, this.now, this.frame, this.plan);
     if (to && this.frame.width > 0) {
       this.travel(to);
+      this.goal = this.step === 0 ? null : area;
     }
   }
 

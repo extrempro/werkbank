@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { TodoPill } from "../../components/TodoPanel";
 import { DetailSheet } from "../../components/DetailSheet";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
@@ -14,7 +15,17 @@ import {
   type NetUnit,
   type Seen,
 } from "./topology";
-import { DeviceLinks, RoomFacts, TopologyFacts } from "./TopologyFacts";
+import { DeviceLinks, RoomFacts } from "./TopologyFacts";
+import { UnitBody, useDetails, type UnitTab } from "./TopologyUnit";
+
+/** Angaben wie in der Karte am Netzplan; Knöpfe hat das Blatt selbst */
+/** Bleibt beim Blättern stehen, damit der Reiter derselbe bleibt */
+function SheetUnit(
+  props: Pick<Parameters<typeof UnitBody>[0], "net" | "unit" | "onRoom" | "onUnit">,
+) {
+  const [tab, setTab] = useState<UnitTab>("ueberblick");
+  return <UnitBody {...props} tab={tab} onTab={setTab} details={useDetails(props.unit)} />;
+}
 
 type Sort = "ort" | "name" | "an" | "zweit" | "daran" | "aus";
 type Group = "raum" | "abschnitt" | "an" | "keine";
@@ -237,7 +248,7 @@ export function TopologyList({
                 <p className="module-label">{kindText(selected)}</p>
                 <h2 className="dns-wrap">{selected.name}</h2>
               </header>
-              <TopologyFacts net={net} unit={selected} onRoom={onRoom} />
+              <SheetUnit net={net} unit={selected} onRoom={onRoom} onUnit={onSelect} />
             </div>
           </DetailSheet>
         );
