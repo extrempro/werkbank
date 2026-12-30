@@ -821,7 +821,7 @@ export function Layout({ me }: LayoutProps) {
   ) {
     page = <ResponsibilityRolesPage roles={me.roles} />;
   } else if (path === INVENTORY_STATISTICS_PATH && current) {
-    page = <InventoryStatisticsPage />;
+    page = <InventoryStatisticsPage roles={me.roles} />;
   } else if (path === INVENTORY_MERGE_PATH && current) {
     page = <MergeReviewPage area="IT-Bestand" />;
   } else if (path === INVENTORY_STAFF_IMPORT_PATH && current) {

@@ -31,13 +31,21 @@ import {
 import { ListChoice } from "../../components/ListChoice";
 import { errorText } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
+import {
+  listAddress,
+  PickField,
+  SITE_PARAM,
+  siteOptions,
+  siteParam,
+  usePick,
+} from "../../components/PickFilter";
 import { optionLabel, SavedFilters } from "../../components/SavedFilters";
 import { Link } from "../../components/Link";
 import { MenuButton } from "../../components/MenuButton";
 import { PersonName } from "../../components/PersonName";
 import { ReasonNote, TodoGroups, type TodoGroupItem } from "../../components/TodoGroups";
 import { INVENTORY_HARDWARE_PATH, INVENTORY_MASTER_PATH } from "../../navigation";
-import { navigate, setLeaveGuard, useSearchParam, useKept } from "../../router";
+import { navigate, setLeaveGuard, useSearchParam, useKept, viewParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
   applyHardwareBulk,
@@ -125,11 +133,18 @@ const HARDWARE_GROUP_EMPTY: Record<Exclude<HardwareGroup, "keine">, string> = {
   herkunft: "",
 };
 
-const STATES: { id: HardwareFilter; label: string }[] = [
+/** Älter als die Nutzungsdauer der Art, die in den Stammdaten steht */
+const DUE = "faellig";
+const RENEWALS = [{ value: DUE, label: "abgelaufen" }];
+/** `ifAny`: nur zu sehen, wenn es etwas gibt */
+const STATES: { id: HardwareFilter; label: string; ifAny?: boolean }[] = [
   { id: "aktiv", label: "Im Bestand" },
   { id: "zugeordnet", label: "In Benutzung" },
+  { id: "rack", label: "Im Rack", ifAny: true },
   { id: "frei", label: "Frei" },
   { id: "verliehen", label: "Verliehen" },
+  { id: "reserviert", label: "Reserviert", ifAny: true },
+  { id: "ungeklaert", label: "Zu klären", ifAny: true },
   { id: "ausgemustert", label: "Ausgemustert" },
   { id: "alle", label: "Alle" },
 ];
@@ -567,14 +582,25 @@ function DeviceRow({
 /** IT-Bestand › Hardware: alle Geräte mit Suche und Filtern. */
 export function HardwarePage({ roles }: { roles: readonly string[] }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
-  const [state, setState] = useState<HardwareFilter>("aktiv");
+  const [state, setState] = useState<HardwareFilter>(() =>
+    viewParam(
+      STATES.map((entry) => entry.id),
+      "aktiv",
+    ),
+  );
   const [master, setMaster] = useState<MasterData | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [query, setQuery] = useKept("suche");
   // Gewählter Grund aus „Zu klären“; in der Adresse, damit er beim Zurückgehen bleibt
   const wanted = useSearchParam("grund");
   const reason = Object.hasOwn(DEVICE_REASONS, wanted) ? wanted : "";
-  const [kindId, setKindId] = useState<number | null>(null);
+  // Art, Standort und fällige Erneuerung stehen in der Adresse: Die Statistik verweist hierher
+  const [kindParam, setKindParam] = usePick("art");
+  const kindId = Number(kindParam) || null;
+  const setKindId = (id: number | null) => setKindParam(id === null ? "" : String(id));
+  const [site, setSite] = usePick(SITE_PARAM);
+  const [renewalParam, setRenewal] = usePick("erneuerung");
+  const renewal = renewalParam === DUE;
   const [warranty, setWarranty] = useState<WarrantyFilter>("");
   // Maske für ein neues Gerät; je Runde eine leere, mit Rückmeldung zum vorigen
   const [creating, setCreating] = useState<{ round: number; notice: string | null } | null>(null);
@@ -617,27 +643,30 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
   const view = listView(sortGroup);
   const paged = usePagedList<
     HardwareSummary,
-    Pick<HardwareList, "kinds" | "ids" | "counts" | "todo"> & { groups: GroupCount[] }
+    Pick<HardwareList, "kinds" | "ids" | "counts" | "todo" | "sites"> & { groups: GroupCount[] }
   >(
-    `${state}|${kindId ?? ""}|${warranty}|${reason}|${search}|${view.sort}|${view.group}`,
+    `${state}|${kindId ?? ""}|${site}|${renewal}|${warranty}|${reason}|${search}|${view.sort}|${view.group}`,
     round,
     (offset, limit) =>
-      fetchHardwareList(state, search, kindId, offset, limit, view, warranty, reason).then(
-        (result) => ({
-          items: result.items,
-          total: result.total,
-          extra: {
-            kinds: result.kinds,
-            ids: result.ids,
-            groups: result.groups ?? [],
-            counts: result.counts,
-            todo: result.todo,
-          },
-        }),
-      ),
+      fetchHardwareList(state, search, kindId, offset, limit, view, warranty, reason, {
+        site: siteParam(site),
+        renewal,
+      }).then((result) => ({
+        items: result.items,
+        total: result.total,
+        extra: {
+          kinds: result.kinds,
+          ids: result.ids,
+          groups: result.groups ?? [],
+          counts: result.counts,
+          todo: result.todo,
+          sites: result.sites,
+        },
+      })),
     "Die Hardware konnte nicht geladen werden.",
   );
   const last = useLast(paged.extra);
+  const sites = siteOptions(last?.sites);
   const todoGroups: TodoGroupItem[] = (last?.todo.groups ?? []).map((group) => {
     const device = group.hardware_id;
     return {
@@ -652,8 +681,11 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
     };
   });
   useEffect(() => {
-    rememberList(INVENTORY_HARDWARE_PATH, reason ? `?grund=${encodeURIComponent(reason)}` : "");
-  }, [reason]);
+    rememberList(
+      INVENTORY_HARDWARE_PATH,
+      listAddress({ grund: reason, art: kindParam, standort: site, erneuerung: renewalParam }),
+    );
+  }, [reason, kindParam, site, renewalParam]);
   const setReason = (next: string) => replaceParams({ grund: next });
   const shown = paged.items;
   const kindsInList = paged.extra?.kinds ?? [];
@@ -680,7 +712,17 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
     exportHardware(
       ids
         ? { ids }
-        : { state, q: search, kind: kindId, sort: view.sort, group: view.group, warranty, reason },
+        : {
+            state,
+            q: search,
+            kind: kindId,
+            sort: view.sort,
+            group: view.group,
+            warranty,
+            reason,
+            site: siteParam(site),
+            renewal,
+          },
     ).catch((problem: unknown) =>
       setMessage({
         kind: "alert",
@@ -721,14 +763,15 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
     query !== "" ||
     state !== "aktiv" ||
     kindId !== null ||
+    site !== "" ||
+    renewal ||
     warranty !== "" ||
     reason !== "" ||
     sortGroup.changed
       ? () => {
-          setReason("");
+          replaceParams({ grund: "", art: "", [SITE_PARAM]: "", erneuerung: "" });
           setQuery("");
           setState("aktiv");
-          setKindId(null);
           setWarranty("");
           sortGroup.reset();
         }
@@ -831,13 +874,17 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
               setState(next);
               setReason("");
             },
-            options: STATES.map((entry) => ({
+            options: STATES.filter(
+              ({ id, ifAny }) => !ifAny || id === state || (last?.counts[id] ?? 0) > 0,
+            ).map((entry) => ({
               value: entry.id,
               label: entry.label,
               count: last?.counts[entry.id],
             })),
           }}
-          moreActive={(kindId === null ? 0 : 1) + (warranty === "" ? 0 : 1)}
+          moreActive={
+            [kindId !== null, warranty !== "", site !== "", renewal].filter(Boolean).length
+          }
           onReset={resetFilters}
           extra={<SortGroupFields state={sortGroup} />}
           saved={
@@ -876,6 +923,22 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                       : undefined,
                 },
                 {
+                  key: "standort",
+                  label: "Standort",
+                  value: site,
+                  standard: "",
+                  set: setSite,
+                  text: (value) => (last ? optionLabel(sites)(value) : undefined),
+                },
+                {
+                  key: "erneuerung",
+                  label: "Nutzungsdauer",
+                  value: renewal ? DUE : "",
+                  standard: "",
+                  set: setRenewal,
+                  text: optionLabel(RENEWALS, "Nutzungsdauer "),
+                },
+                {
                   key: "garantie",
                   label: "Garantie",
                   value: warranty,
@@ -912,22 +975,20 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                   ))}
                 </select>
               </label>
-              <label className="filter-field">
-                Nach Art filtern
-                <select
-                  value={kindId === null ? "" : String(kindId)}
-                  onChange={(event) =>
-                    setKindId(event.target.value ? Number(event.target.value) : null)
-                  }
-                >
-                  <option value="">Alle Arten</option>
-                  {kindsInList.map((kind) => (
-                    <option key={kind.id} value={String(kind.id)}>
-                      {kind.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <PickField
+                label="Nach Art filtern"
+                all="Alle Arten"
+                value={kindId === null ? "" : String(kindId)}
+                options={kindsInList.map(({ id, name }) => ({ value: String(id), label: name }))}
+                onChange={setKindParam}
+              />
+              <PickField label="Standort" value={site} options={sites} onChange={setSite} />
+              <PickField
+                label="Nutzungsdauer"
+                value={renewal ? DUE : ""}
+                options={RENEWALS}
+                onChange={setRenewal}
+              />
             </>
           }
         />

@@ -26,7 +26,7 @@ import {
   type GroupOption,
   type SortOption,
 } from "../../components/SortGroup";
-import { navigate, setLeaveGuard } from "../../router";
+import { navigate, setLeaveGuard, viewParam } from "../../router";
 import type { PartnerChoice } from "../projects/api";
 import { formatDay } from "../projects/api";
 import {
@@ -50,7 +50,16 @@ import {
 import { NEARLY_FULL_PERCENT, UsageBar } from "./parts";
 
 type View =
-  "aktiv" | "abgleich" | "ohne_budget" | "endet_bald" | "fast_voll" | "ausser_betrieb" | "alle";
+  | "aktiv"
+  | "abgleich"
+  | "ohne_budget"
+  | "endet_bald"
+  | "fast_voll"
+  | "voll"
+  | "mit_freien"
+  | "ohne_zahl"
+  | "ausser_betrieb"
+  | "alle";
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "aktiv", label: "Alle in Betrieb und geplant" },
@@ -58,6 +67,9 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "ohne_budget", label: "Ohne Verknüpfung zum IT-Budget" },
   { id: "endet_bald", label: "Kündigungsfrist in 90 Tagen" },
   { id: "fast_voll", label: "Lizenzen fast voll" },
+  { id: "voll", label: "Lizenzen voll vergeben" },
+  { id: "mit_freien", label: "Mit freien Lizenzen" },
+  { id: "ohne_zahl", label: "Ohne feste Lizenzzahl" },
   { id: "ausser_betrieb", label: "Außer Betrieb" },
   { id: "alle", label: "Alle" },
 ];
@@ -112,6 +124,13 @@ export function matchesView(row: SoftwareSummary, view: View): boolean {
     }
     case "fast_voll":
       return !retired && (usagePercent(row.assigned, row.quantity) ?? 0) >= NEARLY_FULL_PERCENT;
+    // Wie im Überblick der Statistik (overview.py)
+    case "voll":
+      return !retired && Boolean(row.quantity) && row.assigned >= (row.quantity ?? 0);
+    case "mit_freien":
+      return !retired && Boolean(row.quantity) && row.assigned < (row.quantity ?? 0);
+    case "ohne_zahl":
+      return !retired && !row.quantity;
     case "ausser_betrieb":
       return retired;
     case "alle":
@@ -324,7 +343,12 @@ export function SoftwarePage({ roles }: { roles: readonly string[] }) {
   const canManage = roles.includes(SOFTWARE_MANAGER_ROLE);
   const [rows, setRows] = useState<SoftwareSummary[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const [view, setView] = useState<View>("aktiv");
+  const [view, setView] = useState<View>(() =>
+    viewParam(
+      VIEWS.map((entry) => entry.id),
+      "aktiv",
+    ),
+  );
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
 

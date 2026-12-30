@@ -24,7 +24,7 @@ import { FixedChoice } from "../../components/ListChoice";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_RETURNS_PATH } from "../../navigation";
-import { navigateBeside, useKept } from "../../router";
+import { navigateBeside, useKept, viewParam } from "../../router";
 import { hardwarePath, INVENTORY_EDITOR_ROLE, type LookupItem } from "./api";
 import {
   completeReturn,
@@ -389,7 +389,12 @@ export function ReturnsPage({
   roles: readonly string[];
 }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
-  const [filter, setFilter] = useState<ReturnFilter>("offen");
+  const [filter, setFilter] = useState<ReturnFilter>(() =>
+    viewParam(
+      RETURN_FILTERS.map((entry) => entry.id),
+      "offen",
+    ),
+  );
   const [ticketFilter, setTicketFilter] = useState<TicketFilter>("");
   const [reload, setReload] = useState(0);
   const [search, setSearch] = useKept("suche");

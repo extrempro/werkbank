@@ -26,7 +26,7 @@ import { Link } from "../../components/Link";
 import { ListChoice } from "../../components/ListChoice";
 import { SignaturePad } from "../../components/SignaturePad";
 import { INVENTORY_ISSUES_PATH, INVENTORY_LOANS_PATH } from "../../navigation";
-import { leaveTo, navigateBeside, useKept } from "../../router";
+import { leaveTo, navigateBeside, useKept, viewParam } from "../../router";
 import { hardwarePath, INVENTORY_EDITOR_ROLE, positionPath, type Person } from "./api";
 import {
   addIssueTask,
@@ -1006,7 +1006,12 @@ export function IssuesPage({
   roles: readonly string[];
 }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
-  const [filter, setFilter] = useState<IssueFilter>("laufend");
+  const [filter, setFilter] = useState<IssueFilter>(() =>
+    viewParam(
+      ISSUE_FILTERS.map((entry) => entry.id),
+      "laufend",
+    ),
+  );
   const [ticketFilter, setTicketFilter] = useState<TicketFilter>("");
   const [reload, setReload] = useState(0);
   const [search, setSearch] = useKept("suche");

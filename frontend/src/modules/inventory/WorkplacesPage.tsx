@@ -37,11 +37,19 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { FilterBar } from "../../components/FilterBar";
+import {
+  listAddress,
+  PickField,
+  SITE_PARAM,
+  siteOptions,
+  siteParam,
+  usePick,
+} from "../../components/PickFilter";
 import { optionLabel, SavedFilters } from "../../components/SavedFilters";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_MASTER_PATH, INVENTORY_WORKPLACES_PATH } from "../../navigation";
-import { navigate, setLeaveGuard, useSearchParam, useKept } from "../../router";
+import { navigate, setLeaveGuard, useSearchParam, useKept, viewParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { Icon } from "../../components/Icon";
 import { MenuButton } from "../../components/MenuButton";
@@ -662,11 +670,17 @@ function WorkplaceRow({
 
 export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
-  const [filter, setFilter] = useState<WorkplaceFilter>("alle");
+  const [filter, setFilter] = useState<WorkplaceFilter>(() =>
+    viewParam(
+      WORKPLACE_FILTERS.map((entry) => entry.id),
+      "alle",
+    ),
+  );
   const [query, setQuery] = useKept("suche");
   // Fehlendes Teil aus „Zu klären“; in der Adresse, damit es beim Zurückgehen bleibt
   const reason = useSearchParam("grund").slice(0, 80);
   const setReason = (next: string) => replaceParams({ grund: next });
+  const [site, setSite] = usePick(SITE_PARAM);
   const [choices, setChoices] = useState<Choices | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // Je Runde eine leere Maske, mit Rückmeldung zum vorigen Arbeitsplatz
@@ -697,25 +711,29 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
   const view = listView(sortGroup);
   const paged = usePagedList<
     WorkplaceSummary,
-    Pick<WorkplaceList, "counts" | "todo"> & { ids: number[]; groups: GroupCount[] }
+    Pick<WorkplaceList, "counts" | "todo" | "sites"> & { ids: number[]; groups: GroupCount[] }
   >(
-    `${filter}|${reason}|${search}|${view.sort}|${view.group}`,
+    `${filter}|${reason}|${site}|${search}|${view.sort}|${view.group}`,
     round,
     (offset, limit) =>
-      fetchWorkplaces(filter, search, offset, limit, view, reason).then((result) => ({
-        items: result.items,
-        total: result.total,
-        extra: {
-          ids: result.ids ?? [],
-          groups: result.groups ?? [],
-          counts: result.counts,
-          todo: result.todo,
-        },
-      })),
+      fetchWorkplaces(filter, search, offset, limit, view, reason, siteParam(site)).then(
+        (result) => ({
+          items: result.items,
+          total: result.total,
+          extra: {
+            ids: result.ids ?? [],
+            groups: result.groups ?? [],
+            counts: result.counts,
+            todo: result.todo,
+            sites: result.sites,
+          },
+        }),
+      ),
     "Die Arbeitsplätze konnten nicht geladen werden.",
   );
   const list = paged.items;
   const last = useLast(paged.extra);
+  const sites = siteOptions(last?.sites);
   const todoGroups: TodoGroupItem[] = (last?.todo.groups ?? []).map((group) => {
     const single = group.workplace_id;
     return {
@@ -730,13 +748,20 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
     };
   });
   useEffect(() => {
-    rememberList(INVENTORY_WORKPLACES_PATH, reason ? `?grund=${encodeURIComponent(reason)}` : "");
-  }, [reason]);
+    rememberList(INVENTORY_WORKPLACES_PATH, listAddress({ grund: reason, standort: site }));
+  }, [reason, site]);
   const failed = paged.error;
   const shownIds = (list ?? []).map((entry) => entry.id);
   const selection = useSelection(shownIds, paged.extra?.ids ?? shownIds);
   const noun = (count: number) => (count === 1 ? "1 Arbeitsplatz" : `${count} Arbeitsplätze`);
-  const filterExport = { filter, reason, q: search, sort: view.sort, group: view.group };
+  const filterExport = {
+    filter,
+    reason,
+    site: siteParam(site),
+    q: search,
+    sort: view.sort,
+    group: view.group,
+  };
   const exportRows = (ids?: number[]) =>
     exportWorkplaces(ids ? { ...filterExport, ids } : filterExport).catch((problem: unknown) =>
       setMessage({
@@ -796,9 +821,9 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
   };
 
   const resetFilters =
-    query !== "" || filter !== "alle" || reason !== "" || sortGroup.changed
+    query !== "" || filter !== "alle" || reason !== "" || site !== "" || sortGroup.changed
       ? () => {
-          setReason("");
+          replaceParams({ grund: "", [SITE_PARAM]: "" });
           setQuery("");
           setFilter("alle");
           sortGroup.reset();
@@ -901,13 +926,18 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
               setFilter(next);
               setReason("");
             },
-            options: WORKPLACE_FILTERS.map((entry) => ({
+            options: WORKPLACE_FILTERS.filter(
+              // Kein eigener Schritt im Alltag, aber Ziel der Statistik
+              ({ id }) => id !== "vollstaendig" || filter === id,
+            ).map((entry) => ({
               value: entry.id,
               label: entry.label,
               count: last?.counts[entry.id],
             })),
           }}
           onReset={resetFilters}
+          moreActive={site === "" ? 0 : 1}
+          more={<PickField label="Standort" value={site} options={sites} onChange={setSite} />}
           extra={<SortGroupFields state={sortGroup} />}
           saved={
             <SavedFilters
@@ -932,6 +962,14 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
                   text: optionLabel(
                     WORKPLACE_FILTERS.map((entry) => ({ value: entry.id, label: entry.label })),
                   ),
+                },
+                {
+                  key: "standort",
+                  label: "Standort",
+                  value: site,
+                  standard: "",
+                  set: setSite,
+                  text: (value) => (last ? optionLabel(sites)(value) : undefined),
                 },
                 {
                   key: "grund",

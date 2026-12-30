@@ -6,6 +6,14 @@ import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback } from "../../components/Feedback";
 import { Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
+import {
+  AREA_PARAM,
+  areaPicks,
+  inArea,
+  PickField,
+  SITE_PARAM,
+  usePick,
+} from "../../components/PickFilter";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { ListChoice } from "../../components/ListChoice";
@@ -387,7 +395,8 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
     const wanted = viewParam(FILTERS, "alle");
     return wanted === "klaeren" && !canCheck ? "alle" : wanted;
   });
-  const [site, setSite] = useState("");
+  const [site, setSite] = usePick(SITE_PARAM);
+  const [area, setArea] = usePick(AREA_PARAM);
   const [message, setMessage] = usePageMessage();
   const [created, setCreated] = useState<{ round: number; notice: string | null; kept?: Chosen }>({
     round: 0,
@@ -462,6 +471,7 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
   const readAt = (check?.switches ?? [])
     .map((entry) => entry.source?.read_at ?? "")
     .reduce((left, right) => (left > right ? left : right), "");
+  const myAreas = (data?.own_areas ?? []).filter((entry) => entry.member);
   const needle = text(search.trim());
   const { group } = sortGroup;
   const shown = all
@@ -469,13 +479,17 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
       (vlan) =>
         matchesFilter(vlan, filter, openCounts) &&
         matchesSite(vlan, site) &&
+        inArea(area, vlan.area, myAreas) &&
         matchesSearch(vlan, needle),
     )
     .sort(compareStable(COMPARE[sortGroup.sort.key], sortGroup.sort.up, byNumber));
   if (group !== "keine") {
     shown.sort((left, right) => groupOf(left, group).localeCompare(groupOf(right, group), "de"));
   }
-  const more = useShowMore(STEP, `${needle}|${filter}|${site}|${sortGroup.sort.key}|${group}`);
+  const more = useShowMore(
+    STEP,
+    `${needle}|${filter}|${site}|${area}|${sortGroup.sort.key}|${group}`,
+  );
   const visible = shown.slice(0, more.limit);
   const totals = new Map<string, number>();
   for (const vlan of shown) {
@@ -492,7 +506,7 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
   const canEdit = data?.can_create ?? false;
   const editable = (rows: Vlan[]) => rows.filter((vlan) => vlan.can_edit).map((vlan) => vlan.id);
   const selection = useSelection(editable(visible), editable(shown));
-  const filtered = needle !== "" || filter !== "alle" || site !== "";
+  const filtered = needle !== "" || filter !== "alle" || site !== "" || area !== "";
   const exportRows = (ids: number[] | null) =>
     void exportVlans(ids).catch((problem: unknown) =>
       setMessage({
@@ -617,27 +631,32 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
             })),
           }}
           more={
-            data.sites.length > 0 ? (
-              <label className="filter-field">
-                Standort
-                <select value={site} onChange={(event) => setSite(event.target.value)}>
-                  <option value="">alle</option>
-                  {data.sites.map((entry) => (
-                    <option key={entry.id} value={entry.id}>
-                      {entry.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            data.sites.length + data.areas.length > 0 ? (
+              <>
+                <PickField
+                  label="Standort"
+                  value={site}
+                  options={data.sites.map(({ id, name }) => ({ value: String(id), label: name }))}
+                  onChange={setSite}
+                />
+                {data.areas.length > 0 && (
+                  <PickField
+                    label="Bereich"
+                    value={area}
+                    options={areaPicks(data.areas, myAreas.length > 0)}
+                    onChange={setArea}
+                  />
+                )}
+              </>
             ) : undefined
           }
-          moreActive={site ? 1 : 0}
+          moreActive={(site ? 1 : 0) + (area ? 1 : 0)}
           onReset={
             filtered || sortGroup.changed
               ? () => {
                   setSearch("");
                   setFilter("alle");
-                  setSite("");
+                  replaceParams({ [SITE_PARAM]: "", [AREA_PARAM]: "" });
                   sortGroup.reset();
                 }
               : undefined

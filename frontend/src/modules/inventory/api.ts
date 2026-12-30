@@ -317,7 +317,8 @@ export function parseHardwarePath(path: string): { id: number; tab: HardwareTab 
 export type ListState = HardwareStatus | "alle";
 
 /** Status-Chips der Hardware-Liste */
-export type HardwareFilter = ListState | "zugeordnet" | "frei" | "verliehen";
+export type HardwareFilter =
+  ListState | "zugeordnet" | "rack" | "frei" | "verliehen" | "reserviert" | "ungeklaert";
 
 /** Gleiche offene Punkte, über den ganzen Bestand gezählt */
 export interface HardwareTodoGroup {
@@ -342,6 +343,8 @@ export interface HardwareList {
   /** Geräte je Status-Chip, über den ganzen Bestand */
   counts: Record<HardwareFilter, number>;
   todo: { total: number; groups: HardwareTodoGroup[] };
+  /** Standorte, an denen Geräte sind */
+  sites: { id: number; name: string }[];
 }
 
 export function fetchHardwareList(
@@ -353,12 +356,16 @@ export function fetchHardwareList(
   view?: ListView,
   warranty: WarrantyFilter = "",
   reason = "",
+  /** Standort (0: ohne) und abgelaufene Nutzungsdauer */
+  place: { site?: number | null; renewal?: boolean } = {},
 ): Promise<HardwareList> {
   const params = pageQuery(state, query, offset, limit, view);
   return getJson(
     `${BASE}/hardware?${params}${kindId === null ? "" : `&kind=${kindId}`}${
       warranty ? `&warranty=${warranty}` : ""
-    }${reason ? `&reason=${encodeURIComponent(reason)}` : ""}`,
+    }${reason ? `&reason=${encodeURIComponent(reason)}` : ""}${
+      place.site == null ? "" : `&site=${place.site}`
+    }${place.renewal ? "&renewal=true" : ""}`,
   );
 }
 
@@ -395,6 +402,8 @@ export function exportHardware(
         group?: string;
         warranty?: WarrantyFilter;
         reason?: string;
+        site?: number | null;
+        renewal?: boolean;
       },
 ): Promise<void> {
   return downloadFile(`${BASE}/hardware/export`, filter, "hardware.xlsx");
@@ -1305,6 +1314,8 @@ export interface WorkplaceList extends PageOf<WorkplaceSummary> {
   /** Über den ganzen Bestand, unabhängig von Filter und Suche */
   counts: Record<WorkplaceFilter, number>;
   todo: { total: number; groups: MissingGroup[] };
+  /** Standorte, an denen Arbeitsplätze sind */
+  sites: { id: number; name: string }[];
 }
 
 export interface WorkplaceSummary {
@@ -1578,10 +1589,13 @@ export function fetchWorkplaces(
   view?: ListView,
   /** Fehlendes Teil aus „Zu klären“ */
   reason = "",
+  /** 0: ohne Standort */
+  site: number | null = null,
 ): Promise<WorkplaceList> {
   const base: Record<string, string> = {
     ...(filter === "alle" ? {} : { filter }),
     ...(reason ? { reason } : {}),
+    ...(site === null ? {} : { site: String(site) }),
   };
   return getJson(`${BASE}/workplaces?${listQuery(base, query, offset, limit, view)}`);
 }
@@ -1712,7 +1726,8 @@ export function workplaceInput(workplace: WorkplaceSummary & { note?: string }):
   };
 }
 
-export type WorkplaceFilter = "alle" | "einzeln" | "geteilt" | "pool" | "frei" | "unvollstaendig";
+export type WorkplaceFilter =
+  "alle" | "einzeln" | "geteilt" | "pool" | "frei" | "unvollstaendig" | "vollstaendig";
 
 export const WORKPLACE_FILTERS: { id: WorkplaceFilter; label: string }[] = [
   { id: "alle", label: "Alle" },
@@ -1721,6 +1736,7 @@ export const WORKPLACE_FILTERS: { id: WorkplaceFilter; label: string }[] = [
   { id: "pool", label: "Pool" },
   { id: "frei", label: "Frei" },
   { id: "unvollstaendig", label: "Ausstattung fehlt" },
+  { id: "vollstaendig", label: "Ausstattung vollständig" },
 ];
 
 /** Text zur Ausstattung, z. B. „vollständig“, „2 fehlen“ oder „keine Vorlage“. */
@@ -2554,13 +2570,6 @@ export interface StatChart {
   unit: string;
 }
 
-export interface StatSection {
-  key: string;
-  title: string;
-  intro: string;
-  charts: StatChart[];
-}
-
 export interface StatOption {
   /** 0 = ohne */
   id: number;
@@ -2578,25 +2587,10 @@ export interface StatFilters {
 export interface InventoryStatistics {
   makers: StatOption[];
   kinds: StatOption[];
-  sites: StatOption[];
   departments: StatOption[];
-  maker_id: number | null;
-  kind_id: number | null;
-  site_id: number | null;
-  department_id: number | null;
-  year_label: string;
-  kpis: {
-    total: number;
-    new_this_month: number;
-    free: number;
-    loans_open: number;
-    loans_overdue: number;
-    /** null: für keine Art ist eine Nutzungsdauer eingetragen */
-    renewal_due: number | null;
-    workplaces_gap: number;
-    missing: number;
-  };
-  sections: StatSection[];
+  /** Geräte, die zu den Filtern passen */
+  total: number;
+  charts: StatChart[];
 }
 
 export function statisticsQuery(filters: StatFilters): string {

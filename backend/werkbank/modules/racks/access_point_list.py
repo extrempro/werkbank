@@ -72,6 +72,8 @@ class ListRow(BaseModel):
     section: str
     room: Ref | None
     area: Ref | None
+    # Der Bereich ist der Person freigegeben
+    own_area: bool = False
     needs_poe: bool
     device: PlanDeviceOut | None
     # Noch nicht eingezeichnet, und die Person darf Access Points anlegen
@@ -208,6 +210,7 @@ def list_rows(db: Session, user: CurrentUser) -> list[ListRow]:
     ends = _ends(db, data)
     checked = _vlan_states(db, user, data, ends)
     sections, names = _sections(db, data.places), site_names(db)
+    own = {area.id for area in data.own_areas if area.member}
     rows = []
     for place in data.places:
         end = ends.get(place.port.id) if place.port else None
@@ -222,6 +225,7 @@ def list_rows(db: Session, user: CurrentUser) -> list[ListRow]:
                 section=sections.get(place.section_id, ""),
                 room=place.room,
                 area=place.area,
+                own_area=place.area is not None and place.area.id in own,
                 needs_poe=place.needs_poe,
                 device=place.device,
                 can_place=False,

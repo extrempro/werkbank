@@ -2,6 +2,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { useSelection } from "../../components/Bulk";
 import { Segmented } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
+import { PickField, type PickOption } from "../../components/PickFilter";
 import { Link } from "../../components/Link";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
@@ -17,7 +18,7 @@ import {
   type SortOption,
   type SortState,
 } from "../../components/SortGroup";
-import { navigate, useSearchParam, viewParam, useKept } from "../../router";
+import { navigate, useAddress, useSearchParam, viewParam, useKept } from "../../router";
 import { readView, saveView } from "../../views";
 import { replaceParams } from "../monitoring/fortigate/params";
 import type { StackRef } from "./api";
@@ -70,6 +71,14 @@ export interface SplitDef<T> {
   label: string;
   info?: ReactNode;
   options: readonly { value: string; label: string; test: (row: T) => boolean }[];
+}
+
+/** Weiterer Filter, dessen Wert in der Adresse steht (`param`), z. B. Standort oder Pflegebereich */
+export interface PickDef<T> {
+  param: string;
+  label: string;
+  options: readonly PickOption[];
+  test: (row: T, value: string) => boolean;
 }
 
 /** Wohin eine Zeile führt: eigene Seite (`to`) oder Fenster (`open`); keins von beiden: nirgends */
@@ -211,6 +220,7 @@ export function GroupedList<
   selectionBar,
   stacks,
   more: moreFilter,
+  picks: pickDefs = [],
   split,
   sheet,
 }: {
@@ -251,6 +261,8 @@ export function GroupedList<
     options: readonly { value: string; label: string }[];
     test: (row: T, value: string) => boolean;
   };
+  /** Filter, zu denen auch Links von anderen Seiten führen; ohne Auswahl und ohne Wert fehlen sie */
+  picks?: readonly PickDef<T>[];
   /** Zweite Einteilung aller Einträge, zusätzlich zu `filters` */
   split?: SplitDef<T>;
   /** Blatt neben der Liste; bekommt die Treffer in ihrer Reihenfolge, ohne zugeklappte Gruppen */
@@ -270,12 +282,18 @@ export function GroupedList<
   const [picked, setPicked] = useState("");
   // Gibt es die gewählte Möglichkeit nicht mehr (z. B. trägt kein Gerät die Rolle), gilt „alle“
   const extra = moreFilter?.options.some(({ value }) => value === picked) ? picked : "";
+  const address = useAddress();
+  const chosen = pickDefs
+    .map((def) => ({ ...def, value: (address.get(def.param) ?? "").slice(0, 40) }))
+    .filter(({ options, value }) => options.length > 0 || value !== "");
+  const active = chosen.filter(({ value }) => value !== "");
+  const chosenKey = active.map(({ param, value }) => `${param}=${value}`).join("&");
   const [part, setPart] = useState("");
   const inPart = split?.options.find(({ value }) => value === part)?.test ?? (() => true);
   const [together, setTogether] = useTogether(storageKey);
   // Stacks, die trotz Suche oder Filter ganz zu sehen sind; gilt nur für diese Suche
   const [wholeFor, setWholeFor] = useState({ view: "", ids: new Set<number>() });
-  const view = JSON.stringify([search, filter, extra, part]);
+  const view = JSON.stringify([search, filter, extra, part, chosenKey]);
   const whole: ReadonlySet<number> = wholeFor.view === view ? wholeFor.ids : new Set<number>();
   const stackOf = (row: T) => (together ? (stacks?.of(row) ?? null) : null);
 
@@ -293,6 +311,7 @@ export function GroupedList<
       test(row) &&
       inPart(row) &&
       (extra === "" || !moreFilter || moreFilter.test(row, extra)) &&
+      active.every((def) => def.test(row, def.value)) &&
       found(searchIn(row)),
   );
   const hitIds = new Set(hits.map((row) => row.id));
@@ -310,7 +329,7 @@ export function GroupedList<
   }
   const more = useShowMore(
     STEP,
-    `${needle}|${filter}|${part}|${sortGroup.sort.key}|${sortGroup.group}`,
+    `${needle}|${filter}|${part}|${chosenKey}|${sortGroup.sort.key}|${sortGroup.group}`,
   );
   const groupKey = groupOf ?? (() => "");
   const totals = new Map<string, number>();
@@ -331,7 +350,8 @@ export function GroupedList<
     canPick ? list.filter(canPick).map((row) => row.id) : [];
   const selection = useSelection(pickable(visible), pickable(shown), pickable(hits));
   const picks = pickable(rows).length > 0;
-  const filtered = needle !== "" || filter !== all || extra !== "" || part !== "";
+  const filtered =
+    needle !== "" || filter !== all || extra !== "" || part !== "" || active.length > 0;
   const [one, many, ofMany = many] = noun;
   const span = columns.length + (picks ? 2 : 1);
 
@@ -441,6 +461,9 @@ export function GroupedList<
                 setFilter(all);
                 setPicked("");
                 setPart("");
+                if (active.length > 0) {
+                  replaceParams(Object.fromEntries(active.map(({ param }) => [param, ""])));
+                }
                 sortGroup.reset();
                 if (!together) {
                   setTogether(true);
@@ -449,9 +472,9 @@ export function GroupedList<
             : undefined
         }
         extra={<SortGroupFields state={sortGroup} />}
-        moreActive={(extra === "" ? 0 : 1) + (part === "" ? 0 : 1)}
+        moreActive={(extra === "" ? 0 : 1) + (part === "" ? 0 : 1) + active.length}
         more={
-          split || (moreFilter && moreFilter.options.length > 0) ? (
+          split || chosen.length > 0 || (moreFilter && moreFilter.options.length > 0) ? (
             <>
               {split && (
                 <Segmented<string>
@@ -467,6 +490,15 @@ export function GroupedList<
                   onChange={setPart}
                 />
               )}
+              {chosen.map(({ param, label, value, options }) => (
+                <PickField
+                  key={param}
+                  label={label}
+                  value={value}
+                  options={options}
+                  onChange={(next) => replaceParams({ [param]: next })}
+                />
+              ))}
               {moreFilter && moreFilter.options.length > 0 && (
                 <label className="filter-field">
                   {moreFilter.label}

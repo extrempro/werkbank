@@ -91,6 +91,7 @@ describe("areasFor", () => {
     const area = areasFor(["Racks.Reader"]).find((entry) => entry.id === "bestand");
     expect(area?.home).toBe("/bestand/racks");
     expect(allNavItems(area?.groups ?? []).map((item) => item.path)).toEqual([
+      "/bestand/statistik",
       "/bestand/standorte",
       "/bestand/racks/topologie",
       "/bestand/racks",

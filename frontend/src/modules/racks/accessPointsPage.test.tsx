@@ -25,6 +25,7 @@ const point = (id: number, more: Partial<ListedPoint> = {}): ListedPoint => ({
   section: "",
   room: { id: 8, name: "0.01" },
   area: null,
+  own_area: false,
   needs_poe: true,
   device: device(id),
   port: { id: 50 + id, title: `PP-1, Anschluss ${id}` },

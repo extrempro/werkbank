@@ -263,25 +263,25 @@ def _process_card(page: Page) -> None:
         Part(
             label="Verleihe",
             count=len(filtered_loans(db, "offen", "")),
-            tone="3",
+            tone="1",
             link=f"/bestand/verleih{open_}",
         ),
         Part(
             label="Ausgaben",
             count=len(filtered_issues(db, "laufend", "")),
-            tone="1",
+            tone="2",
             link="/bestand/ausgaben?ansicht=laufend",
         ),
         Part(
             label="Rückgaben",
             count=len(filtered_returns(db, "offen", "")),
-            tone="4",
+            tone="3",
             link=f"/bestand/rueckgaben{open_}",
         ),
         Part(
             label="Eintritte",
             count=count(visible_entries(db, user), lambda row: row.state == ENTRY_OPEN),
-            tone="2",
+            tone="4",
             link=f"/bestand/eintritte{open_}",
         ),
         Part(

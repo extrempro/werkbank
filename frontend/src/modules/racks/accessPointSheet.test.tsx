@@ -32,6 +32,7 @@ const point = (id: number, firewall: string, more: Partial<ListedPoint> = {}): L
   section: "",
   room: { id: 8, name: "0.01" },
   area: { id: 3, name: "Technik" },
+  own_area: false,
   needs_poe: true,
   device: device(id, firewall),
   port: null,

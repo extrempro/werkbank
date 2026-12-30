@@ -337,6 +337,8 @@ describe("Hardware mehrfach bearbeiten", () => {
         group: "",
         warranty: "",
         reason: "",
+        site: null,
+        renewal: false,
       }),
     );
   });

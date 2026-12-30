@@ -15,7 +15,7 @@ import {
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_LOANS_PATH } from "../../navigation";
-import { leaveTo, navigateBeside, useKept } from "../../router";
+import { leaveTo, navigateBeside, useKept, viewParam } from "../../router";
 import { ListCount, MoreButton, useDebounced, usePagedList } from "./paged";
 import { PersonPicker } from "./PersonPicker";
 import {
@@ -604,7 +604,12 @@ export function LoansPage({
   roles: readonly string[];
 }) {
   const canEdit = roles.includes(INVENTORY_EDITOR_ROLE);
-  const [filter, setFilter] = useState<LoanFilter>("offen");
+  const [filter, setFilter] = useState<LoanFilter>(() =>
+    viewParam(
+      LOAN_FILTERS.map((entry) => entry.id),
+      "offen",
+    ),
+  );
   const [ticketFilter, setTicketFilter] = useState<TicketFilter>("");
   const [reload, setReload] = useState(0);
   const [search, setSearch] = useKept("suche");

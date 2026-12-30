@@ -46,7 +46,7 @@ import {
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_MASTER_PATH, INVENTORY_POSITIONS_PATH } from "../../navigation";
-import { navigate, setLeaveGuard, useSearchParam, useKept } from "../../router";
+import { navigate, setLeaveGuard, useSearchParam, useKept, viewParam } from "../../router";
 import {
   deviceProblems,
   DevicesError,
@@ -477,7 +477,12 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
   const [ask, confirmDialog] = useConfirm();
   const [showHidden, setShowHidden] = useState(false);
   const [listFilter, setListFilter] = useState("");
-  const [filling, setFilling] = useState<PositionFilter>("alle");
+  const [filling, setFilling] = useState<PositionFilter>(() =>
+    viewParam(
+      POSITION_FILTERS.map((entry) => entry.id),
+      "alle",
+    ),
+  );
   // Der Grund aus „Zu klären“ steht in der Adresse, damit Zurück ihn behält
   const wanted = useSearchParam("grund");
   const reason = Object.hasOwn(POSITION_REASONS, wanted) ? (wanted as PositionReason) : "";

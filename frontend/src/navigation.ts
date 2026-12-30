@@ -307,10 +307,20 @@ function inventoryGroups(roles: readonly string[], personItems: NavItem[]): NavG
     label: "Zuständigkeiten",
     icon: "benutzer",
   };
+  // Zeigt je Recht nur die eigenen Karten; „Standorte“ allein hat keine
+  const statisticsItem: NavItem = {
+    path: INVENTORY_STATISTICS_PATH,
+    label: "Statistik",
+    icon: "statistik",
+  };
   if (!hasAny(roles, INVENTORY_ROLES)) {
     const groups: NavGroup[] = [];
-    if (hasAny(roles, [...RACK_ROLES, ...LOCATION_ROLES])) {
-      groups.push({ title: null, items: [locationsItem] });
+    const top = [
+      ...(hasAny(roles, [...SOFTWARE_ROLES, ...NETZ_ROLES, ...RACK_ROLES]) ? [statisticsItem] : []),
+      ...(hasAny(roles, [...RACK_ROLES, ...LOCATION_ROLES]) ? [locationsItem] : []),
+    ];
+    if (top.length > 0) {
+      groups.push({ title: null, items: top });
     }
     if (softwareItem.length > 0) {
       groups.push({
@@ -326,7 +336,7 @@ function inventoryGroups(roles: readonly string[], personItems: NavItem[]): NavG
       items: [
         { path: INVENTORY_CASES_PATH, label: "Vorgänge", icon: "vorgaenge" },
         ...personItems,
-        { path: INVENTORY_STATISTICS_PATH, label: "Statistik", icon: "statistik" },
+        statisticsItem,
         locationsItem,
       ],
     },

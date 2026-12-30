@@ -5,6 +5,7 @@ import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Segmented } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { placePicks } from "./placePicks";
 import { INVENTORY_LOCATIONS_PATH, RACK_DEVICES_PATH } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
 import { readView, saveView } from "../../views";
@@ -257,6 +258,12 @@ export function RacksPage() {
                 ]
               : []),
           ]}
+          picks={placePicks<Rack>(
+            data,
+            data.racks,
+            (rack) => rack.room,
+            (rack) => rack.area,
+          )}
           sorts={SORTS}
           groups={GROUPS}
           start={{ sort: { key: "platz", up: true }, group: "raum" }}
