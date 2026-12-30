@@ -18,6 +18,7 @@ import {
   type SortState,
 } from "../../components/SortGroup";
 import { navigate, useSearchParam, viewParam } from "../../router";
+import { readView, saveView } from "../../views";
 import { replaceParams } from "../monitoring/fortigate/params";
 import type { StackRef } from "./api";
 import { cutWhole, keepTogether, stackSize } from "./bundles";
@@ -82,25 +83,15 @@ export interface RowTarget {
 const APART = "einzeln";
 const TOGETHER = "zusammen";
 
-/** „Stacks zusammen zeigen“: in der Adresse (teilbar) und je Person im Browser gemerkt */
+/** „Stacks zusammen zeigen“: in der Adresse (teilbar) und am Konto gemerkt */
 function useTogether(storageKey: string) {
   const key = `${storageKey}-stacks`;
   const address = useSearchParam("stacks");
-  const [stored, setStored] = useState(() => {
-    try {
-      return window.localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  });
+  const [stored, setStored] = useState(() => readView(key));
   const change = (on: boolean) => {
     const value = on ? TOGETHER : APART;
     setStored(value);
-    try {
-      window.localStorage.setItem(key, value);
-    } catch {
-      // ohne Speicher eben nicht gemerkt
-    }
+    saveView(key, value);
     replaceParams({ stacks: on ? "" : APART });
   };
   return [(address || stored) !== APART, change] as const;

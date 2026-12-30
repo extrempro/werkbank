@@ -1,16 +1,12 @@
 /** Gerätenamen an den Racks: zeigen oder nicht und wie lange Namen kürzer werden. */
 import { useSyncExternalStore } from "react";
+import { readView, saveView } from "../../views";
 
 const KEY = "werkbank-rack-namen";
-const stored = () => {
-  try {
-    return window.localStorage.getItem(KEY) !== "aus";
-  } catch {
-    return true;
-  }
-};
-
-let shown = stored();
+/** Auf dieser Seite gewählt; ohne Speicher gilt die Wahl bis zum Neuladen */
+let chosen: boolean | null = null;
+// Erst beim Anzeigen gelesen: Der Stand des Kontos kommt nach dem Laden dieser Datei
+const shown = () => chosen ?? readView(KEY) !== "aus";
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -18,15 +14,11 @@ const subscribe = (listener: () => void) => {
 };
 
 /** Eine Wahl für „Racks“, „Kabel“ und „3D“ */
-export const useNamesShown = () => useSyncExternalStore(subscribe, () => shown);
+export const useNamesShown = () => useSyncExternalStore(subscribe, shown);
 
 export function showNames(next: boolean) {
-  shown = next;
-  try {
-    window.localStorage.setItem(KEY, next ? "an" : "aus");
-  } catch {
-    // Ohne Speicher gilt die Wahl bis zum Neuladen
-  }
+  chosen = next;
+  saveView(KEY, next ? "an" : "aus");
   listeners.forEach((listener) => listener());
 }
 

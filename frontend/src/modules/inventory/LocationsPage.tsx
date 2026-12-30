@@ -11,6 +11,7 @@ import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
 import { INVENTORY_ROLES, RACK_ROLES } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
+import { readView, saveView } from "../../views";
 import {
   fetchOpenFloor,
   fetchOpenLocations,
@@ -126,16 +127,12 @@ const TREE_VIEWS: readonly { value: TreeView; label: string }[] = [
 ];
 
 export function readTreeView(): TreeView {
-  try {
-    return window.localStorage.getItem(TREE_VIEW_KEY) === "kompakt" ? "kompakt" : "ausfuehrlich";
-  } catch {
-    return "ausfuehrlich";
-  }
+  return readView(TREE_VIEW_KEY) === "kompakt" ? "kompakt" : "ausfuehrlich";
 }
 
 function saveTreeView(view: TreeView): void {
+  saveView(TREE_VIEW_KEY, view);
   try {
-    window.localStorage.setItem(TREE_VIEW_KEY, view);
     // Frühere Einstellung „Abstände im Baum“ (bis 0.116.0) aufräumen
     window.localStorage.removeItem("werkbank-standortbaum-abstand");
   } catch {
@@ -151,7 +148,7 @@ function saveTreeHidden(hidden: boolean): void {
   }
 }
 
-/** Arbeitsplätze im Grundriss zeigen (in diesem Browser gemerkt). */
+/** Arbeitsplätze im Grundriss zeigen (wie die übrigen Schalter am Konto gemerkt). */
 const SPOTS_KEY = "werkbank-grundriss-plaetze";
 
 /** Schilder mit der Raumnummer zeigen; aus, wenn die Nummern schon im Grundriss stehen. */
@@ -161,19 +158,11 @@ const NUMBERS_KEY = "werkbank-grundriss-nummern";
 const POINTS_KEY = "werkbank-grundriss-access-points";
 
 function readShown(key: string): boolean {
-  try {
-    return window.localStorage.getItem(key) !== "aus";
-  } catch {
-    return true;
-  }
+  return readView(key) !== "aus";
 }
 
 function saveShown(key: string, shown: boolean): void {
-  try {
-    window.localStorage.setItem(key, shown ? "an" : "aus");
-  } catch {
-    // Speicher gesperrt: gilt nur bis zum Neuladen
-  }
+  saveView(key, shown ? "an" : "aus");
 }
 
 type LevelApi = "cities" | "sites" | "sections";

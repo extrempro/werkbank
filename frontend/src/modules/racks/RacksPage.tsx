@@ -7,6 +7,7 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_LOCATIONS_PATH, RACK_DEVICES_PATH } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
+import { readView, saveView } from "../../views";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { exportRacks, fetchRacks, ROOM_KINDS, roomPath, type Rack, type RacksData } from "./api";
 import { BulkBar } from "./BulkBar";
@@ -70,7 +71,7 @@ const viewOf = (value: string | null): PageView | null =>
   value === "racks" || value === "raeume" ? value : null;
 
 /**
- * Räume oder alle Racks: in der Adresse (`?liste=racks`) und je Person im Browser gemerkt. Suche
+ * Räume oder alle Racks: in der Adresse (`?liste=racks`) und am Konto gemerkt. Suche
  * und Filter in der Adresse gehören zur Liste der Racks, z. B. „ohne Bereich“ aus den Bereichen.
  */
 function usePageView() {
@@ -79,20 +80,10 @@ function usePageView() {
     const query = new URLSearchParams(window.location.search);
     return query.has("ansicht") || query.has("q");
   });
-  const [stored, setStored] = useState<PageView | null>(() => {
-    try {
-      return viewOf(window.localStorage.getItem(VIEW_KEY));
-    } catch {
-      return null;
-    }
-  });
+  const [stored, setStored] = useState<PageView | null>(() => viewOf(readView(VIEW_KEY)));
   const change = (value: PageView) => {
     setStored(value);
-    try {
-      window.localStorage.setItem(VIEW_KEY, value);
-    } catch {
-      // ohne Speicher eben nicht gemerkt
-    }
+    saveView(VIEW_KEY, value);
     replaceParams({ liste: value });
   };
   return [address ?? (forRacks ? "racks" : (stored ?? "raeume")), change] as const;

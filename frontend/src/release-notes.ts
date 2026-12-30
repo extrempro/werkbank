@@ -67,6 +67,21 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.447.0",
+    date: "2026-12-30",
+    summary: "Deine Ansichten gelten jetzt auf allen Geräten.",
+    sections: [
+      {
+        area: "Allgemein",
+        entries: [
+          "Wie du Listen sortierst und gruppierst, merkt sich die Werkbank jetzt an deinem Konto statt nur im Browser. An einem anderen Gerät siehst du sie genauso.",
+          "Das gilt auch für „Fotos“ und „Namen“ bei den Racks, die Schalter im Grundriss und die Ansicht des Standortbaums.",
+          "Was du bisher eingestellt hast, wird übernommen. Spaltenbreiten und Größen bleiben je Browser, weil sie zum Bildschirm passen müssen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.446.0",
     date: "2026-12-30",
     summary: "Nach dem Ausbauen eines Geräts bist du wieder beim Rack.",
