@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.450.0] – 2026-12-30
+
+### Neu
+
+- **Rack-Geräte und Modelle, Reihenfolge der Anschlüsse:** Die Zeilen unter „Anschlüsse“ lassen sich am Griff ziehen oder mit Pfeilen verschieben (`PortRows.tsx`). Kabel, Beschriftung und VLANs bleiben an ihren Anschlüssen. Das Ziehen teilen sich „Racks ordnen“ und die Anschlüsse (`useOrderDrag.ts`).
+
+### Geändert
+
+- **Anschlüsse ändern:** „Entfernen“ steht jetzt oben rechts in der Zeile, neben den Pfeilen.
+
 ## [0.449.0] – 2026-12-30
 
 ### Geändert

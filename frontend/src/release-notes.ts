@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.450.0",
+    date: "2026-12-30",
+    summary: "Die Reihenfolge der Anschlüsse an Geräten und Modellen bestimmst du jetzt selbst.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Zieh eine Zeile unter „Anschlüsse“ am Griff an ihren Platz oder nimm die Pfeile. Das geht am Gerät unter „Anschlüsse ändern“ und am Modell.",
+          "Kabel, Beschriftungen und VLANs bleiben an ihren Anschlüssen. Vorn und hinten zählen für sich.",
+          "Änderst du die Reihenfolge am Modell, gilt sie für neue Geräte. Vorhandene übernehmen sie unter „Bearbeiten“.",
+        ],
+        images: [
+          {
+            file: "0.450.0-anschluesse-vorher.webp",
+            alt: "Anschlüsse eines Modells als Zeilen in fester Reihenfolge, nur mit einem Papierkorb",
+            label: "Vorher",
+          },
+          {
+            file: "0.450.0-anschluesse-nachher.webp",
+            alt: "Dieselben Zeilen, oben je ein Griff mit Nummer, rechts Pfeile nach oben und unten und der Papierkorb",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.449.0",
     date: "2026-12-30",
     summary: "Bei Rack-Geräten steht jetzt immer dabei, welche Abteilung zuständig ist.",

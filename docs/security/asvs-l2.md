@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 30.12.2026 | 0.450.0 | Rack-Geräte und Modelle: Reihenfolge der Anschlüsse ändern | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_racks_port_order.py`, `portOrder.test.tsx`, `racks-anschluesse.spec.ts` |
 | 30.12.2026 | – | Arbeitsregel zum Merken der Sortierung an 0.447.0 angepasst | `CLAUDE.md` (ein Satz) | unabhängiger Prüfer; `tests/test_views.py`, `ansichten.spec.ts` |
 | 30.12.2026 | 0.448.0 | Gespeicherte Filter je Person | `backend/werkbank/main.py`, `backend/migrations/versions/0213_gespeicherte_filter.py`, Versionsdateien | unabhängiger Prüfer; `tests/test_filters.py`, `SavedFilters.test.tsx`, `gespeicherte-filter.spec.ts` |
 | 30.12.2026 | 0.447.0 | Gewählte Ansichten (Sortierung, Schalter) am Konto | `backend/werkbank/main.py`, `backend/migrations/versions/0212_ansichten.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_views.py`, `views.test.ts`, `ansichten.spec.ts` |
