@@ -191,7 +191,10 @@ export function BulkBar({
                 {roles.length > 0 && <option value="rolle">Rolle</option>}
                 {kinds.length > 0 && <option value="art">Art</option>}
                 {kind === "geraet" && <option value="wartung">Wartung bis</option>}
-                <option value="abteilung-leer">Zuständige austragen</option>
+                {/* An Geräten ist die Abteilung Pflicht */}
+                {(kind === "rack" || rights.departments.length === 0) && (
+                  <option value="abteilung-leer">Zuständige austragen</option>
+                )}
                 {roles.length > 0 && <option value="rolle-leer">Rolle entfernen</option>}
                 {kind === "geraet" && <option value="wartung-leer">Wartung bis entfernen</option>}
               </select>

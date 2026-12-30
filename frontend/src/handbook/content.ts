@@ -4258,6 +4258,7 @@ export const AREAS: readonly Area[] = [
                   "Sobald es einen Bereich gibt, ist er Pflicht, auch wenn du ältere Einträge bearbeitest. DNS-Zonen und öffentliche IPs haben keinen.",
                   "Bist du in genau einem Bereich Mitglied, ist er schon gewählt, auch beim Import. Bei mehreren stehen deine oben. Bei einem neuen Gerät ist der Bereich seines Racks vorgeschlagen.",
                   "Die zuständige Abteilung folgt dem Bereich, bis du sie selbst wählst. Änderst du sie am Bereich, bleibt sie bei vorhandenen Einträgen, wie sie ist.",
+                  "Bei Rack-Geräten ist die zuständige Abteilung Pflicht, sobald in den Stammdaten welche stehen. Trag sie am Bereich ein, dann ist sie bei jedem neuen Gerät schon gewählt.",
                   "Aus einem Bereich herausnehmen kannst du nichts, nur in einen anderen verschieben. Löschen lässt er sich erst, wenn nichts mehr dazugehört.",
                 ],
               },
@@ -4927,7 +4928,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Seriennummer, Rolle und Bereich stehen unter „Weitere Angaben“. Dort legst du das Gerät auf Wunsch auch in der Hardware-Liste an. Was nicht mehr ins Rack passt, ist gesperrt und gekennzeichnet.",
+                text: "Seriennummer, Rolle, Bereich und zuständige Abteilung stehen unter „Weitere Angaben“. Die Abteilung ist Pflicht: Steht am Bereich eine, ist sie schon gewählt, sonst ist „Weitere Angaben“ gleich offen. Dort legst du das Gerät auf Wunsch auch in der Hardware-Liste an. Was nicht mehr ins Rack passt, ist gesperrt und gekennzeichnet.",
               },
               { kind: "heading", text: "Über die Liste der Rack-Geräte" },
               {

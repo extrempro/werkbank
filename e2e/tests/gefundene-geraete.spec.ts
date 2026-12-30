@@ -4,7 +4,15 @@ import {
   expectNoA11yViolations,
   loginAs,
 } from "./helpers";
-import { cleanUp, headers, ownRoom, post, type Named } from "./raeume";
+import {
+  addDepartment,
+  chooseDepartment,
+  cleanUp,
+  headers,
+  ownRoom,
+  post,
+  type Named,
+} from "./raeume";
 import { test } from "./shared";
 
 // Legt Geräte ohne Bereich an: Das geht nur, solange es keinen gibt. Damit legt auch immer nur
@@ -55,6 +63,8 @@ test("Gefundene Geräte: Switches und FortiGate gesammelt anlegen", async ({
   // Auch die Reste der anderen Profile: Die erfundenen Switches gibt es nur einmal
   await cleanUp(page, "fund-");
   await rackIn(page, tag);
+  const department = `Abteilung ${tag}`;
+  await addDepartment(page, department);
 
   // Der Netzplan weist auf fehlende hin
   await page.goto("/bestand/racks/topologie");
@@ -118,6 +128,7 @@ test("Gefundene Geräte: Switches und FortiGate gesammelt anlegen", async ({
   await expect(unit("switch-12")).toHaveValue("2");
   await dialog.getByLabel("Name von switch-11").fill(`sw-1 ${tag}`);
   await dialog.getByLabel("Name von switch-12").fill(`sw-2 ${tag}`);
+  await chooseDepartment(dialog, department);
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   await dialog.getByRole("button", { name: "2 Geräte anlegen" }).click();
@@ -129,6 +140,7 @@ test("Gefundene Geräte: Switches und FortiGate gesammelt anlegen", async ({
   dialog = await open();
   await freshModel(dialog, `Modell FW ${tag} ${Date.now()}`);
   await dialog.getByLabel("Name von fw-standort-b").fill(`fw ${tag}`);
+  await chooseDepartment(dialog, department);
   await dialog.getByRole("button", { name: "Gerät anlegen" }).click();
   await expect(page.getByText("1 Gerät ist angelegt.")).toBeVisible();
 

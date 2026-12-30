@@ -4,7 +4,14 @@ import {
   expectNoA11yViolations,
   loginAs,
 } from "./helpers";
-import { cleanUp, headers, ownRoom, post, type Named } from "./raeume";
+import {
+  cleanUp,
+  headers,
+  ownRoom,
+  post,
+  type Named,
+  postDevice,
+} from "./raeume";
 import { test } from "./shared";
 
 // Legt Racks ohne Bereich an: Das geht nur, solange es keinen gibt
@@ -33,18 +40,13 @@ async function device(
   ).json()) as { models: Named[] };
   const known = models.find((entry) => entry.name === model);
   const ports = [{ kind: "kupfer", count: PORTS }];
-  const response = await page.request.post("/api/racks/geraete", {
-    headers,
-    data: {
-      name,
-      place,
-      ...(known
-        ? { model_id: known.id }
-        : { new_model: { name: model, kind, units: 1, ports } }),
-    },
+  const { id } = await postDevice(page, {
+    name,
+    place,
+    ...(known
+      ? { model_id: known.id }
+      : { new_model: { name: model, kind, units: 1, ports } }),
   });
-  expect(response.ok(), await response.text()).toBe(true);
-  const { id } = (await response.json()) as Named;
   const detail = (await (
     await page.request.get(`/api/racks/geraete/${id}`)
   ).json()) as { ports: { ports: Named[] }[] };

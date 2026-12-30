@@ -49,6 +49,9 @@ export function DepartmentField({
   departments,
   former = null,
   note = null,
+  required = false,
+  id,
+  error = null,
   onChange,
 }: {
   value: string;
@@ -57,6 +60,10 @@ export function DepartmentField({
   former?: SubnetResponsible | null;
   /** Woher die Vorauswahl kommt */
   note?: string | null;
+  /** Bei Rack-Geräten Pflicht, sonst freiwillig */
+  required?: boolean;
+  id?: string;
+  error?: string | null;
   onChange: (value: string) => void;
 }) {
   if (departments.length === 0) {
@@ -65,8 +72,11 @@ export function DepartmentField({
   const position = former && !former.department ? former.position : "";
   return (
     <ListChoice
-      label="Zuständige Abteilung (freiwillig)"
-      none="keine Abteilung"
+      id={id}
+      label={required ? "Zuständige Abteilung" : "Zuständige Abteilung (freiwillig)"}
+      required={required}
+      error={error}
+      none={required ? undefined : "keine Abteilung"}
       hint={
         position
           ? `Bisher ist die Stelle ${position} eingetragen. Eine Abteilung löst sie ab.`

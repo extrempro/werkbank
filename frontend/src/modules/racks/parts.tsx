@@ -56,6 +56,15 @@ export function ownerOf(
   return ownerIn(owner, area, rights);
 }
 
+/** Rack-Geräte brauchen eine Abteilung. Fehlt sie an einem älteren, ist die des Bereichs gewählt. */
+export function deviceOwnerOf(
+  device: { area: Ref | null; responsible: SubnetResponsible | null },
+  rights: Rights,
+): Owner {
+  const owner = { ...ownerOf(device, rights), ownDepartment: !!device.responsible?.department };
+  return ownerIn(owner, owner.area, rights);
+}
+
 export const ownerInput = (owner: Owner) => ({
   area_id: owner.area ? Number(owner.area) : null,
   department_id: owner.department ? Number(owner.department) : null,
@@ -67,16 +76,27 @@ export function ownerProblems(owner: Owner, rights: Rights): Problem[] {
     : [];
 }
 
+/** Wie `ownerProblems`, dazu die Abteilung, sobald es in den Stammdaten eine gibt */
+export const deviceOwnerProblems = (owner: Owner, rights: Rights): Problem[] => [
+  ...ownerProblems(owner, rights),
+  ...(!owner.department && rights.departments.length > 0
+    ? [{ id: "rack-abteilung", label: "Zuständige Abteilung", text: "Wähl eine Abteilung." }]
+    : []),
+];
+
 /** Bereich und zuständige Abteilung von Rack oder Gerät. */
 export function OwnerFields({
   owner,
   rights,
   problems,
+  device = false,
   onChange,
 }: {
   owner: Owner;
   rights: Rights;
   problems: Problem[];
+  /** Gerät: Die Abteilung ist Pflicht, am Rack freiwillig */
+  device?: boolean;
   onChange: (owner: Owner) => void;
 }) {
   return (
@@ -100,6 +120,9 @@ export function OwnerFields({
         departments={rights.departments}
         former={owner.former}
         note={departmentNote(owner, choicesOf(rights))}
+        required={device}
+        id="rack-abteilung"
+        error={problemFor(problems, "rack-abteilung")}
         onChange={(department) => onChange({ ...owner, department, ownDepartment: true })}
       />
     </>
