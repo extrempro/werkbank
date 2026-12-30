@@ -757,6 +757,9 @@ export function DevicePage({ id }: { id: number }) {
                   {picking
                     ? "Klick alle Anschlüsse an, die dieselben VLANs bekommen sollen."
                     : "Klick einen Anschluss an, dann siehst du, was dort steckt, und kannst verbinden. Gefüllt: Hier steckt ein Kabel."}
+                  {!picking &&
+                    neighbors.size > 0 &&
+                    " Blauer Punkt: noch kein Kabel eingetragen, aber der Switch sieht dort ein Gerät."}
                 </p>
               )}
               {detail.vlans.length > 0 && (

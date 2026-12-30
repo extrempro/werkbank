@@ -160,7 +160,9 @@ test("Kassettenrahmen: einsetzen, zuordnen, verbinden, im Rack sehen, trennen", 
   await expect(connect.getByText("Kassette 2", { exact: true })).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
-  await connect.getByRole("button", { name: "Verbinden" }).click();
+  await connect
+    .getByRole("button", { name: /^Verbinden( und schließen)?$/ })
+    .click();
   await expect(
     page.getByText(/^Das Kabel .*aus Kassette 2 ist eingetragen\.$/),
   ).toBeVisible();

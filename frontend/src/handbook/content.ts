@@ -2623,7 +2623,7 @@ export const AREAS: readonly Area[] = [
                     right: "Racks & Kabel: Pflegen",
                     text: "Leg zuerst die Patchfelder an, dann Switches, Server und Steckdosenleisten. Fehlt ein Modell, legst du es dabei an und stellst die Anschlüsse gleich dort ein.",
                     required: "Modell und Name",
-                    note: "Was am Modell stimmt, stimmt an jedem neuen Gerät. Spätere Änderungen am Modell ändern vorhandene Geräte nicht.",
+                    note: "Was am Modell stimmt, stimmt an jedem neuen Gerät. Änderst du die Anschlüsse am Modell später, wählst du, welche Geräte sie übernehmen.",
                     topic: ["it-bestand", "rack-geraete"],
                   },
                   {
@@ -5074,7 +5074,8 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "„Adresse zuordnen“ nimmt eine Adresse, die unter „IP-Adressen“ oder „Öffentliche IPs“ schon eingetragen ist, auf Wunsch mit Anschluss.",
+                  "„Adresse zuordnen“ vergibt gleich eine neue, wenn du ein Netz pflegst: Wähl das Netz, die nächste freie Adresse ist eingetragen. Sie heißt dann wie das Gerät.",
+                  "Mit „Schon eingetragene“ nimmst du eine Adresse, die unter „IP-Adressen“ oder „Öffentliche IPs“ steht. Beides geht auf Wunsch mit Anschluss.",
                   "Eine interne Adresse kannst du als Verwaltungsadresse kennzeichnen.",
                   "„Lösen“ nimmt sie nur vom Gerät. Eingetragen bleibt sie.",
                 ],
@@ -5150,6 +5151,8 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Feste Leitung: unter „Kabel“, Reiter „Feste Leitungen“, auf „Feste Leitung anlegen“, beide Patchfelder wählen, dazu den ersten Anschluss auf jeder Seite und die Anzahl.",
                   "Patchkabel: am Gerät den Anschluss antippen, „Verbinden“ und das Gerät am anderen Ende wählen. Du siehst es dann mit allen Anschlüssen: Freie klickst du an, belegte sind grau, gestrichelte passen nicht zum Kabel. Der nächste freie ist vorgeschlagen.",
+                  "Mehrere hintereinander: „Verbinden und nächstes“ lässt das Fenster offen. Gerät und nächster freier Anschluss sind auf beiden Seiten schon gewählt.",
+                  "Hat ein freier Anschluss an einem Switch einen blauen Punkt, sieht der Switch dort schon ein Gerät. Tipp darauf und nimm „Kabel eintragen“, dann steht das Kabel ohne weitere Auswahl.",
                   "Endet der Weg an einem Patchfeld, steckst du unter „Ganzer Weg“ mit „Hier weiter verbinden“ auch die andere Seite.",
                 ],
               },
@@ -5394,7 +5397,9 @@ export const AREAS: readonly Area[] = [
                   "Bei Strom wählst du die Steckerform an der Zeichnung: „Strom rein“ hat Stifte (Kaltgeräte-Eingang C14 und C20), „Strom raus“ hat Schlitze oder Löcher (C13, C19, Schuko). Für andere wählst du die Richtung selbst.",
                   "Bei LWL ist die Steckerform freiwillig. An Switches ist es meist ein Schacht für Module (SFP, breiter: QSFP), am Patchfeld eine feste Buchse: LC (zwei kleine nebeneinander), SC (größer, eckig), ST (rund), E2000 (mit Klappe) oder MPO (viele Fasern in einem Stecker).",
                   "Auf Fotos rät die Werkbank die LWL-Form nicht. Du wählst sie beim Einzeichnen mit „Andere Art“ oder später in der Zeile. Ob ein Kabel dazu passt, prüft sie nicht.",
-                  "Änderst du ein Modell, bleiben vorhandene Geräte, wie sie sind. An ihnen holst du die neuen Anschlüsse unter „Bearbeiten“ mit „Größe und Anschlüsse“.",
+                  "Änderst du die Anschlüsse eines Modells, fragt die Werkbank nach dem Speichern, welche Geräte sie übernehmen. Kabel, Beschriftungen und VLANs bleiben, solange es den Anschluss weiter gibt. Ginge etwas verloren, steht es dabei, und das Gerät ist nicht vorgewählt.",
+                  "Mit „Später“ bleibt alles, wie es ist. Am Gerät steht dann „Das Modell hat inzwischen andere Anschlüsse“, mit „Anschlüsse anpassen“ und „So lassen“.",
+                  "Gefragt wird nur bei Geräten, die vorher genau die Anschlüsse des Modells hatten. Die Größe holst du am Gerät unter „Bearbeiten“.",
                   "Aus der Art ergibt sich, ob Geräte aktiv oder passiv sind. Nur bei „Sonstiges“ wählst du es; das gilt als Vorschlag für neue Geräte.",
                   "Verknüpfst du es mit einem Modell im IT-Bestand, wird es beim Eintragen eines solchen Geräts vorgeschlagen.",
                 ],
