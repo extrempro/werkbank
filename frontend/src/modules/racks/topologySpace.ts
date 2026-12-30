@@ -451,13 +451,15 @@ function outsideOf(net: Net, units: ReadonlyMap<number, Unit3>, sites: readonly 
   const base = { links: [], lane: null };
   const middle: P3 = [main.x + main.w / 2, low, street];
   const gates = net.data.units.filter(isGate).flatMap((unit) => units.get(unit.id) ?? []);
-  const ways = gates.map((spot): Way3 => ({
-    ...base,
-    key: `internet-${spot.unit.id}`,
-    route: [...toStreet(spot, 0), middle],
-    rooms: [spot.room],
-    gate: spot.unit,
-  }));
+  // Eine Linie je Firewall, auch bei mehreren Leitungen; gestrichelt ist, was nur angenommen ist
+  const ways = gates.map((spot): Way3 => {
+    const route = [...toStreet(spot, 0), middle];
+    return {
+      ...base,
+      ...{ key: `internet-${spot.unit.id}`, route, rooms: [spot.room], gate: spot.unit },
+      ...(spot.unit.exits === null ? { dashes: dashesOf(route) } : {}),
+    };
+  });
   // Zwei Wege zwischen denselben Firewalls liegen hier übereinander, also genügt eine Linie
   const drawn = new Set<string>();
   for (const tunnel of net.data.tunnels) {

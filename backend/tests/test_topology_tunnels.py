@@ -289,11 +289,14 @@ def test_foreign_area_stays_closed(net: World, sites: dict[str, int]) -> None:
 def test_broken_reading_does_not_break_the_page(
     net: World, sites: dict[str, int], broken: Any
 ) -> None:
-    data = {"interfaces": broken, "vpn_tunnels": broken}
+    data = {"interfaces": broken, "vpn_tunnels": broken, "static_routes": broken}
+    data |= {"zones": broken, "sdwan_zones": broken}
     where = FgSnapshot.device_id == sites["site"]
     net.db.execute(update(FgSnapshot).where(where).values(data=data))
     where = FgDevice.id == sites["site"]
-    net.db.execute(update(FgDevice).where(where).values(runtime={"ha_peers": broken}))
+    net.db.execute(
+        update(FgDevice).where(where).values(runtime={"ha_peers": broken, "routes": broken})
+    )
     where = FgDevice.id == sites["fehlt"]
     net.db.execute(update(FgDevice).where(where).values(runtime=broken))
     net.db.commit()

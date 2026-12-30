@@ -3,6 +3,7 @@ import { TodoPill } from "../../components/TodoPanel";
 import { DetailSheet } from "../../components/DetailSheet";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import {
+  exitText,
   counted,
   endsText,
   isMerged,
@@ -276,11 +277,12 @@ export function TopologyList({
             if (first) {
               return <Way seen={first} note={net.inRow(unit) ? "in Reihe" : undefined} />;
             }
-            return unit.depth === null && net.tunnels(unit).length === 0 ? (
+            return unit.depth === null && net.tunnels(unit).length === 0 && !exitText(unit) ? (
               <span className="budget-muted">nicht bekannt</span>
             ) : (
               <>
                 {unit.depth === null ? "keine Leitung bekannt" : "oben im Plan"}
+                {exitText(unit) && <div className="cell-sub">{exitText(unit)}</div>}
                 {net.tunnels(unit).map(({ other, name, way, kind }) => (
                   <div key={`${other.id}-${kind}`} className="cell-sub">
                     VPN zu {name}

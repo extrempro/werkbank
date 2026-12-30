@@ -41,6 +41,10 @@ PRIVATE = [
 ]
 
 
+# Was außer Schnittstellen und Tunneln für den Weg ins Internet nötig ist
+ROUTING = ("static_routes", "sdwan_zones")
+
+
 def way_to(address: str) -> Way:
     if address in ANY:
         return ""
@@ -79,6 +83,10 @@ class Gate:
     tunnels: list[dict[str, Any]]
     # Interface → Alias, soweit eingetragen
     aliases: dict[str, str] = field(default_factory=dict)
+    # Für den Weg ins Internet (exits.py): Schnittstellen, SD-WAN und Standardrouten
+    config: dict[str, Any] = field(default_factory=dict)
+    # Routingtabelle des letzten Abrufs; leer: nicht gelesen
+    routes: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def unit(self) -> int | None:
@@ -118,6 +126,7 @@ class Tunnel:
 @dataclass
 class Tunnels:
     rows: list[Tunnel] = field(default_factory=list)
+    gates: list[Gate] = field(default_factory=list)
 
     def links(self) -> list[TunnelOut]:
         pairs: dict[tuple[int, int], dict[Way, list[Tunnel]]] = {}
@@ -165,7 +174,7 @@ def _serials(row: FgDevice) -> Iterable[str]:
 
 
 def read_gates(db: Session, serials: dict[str, int]) -> list[Gate]:
-    """`serials`: Seriennummer → Gerät im Plan. Aus dem Stand kommen nur zwei Teile, der Rest
+    """`serials`: Seriennummer → Gerät im Plan. Aus dem Stand kommen nur wenige Teile, der Rest
     (Policies, Adressen) ist groß."""
     # Erst die jüngsten Stände suchen: Sonst packt die Datenbank jeden gespeicherten aus
     newest = (
@@ -178,6 +187,7 @@ def read_gates(db: Session, serials: dict[str, int]) -> list[Gate]:
         FgSnapshot.device_id,
         FgSnapshot.data["interfaces"].label("interfaces"),
         FgSnapshot.data["vpn_tunnels"].label("tunnels"),
+        *(FgSnapshot.data[key].label(key) for key in ROUTING),
     ).where(FgSnapshot.id.in_(select(newest.c.id)))
     parts = {row.device_id: row for row in db.execute(latest)}
     out = []
@@ -199,6 +209,18 @@ def read_gates(db: Session, serials: dict[str, int]) -> list[Gate]:
                     for item in dicts(part.interfaces)
                     if item.get("alias")
                 },
+                config={
+                    "interfaces": dicts(part.interfaces),
+                    "static_routes": dicts(part.static_routes),
+                    "sdwan_zones": {
+                        name: members
+                        for name, members in (
+                            part.sdwan_zones if isinstance(part.sdwan_zones, dict) else {}
+                        ).items()
+                        if isinstance(members, list)
+                    },
+                },
+                routes=dicts(row.runtime.get("routes") if isinstance(row.runtime, dict) else None),
             )
         )
     return out
@@ -317,7 +339,7 @@ def read_tunnels(
             tunnel.partner = other.partner = None
     _pair_assigned(rows)
     _chosen_ways(db, rows)
-    return Tunnels(rows)
+    return Tunnels(rows, gates)
 
 
 def _pair_assigned(rows: list[Tunnel]) -> None:
