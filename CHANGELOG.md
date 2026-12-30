@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.441.0] – 2026-12-30
+
+### Neu
+
+- **Standorte, kleine Technikräume:** Passt die Nummer nicht in den Raum, steht sie an einem Fähnchen mit Linie daneben. Es weicht Access Points, Arbeitsplätzen und anderen Schildern aus (`planFlags.ts`).
+- **Standorte, Heranfahren:** Wählt man einen kleinen Raum (Fähnchen, Liste, Suche, Link), vergrößert sich der Grundriss an dieser Stelle; „Alle Räume“ führt zurück (`PlanZoom.tsx`).
+- **„Räume bearbeiten“, Lupe:** Beim Ziehen mit dem Finger zeigt eine Lupe die Stelle darunter (`PlanLens.tsx`).
+
+### Geändert
+
+- **„Räume bearbeiten“, kleine Räume:** Der Grundriss fährt bei kleinen Räumen von selbst heran, der Zoom reicht bis 24-fach. Beim Zeichnen greift Einrasten nie weiter als knapp die halbe Größe dessen, was schon aufgezogen ist.
+- **Kleinste Größe eines Raums:** 0,3 % statt 1 % je Seite, in der Oberfläche und in `POST`/`PUT /api/inventory/…/rooms`; bei Räumen mit Ecken eine Fläche von 0,04 statt 0,1 (Prozent mal Prozent).
+
 ## [0.440.0] – 2026-12-30
 
 ### Neu
