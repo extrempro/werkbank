@@ -5,6 +5,7 @@ zu seiner Hardware im IT-Bestand gehört.
 """
 
 from collections.abc import Collection
+from typing import Any
 
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -12,12 +13,15 @@ from sqlalchemy.orm import Session
 
 from werkbank.modules.inventory.models import InventoryHardware
 from werkbank.modules.racks.models import RackDevice, RackModel, RackModelPhoto
+from werkbank.modules.racks.photo_layout import LayoutGroup, fitting
 
 
 class PhotoOut(BaseModel):
     url: str
     width: int
     height: int
+    # Wo welcher Anschluss sitzt; nur, was noch zu den Anschlüssen des Modells passt
+    layout: list[LayoutGroup] = []
 
 
 class PhotosOut(BaseModel):
@@ -25,19 +29,26 @@ class PhotosOut(BaseModel):
     hinten: PhotoOut | None = None
 
 
-def photos_of_models(db: Session) -> dict[int, PhotosOut]:
-    """Kennung des Modells → Fotos, ohne die Bilder selbst zu laden"""
+def photos_of_models(
+    db: Session, ports: dict[int, list[dict[str, Any]]] | None = None
+) -> dict[int, PhotosOut]:
+    """Kennung des Modells → Fotos, ohne die Bilder selbst zu laden. Mit `ports` (Anschlüsse je
+    Modell) kommt auch mit, wo sie auf dem Foto sitzen."""
     query = select(
         RackModelPhoto.model_id,
         RackModelPhoto.side,
         RackModelPhoto.etag,
         RackModelPhoto.width,
         RackModelPhoto.height,
+        RackModelPhoto.layout,
     )
     out: dict[int, PhotosOut] = {}
-    for model_id, side, etag, width, height in db.execute(query).all():
+    for model_id, side, etag, width, height, layout in db.execute(query).all():
         photo = PhotoOut(
-            url=f"/api/racks/modelle/{model_id}/foto/{side}?v={etag}", width=width, height=height
+            url=f"/api/racks/modelle/{model_id}/foto/{side}?v={etag}",
+            width=width,
+            height=height,
+            layout=fitting(layout, ports.get(model_id, []), side) if ports is not None else [],
         )
         setattr(out.setdefault(model_id, PhotosOut()), side, photo)
     return out

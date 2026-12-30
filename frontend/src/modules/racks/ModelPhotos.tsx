@@ -1,20 +1,14 @@
-import { useRef, useState } from "react";
 import { ApiError } from "../../api";
-import { FileDrop } from "../../components/FileDrop";
-import { resizeImage } from "../../components/resizeImage";
-import { deletePhoto, savePhoto, type Photo, type Photos, type Side } from "./api";
+import { deletePhoto, saveLayout, savePhoto, type Photos, type Side } from "./api";
+import type { HoleGroup } from "./photo/holes";
+import { layoutOf, type Layouts } from "./photo/layout";
+import { PhotoField } from "./photo/PhotoField";
+import type { PortRow } from "./PortRows";
 
 export const SIDES: readonly Side[] = ["vorn", "hinten"];
 export const SIDE_NAMES: Record<Side, string> = { vorn: "Vorderseite", hinten: "Rückseite" };
-const TYPES = ["image/png", "image/jpeg", "image/webp"];
-const FILE_MAX = 20 * 1024 * 1024;
-/** Reicht auch für die große Ansicht am Gerät */
-const PIXELS_MAX = 1600;
-/** Grenze des Servers für das verkleinerte Bild */
-const UPLOAD_MAX = 1024 * 1024;
-const PIXELS_MIN = 20;
 
-interface NewPhoto {
+export interface NewPhoto {
   name: string;
   data: Blob;
   preview: string;
@@ -22,128 +16,79 @@ interface NewPhoto {
 /** Je Seite: neues Foto, „weg“ oder unverändert (fehlt) */
 export type PhotoDraft = Partial<Record<Side, NewPhoto | "weg">>;
 
-/** Ändert nur die Seiten, an denen sich etwas tut; `done` nach jeder, damit nichts doppelt läuft */
-export async function sendPhotos(model: number, draft: PhotoDraft, done: (side: Side) => void) {
-  for (const side of SIDES) {
-    const change = draft[side];
-    if (!change) {
-      continue;
-    }
-    if (change === "weg") {
-      await deletePhoto(model, side).catch((problem: unknown) => {
-        // Schon von jemand anderem entfernt: genau das war gewollt
-        if (!(problem instanceof ApiError && problem.status === 404)) {
-          throw problem;
-        }
-      });
-    } else {
-      await savePhoto(model, side, change.data);
-    }
-    done(side);
+async function sendPhoto(model: number, side: Side, change: NewPhoto | "weg") {
+  if (change !== "weg") {
+    return savePhoto(model, side, change.data);
   }
+  await deletePhoto(model, side).catch((problem: unknown) => {
+    // Schon von jemand anderem entfernt: genau das war gewollt
+    if (!(problem instanceof ApiError && problem.status === 404)) {
+      throw problem;
+    }
+  });
 }
 
-function PhotoField({
-  side,
-  saved,
-  value,
-  onChange,
-  onBusy,
-}: {
-  side: Side;
-  saved: Photo | null;
-  value: NewPhoto | "weg" | undefined;
-  onChange: (value: NewPhoto | "weg" | undefined) => void;
-  /** Solange ein Bild verkleinert wird, darf das Fenster nicht speichern */
-  onBusy: (busy: boolean) => void;
-}) {
-  const [error, setError] = useState<string | null>(null);
-  const [working, setWorking] = useState(false);
-  // Zählt jede Wahl: Nur das Ergebnis der letzten gilt, auch wenn eine frühere länger braucht
-  const turn = useRef(0);
-  const name = SIDE_NAMES[side];
-  const chosen = value === "weg" ? undefined : value;
-  const settle = (problem: string | null) => {
-    turn.current += 1;
-    setError(problem);
-    setWorking(false);
-    onBusy(false);
-  };
-  const set = (next: NewPhoto | "weg" | undefined) => {
-    settle(null);
-    onChange(next);
-  };
-  const take = async (file: File) => {
-    if (!TYPES.includes(file.type)) {
-      settle("Das geht nur mit PNG, JPEG oder WebP.");
-      return;
+/** Ändert nur die Seiten, an denen sich etwas tut; `done` nach jedem Foto, damit nichts doppelt
+ * läuft. Die Lage der Anschlüsse kommt danach: Ein neues Foto fängt ohne an. */
+export async function sendPhotos(
+  model: number,
+  {
+    draft,
+    saved,
+    layouts,
+    rows,
+  }: {
+    draft: PhotoDraft;
+    saved: Photos | null;
+    layouts: Layouts;
+    rows: readonly PortRow[];
+  },
+  done: (side: Side) => void,
+) {
+  for (const side of SIDES) {
+    const change = draft[side];
+    if (change) {
+      await sendPhoto(model, side, change);
     }
-    if (file.size > FILE_MAX) {
-      settle("Die Datei ist größer als 20 MB.");
-      return;
+    if (change !== "weg" && (change || saved?.[side])) {
+      const layout = layoutOf(layouts[side], rows, side);
+      const before = change ? [] : (saved?.[side]?.layout ?? []);
+      if (JSON.stringify(layout) !== JSON.stringify(before)) {
+        await saveLayout(model, side, layout);
+      }
     }
-    settle(null);
-    const mine = turn.current;
-    setWorking(true);
-    onBusy(true);
-    const small = await resizeImage(file, PIXELS_MAX).catch(() => null);
-    if (turn.current !== mine) {
-      return;
+    // Erst jetzt: Scheitert die Lage, kommt beim nächsten Versuch auch das Foto noch einmal
+    if (change) {
+      done(side);
     }
-    if (!small) {
-      settle("Das Bild lässt sich nicht lesen.");
-    } else if (small.data.size > UPLOAD_MAX) {
-      settle("Das Bild ist auch verkleinert noch größer als 1 MB.");
-    } else if (Math.min(small.width, small.height) < PIXELS_MIN) {
-      settle("Das Bild ist zu klein oder zu schmal.");
-    } else {
-      set({ name: file.name, data: small.data, preview: small.preview });
-    }
-  };
-  const shown = chosen?.preview ?? (value === "weg" ? undefined : saved?.url);
-  return (
-    <div className="model-photo">
-      <FileDrop
-        label={`${name} (PNG, JPEG oder WebP, bis 20 MB)`}
-        accept={TYPES.join(",")}
-        file={chosen ? { name: chosen.name, size: chosen.data.size } : null}
-        detail="verkleinert"
-        error={error}
-        onFile={(file) => void take(file)}
-        onClear={() => set(undefined)}
-      />
-      <p role="status" className="small model-photo-status">
-        {working && "Bild wird verkleinert …"}
-        {value === "weg" && "Wird beim Speichern entfernt."}
-      </p>
-      {shown && <img className="device-photo" src={shown} alt={`${name}, Vorschau`} />}
-      {/* Ein Knopf für beide Richtungen, damit der Fokus auf ihm bleibt */}
-      {saved && !chosen && (
-        <div className="actions">
-          <button
-            type="button"
-            className={
-              value === "weg" ? "button button-ghost" : "button button-secondary button-danger"
-            }
-            onClick={() => set(value === "weg" ? undefined : "weg")}
-          >
-            Foto der {name} {value === "weg" ? "behalten" : "entfernen"}
-          </button>
-        </div>
-      )}
-    </div>
-  );
+  }
 }
 
 /** Freiwillige Fotos im Fenster „Modell“; gespeichert werden sie mit dem Modell */
 export function ModelPhotos({
+  units,
+  name,
+  deviceKind,
+  rows,
   saved,
   draft,
+  layouts,
   onChange,
+  onLayout,
+  onRows,
   onBusy,
 }: {
+  units: number;
+  name: string;
+  deviceKind: string;
+  /** Zeilen unter „Anschlüsse“ */
+  rows: readonly PortRow[];
   saved: Photos | null;
   draft: PhotoDraft;
+  layouts: Layouts;
+  /** undefined: wieder die gespeicherten */
+  onLayout: (side: Side, groups: HoleGroup[] | undefined) => void;
+  onRows: (rows: PortRow[]) => void;
   onBusy: (side: Side, busy: boolean) => void;
   onChange: (side: Side, value: NewPhoto | "weg" | undefined) => void;
 }) {
@@ -151,15 +96,23 @@ export function ModelPhotos({
     <fieldset className="field-wide model-photos">
       <legend className="form-label">Fotos (freiwillig)</legend>
       <p className="form-hint">
-        Alle Geräte dieses Modells zeigen sie, am Gerät und im Rack. Nimm am besten eng
-        zugeschnittene Produktbilder statt Aufnahmen aus dem Serverraum: Darauf sind oft Schilder,
-        Adressen oder Namen zu lesen.
+        Alle Geräte dieses Modells zeigen sie, am Gerät und im Rack. Ein Produktbild des Herstellers
+        reicht: Die Werkbank sucht das Gerät darin, schneidet es zu und zieht es gerade. Aufnahmen
+        aus dem Serverraum nimm besser nicht, darauf sind oft Schilder, Adressen oder Namen zu
+        lesen.
       </p>
-      <div className="model-photo-pair">
+      <div className="model-photo-list">
         {SIDES.map((side) => (
           <PhotoField
             key={side}
             side={side}
+            units={units}
+            name={name}
+            deviceKind={deviceKind}
+            rows={rows}
+            groups={layouts[side]}
+            onGroups={(groups) => onLayout(side, groups)}
+            onRows={onRows}
             saved={saved?.[side] ?? null}
             value={draft[side]}
             onChange={(value) => onChange(side, value)}

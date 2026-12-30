@@ -21,6 +21,7 @@ from werkbank.modules.inventory.plans import jpeg_size
 from werkbank.modules.racks.catalog import Admin, _model
 from werkbank.modules.racks.common import DbId, Reader, audit, request_ip
 from werkbank.modules.racks.models import SIDES, RackModelPhoto
+from werkbank.modules.racks.photo_layout import LayoutIn, check_layout
 
 router = APIRouter(prefix="/api/racks")
 Side = Literal["vorn", "hinten"]
@@ -107,6 +108,8 @@ def _store(
     row.content_type, row.data = content_type, data
     row.etag = hashlib.sha256(data).hexdigest()[:32]
     row.width, row.height = width, height
+    # Auf dem neuen Bild sitzen die Anschlüsse woanders
+    row.layout = []
     row.updated_at = now_utc()
     details: dict[str, object] = {
         "modell": model.name,
@@ -118,6 +121,30 @@ def _store(
     }
     audit(db, user, ip, "rack_modell.foto_gesetzt", "rack_modell", model.id, details)
     db.commit()
+    return {"id": model.id}
+
+
+@router.put("/modelle/{model_id}/foto/{side}/anschluesse")
+def save_layout(
+    request: Request, model_id: DbId, side: Side, body: LayoutIn, user: Admin, db: DbDep
+) -> dict[str, int]:
+    """Wo auf dem Foto welcher Anschluss sitzt. Eine leere Liste nimmt die Angaben weg."""
+    model = _model(db, model_id)
+    row = db.get(RackModelPhoto, (model.id, side))
+    if row is None:
+        raise HTTPException(status_code=404, detail="Dieses Foto gibt es nicht mehr.")
+    check_layout(body.groups, model.ports, side)
+    layout = [group.model_dump(mode="json") for group in body.groups]
+    if layout != row.layout:
+        row.layout = layout
+        details: dict[str, object] = {
+            "modell": model.name,
+            "seite": SIDES[side],
+            "anschluesse": sum(len(group.holes) for group in body.groups),
+        }
+        ip = request_ip(request)
+        audit(db, user, ip, "rack_modell.foto_anschluesse", "rack_modell", model.id, details)
+        db.commit()
     return {"id": model.id}
 
 

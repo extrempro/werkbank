@@ -598,6 +598,11 @@ export const HELP = {
     text: "Verlegt zwischen zwei Patchfeldern, meist in verschiedenen Räumen. Du trägst sie einmal ein, danach steckst du nur noch vorn am Patchfeld.",
     topic: ["it-bestand", "rack-kabel"],
   },
+  "racks.steckerform": {
+    term: "Steckerform",
+    text: "Welche Stecker passen: C13, C19 und Schuko geben Strom ab, C14 und C20 nehmen ihn auf. Daraus ergibt sich die Richtung von selbst. Anderes trägst du als „andere“ mit Ein- oder Ausgang ein.",
+    topic: ["it-bestand", "rack-geraet-pflegen"],
+  },
   "racks.poe": {
     term: "PoE",
     text: "Strom über das Netzwerkkabel. Am Switch wählst du „liefert“, an Geräten wie Access Points „braucht“; passt es beim Verbinden nicht zusammen, sagt dir die Werkbank Bescheid.",

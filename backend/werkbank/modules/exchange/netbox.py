@@ -74,6 +74,7 @@ from werkbank.modules.racks.common import RACK_ROLES
 from werkbank.modules.racks.models import KINDS, RackDevice, RackModel
 from werkbank.modules.racks.port_vlans import WITH_VLANS, sites_of
 from werkbank.modules.racks.ports import check_groups
+from werkbank.modules.racks.supply import FLOWS, PLUGS
 
 Row = dict[str, str]
 Net = ipaddress.IPv4Network | ipaddress.IPv6Network
@@ -333,6 +334,7 @@ class Translator:
         self.places: dict[str, Place] = {}
         self.ports = _ports(sources)
         self.flows = _flows(sources, self.ports)
+        self.plugs = _plugs(sources, self.ports)
         self.cables = _cable_column(sources)
         self.twice = _twice(sources) | self.renamed.clashes
         self.labels = {
@@ -1119,7 +1121,7 @@ class Translator:
 
     def _device_ports(self, source: Source) -> list[CsvFile]:
         names = ["Gerät", "Anschluss", "Art", "Seite", "Beschriftung", "PoE", "PoE-Standard"]
-        names += ["Stromrichtung"] if source.kind in FLOW_OF else []
+        names += ["Stromrichtung", "Steckerform"] if source.kind in FLOW_OF else []
         with_vlans = "mode" in source.columns and VLANS.may_import(self.ctx)
         names += [UNTAGGED, TAGGED] if with_vlans else []
         out = _file(source, names)
@@ -1156,7 +1158,8 @@ class Translator:
                 *_poe(row, kind),
             ]
             if source.kind in FLOW_OF:
-                cells.append(self.flows.get((row["device"].casefold(), port.prefix), ""))
+                here = row["device"].casefold(), port.prefix
+                cells += [self.flows.get(here, ""), self.plugs.get(here, "")]
             if with_vlans:
                 cells += self._port_vlans(row, port.name)
             out.rows.append((line, cells))
@@ -1447,6 +1450,18 @@ def _port_kind(kind: str, text: str) -> str:
 FLOW_OF = {"power": "Eingang", "outlets": "Ausgang"}
 
 
+def _plug(kind: str, text: str) -> str:
+    """Steckerform aus der Art in NetBox („iec-60320-c13“, „C13“); leer: keine, die die Werkbank
+    kennt, oder eine, die nicht zur Liste passt"""
+    if found := re.search(r"(?:^|[^a-z0-9])c(13|14|19|20)$", text.casefold().strip()):
+        plug = f"C{found[1]}"
+    elif re.search(r"\bita-f$|\bcee.7.3\b", text.casefold()):
+        plug = "Schuko"
+    else:
+        return ""
+    return plug if FLOWS[PLUGS[plug]] == FLOW_OF.get(kind) else ""
+
+
 def _side(kind: str) -> str:
     return "hinten" if kind in ("power", "outlets") else "vorn"
 
@@ -1563,6 +1578,19 @@ def _flows(
         for key, flows in found.items()
         if key[0] in spread and len(flows) == 1
     }
+
+
+def _plugs(
+    sources: list[Source], ports: dict[tuple[str, str, str], Port]
+) -> dict[tuple[str, str], str]:
+    """Steckerform je Gerät und Bezeichnung; bleibt offen, wenn eine Gruppe mehrere hat."""
+    found: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for source in sources:
+        for _, row in source.rows if source.kind in FLOW_OF else ():
+            device = row["device"].casefold()
+            prefix = ports[source.kind, device, row["name"]].prefix
+            found[device, prefix].add(_plug(source.kind, row["type"]))
+    return {key: next(iter(plugs)) for key, plugs in found.items() if len(plugs) == 1}
 
 
 def _joined(

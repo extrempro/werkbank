@@ -127,6 +127,7 @@ const group = (ids: number[], used: number[] = [], kind = "LWL"): PortGroup => (
   side: "vorn",
   rows: 1,
   flow: "",
+  plug: "",
   ports: ids.map((id, index) => ({
     id,
     number: index + 1,

@@ -59,7 +59,7 @@ from werkbank.modules.racks.models import (
 from werkbank.modules.racks.poe import PoeIn
 from werkbank.modules.racks.ports import PortGroupIn, Side, groups_of, set_groups
 from werkbank.modules.racks.roles import role_refs
-from werkbank.modules.racks.supply import FLOWS
+from werkbank.modules.racks.supply import FLOWS, PLUGS
 
 NOTE = Column("Notiz")
 AREA = Column(
@@ -124,6 +124,7 @@ def find_room(ctx: Context, text: str) -> RoomRef:
 # --- Modelle ----------------------------------------------------------------------------------
 
 GROUP = re.compile(r"([0-9]{1,3})(?:x|-mal)? ([^(\[]+?) ?(?:\(([^)]*)\))? ?(?:\[([^\]]*)\])?")
+PLUG_TEXT = {plug.casefold(): plug for plug in PLUGS}
 OPTION_POE = re.compile(r"(liefert|braucht)(?:\s+(af|at|bt))?(?:\s+an\s+(.+))?")
 
 
@@ -143,7 +144,10 @@ def groups_text(items: list[dict[str, Any]]) -> str:
         if group.poe is not None and group.poe.role:
             poe = f"{group.poe.role} {group.poe.standard}".strip()
             options.append(f"{poe} an {group.poe.ports}" if group.poe.ports else poe)
-        if group.flow:
+        if group.plug:
+            # Die Richtung steht damit fest
+            options.append(group.plug)
+        elif group.flow:
             options.append(FLOWS[group.flow])
         out.append(text + (f" [{' / '.join(options)}]" if options else ""))
     return "; ".join(out)
@@ -162,10 +166,15 @@ def _option(text: str, values: dict[str, Any]) -> None:
         if "flow" in values:
             raise RowError("Anschlüsse können nicht Eingang und Ausgang zugleich sein.")
         values["flow"] = text.casefold()
+    elif plug := PLUG_TEXT.get(text.casefold()):
+        if "plug" in values:
+            raise RowError("Anschlüsse einer Gruppe haben nur eine Steckerform.")
+        values["plug"] = plug
     else:
         raise RowError(
             f"„{text[:40]}“ bei den Anschlüssen kennt die Werkbank nicht. "
-            "Möglich: hinten, 2 Reihen, liefert at an 1-12, Eingang, Ausgang."
+            "Möglich: hinten, 2 Reihen, liefert at an 1-12, Eingang, Ausgang, "
+            f"{', '.join(PLUGS)}."
         )
 
 

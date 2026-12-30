@@ -203,3 +203,56 @@ def test_migration_up_and_down(migrated_db: None) -> None:
             db.execute(delete(RackModel).where(RackModel.name == "T176"))
             db.commit()
         engine.dispose()
+
+
+def test_ports_on_the_photo(world: Pictures) -> None:
+    world.login(ADMIN)
+    ports = [
+        {"kind": "kupfer", "count": 2, "rows": 2},
+        {"kind": "lwl", "prefix": "SFP", "count": 1},
+        {"kind": "strom", "prefix": "C14", "count": 1, "side": "hinten", "plug": "C14"},
+    ]
+    model = world.new_model(ports=ports)
+    path = f"/modelle/{model}/foto/vorn/anschluesse"
+    copper = {"prefix": "", "holes": [[0.1, 0.2, 0.05, 0.3], [0.1, 0.6, 0.05, 0.3]]}
+    fibre = {"prefix": "sfp", "holes": [[0.8, 0.2, 0.05, 0.300049]]}
+    world.send("put", path, {"groups": [copper]}, 404)
+    world.upload(model, "vorn", png(800, 80))
+    assert world.of_model(model)["vorn"]["layout"] == []
+    world.send("put", path, {"groups": [copper, fibre]})
+    shown = world.of_model(model)["vorn"]["layout"]
+    assert shown == [copper, {"prefix": "sfp", "holes": [[0.8, 0.2, 0.05, 0.3]]}]
+
+    # Zu viele, doppelt, auf der anderen Seite, außerhalb, ohne Größe
+    many = {"prefix": "", "holes": [copper["holes"][0]] * 3}
+    for wrong in (
+        [many],
+        [copper, copper],
+        [{"prefix": "C14", "holes": fibre["holes"]}],
+        [{"prefix": "SFP", "holes": [[0.98, 0.2, 0.05, 0.3]]}],
+        [{"prefix": "SFP", "holes": [[0.5, 0.2, 0, 0.3]]}],
+        [{"prefix": "SFP", "holes": [[-0.1, 0.2, 0.1, 0.3]]}],
+        [{"prefix": "SFP", "holes": []}],
+    ):
+        world.send("put", path, {"groups": wrong}, 422)
+    assert world.of_model(model)["vorn"]["layout"] == shown
+
+    # Ändern nur, wer verwaltet
+    for roles in (EDITOR, READER):
+        world.login(roles)
+        world.send("put", path, {"groups": []}, 403)
+    world.login(ADMIN)
+
+    # Passt die Anzahl nicht mehr, zählt die Gruppe nicht; wird sie zurückgestellt, wieder
+    body = {"name": f"{PREFIX} Switch", "kind": "switch", "units": 1}
+    fewer = [{**ports[0], "count": 1}, *ports[1:]]
+    world.send("put", f"/modelle/{model}", {**body, "ports": fewer})
+    assert [group["prefix"] for group in world.of_model(model)["vorn"]["layout"]] == ["sfp"]
+    world.send("put", f"/modelle/{model}", {**body, "ports": ports})
+    assert world.of_model(model)["vorn"]["layout"] == shown
+    # Ein neues Bild fängt leer an
+    world.upload(model, "vorn", png(900, 90))
+    assert world.of_model(model)["vorn"]["layout"] == []
+    world.send("put", path, {"groups": [copper]})
+    world.send("put", path, {"groups": []})
+    assert world.of_model(model)["vorn"]["layout"] == []

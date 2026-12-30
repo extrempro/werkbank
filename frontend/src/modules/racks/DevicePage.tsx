@@ -107,7 +107,13 @@ function PortPanel({
       )}
       {groups.map((group) => {
         const flow = group.flow && FLOW_NAMES[group.flow];
-        const extra = [group.prefix, flow !== group.prefix && flow].filter(Boolean).join(", ");
+        const extra = [
+          group.prefix,
+          group.plug !== group.prefix && group.plug,
+          flow !== group.prefix && flow,
+        ]
+          .filter(Boolean)
+          .join(", ");
         const title = `${group.kind_text}${extra ? ` (${extra})` : ""}`;
         const power = poeSummary(group.ports);
         const named = group.ports.filter(

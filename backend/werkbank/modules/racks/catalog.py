@@ -139,7 +139,8 @@ def catalog(user: Reader, db: DbDep) -> CatalogOut:
     for values in db.scalars(select(RackDevice.fields)):
         for key, value in (values or {}).items():
             used[key] = used.get(key, 0) + bool(value)
-    photos = photos_of_models(db)
+    rows = db.scalars(select(RackModel).order_by(func.lower(RackModel.name))).all()
+    photos = photos_of_models(db, {row.id: row.ports for row in rows})
     return CatalogOut(
         models=[
             ModelOut(
@@ -159,7 +160,7 @@ def catalog(user: Reader, db: DbDep) -> CatalogOut:
                 else None,
                 photos=photos.get(row.id, PhotosOut()),
             )
-            for row in db.scalars(select(RackModel).order_by(func.lower(RackModel.name)))
+            for row in rows
         ],
         fields=[
             FieldOut(

@@ -68,6 +68,7 @@ const group = (id: number, kind: string, prefix: string, ports: Port[]) => ({
   side: "vorn" as const,
   rows: 1,
   flow: "" as const,
+  plug: "" as const,
   ports,
 });
 
