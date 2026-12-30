@@ -3,12 +3,13 @@ import { createPortal } from "react-dom";
 import { FilterSheet, PHONE_QUERY, useMediaQuery } from "./FilterBar";
 import { Icon } from "./Icon";
 import { useSearchParam } from "../router";
+import { readView, saveView } from "../views";
 
 /*
  * Sortieren und Gruppieren für Listen (docs/design.md, Abschnitt „Sortieren und Gruppieren“).
  *
  * - `useSortGroup`: Wahl in der Adresse (`?sortierung=<schluessel>-auf|ab&gruppe=<schluessel>`,
- *   teilbar) und je Person im Browser gemerkt; ohne beides gilt die Vorgabe der Liste.
+ *   teilbar) und am Konto gemerkt (views.ts); ohne beides gilt die Vorgabe der Liste.
  * - `SortGroupFields`: „Gruppieren“ und „Sortieren“ als Auswahl in der Filterleiste.
  * - `SortHeader`: sortierender Spaltenkopf (Knopf mit `aria-sort` und Pfeil).
  * - `GroupHead`: Kopfzeile einer Gruppe mit Name, Zahl und Summen, zuklappbar.
@@ -54,7 +55,7 @@ const GROUP_PARAM = "gruppe";
 
 function remembered(storageKey: string): { sort?: string; group?: string } {
   try {
-    const raw = window.localStorage.getItem(storageKey);
+    const raw = readView(storageKey);
     const value: unknown = raw ? JSON.parse(raw) : null;
     if (value && typeof value === "object") {
       const entry = value as { sort?: unknown; group?: unknown };
@@ -64,17 +65,13 @@ function remembered(storageKey: string): { sort?: string; group?: string } {
       };
     }
   } catch {
-    // Speicher gesperrt oder kaputt: Vorgabe
+    // unlesbar: Vorgabe
   }
   return {};
 }
 
 function remember(storageKey: string, sort: string, group: string): void {
-  try {
-    window.localStorage.setItem(storageKey, JSON.stringify({ sort, group }));
-  } catch {
-    // ohne Speicher eben nicht gemerkt
-  }
+  saveView(storageKey, JSON.stringify({ sort, group }));
 }
 
 function writeAddress(sort: string, group: string, isDefault: boolean): void {
@@ -112,7 +109,7 @@ export function useSortGroup<S extends string, G extends string>({
   sort: defaultSort,
   group: defaultGroup,
 }: {
-  /** Schlüssel im Browser, z. B. „werkbank-rechnungen-ansicht“ */
+  /** z. B. „werkbank-rechnungen-ansicht“; nur mit der Endung „-ansicht“ am Konto gemerkt */
   storageKey: string;
   sorts: readonly SortOption<S>[];
   groups: readonly GroupOption<G>[];

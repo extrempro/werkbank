@@ -33,6 +33,7 @@ from werkbank.core.security_events import flush as flush_security_counts
 from werkbank.core.security_events import router as metrics_router
 from werkbank.core.tasks import router as tasks_router
 from werkbank.core.validation import validation_error_handler
+from werkbank.core.views import router as views_router
 from werkbank.core.whats_new import router as whats_new_router
 from werkbank.db import database_ready
 from werkbank.modules.budget.api import router as budget_router
@@ -305,6 +306,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(color_themes_router)
     app.include_router(search_router)
     app.include_router(navigation_router)
+    app.include_router(views_router)
     app.include_router(tasks_router)
     app.include_router(push_router)
     app.include_router(notifications_router)
