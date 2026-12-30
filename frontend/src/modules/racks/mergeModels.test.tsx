@@ -26,6 +26,7 @@ const model = (id: number, name: string, more: Partial<RackModel> = {}): RackMod
   build: PANEL,
   devices: 0,
   former: [],
+  old_names: [],
   ...more,
 });
 const A = model(1, "Patchfeld 24", { devices: 1 });

@@ -300,6 +300,7 @@ const catalog: Catalog = {
       build: "kupfer/vorn///24",
       devices: 0,
       former: [],
+      old_names: [],
     },
   ],
   fields: [{ id: 8, name: "Support-Nummer", type: "text", kinds: ["server"], used: 2 }],

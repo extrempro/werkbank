@@ -5021,6 +5021,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Tipp auf einen Anschluss: Daneben steht, was dort steckt, am Handy unten. Dort kannst du ihn verbinden, trennen, seinen ganzen Weg ansehen oder ihn beschriften, z. B. mit „Uplink“.",
                   "„Anschlüsse ändern“ fügt welche hinzu oder nimmt sie weg, auch mit eigener Art.",
+                  "Falsches Modell? Wähl unter „Bearbeiten“ das richtige. Art, Höhe, Tiefe und Anschlüsse kommen mit, und du siehst vorher, welche Kabel getrennt würden. „Nur den Namen“ lässt alles andere, wie es ist.",
                   "PoE ist Strom über das Netzwerkkabel. Unter „Anschlüsse ändern“ wählst du je Gruppe „liefert“ oder „braucht“, bei „Nur Nummern“ auch für einzelne, z. B. „1-24, 40“. Ein gefüllter Blitz heißt „liefert“, ein leerer „braucht“.",
                   "Der Standard ist freiwillig: PoE (af) gibt bis 15 Watt, PoE+ (at) bis 30 und PoE++ (bt) bis 90.",
                   "Hat das Modell Fotos, stehen sie über den Anschlüssen und im Rack. Der Knopf „Fotos“ im Raum blendet sie aus.",
@@ -5374,7 +5375,7 @@ export const AREAS: readonly Area[] = [
                   "Bei Strom wählst du die Steckerform an der Zeichnung: „Strom rein“ hat Stifte (Kaltgeräte-Eingang C14 und C20), „Strom raus“ hat Schlitze oder Löcher (C13, C19, Schuko). Für andere wählst du die Richtung selbst.",
                   "Bei LWL ist die Steckerform freiwillig. An Switches ist es meist ein Schacht für Module (SFP, breiter: QSFP), am Patchfeld eine feste Buchse: LC (zwei kleine nebeneinander), SC (größer, eckig), ST (rund), E2000 (mit Klappe) oder MPO (viele Fasern in einem Stecker).",
                   "Auf Fotos rät die Werkbank die LWL-Form nicht. Du wählst sie beim Einzeichnen mit „Andere Art“ oder später in der Zeile. Ob ein Kabel dazu passt, prüft sie nicht.",
-                  "Änderst du ein Modell, bleiben vorhandene Geräte, wie sie sind. An ihnen stellst du es einmal unter „Anschlüsse ändern“ ein.",
+                  "Änderst du ein Modell, bleiben vorhandene Geräte, wie sie sind. An ihnen holst du die neuen Anschlüsse unter „Bearbeiten“ mit „Größe und Anschlüsse“.",
                   "Aus der Art ergibt sich, ob Geräte aktiv oder passiv sind. Nur bei „Sonstiges“ wählst du es; das gilt als Vorschlag für neue Geräte.",
                   "Verknüpfst du es mit einem Modell im IT-Bestand, wird es beim Eintragen eines solchen Geräts vorgeschlagen.",
                 ],

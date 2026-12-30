@@ -34,7 +34,7 @@ from werkbank.modules.racks.common import (
     refs,
     request_ip,
 )
-from werkbank.modules.racks.model_names import build_key, worn_names
+from werkbank.modules.racks.model_names import build_key, former_names, worn_names
 from werkbank.modules.racks.models import KINDS, RackDevice, RackField, RackModel, RackModelName
 from werkbank.modules.racks.photo_view import PhotosOut, photos_of_models
 from werkbank.modules.racks.port_vlans import HISTORY_PREFIX
@@ -106,6 +106,8 @@ class ModelOut(BaseModel):
     # Geräte, die seinen Namen tragen
     devices: int
     former: list[FormerOut]
+    # Alle früheren Namen (klein geschrieben), auch vom Umbenennen: Geräte können sie noch tragen
+    old_names: list[str]
 
 
 class FieldOut(BaseModel):
@@ -194,6 +196,9 @@ def catalog(user: Reader, db: DbDep) -> CatalogOut:
     rows = db.scalars(select(RackModel).order_by(func.lower(RackModel.name))).all()
     photos = photos_of_models(db, {row.id: row.ports for row in rows})
     devices, former = _devices_per_model(db), _former(db)
+    old_names: dict[str, list[str]] = {}
+    for old, name in former_names(db).items():
+        old_names.setdefault(name, []).append(old)
     return CatalogOut(
         models=[
             ModelOut(
@@ -215,6 +220,7 @@ def catalog(user: Reader, db: DbDep) -> CatalogOut:
                 build=build_key(row.ports),
                 devices=devices.get(row.id, 0),
                 former=former.get(row.id, []),
+                old_names=old_names.get(row.name, []),
             )
             for row in rows
         ],

@@ -33,6 +33,7 @@ const model: RackModel = {
   build: "",
   devices: 0,
   former: [],
+  old_names: [],
 };
 const catalog: Catalog = {
   models: [model],
