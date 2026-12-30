@@ -199,6 +199,51 @@ describe("Blase am Anschluss", () => {
     expect(scrolled).not.toHaveBeenCalled();
   });
 
+  const offer = {
+    key: "k1",
+    token: "t",
+    a: "sw-1, Anschluss 2",
+    b: "sw-lager, Anschluss 11",
+    a_link: { device_id: 7, port_id: 102 },
+    b_link: { device_id: 8, port_id: 811 },
+    state: "geht",
+    problem: "",
+  };
+  const FOUND = "GET /api/racks/topologie/kabel?device_id=7";
+
+  it("trägt am freien Anschluss das Kabel ein, das der Switch sieht", async () => {
+    const calls = serve({ [FOUND]: [offer], "POST /api/racks/topologie/kabel": { count: 1 } });
+    render(<DevicePage id={7} />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Kupfer 2, noch kein Kabel, der Switch sieht sw-lager, Anschluss 11, Weg zeigen",
+      }),
+    );
+    const open = await bubble(2);
+    expect(await within(open).findByText("Noch kein Kabel eingetragen.")).toBeInTheDocument();
+    expect(within(open).getByText(/^Der Switch sieht hier/)).toHaveTextContent(
+      "Der Switch sieht hier sw-lager, Anschluss 11, im selben Raum.",
+    );
+    expect(within(open).getByRole("button", { name: "Anders verbinden" })).toBeInTheDocument();
+    fireEvent.click(within(open).getByRole("button", { name: "Kabel eintragen" }));
+    expect(
+      await screen.findByText("Das Kabel zu sw-lager, Anschluss 11 ist eingetragen."),
+    ).toBeInTheDocument();
+    expect(calls).toContain("POST /api/racks/topologie/kabel");
+  });
+
+  it("nennt nur den Grund, wenn sich das Gesehene nicht eintragen lässt", async () => {
+    serve({
+      [FOUND]: [{ ...offer, state: "raum", problem: "Das Gerät steht in einem anderen Raum." }],
+    });
+    render(<DevicePage id={7} />);
+    fireEvent.click(await tile(2));
+    const open = await bubble(2);
+    expect(await within(open).findByText(/anderen Raum/)).toBeInTheDocument();
+    expect(within(open).getByRole("button", { name: "Verbinden" })).toBeInTheDocument();
+    expect(within(open).queryByRole("button", { name: "Kabel eintragen" })).toBeNull();
+  });
+
   it("schließt mit Esc und beim Klick daneben, der Fokus geht zur Kachel zurück", async () => {
     serve();
     render(<DevicePage id={7} />);

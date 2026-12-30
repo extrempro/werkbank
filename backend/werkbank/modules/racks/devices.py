@@ -419,6 +419,25 @@ class FieldValue(BaseModel):
     value: str
 
 
+class OutdatedOut(BaseModel):
+    model_id: int
+    # Anschlüsse am Gerät und am Modell, z. B. „48-mal Kupfer (RJ45)“
+    before: str
+    after: str
+
+
+def _outdated(db: Session, user: CurrentUser, row: RackDevice) -> OutdatedOut | None:
+    if not row.ports_outdated or not rack_access(db, user).may_edit(row.area_id):
+        return None
+    model = db.scalar(select(RackModel).where(func.lower(RackModel.name) == func.lower(row.model)))
+    if model is None:
+        return None
+    change = model_change(db, row, model)[0]
+    if change.same:
+        return None
+    return OutdatedOut(model_id=model.id, before=change.ports_before, after=change.ports_after)
+
+
 class DeviceDetailOut(BaseModel):
     device: DeviceOut
     # Wie an `device`; ältere geöffnete Seiten lesen es hier
@@ -446,6 +465,8 @@ class DeviceDetailOut(BaseModel):
     stackable: bool
     # Beim Einbauen zieht der Raum im IT-Bestand mit (nur, wer dort bearbeiten darf)
     syncs_room: bool
+    # Das Modell hat seither andere Anschlüsse bekommen (nur, wer das Gerät pflegt)
+    outdated: OutdatedOut | None
 
 
 def _maker_model(db: Session, model_id: int | None) -> str:
@@ -526,6 +547,7 @@ def read_device(device_id: DbId, user: Reader, db: DbDep) -> DeviceDetailOut:
         stack=stack_of(db, row.stack_id, labels.access, addresses=netz),
         stackable=row.kind == STACKABLE,
         syncs_room=row.hardware_id is not None and user.has_any_role(Role.INVENTORY_EDITOR),
+        outdated=_outdated(db, user, row),
     )
 
 
@@ -649,7 +671,7 @@ def _date_text(value: date | None) -> str:
     return value.strftime("%d.%m.%Y") if value else ""
 
 
-def _port_values(db: Session, device_id: int) -> dict[str, str]:
+def port_values(db: Session, device_id: int) -> dict[str, str]:
     return {**port_details(db, device_id), **vlan_details(db, device_id)}
 
 
@@ -688,18 +710,20 @@ def save_device(
     action: str = "geaendert",
     *,
     ports: bool = False,
+    commit: bool = True,
 ) -> dict[str, int]:
-    """Speichern mit Verlauf und Audit-Eintrag."""
+    """Speichern mit Verlauf und Audit-Eintrag; ohne `commit` speichert der Aufrufer."""
     touch(row, user)
     _flush(db)
     after = device_values(db, row)
     if ports:
-        after.update(_port_values(db, row.id))
+        after.update(port_values(db, row.id))
     log(db, user, row, before, after)
     details = {"vorher": audit_values(before), "nachher": audit_values(after)}
     ip = request_ip(request)
     audit(db, user, ip, f"rack_geraet.{action}", "rack_geraet", row.id, details)
-    db.commit()
+    if commit:
+        db.commit()
     return {"id": row.id}
 
 
@@ -977,7 +1001,7 @@ def _chosen_model(db: Session, model_id: int | None) -> RackModel | None:
     return model
 
 
-def _replace_ports(
+def replace_ports(
     db: Session, request: Request, user: CurrentUser, row: RackDevice, groups: list[PortGroupIn]
 ) -> None:
     """Neue Anschlüsse; Kabel und Access Points an denen, die wegfallen, werden gelöst."""
@@ -991,6 +1015,8 @@ def _replace_ports(
     with links_logged(db, user, [row.id]):
         set_groups(db, row.id, groups, cut)
     clear_vlans(db, row.id, only_power=True)
+    # Entschieden: Der Hinweis auf ein geändertes Modell ist erledigt
+    row.ports_outdated = False
 
 
 @router.get("/geraete/{device_id}/modell/{model_id}")
@@ -1025,7 +1051,7 @@ def change_device(
     if model is not None and body.model_ports:
         # Vor jeder Änderung: Eine andere Art nimmt schon PoE und VLANs mit
         groups = checked_groups(db, row, model, body.preview)
-        before.update(_port_values(db, row.id))
+        before.update(port_values(db, row.id))
     passive = chosen_passive(row, body.kind, body.passive)
     network = any(group.kind in NETWORK for group in groups) if groups is not None else None
     if problem := kind_problem(db, row, body.kind, passive, network):
@@ -1053,7 +1079,7 @@ def change_device(
                 sync_hardware_room(db, user, request_ip(request), row, rack)
     if groups is not None:
         _flush(db)
-        _replace_ports(db, request, user, row, groups)
+        replace_ports(db, request, user, row, groups)
     return save_device(db, request, user, row, before, ports=body.model_ports)
 
 
@@ -1187,8 +1213,8 @@ def update_ports(
     request: Request, device_id: DbId, body: PortsIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
     row, _ = own_device(db, user, device_id)
-    before = {**device_values(db, row), **_port_values(db, row.id)}
-    _replace_ports(db, request, user, row, body.groups)
+    before = {**device_values(db, row), **port_values(db, row.id)}
+    replace_ports(db, request, user, row, body.groups)
     return save_device(db, request, user, row, before, ports=True)
 
 
@@ -1205,11 +1231,12 @@ def import_ports(
     Eintrag im Verlauf. `labels` nach dem Namen des Anschlusses; `groups` None: bleiben.
     `vlans`: liefert die VLANs nach dem Namen des Anschlusses."""
     row, _ = own_device(db, user, device_id)
-    before = {**device_values(db, row), **_port_values(db, row.id)}
+    before = {**device_values(db, row), **port_values(db, row.id)}
     if groups is not None:
         _check_groups(db, row, groups)
         with links_logged(db, user, [row.id]):
             set_groups(db, row.id, groups)
+        row.ports_outdated = False
     ports = {
         port_name(group.prefix, port.number): (port, group)
         for port, group in db.execute(

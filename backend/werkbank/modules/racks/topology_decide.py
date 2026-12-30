@@ -516,13 +516,20 @@ def _offers(
     access: NetAccess,
     state: State,
     wanted: AbstractSet[frozenset[int]] | None = None,
+    device_id: int | None = None,
 ) -> list[tuple[OfferOut, _Join]]:
-    """`wanted`: nur diese Paare von Anschlüssen. Höchstens `CABLES_MAX`, die gehen; der Rest
-    kommt, sobald sie eingetragen sind."""
+    """`wanted`: nur diese Paare von Anschlüssen; `device_id`: nur an diesem Gerät. Höchstens
+    `CABLES_MAX`, die gehen; der Rest kommt, sobald sie eingetragen sind."""
     plugs = state.without_cable
     ports = _Ports(db, state, [end for plug in plugs for end in (plug.a, plug.b)])
     if wanted is not None:
         plugs = [p for p in plugs if {ports.ids.get(p.a, 0), ports.ids.get(p.b, 0)} in wanted]
+    if device_id is not None:
+        plugs = [
+            plug
+            for plug in plugs
+            if any(ref and ref.device_id == device_id for ref in map(ports.ref, (plug.a, plug.b)))
+        ]
     rooms = room_refs(db)
     out = []
     good = 0
@@ -559,10 +566,10 @@ def _link(ref: PortRef | None) -> PortLink | None:
 
 
 @router.get("/kabel")
-def read_offers(user: Reader, db: DbDep) -> list[OfferOut]:
+def read_offers(user: Reader, db: DbDep, device_id: DbId | None = None) -> list[OfferOut]:
     access = maintainer(db, user)
     state = read_state(db, user, now_utc())
-    return [offer for offer, _ in _offers(db, access, state)]
+    return [offer for offer, _ in _offers(db, access, state, device_id=device_id)]
 
 
 class TakeIn(BaseModel):

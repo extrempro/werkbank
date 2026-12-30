@@ -40,6 +40,35 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.454.0",
+    date: "2026-12-30",
+    summary:
+      "Weniger Klicks bei Racks: Kabel hintereinander verbinden, IP-Adressen am Gerät vergeben, Geräte an ein geändertes Modell anpassen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Beim Verbinden geht es mit „Verbinden und nächstes“ gleich weiter: Das Gerät bleibt gewählt, und auf beiden Seiten ist der nächste freie Anschluss schon eingestellt.",
+          "Sieht ein Switch an einem freien Anschluss schon ein Gerät, trägt der Anschluss einen blauen Punkt. Tipp darauf und wähl „Kabel eintragen“.",
+          "„Adresse zuordnen“ am Rack-Gerät vergibt jetzt auch eine neue IP-Adresse. Die nächste freie ist vorgeschlagen.",
+          "Änderst du die Anschlüsse eines Modells, wählst du danach, welche Geräte sie übernehmen. Kabel, Beschriftungen und VLANs bleiben. An den übrigen steht ein Hinweis.",
+        ],
+        images: [
+          {
+            file: "0.454.0-adresse-vorher.webp",
+            label: "Vorher",
+            alt: "Fenster „Adresse zu sw-lager“ mit einem leeren Suchfeld, das nur schon eingetragene Adressen findet.",
+          },
+          {
+            file: "0.454.0-adresse-nachher.webp",
+            label: "Nachher",
+            alt: "Dasselbe Fenster mit der Wahl „Neue vergeben“ oder „Schon eingetragene“, dem Netz 10.0.20.0/24 und der vorgeschlagenen Adresse 10.0.20.2.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.453.0",
     date: "2026-12-30",
     summary:

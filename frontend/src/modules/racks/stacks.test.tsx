@@ -102,6 +102,7 @@ const detailOf = (own: Stack | null): DeviceDetail => ({
   vlans: [],
   has_vlans: false,
   syncs_room: false,
+  outdated: null,
 });
 
 interface Call {

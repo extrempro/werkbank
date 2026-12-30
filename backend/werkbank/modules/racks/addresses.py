@@ -2,7 +2,7 @@
 
 Verlangt: das Gerät pflegen und „Netz“ lesen. Wer eine Adresse so zuordnet, darf auch ihren Zweck
 eintragen; alles andere an ihr pflegt, wer sie pflegt. Eine Adresse, die schon zu einem anderen
-Gerät gehört, lässt sich hier nicht wegnehmen. Angelegt werden Adressen unter „IP-Adressen“.
+Gerät gehört, lässt sich hier nicht wegnehmen. Neue vergibt hier, wer das Netz pflegt.
 """
 
 from typing import Annotated
@@ -35,6 +35,7 @@ from werkbank.modules.racks.common import (
     conflict,
     invalid,
     maintainer,
+    request_ip,
 )
 from werkbank.modules.racks.devices import device_values, own_device, save_device
 from werkbank.modules.racks.models import KINDS, RackDevice
@@ -198,6 +199,45 @@ def _save(
     if row_before == row_after and device_before == device_values(db, device):
         return {"id": device.id}
     return save_device(db, request, user, device, device_before, action)
+
+
+class AddressNew(BaseModel):
+    subnet_id: DbId
+    address: str = Field(min_length=1, max_length=60)
+    port_id: DbId | None = None
+    purpose: str = Field(default="", max_length=PURPOSE_MAX)
+    management: bool = False
+
+
+@router.post("/geraete/{device_id}/adressen")
+def give_address(
+    request: Request, device_id: DbId, body: AddressNew, user: Reader, db: DbDep
+) -> dict[str, int]:
+    """Vergibt eine neue Adresse und ordnet sie dem Gerät zu; sie heißt wie das Gerät"""
+    _check_rights(db, user)
+    # Sperren wie beim Vergeben im Netz: erst die Netze, dann die Geräte
+    subnet = subnets.own_subnet(db, user, body.subnet_id)
+    device, _ = own_device(db, user, device_id)
+    host = subnets.add_host(
+        db,
+        user,
+        request_ip(request),
+        subnet,
+        subnets.HostIn(
+            address=body.address,
+            name=device.name,
+            purpose=body.purpose,
+            rack_device_id=device.id,
+            rack_port_id=body.port_id,
+        ),
+    )
+    if body.management:
+        before = device_values(db, device)
+        device.host_id = host.id
+        db.flush()
+        save_device(db, request, user, device, before, "adresse_zugeordnet", commit=False)
+    db.commit()
+    return {"id": host.id}
 
 
 @router.put("/geraete/{device_id}/adressen/{kind}/{address_id}")

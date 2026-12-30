@@ -235,6 +235,7 @@ const detail: DeviceDetail = {
     },
   ],
   syncs_room: true,
+  outdated: null,
   stack: null,
   stackable: false,
   vlans: [],
@@ -1530,6 +1531,7 @@ describe("Rack-Geräte", () => {
     const choice = { kind: "intern", detail: "Server", purpose: "Backup" };
     const calls = serve({
       "GET /api/racks/geraete/21": withAddresses,
+      "GET /api/netz/netze": { subnets: [] },
       "GET /api/racks/auswahl/adressen?q=10.0": [
         { ...choice, id: 6, label: "10.0.0.6", taken: "nas-01" },
         { ...choice, id: 7, label: "10.0.0.7", taken: "" },
@@ -1538,6 +1540,9 @@ describe("Rack-Geräte", () => {
     });
     render(<DevicePage id={21} />);
     const dialog = await screen.findByRole("dialog", { name: "Adresse zu server-01" });
+    // Ohne ein Netz, das ich pflege, geht nur eine eingetragene
+    await within(dialog).findByRole("combobox", { name: /^Adresse/ });
+    expect(within(dialog).queryByRole("button", { name: "Neue vergeben" })).toBeNull();
     const pick = async (address: RegExp) => {
       const field = within(dialog).getByRole("combobox", { name: /^Adresse/ });
       fireEvent.focus(field);
@@ -1556,6 +1561,48 @@ describe("Rack-Geräte", () => {
     expect(sent(calls, "PUT")?.body).toEqual({
       port_id: null,
       purpose: "Backup",
+      management: false,
+    });
+  });
+
+  it("vergibt die nächste freie Adresse gleich am Gerät", async () => {
+    window.history.replaceState(null, "", "/bestand/racks/geraete/21?auswahl=adresse-neu");
+    const net = {
+      id: 11,
+      cidr: "10.0.0.0/24",
+      name: "Verwaltung",
+      site: null,
+      free: 240,
+      next_free: "10.0.0.8",
+      can_edit: true,
+    };
+    const calls = serve({
+      "GET /api/racks/geraete/21": withAddresses,
+      "GET /api/netz/netze": {
+        subnets: [
+          { ...net, id: 10, cidr: "10.0.9.0/24", name: "Fremd", can_edit: false },
+          { ...net, id: 12, cidr: "10.0.1.0/24", name: "Server", next_free: "10.0.1.1" },
+          net,
+        ],
+      },
+      "POST /api/racks/geraete/21/adressen": { id: 9 },
+    });
+    render(<DevicePage id={21} />);
+    const dialog = await screen.findByRole("dialog", { name: "Adresse zu server-01" });
+    // Vorgeschlagen ist das Netz der Adresse, die das Gerät schon hat
+    expect(await within(dialog).findByRole("radio", { name: /10\.0\.0\.0\/24/ })).toBeChecked();
+    expect(within(dialog).queryByRole("radio", { name: /Fremd/ })).toBeNull();
+    const field = within(dialog).getByLabelText(/^Neue Adresse/);
+    expect(field).toHaveValue("10.0.0.8");
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Server/ }));
+    expect(within(dialog).getByLabelText(/^Neue Adresse/)).toHaveValue("10.0.1.1");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Vergeben und zuordnen" }));
+    expect(await screen.findByText("10.0.1.1 ist vergeben und zugeordnet.")).toBeInTheDocument();
+    expect(sent(calls, "POST")?.body).toEqual({
+      subnet_id: 12,
+      address: "10.0.1.1",
+      port_id: null,
+      purpose: "",
       management: false,
     });
   });

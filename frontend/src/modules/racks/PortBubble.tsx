@@ -8,6 +8,7 @@ import { ConnectForm } from "./CableForms";
 import { cableText } from "./cassettes";
 import { portTitle } from "./parts";
 import { POE_WAY_OUT } from "./poe";
+import { takeOffers, type CableOffer } from "./topology";
 
 /** Wo ein Anschluss gewählt wurde */
 export type PortSource = "kachel" | "bild" | "liste";
@@ -16,6 +17,10 @@ const ANCHORS: Record<PortSource, (id: number) => string> = {
   bild: (id) => `[data-port-bild="${id}"]`,
   liste: (id) => `[data-port-zeile="${id}"] .link-title`,
 };
+
+/** Das andere Ende, z. B. „sw-2, Anschluss 11“ */
+export const farEnd = (offer: CableOffer, port: number) =>
+  offer.a_link?.port_id === port ? offer.b : offer.a;
 
 /**
  * Blase am angeklickten Anschluss: was dort steckt, die VLANs und was man tun kann. Die Seite
@@ -27,6 +32,7 @@ export function PortBubble({
   from,
   round,
   net,
+  offer = null,
   onClose,
   onWay,
   onLabel,
@@ -43,6 +49,8 @@ export function PortBubble({
   round: number;
   /** VLANs am Anschluss */
   net: ReactNode;
+  /** Was der Switch hier sieht, solange noch kein Kabel eingetragen ist */
+  offer?: CableOffer | null;
   onClose: () => void;
   onWay: () => void;
   onLabel: () => void;
@@ -54,6 +62,7 @@ export function PortBubble({
   const [way, setWay] = useState<Way | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [taking, setTaking] = useState(false);
   const [ask, confirmDialog] = useConfirm();
 
   useEffect(() => {
@@ -94,6 +103,19 @@ export function PortBubble({
   const start = way?.stops.find((stop) => stop.port_id === way.port_id);
   const mounted = start?.room != null;
   const cable = way?.cable;
+  const seen = offer && !port.connected ? { ...offer, far: farEnd(offer, port.id) } : null;
+  const take = () => {
+    if (!seen) {
+      return;
+    }
+    setTaking(true);
+    takeOffers([seen])
+      .then(
+        () => onChanged(`Das Kabel zu ${seen.far} ist eingetragen.`),
+        (problem: unknown) => onError(errorText(problem, "Das Kabel ließ sich nicht eintragen.")),
+      )
+      .finally(() => setTaking(false));
+  };
   const [first, last] = [way?.stops[0], way?.stops.at(-1)];
   return (
     <>
@@ -124,7 +146,15 @@ export function PortBubble({
             <p>
               {way && !mounted
                 ? "Das Gerät ist nicht eingebaut. Bau es zuerst in ein Rack ein, dann lässt es sich verbinden."
-                : "Frei, hier steckt kein Kabel."}
+                : seen
+                  ? "Noch kein Kabel eingetragen."
+                  : "Frei, hier steckt kein Kabel."}
+            </p>
+          )}
+          {seen && mounted && (
+            <p className="hint-box">
+              Der Switch sieht hier <strong>{seen.far}</strong>
+              {seen.state === "geht" ? ", im selben Raum." : `. ${seen.problem}`}
             </p>
           )}
           {way && way.stops.length > 2 && first && last && (
@@ -145,13 +175,25 @@ export function PortBubble({
         {!way && !failed && <p role="status">Wird geladen …</p>}
         {way && (
           <div className="actions">
-            {!cable && way.can_connect && mounted && (
+            {!cable && way.can_connect && mounted && seen?.state === "geht" && (
               <button
                 type="button"
                 className="button button-primary"
+                disabled={taking}
+                onClick={take}
+              >
+                Kabel eintragen
+              </button>
+            )}
+            {!cable && way.can_connect && mounted && (
+              <button
+                type="button"
+                className={
+                  seen?.state === "geht" ? "button button-secondary" : "button button-primary"
+                }
                 onClick={() => setConnecting(true)}
               >
-                Verbinden
+                {seen?.state === "geht" ? "Anders verbinden" : "Verbinden"}
               </button>
             )}
             {way.stops.length > 1 && (
