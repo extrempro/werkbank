@@ -4739,6 +4739,22 @@ export const AREAS: readonly Area[] = [
                   "Zwischen zwei Räumen legt die Werkbank kein Kabel an, weil dort Patchfelder dazwischen liegen. Öffne den Anschluss und trag den Weg dort ein.",
                 ],
               },
+              { kind: "heading", text: "Internet" },
+              {
+                kind: "text",
+                text: "Die Werkbank liest aus der FortiGate, ob eine Firewall selbst ins Internet geht. Dafür musst du die FortiGates im IT-Monitoring ansehen dürfen, sonst bleibt es bei „angenommen“.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Durchgezogene Linie: Eine Standardroute führt über eine WAN-Schnittstelle ins Internet. Jede Leitung hat im Netzplan ihre eigene Linie, in 3D bleibt es eine je Firewall.",
+                  "Keine Linie: Die Firewall hat keinen eigenen Ausgang, zum Beispiel weil alles über den Tunnel zu einem anderen Standort geht.",
+                  "Gepunktete Linie, „Internet (angenommen)“: Die Angaben fehlen oder sind nicht eindeutig. In 3D ist sie gestrichelt.",
+                  "Klick auf die Firewall nennt ihre Leitungen mit dem Alias der Schnittstelle, zum Beispiel „DSL (wan1)“. Auch Liste und Excel nennen sie.",
+                  "Als WAN zählt eine Schnittstelle mit der Rolle „WAN“, in SD-WAN oder mit einer öffentlichen Adresse. Fehlt eine Leitung, prüf an der FortiGate die Rolle und die Standardroute.",
+                  "Ob eine Leitung gerade steht, zeigt der Plan nicht. Auch beim Ausfall zählen die Leitungen ins Internet nicht mit.",
+                ],
+              },
               { kind: "heading", text: "VPN zwischen Standorten" },
               {
                 kind: "text",
@@ -4790,7 +4806,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Was heißt „Internet (angenommen)“?",
-                    "Die Leitung zum Anbieter kennt die Werkbank nicht. Sie nimmt an, dass es bei der Firewall ganz oben ins Internet geht.",
+                    "Die Werkbank erkennt bei dieser Firewall nicht, ob sie selbst ins Internet geht, zum Beispiel weil sie nicht im IT-Monitoring ist. Sie nimmt es dann bei jeder Firewall an, die ganz oben im Plan steht.",
                   ],
                   [
                     "Wie verlässlich ist die Angabe zum Ausfall?",

@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.440.0] – 2026-12-30
+
+### Geändert
+
+- **Netzplan, Internet:** Eine Linie ins Internet hat nur noch, wessen Standardroute über eine WAN-Schnittstelle führt, je Leitung eine (`exits.py`, aus Konfiguration und Routingtabelle der FortiGate, nichts gespeichert). Ohne eigenen Ausgang keine Linie; reicht es nicht für eine Aussage oder fehlt das Leserecht auf die FortiGates, bleibt „Internet (angenommen)“, jetzt gepunktet. Karte, Liste und Excel nennen die Leitungen, 3D zeigt eine Linie je Firewall.
+
 ## [0.438.0] – 2026-12-30
 
 ### Neu
