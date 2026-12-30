@@ -20,6 +20,10 @@ POWER = "strom"
 IN: Flow = "eingang"
 OUT: Flow = "ausgang"
 FLOWS: dict[str, str] = {IN: "Eingang", OUT: "Ausgang"}
+# Steckerform am Gerät → Richtung: In C13 und C19 steckt ein Verbraucher, in C14 und C20 die
+# Zuleitung
+Plug = Literal["", "C13", "C14", "C19", "C20", "Schuko"]
+PLUGS: dict[str, Flow] = {"C13": OUT, "C14": IN, "C19": OUT, "C20": IN, "Schuko": OUT}
 UPS = "usv"
 # Verteilen Strom: Ihre Anschlüsse können beides sein
 SPREADERS = {"leiste", UPS}

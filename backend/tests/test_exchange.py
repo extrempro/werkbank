@@ -329,8 +329,8 @@ def test_everything_at_once(ex: Exchange) -> None:
         in device
     )
     ports = ex.lines("anschluesse")
-    assert any(line.endswith(";SW-1;5;Kupfer;vorn;Uplink;liefert;;;;") for line in ports)
-    assert any(line.endswith(";SW-1;Mgmt 1;Kupfer;vorn;;;;;;") for line in ports)
+    assert any(line.endswith(";SW-1;5;Kupfer;vorn;Uplink;liefert;;;;;") for line in ports)
+    assert any(line.endswith(";SW-1;Mgmt 1;Kupfer;vorn;;;;;;;") for line in ports)
     # Verlauf sagt, woher es kommt; ein Eintrag je Gerät für alle Anschlüsse
     ex.db.rollback()
     names = set(ex.db.scalars(select(NetSubnetHistory.by)))

@@ -47,7 +47,8 @@ import {
   roleProblems,
 } from "./ModelFields";
 import { ModelPhotos, sendPhotos, SIDES, type PhotoDraft } from "./ModelPhotos";
-import { geraete, TextField } from "./parts";
+import { geraete, heOf, TextField } from "./parts";
+import { savedLayouts, type Layouts } from "./photo/layout";
 import { RoleTag } from "./RoleTag";
 import { heText } from "./layout";
 import { renameNote } from "./roleNote";
@@ -184,13 +185,20 @@ function ModelForm({
 }) {
   const [draft, setDraft] = useState(() => modelDraft(model));
   const [photos, setPhotos] = useState<PhotoDraft>({});
+  const [layouts, setLayouts] = useState<Layouts>(() =>
+    savedLayouts(model?.photos ?? null, draft.ports),
+  );
   const [resizing, setResizing] = useState<Partial<Record<Side, boolean>>>({});
   // Nach einem Fehler beim Foto gibt es das neue Modell schon; ab dann wird es bearbeitet
   const [created, setCreated] = useState<number | null>(null);
   const id = model?.id ?? created;
   const stored = model ?? catalog.models.find((entry) => entry.id === created) ?? null;
   const hasPhotos = SIDES.some((side) => stored?.photos[side]);
-  const dirty = useDirty([JSON.stringify(draft), ...SIDES.map((side) => photos[side])]);
+  const dirty = useDirty([
+    JSON.stringify(draft),
+    JSON.stringify(layouts),
+    ...SIDES.map((side) => photos[side]),
+  ]);
   const setPhoto = (side: Side, value: PhotoDraft[Side]) =>
     setPhotos((current) => ({ ...current, [side]: value }));
   const send = async () => {
@@ -200,7 +208,11 @@ function ModelForm({
       setCreated(saved.id);
     }
     try {
-      await sendPhotos(saved.id, photos, (side) => setPhoto(side, undefined));
+      await sendPhotos(
+        saved.id,
+        { draft: photos, saved: stored?.photos ?? null, layouts, rows: draft.ports },
+        (side) => setPhoto(side, undefined),
+      );
     } catch (problem) {
       onPartly();
       const text = errorText(problem, "Versuch es noch einmal.");
@@ -235,6 +247,18 @@ function ModelForm({
           <ModelFields draft={draft} catalog={catalog} problems={problems} onChange={setDraft} />
           {catalog.can_manage && (
             <ModelPhotos
+              units={heOf(draft.units, 0.5) ?? 1}
+              name={draft.name.trim()}
+              deviceKind={draft.kind}
+              rows={draft.ports}
+              onRows={(ports) => setDraft((current) => ({ ...current, ports }))}
+              layouts={layouts}
+              onLayout={(side, groups) =>
+                setLayouts((current) => ({
+                  ...current,
+                  [side]: groups ?? savedLayouts(stored?.photos ?? null, draft.ports)[side],
+                }))
+              }
               saved={stored?.photos ?? null}
               draft={photos}
               onChange={setPhoto}

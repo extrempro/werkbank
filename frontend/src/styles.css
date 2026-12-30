@@ -26965,6 +26965,13 @@ body.is-resizing * {
   gap: var(--abstand-2);
 }
 
+/* Unsichtbar heißt auch ohne Fläche: Sonst liegt das Feld über dem, was beim Rollen darunter steht */
+.file-drop-field > input.visually-hidden {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+
 .file-drop-zone {
   display: flex;
   flex-direction: column;
@@ -34387,12 +34394,254 @@ tr[data-art="uebergeordnet"] > th {
   margin: 0;
 }
 
-.model-photo-pair {
+/* Untereinander: Zuschneiden und Anschlüsse brauchen die ganze Breite */
+.model-photo-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-  align-items: start;
-  gap: var(--abstand-4);
+  gap: var(--abstand-5);
   margin-top: var(--abstand-3);
+}
+
+.model-photo {
+  display: grid;
+  gap: var(--abstand-2);
+  min-width: 0;
+}
+
+.model-photo > * {
+  min-width: 0;
+  margin-block: 0;
+}
+
+.photo-front {
+  display: block;
+  max-width: 100%;
+  max-height: 480px;
+  border-radius: 4px;
+}
+
+.photo-corners > .photo-front {
+  width: 100%;
+}
+
+.photo-done {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+}
+
+.photo-stage {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: var(--abstand-2) 0;
+  line-height: 0;
+}
+
+.photo-stage > canvas:first-child,
+.photo-stage > img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+/* Hochkant fotografierte Leisten bleiben ganz sichtbar */
+.photo-stage > img {
+  max-height: 480px;
+  user-select: none;
+}
+
+.photo-stage svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.photo-stage path {
+  fill: #14213d;
+  opacity: 0.3;
+}
+
+.photo-stage polygon {
+  fill: none;
+  stroke: #0b57d0;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.photo-stage .photo-line-under {
+  stroke: #fff;
+  stroke-width: 4;
+}
+
+/* Griffflächen nach außen versetzt, damit sie sich bei flachen Fronten nicht überdecken */
+.photo-handle {
+  position: absolute;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  margin: -38px 0 0 -22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: move;
+  touch-action: none;
+}
+
+.photo-handle::before {
+  content: "";
+  position: absolute;
+  inset: 28px 12px -4px;
+  border: 3px solid #0b57d0;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #fff,
+    inset 0 0 0 1px #fff;
+}
+
+.photo-handle[data-low] {
+  margin-top: -6px;
+}
+
+.photo-handle[data-low]::before {
+  inset: -4px 12px 28px;
+}
+
+.photo-handle:focus-visible {
+  outline: 3px solid #0b57d0;
+  outline-offset: -6px;
+}
+
+.photo-glass {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  border: 2px solid #14213d;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px #0005;
+  pointer-events: none;
+}
+
+.photo-glass[data-right] {
+  right: 8px;
+  left: auto;
+}
+
+.photo-glass[hidden] {
+  display: none;
+}
+
+.photo-port,
+.photo-port-frame,
+.photo-port-picked {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.photo-port {
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--gruppe);
+  background: color-mix(in srgb, var(--gruppe) 35%, transparent);
+  color: #fff;
+  line-height: 1;
+  container-type: size;
+}
+
+.photo-port > span {
+  font:
+    700 min(13px, 60cqh, 55cqw) system-ui,
+    sans-serif;
+  text-shadow:
+    0 0 3px #000,
+    0 0 2px #000;
+}
+
+.photo-port-frame {
+  border: 2px dashed #0b57d0;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.photo-port-picked {
+  z-index: 1;
+  outline: 3px solid #0b57d0;
+  box-shadow: 0 0 0 5px #fff;
+}
+
+[data-color="0"] {
+  --gruppe: #4da3ff;
+}
+
+[data-color="1"] {
+  --gruppe: #ff9d3c;
+}
+
+[data-color="2"] {
+  --gruppe: #5be08a;
+}
+
+[data-color="3"] {
+  --gruppe: #e58cff;
+}
+
+.photo-groups {
+  display: grid;
+  gap: var(--abstand-3);
+  margin: var(--abstand-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.photo-groups > li,
+.photo-port-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--abstand-2) var(--abstand-3);
+  padding: var(--abstand-3);
+  border: 1px solid var(--farbe-rand);
+  border-radius: 8px;
+}
+
+.photo-port-edit {
+  margin: var(--abstand-3) 0;
+}
+
+.photo-groups .field,
+.photo-port-edit .field {
+  flex: 1 1 150px;
+  min-width: 0;
+  margin: 0;
+}
+
+.photo-group-head,
+.photo-group-note,
+.photo-port-edit > .field-hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.photo-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.photo-group-note {
+  font-weight: 600;
+}
+
+.photo-group-color {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--gruppe);
 }
 
 /* Ziehen: freie Plätze leuchten auf, das Ziel ist eine feste Fläche mit Text */

@@ -1527,7 +1527,7 @@ def test_same_number_twice(live: Live) -> None:
 # --- Anschlüsse der Modelle -------------------------------------------------------------------
 
 S24 = f"{PREFIX} S-24"
-S24_PORTS = "2 Kupfer (eth) [liefert at an 2]; 1 Strom (PSU) [hinten]"
+S24_PORTS = "2 Kupfer (eth) [liefert at an 2]; 1 Strom (PSU) [hinten / C14]"
 
 
 def _model_line(live: Live) -> str:

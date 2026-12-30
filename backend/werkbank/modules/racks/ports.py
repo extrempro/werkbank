@@ -20,7 +20,7 @@ from werkbank.modules.racks.models import (
     RackPortGroup,
 )
 from werkbank.modules.racks.plan_models import PlanPlace
-from werkbank.modules.racks.supply import FLOWS, POWER, Flow
+from werkbank.modules.racks.supply import FLOWS, PLUGS, POWER, Flow, Plug
 
 GROUPS_MAX = 12
 RUN_BEHIND = "Hinter einem Anschluss, der wegfiele, liegt eine feste Leitung. Lösch sie zuerst."
@@ -45,6 +45,8 @@ class PortGroupIn(BaseModel):
     poe: power.PoeIn | None = None
     # Eingang oder Ausgang bei Strom; None: bei neuen keine Angabe, bei vorhandenen bleibt sie
     flow: Flow | None = None
+    # Steckerform bei Strom; None: bei neuen keine Angabe, bei vorhandenen bleibt sie
+    plug: Plug | None = None
 
     @field_validator("kind")
     @classmethod
@@ -72,6 +74,12 @@ class PortGroupIn(BaseModel):
     def check_flow(self) -> Self:
         if self.flow and self.kind != POWER:
             raise ValueError("Eingang und Ausgang gibt es nur an Stromanschlüssen.")
+        if self.plug:
+            if self.kind != POWER:
+                raise ValueError("Eine Steckerform gibt es nur an Stromanschlüssen.")
+            if self.flow and self.flow != PLUGS[self.plug]:
+                raise ValueError(f"{self.plug} ist immer ein {FLOWS[PLUGS[self.plug]]}.")
+            self.flow = PLUGS[self.plug]
         return self
 
     def poe_at(self, number: int) -> tuple[str, str]:
@@ -97,6 +105,14 @@ def check_groups(groups: list[PortGroupIn], device_kind: str) -> None:
         seen.add(key)
 
 
+def power_text(prefix: str, flow: str, plug: str) -> str:
+    """Zusatz bei Strom. Die Steckerform sagt die Richtung schon mit; steht sie in der Bezeichnung,
+    muss sie nicht noch einmal da stehen."""
+    if plug:
+        return "" if plug.lower() in prefix.lower() else plug
+    return FLOWS.get(flow, "")
+
+
 def kind_text(kind: str) -> str:
     return PORT_KINDS.get(kind, kind)
 
@@ -116,7 +132,7 @@ def model_summary(items: list[dict[str, Any]]) -> str:
     for item in items:
         group = PortGroupIn(**item)
         text = power.summary([(n, *group.poe_at(n)) for n in range(1, group.count + 1)])
-        text = text or FLOWS.get(group.flow or "", "")
+        text = text or power_text(group.prefix, group.flow or "", group.plug or "")
         out.append((group.kind, group.prefix, group.count, text))
     return summary(out)
 
@@ -155,6 +171,7 @@ class PortGroupOut(BaseModel):
     side: str
     rows: int
     flow: str = ""
+    plug: str = ""
     ports: list[PortOut]
 
 
@@ -186,6 +203,7 @@ def groups_of(db: Session, device_id: int) -> list[PortGroupOut]:
             side=group.side,
             rows=group.rows,
             flow=group.flow,
+            plug=group.plug,
             ports=[
                 PortOut(
                     id=port.id,
@@ -210,7 +228,7 @@ def text_of(db: Session, device_id: int) -> str:
                 group.prefix,
                 len(group.ports),
                 power.summary([(port.number, port.poe, port.poe_standard) for port in group.ports])
-                or FLOWS.get(group.flow, ""),
+                or power_text(group.prefix, group.flow, group.plug),
             )
             for group in groups_of(db, device_id)
         ]
@@ -252,6 +270,8 @@ def port_details(db: Session, device_id: int) -> dict[str, str]:
         ports = [(port.number, port.poe, port.poe_standard) for port in group.ports]
         if text := power.summary(ports):
             values[f"PoE an {group.prefix or group.kind_text}"] = text
+        if group.plug:
+            values[f"Steckerform an {group.prefix or group.kind_text}"] = group.plug
         values.update({f"Anschluss {port.name}": port.label for port in group.ports if port.label})
     return values
 
@@ -269,6 +289,18 @@ def _check_change(
         raise conflict(
             "Die Art lässt sich nicht ändern, solange dort Kabel oder feste Leitungen hängen."
         )
+
+
+def _set_power(group: RackPortGroup, item: PortGroupIn) -> None:
+    """Richtung und Steckerform. Fehlt die Form (vor dem Update geöffnete Seite, Datei ohne die
+    Spalte), bleibt sie, solange die Richtung noch dazu passt."""
+    flow = item.flow if item.flow is not None else group.flow or ""
+    plug = item.plug if item.plug is not None else group.plug or ""
+    if item.kind != POWER:
+        flow = plug = ""
+    elif plug and item.plug is None and flow != PLUGS[plug]:
+        plug = ""
+    group.flow, group.plug = PLUGS[plug] if plug else flow, plug
 
 
 def set_groups(
@@ -315,10 +347,7 @@ def set_groups(
         group.prefix = item.prefix
         group.side = item.side
         group.rows = item.rows
-        if item.flow is not None:
-            group.flow = item.flow
-        elif item.kind != POWER:
-            group.flow = ""
+        _set_power(group, item)
         db.flush()
         ports = {port.number: port for port in ports_of.get(group.id, [])}
         for number, port in ports.items():

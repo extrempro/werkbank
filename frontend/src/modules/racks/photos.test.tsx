@@ -1,14 +1,20 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Catalog, Mounted, Photos, RackModel, RoomData } from "./api";
+import { switchFront } from "./photo/testPictures";
 import { ModelsPage } from "./ModelsPage";
 import { fillsPlace } from "./RackDrawing";
 import { RoomPage } from "./RoomPage";
 
-const resize = vi.hoisted(() => vi.fn());
-vi.mock("../../components/resizeImage", () => ({ resizeImage: resize }));
+const { read, encode } = vi.hoisted(() => ({ read: vi.fn(), encode: vi.fn() }));
+// jsdom hat keine Zeichenfläche: Lesen und Verpacken des Bildes sind nachgestellt
+vi.mock("./photo/image", async (original) => ({
+  ...(await original<object>()),
+  readPixels: read,
+  encodePixels: encode,
+}));
 
-const front = { url: "/api/racks/modelle/3/foto/vorn?v=1", width: 800, height: 80 };
+const front = { url: "/api/racks/modelle/3/foto/vorn?v=1", width: 800, height: 80, layout: [] };
 const back = { ...front, url: "/api/racks/modelle/3/foto/hinten?v=2" };
 const none: Photos = { vorn: null, hinten: null };
 const model: RackModel = {
@@ -70,10 +76,9 @@ beforeEach(() => {
     "matchMedia",
     vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
   );
-  resize.mockResolvedValue({
-    ...SMALL,
-    preview: "data:image/webp;base64,eA==",
-  });
+  // Eine eng zugeschnittene Front: Sie gilt ohne Nachfrage
+  read.mockResolvedValue(switchFront());
+  encode.mockResolvedValue({ ...SMALL, preview: "data:image/webp;base64,eA==" });
 });
 afterEach(() => {
   cleanup();
@@ -114,7 +119,7 @@ describe("Fotos am Modell", () => {
     await screen.findByText("Fotos (freiwillig)");
     choose(/^Rückseite/, new File(["<svg/>"], "bild.svg", { type: "image/svg+xml" }));
     expect(await screen.findByText("Das geht nur mit PNG, JPEG oder WebP.")).toBeInTheDocument();
-    resize.mockRejectedValueOnce(new Error("kaputt"));
+    read.mockRejectedValueOnce(new Error("kaputt"));
     choose(/^Rückseite/, picture);
     expect(await screen.findByText("Das Bild lässt sich nicht lesen.")).toBeInTheDocument();
     expect(screen.queryByAltText("Rückseite, Vorschau")).toBeNull();
@@ -126,12 +131,14 @@ describe("Fotos am Modell", () => {
     render(<ModelsPage />);
     await screen.findByText("Fotos (freiwillig)");
     const finish: ((image: unknown) => void)[] = [];
-    resize.mockImplementation(() => new Promise((resolve) => finish.push(resolve)));
+    encode.mockImplementation(() => new Promise((resolve) => finish.push(resolve)));
     const submit = () => screen.getByRole("button", { name: "Änderungen speichern" });
     choose(/^Rückseite/, picture);
-    expect(screen.getByText("Bild wird verkleinert …")).toBeInTheDocument();
+    expect(screen.getByText("Bild wird vorbereitet …")).toBeInTheDocument();
     expect(submit()).toBeDisabled();
+    await waitFor(() => expect(finish).toHaveLength(1));
     choose(/^Rückseite/, new File(["y"], "zweites.png", { type: "image/png" }));
+    await waitFor(() => expect(finish).toHaveLength(2));
     finish[1]?.({ ...SMALL, preview: "data:,zwei" });
     expect(await screen.findByAltText("Rückseite, Vorschau")).toHaveAttribute("src", "data:,zwei");
     await act(async () => {
@@ -141,7 +148,7 @@ describe("Fotos am Modell", () => {
     expect(screen.getByAltText("Rückseite, Vorschau")).toHaveAttribute("src", "data:,zwei");
     expect(submit()).toBeEnabled();
 
-    resize.mockResolvedValue({ ...SMALL, height: 16, preview: "data:,schmal" });
+    encode.mockResolvedValue({ ...SMALL, height: 16, preview: "data:,schmal" });
     choose(/^Rückseite/, picture);
     expect(await screen.findByText("Das Bild ist zu klein oder zu schmal.")).toBeInTheDocument();
   });

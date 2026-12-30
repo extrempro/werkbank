@@ -5300,7 +5300,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Trag die Stromkabel ein: Netzteil zur Steckdose, Eingang der Leiste zum Ausgang der USV.",
-                  "Öffne die Steckdosenleiste, wähl „Anschlüsse ändern“ und stell bei „Stromrichtung“ ein, welcher Anschluss der Eingang ist. Am besten machst du das gleich am Modell, dann bringt jedes neue Gerät es mit.",
+                  "Öffne die Steckdosenleiste, wähl „Anschlüsse ändern“ und stell die Steckerform ein, bei anderen Formen die „Stromrichtung“, damit der Eingang erkennbar ist. Am besten machst du das gleich am Modell, dann bringt jedes neue Gerät es mit.",
                   "Bei Servern, Switches und anderen Geräten musst du nichts einstellen, dort zählt jeder Stromanschluss als Eingang.",
                 ],
               },
@@ -5350,6 +5350,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Jede Gruppe von Anschlüssen hat Art, Anzahl, Bezeichnung und Seite. Mit der Bezeichnung „SFP“ heißen sie „SFP 1“, „SFP 2“ und so weiter.",
                   "Für PoE legst du je Gruppe fest, welche Anschlüsse Strom liefern oder brauchen.",
+                  "Bei Strom wählst du die Steckerform: C13, C19 und Schuko geben Strom ab, C14 und C20 nehmen ihn auf. Für andere wählst du die Richtung selbst.",
                   "Änderst du ein Modell, bleiben vorhandene Geräte, wie sie sind. An ihnen stellst du es einmal unter „Anschlüsse ändern“ ein.",
                   "Aus der Art ergibt sich, ob Geräte aktiv oder passiv sind. Nur bei „Sonstiges“ wählst du es; das gilt als Vorschlag für neue Geräte.",
                   "Verknüpfst du es mit einem Modell im IT-Bestand, wird es beim Eintragen eines solchen Geräts vorgeschlagen.",
@@ -5360,8 +5361,25 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Je Modell gibt es ein Foto von vorn und eins von hinten. Alle Geräte, die den Namen dieses Modells tragen, zeigen sie.",
-                  "Nimm eng zugeschnittene Produktbilder. Auf Aufnahmen aus dem Serverraum sind oft Schilder, Adressen oder Namen zu lesen, und die Fotos sieht jeder, der „Racks & Kabel“ lesen darf.",
+                  "Ein Produktbild des Herstellers reicht: Die Werkbank sucht das Gerät darin, schneidet es zu und zieht es gerade. Am besten klappt es mit Bildern gerade von vorn.",
+                  "Ist sie sich nicht sicher, zeigt sie vier Ecken. Zieh sie auf die Ecken des Geräts oder nimm die Pfeiltasten. „Ganzes Bild nehmen“ lässt das Bild, wie es ist.",
+                  "„Gezeichnet“ macht aus dem Foto eine Zeichnung, bei Switches oft besser zu lesen. Lämpchen und Kontakte darauf sind nur Zierde.",
+                  "Auf Aufnahmen aus dem Serverraum sind oft Schilder, Adressen oder Namen zu lesen, und die Fotos sieht jeder, der „Racks & Kabel“ lesen darf.",
                 ],
+              },
+              { kind: "heading", text: "Anschlüsse auf dem Foto" },
+              {
+                kind: "steps",
+                items: [
+                  "Bei Switches, Routern, Firewalls und Patchfeldern sucht die Werkbank die Anschlüsse von selbst. Prüf Anzahl, Art und Nummern.",
+                  "Fehlt ein Block, wähl „Block hinzufügen“, zieh den Rahmen über die Anschlüsse und stell Anzahl, Art und Reihen ein. So trägst du auch Steckdosen ein, z. B. C13 und C19.",
+                  "Zählt das Gerät anders, stell „Zählt“ um. Einen einzelnen Anschluss klickst du an und tauschst seine Nummer.",
+                  "„Bei den Anschlüssen eintragen“ übernimmt die Blöcke in die Zeilen unter „Anschlüsse“. Gespeichert wird nur, was in Anzahl und Zeile zusammenpasst.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Nach einem neuen Foto fängst du mit den Anschlüssen darauf von vorn an, weil sie dort anders sitzen können.",
               },
               { kind: "heading", text: "Rollen" },
               {

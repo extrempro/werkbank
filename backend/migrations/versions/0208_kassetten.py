@@ -1,14 +1,14 @@
 """Racks: Kassettenrahmen, jede Kassette ein Patchkabel mit eigener Nummer
 
 Revision ID: 0208
-Revises: 0206
+Revises: 0207
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "0208"
-down_revision = "0206"
+down_revision = "0207"
 branch_labels = None
 depends_on = None
 

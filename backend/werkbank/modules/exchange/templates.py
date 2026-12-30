@@ -10,7 +10,16 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from werkbank.modules.exchange.netbox import FLOW_OF, Row, Source, _poe, _port_kind, _ports, _side
+from werkbank.modules.exchange.netbox import (
+    FLOW_OF,
+    Row,
+    Source,
+    _plug,
+    _poe,
+    _port_kind,
+    _ports,
+    _side,
+)
 from werkbank.modules.exchange.racks import groups_text, port_kind
 from werkbank.modules.racks import poe
 from werkbank.modules.racks.models import PORTS_MAX
@@ -31,6 +40,7 @@ def template_texts(rows: dict[str, list[Row]]) -> tuple[dict[str, str], set[str]
         lambda: defaultdict(set)
     )
     flows: dict[tuple[str, str], set[str]] = defaultdict(set)
+    plugs: dict[tuple[str, str], set[str]] = defaultdict(set)
     spread = {row["device"] for row in rows.get("outlets", [])}
     for source in sources:
         for _, row in source.rows:
@@ -47,6 +57,7 @@ def template_texts(rows: dict[str, list[Row]]) -> tuple[dict[str, str], set[str]
             )
             if source.kind in FLOW_OF:
                 flows[row["device"], port.prefix].add(FLOW_OF[source.kind])
+                plugs[row["device"], port.prefix].add(_plug(source.kind, row["type"]))
             group["count"] = max(group.get("count", 0), port.number)
             if (spec := _poe(row, kind))[0]:
                 powered[row["device"], port.prefix][spec].add(port.number)
@@ -67,6 +78,8 @@ def template_texts(rows: dict[str, list[Row]]) -> tuple[dict[str, str], set[str]
                 }
             if device in spread and len(way := flows[device, prefix]) == 1:
                 group["flow"] = next(iter(way)).lower()
+            if len(forms := plugs[device, prefix]) == 1 and (form := next(iter(forms))):
+                group["plug"] = form
         items = [{**group, "kind": port_kind(group["kind"])} for group in found.values()]
         try:
             out[device] = groups_text(items)

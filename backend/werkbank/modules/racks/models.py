@@ -108,7 +108,7 @@ class RackModel(Base):
     half_depth: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=sql_text("false")
     )
-    # [{"kind", "prefix", "count", "side", "rows", "poe", "flow"}]
+    # [{"kind", "prefix", "count", "side", "rows", "poe", "flow", "plug"}]
     ports: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default=sql_text("'[]'::jsonb")
     )
@@ -137,6 +137,11 @@ class RackModelPhoto(Base):
     etag: Mapped[str] = mapped_column(String(32))
     width: Mapped[int] = mapped_column(Integer)
     height: Mapped[int] = mapped_column(Integer)
+    # Wo auf dem Foto welcher Anschluss sitzt (photo_layout.py):
+    # [{"prefix", "holes": [[x, y, Breite, Höhe] je Nummer, als Anteil des Bildes]}]
+    layout: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default=sql_text("'[]'::jsonb")
+    )
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -306,6 +311,13 @@ class RackPortGroup(Base):
         CheckConstraint(
             "flow = '' OR (flow IN ('eingang', 'ausgang') AND kind = 'strom')", name="flow_known"
         ),
+        # Mit der Steckerform steht die Richtung fest (supply.py)
+        CheckConstraint(
+            "plug = '' OR (kind = 'strom' AND ("
+            "(plug IN ('C13', 'C19', 'Schuko') AND flow = 'ausgang')"
+            " OR (plug IN ('C14', 'C20') AND flow = 'eingang')))",
+            name="plug_known",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -321,6 +333,8 @@ class RackPortGroup(Base):
     rows: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     # Nur bei Strom: „eingang“, „ausgang“ oder leer, nicht angegeben (supply.py)
     flow: Mapped[str] = mapped_column(String(8), default="", server_default="")
+    # Nur bei Strom: Steckerform, z. B. „C19“, oder leer, nicht angegeben (supply.py)
+    plug: Mapped[str] = mapped_column(String(10), default="", server_default="")
 
 
 class RackCable(Base):

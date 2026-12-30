@@ -12,7 +12,7 @@ from tests.test_exchange import ALL, Exchange, ex  # noqa: F401
 from tests.test_racks import PREFIX, READER
 from tests.test_racks_cables import Net as World
 from tests.test_racks_cables import net  # noqa: F401
-from werkbank.modules.exchange.netbox import Source, _flows, _ports
+from werkbank.modules.exchange.netbox import Source, _flows, _plug, _plugs, _ports
 from werkbank.modules.exchange.racks import groups_text, parse_groups
 from werkbank.modules.exchange.tables import RowError
 from werkbank.modules.exchange.templates import template_texts
@@ -259,6 +259,52 @@ def test_flow_only_for_power(net: World) -> None:  # noqa: F811
     assert not empty["fed"] and not empty["unclear"] and empty["loads"] == []
 
 
+@pytest.mark.db
+def test_plug_sets_the_direction(net: World) -> None:  # noqa: F811
+    path = f"/geraete/{net.srv}/anschluesse"
+
+    def put(code: int = 200, **more: Any) -> dict[str, Any]:
+        net.send("put", path, {"groups": [{"kind": "strom", "count": 2, **more}]}, code)
+        return dict(net.send("get", f"/geraete/{net.srv}")["ports"][0])
+
+    group = put(plug="C14", prefix="Netzteil")
+    assert (group["plug"], group["flow"]) == ("C14", "eingang")
+    changes = net.send("get", f"/geraete/{net.srv}/verlauf")[0]["changes"]
+    assert any("Strom (Netzteil) [C14]" in change["nachher"] for change in changes)
+    assert {"feld": "Steckerform an Netzteil", "vorher": "", "nachher": "C14"} in changes
+    put(422, plug="C13", flow="eingang")
+    put(422, plug="C13", kind="kupfer")
+    put(422, plug="C15")
+    # Ohne `plug` (vor dem Update geöffnete Seite) bleibt sie, solange die Richtung passt
+    same = {"id": group["id"], "prefix": "Netzteil"}
+    assert put(**same)["plug"] == put(**same, flow="eingang")["plug"] == "C14"
+    turned = put(**same, flow="ausgang")
+    assert (turned["plug"], turned["flow"]) == ("", "ausgang")
+    assert put(**same, plug="C20")["flow"] == "eingang"
+    assert put(**same, kind="kupfer")["plug"] == ""
+    with pytest.raises(IntegrityError):
+        net.db.execute(text("UPDATE rack_port_groups SET kind='strom', plug='C13', flow='eingang'"))
+    net.db.rollback()
+
+
+def test_model_keeps_the_plug_for_older_pages(net: World) -> None:  # noqa: F811
+    net.login(["Racks.Admin", "Racks.Reader"])
+    body = {"name": f"{PREFIX} PDU", "kind": "leiste", "units": 1}
+    group = {"kind": "strom", "prefix": "Dose", "count": 2}
+    model = net.send("post", "/modelle", {**body, "ports": [{**group, "plug": "C13"}]})["id"]
+
+    def put(**more: Any) -> Any:
+        net.send("put", f"/modelle/{model}", {**body, "ports": [{**group, **more}]})
+        models = net.send("get", "/modelle")["models"]
+        return next(entry for entry in models if entry["id"] == model)["ports"][0]["plug"]
+
+    # Ohne `plug` bleibt sie, solange die Richtung gleich ist; leer nimmt sie weg
+    assert put(flow="ausgang") == "C13"
+    assert not put(flow="ausgang", plug="")
+    assert put(plug="C13") == "C13"
+    assert not put(flow="eingang")
+
+
 # --- Import -----------------------------------------------------------------------------------
 
 
@@ -269,6 +315,15 @@ def test_model_text() -> None:
     assert groups_text([group.model_dump() for group in groups]) == line
     with pytest.raises(RowError, match="zugleich"):
         parse_groups("1 Strom [Eingang / Ausgang]")
+    plugs = "8 Strom (Dose) [hinten / 2 Reihen / C13]; 1 Strom [C20]"
+    groups = parse_groups(plugs.replace("C13", "c13 / Ausgang"))
+    assert [(group.plug, group.flow) for group in groups] == [
+        ("C13", "ausgang"),
+        ("C20", "eingang"),
+    ]
+    assert groups_text([group.model_dump() for group in groups]) == plugs
+    with pytest.raises(RowError, match="nur eine Steckerform"):
+        parse_groups("1 Strom [C13 / C19]")
 
 
 @pytest.mark.db
@@ -304,6 +359,63 @@ def test_csv(ex: Exchange) -> None:  # noqa: F811
     assert one["status"] == "fehler" and "auch bei Dose 2" in one["reason"]
     both = f"{head}PDU-1;Dose 1;;Eingang\nPDU-1;Dose 2;;Eingang\n"
     assert [row["status"] for row in ex.apply(both)["rows"]] == ["geaendert"] * 2
+
+
+@pytest.mark.db
+def test_csv_with_plugs(ex: Exchange) -> None:  # noqa: F811
+    ex.login(ALL)
+    ex.apply(
+        "Modell;Art;Höhe (HE);Anschlüsse\nRACKTEST PDU;Steckdosenleiste;1;1 Strom (Ein) [C20]\n",
+        "Rack;Raum;Höhe (HE)\nA1;Server;42\n",
+        "Gerät;Modell;Rack;Unterste HE;Seite\nPDU-1;RACKTEST PDU;A1;3;vorn\n",
+    )
+    head = "Gerät;Anschluss;Art;Stromrichtung;Steckerform\n"
+    ex.apply(f"{head}PDU-1;Dose 1;Strom;;C13\nPDU-1;Dose 2;Strom;Ausgang;\n")
+    device = next(d for d in ex.send("get", "/geraete")["devices"] if d["name"] == "PDU-1")
+    ports = ex.send("get", f"/geraete/{device['id']}")["ports"]
+    assert [(g["prefix"], g["flow"], g["plug"]) for g in ports] == [
+        ("Ein", "eingang", "C20"),
+        ("Dose", "ausgang", "C13"),
+    ]
+    assert ex.preview(ex.export("anschluesse"))["rows"] == []
+    assert ex.preview(ex.export("modelle"))["rows"] == []
+    for wrong, reason in (
+        ("PDU-1;Neu 1;Kupfer;;C13\n", "nur an Stromanschlüssen"),
+        ("PDU-1;Neu 1;Strom;;C15\n", "Möglich: C13"),
+        ("PDU-1;Neu 1;Strom;Eingang;C13\n", "immer ein Ausgang"),
+        ("PDU-1;Dose 1;;;C19\n", "auch bei Dose 2"),
+        ("PDU-1;Dose 1;;Eingang;C13\nPDU-1;Dose 2;;Eingang;C13\n", "immer ein Ausgang"),
+        ("PDU-1;Neu 1;Strom;;C19\nPDU-1;Neu 2;Strom;;C13\n", "zugleich"),
+    ):
+        answer = ex.preview(head + wrong)
+        assert reason in json.dumps(answer, ensure_ascii=False), wrong
+    both = f"{head}PDU-1;Dose 1;;;C19\nPDU-1;Dose 2;;;C19\n"
+    assert [row["status"] for row in ex.apply(both)["rows"]] == ["geaendert"] * 2
+
+
+def test_netbox_plugs() -> None:
+    assert _plug("outlets", "iec-60320-c13") == _plug("outlets", "C13") == "C13"
+    assert _plug("power", "iec-60320-c20") == "C20"
+    assert _plug("outlets", "ita-f") == "Schuko"
+    # Der Stecker am Kabel ist keine Dose, und C15 kennt die Werkbank nicht
+    assert _plug("power", "ita-f") == _plug("power", "iec-60320-c13") == ""
+    assert _plug("outlets", "iec-60320-c15") == _plug("outlets", "") == ""
+    kinds = [("Ein 1", "c20"), ("Dose 1", "c13"), ("Dose 2", "c13"), ("Mix 1", "c13")]
+    rows = [{"device": "PDU", "name": name, "type": f"iec-60320-{kind}"} for name, kind in kinds]
+    rows.append({"device": "PDU", "name": "Mix 2", "type": "iec-60320-c19"})
+    sources = [
+        Source(name="power", kind="power", columns=set(), rows=[(0, rows[0])]),
+        Source(name="outlets", kind="outlets", columns=set(), rows=list(enumerate(rows[1:]))),
+    ]
+    found = _plugs(sources, _ports(sources))
+    assert found["pdu", "Ein"] == "C20" and found["pdu", "Dose"] == "C13"
+    # Gemischt bleibt offen, statt für alle dasselbe zu behaupten
+    assert ("pdu", "Mix") not in found
+    texts, _ = template_texts({one.kind: [row for _, row in one.rows] for one in sources})
+    assert texts["PDU"] == (
+        "1 Strom (Ein) [hinten / C20]; 2 Strom (Dose) [hinten / C13]; "
+        "2 Strom (Mix) [hinten / Ausgang]"
+    )
 
 
 def test_netbox_tells_inlets_from_outlets() -> None:
