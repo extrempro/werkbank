@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.443.0",
+    version: "0.444.0",
     date: "2026-12-30",
     summary: "Bei LWL-Anschlüssen kannst du jetzt angeben, welche Form sie haben.",
     sections: [
@@ -54,7 +54,7 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.443.0-lwl-formen.webp",
+            file: "0.444.0-lwl-formen.webp",
             alt: "Auswahl im Fotofenster: unter „LWL: Schacht für Module“ SFP und QSFP, unter „LWL: feste Buchse“ LC, SC, ST, E2000 und MPO, jeweils mit Zeichnung",
           },
         ],

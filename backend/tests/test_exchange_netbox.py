@@ -395,12 +395,14 @@ def test_new_port_joins_a_form_set_by_hand(nb: NetBox) -> None:
     assert forms() == ["SFP", "SFP"]
     nb.db.execute(update(RackPortGroup).values(plug="LC"))
     nb.db.commit()
-    rows = nb.preview(ports(3))["rows"]
-    skip = tuple(row["key"] for row in rows if row["status"] == "geaendert")
-    assert len(skip) == 2
-    result = nb.apply(ports(3), skip=skip)
-    assert _failed(result) == {}
+    assert nb.preview(ports(2))["rows"] == []
+    assert _failed(nb.apply(ports(3))) == {}
     assert forms() == ["LC"] * 3
+    # Wo noch keine steht, füllt NetBox sie auf
+    nb.db.execute(update(RackPortGroup).values(plug=""))
+    nb.db.commit()
+    nb.apply(ports(3))
+    assert forms() == ["SFP"] * 3
 
 
 @pytest.mark.db
