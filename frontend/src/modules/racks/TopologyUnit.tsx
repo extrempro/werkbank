@@ -11,6 +11,8 @@ import { fetchDevice, type DeviceDetail } from "./api";
 import { mainPorts } from "./portVlans";
 import { DeviceLinks } from "./TopologyFacts";
 import {
+  exitName,
+  exitText,
   assumedText,
   blindText,
   counted,
@@ -249,7 +251,7 @@ function Up({ net, unit, onUnit }: { net: Net; unit: NetUnit; onUnit: (id: numbe
       ) : top ? (
         <p>
           {unit.kind === "firewall"
-            ? "Internet (angenommen, die Werkbank prüft es nicht)"
+            ? "Steht oben im Plan."
             : "Steht oben im Plan, weil keine Firewall mit Verbindungen eingetragen ist."}
         </p>
       ) : (
@@ -273,6 +275,32 @@ function Up({ net, unit, onUnit }: { net: Net; unit: NetUnit; onUnit: (id: numbe
             </p>
           )}
         </>
+      )}
+    </section>
+  );
+}
+
+function Exits({ unit }: { unit: NetUnit }) {
+  if (!exitText(unit)) {
+    return null;
+  }
+  return (
+    <section>
+      <h3>
+        Internet <InfoTip term="racks.netzplan-internet" />
+      </h3>
+      {unit.exits === null ? (
+        <p>Angenommen, die Werkbank erkennt es hier nicht.</p>
+      ) : unit.exits.length === 0 ? (
+        <p>Kein eigener Ausgang: Keine Standardroute führt hier direkt ins Internet.</p>
+      ) : (
+        <ul className="unit-rows">
+          {unit.exits.map((exit) => (
+            <li key={exit.interface} className="unit-row dns-wrap">
+              {exitName(exit)}
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );
@@ -316,6 +344,7 @@ function Overview({
         {unit.ha && blindText(unit.ha) && <p className="small">{blindText(unit.ha)}</p>}
       </section>
       <Up net={net} unit={unit} onUnit={onUnit} />
+      <Exits unit={unit} />
       <section className="unit-more">
         {unit.depth !== null && assumed && (
           <details className="topo-links small">

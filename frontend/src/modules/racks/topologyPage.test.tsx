@@ -825,6 +825,50 @@ const NO_WAY = {
   way_at: null,
 } as const;
 
+describe("Internet", () => {
+  const withExits = (exits: Topology["units"][number]["exits"]): Topology => ({
+    ...NET,
+    units: NET.units.map((one) => (one.name === "fw-1" ? { ...one, exits } : one)),
+  });
+  const legend = () => screen.getAllByRole("listitem").map((entry) => entry.textContent.trim());
+
+  it("zeigt je Leitung eine Linie und nennt sie in Karte und Liste", async () => {
+    const data = withExits([
+      { interface: "wan1", alias: "DSL" },
+      { interface: "wan2", alias: "" },
+    ]);
+    await open("", data);
+    expect(
+      document.querySelectorAll('.topo-link[data-farbe="internet"]:not([data-stand])'),
+    ).toHaveLength(2);
+    expect(screen.getByText("fw-1 – Internet über DSL (wan1)")).toBeInTheDocument();
+    expect(legend()).toContain("Internet");
+    fireEvent.click(node("fw-1"));
+    const card = screen.getByRole("region", { name: "fw-1" });
+    expect(card).toHaveTextContent("DSL (wan1)wan2");
+    cleanup();
+    await open("?darstellung=liste", data);
+    expect(screen.getByRole("row", { name: /^fw-1/ })).toHaveTextContent(
+      "Internet über DSL (wan1), wan2",
+    );
+  });
+
+  it("zeichnet ohne eigenen Ausgang nichts und sagt es in der Karte", async () => {
+    await open("?auswahl=1", withExits([]));
+    expect(screen.queryByText(/^fw-1 – Internet/)).toBeNull();
+    expect(screen.getByRole("region", { name: "fw-1" })).toHaveTextContent("Kein eigener Ausgang");
+  });
+
+  it("bleibt bei „angenommen“, wenn es nicht zu erkennen ist", async () => {
+    await open("?auswahl=1", withExits(null));
+    expect(screen.getByText("fw-1 – Internet (angenommen)")).toBeInTheDocument();
+    expect(legend()).toContain("Internet (angenommen)");
+    expect(screen.getByRole("region", { name: "fw-1" })).toHaveTextContent(
+      "Angenommen, die Werkbank erkennt es hier nicht.",
+    );
+  });
+});
+
 describe("VPN-Tunnel", () => {
   const URL = "/api/racks/topologie/tunnel";
   const VPN: Topology = {

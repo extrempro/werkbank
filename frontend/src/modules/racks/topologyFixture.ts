@@ -35,6 +35,7 @@ export const unit = (id: number, name: string, more: Partial<NetUnit> = {}): Net
   y: 0,
   can_move: true,
   tunnels: 0,
+  exits: null,
   ha: null,
   ...more,
 });

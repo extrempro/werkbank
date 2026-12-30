@@ -144,6 +144,19 @@ describe("Netzplan in 3D", () => {
     expect(none.internet).toBeNull();
   });
 
+  it("strichelt das Internet nur, solange es angenommen ist", () => {
+    const seen = (exits: { interface: string; alias: string }[] | null) =>
+      spaceOf({
+        ...NET,
+        units: NET.units.map((one) => (one.name === "fw-1" ? { ...one, exits } : one)),
+      }).ways.filter(({ gate }) => gate);
+    expect(seen(null)[0]?.dashes).toBeDefined();
+    const read = seen([1, 2].map((no) => ({ interface: `wan${no}`, alias: "" })));
+    expect(read).toHaveLength(1);
+    expect(read[0]?.dashes).toBeUndefined();
+    expect(seen([])).toEqual([]);
+  });
+
   it("legt VPN-Tunnel gestrichelt neben die Leitung ins Internet", () => {
     const data = bigNet(4, 2, 10);
     const [a, b] = data.units.filter(({ kind }) => kind === "firewall").map(({ id }) => id);
