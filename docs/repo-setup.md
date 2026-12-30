@@ -11,7 +11,7 @@ Repository-Einstellungen können nur Personen mit Admin-Rechten ändern, Claude 
 | 1 | Repository angelegt (öffentlich) | ✅ erledigt |
 | 2 | Grundgerüst als erster Commit auf `main` | ✅ erledigt |
 | 3 | Secret Scanning und Push Protection | ✅ aktiv (Standard bei öffentlichen Repos) |
-| 4 | Beschreibung und Topics | ✅ erledigt |
+| 4 | Beschreibung und Topics | ⚠️ Text und Topics unten sind neu, in GitHub noch eintragen |
 | 5 | Actions-Berechtigungen | ✅ erledigt |
 | 6 | Branch Protection (Ruleset) für `main` | ✅ erledigt |
 | 7 | Private vulnerability reporting | ✅ erledigt |
@@ -22,8 +22,8 @@ Repository-Einstellungen können nur Personen mit Admin-Rechten ändern, Claude 
 
 Repository-Startseite → Zahnrad bei **About**:
 
-- Beschreibung: `Werkbank – Open-Source-Plattform für IT-Abteilungen: M365-Konfigurationsüberwachung und Evergreen`
-- Topics: `microsoft-365`, `entra-id`, `evergreen`, `configuration-management`, `drift-detection`, `fastapi`, `react`, `pwa`, `docker`, `self-hosted`
+- Beschreibung: `Werkbank – Open-Source-Plattform für IT-Abteilungen: Microsoft 365, IT-Bestand mit Netz und Racks, Monitoring, Tickets, Doku, Budget und Projekte. Selbst betrieben, auf Deutsch.`
+- Topics: `microsoft-365`, `entra-id`, `configuration-management`, `drift-detection`, `it-asset-management`, `ipam`, `dcim`, `network-monitoring`, `ticketing`, `documentation`, `fastapi`, `react`, `pwa`, `docker`, `self-hosted`
 
 ## 5. Actions-Berechtigungen
 
@@ -60,13 +60,15 @@ Settings → **Rules** → Rulesets → **New branch ruleset**:
 - `Betterleaks (Secrets)`
 - `Trivy (Abhängigkeiten, Konfiguration, Secrets)`
 - `Trivy (Docker-Image)`
-- `CodeQL (python)`
+- `CodeQL`
 - `Frontend (Lint, Typen, Tests, Build)`
 - `E2E, Barrierefreiheit, Lighthouse` (fasst alle E2E-Teile und Lighthouse zusammen; die einzelnen Teile nicht eintragen)
-- `CodeQL (javascript-typescript)`
 - `Sicherheitskritische Pfade`
+- `DAST (ZAP Baseline)`
+- `DAST (ZAP, angemeldet) (admin, Werkbank.Admin)`
+- `DAST (ZAP, angemeldet) (werkzeuge, Tools.User)`
 
-Die letzten drei gibt es seit Phase 1. Ob sie im Ruleset schon als Pflicht eingetragen sind, bitte in den Einstellungen nachsehen.
+Alle sind im Ruleset als Pflicht eingetragen (Stand 30.12.2026).
 
 ## 7. Private vulnerability reporting
 

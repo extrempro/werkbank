@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Dokumentation
+
+- **README und `docs/` auf dem Stand von 0.456.0:** alle Bereiche in der README, Spec (Deployment, Rollen, Datenmodell, Screens, Phasen, offene Punkte), Wegweiser der Module, Inbetriebnahme, Deployment, Entra-Einrichtung, E2E-Tests und Beschreibung des Repositorys.
+
 ## [0.456.0] – 2026-12-30
 
 ### Neu

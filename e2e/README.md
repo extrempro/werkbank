@@ -2,14 +2,20 @@
 
 Werkzeuge: **Playwright** mit **axe-core** (Barrierefreiheit nach WCAG 2.2 AA) und **Lighthouse CI**.
 
-| Test | Inhalt |
+Je Bereich gibt es eine oder mehrere Dateien `tests/<bereich>.spec.ts`; der Name sagt, worum es geht. Die wichtigsten:
+
+| Tests | Inhalt |
 |---|---|
-| `tests/login.spec.ts` | Login-Seite, Navigation je Rolle (Admin, Betriebsrat), Abmelden, API ohne Anmeldung gesperrt |
-| `tests/pwa.spec.ts` | Manifest, Offline-Seite, keine API-Daten im Cache des Service Workers |
-| `tests/mobile.spec.ts` | Menü-Button und Navigation auf dem Handy |
-| `tests/evergreen.spec.ts` | Vorgang anlegen, Durchlauf IT → Betriebsrat → Geschäftsführung, Kommentarpflicht, Sichtbarkeit je Rolle |
-| `tests/m365.spec.ts` | Seiten der M365-Konfiguration im leeren Zustand, Rechte |
-| `tests/verwaltung.spec.ts` | Audit-Log (Anzeige, Filter, Export-Link), Rollenübersicht, Sperre für andere Rollen |
+| `login`, `navigation`, `mobile`, `konto`, `darstellung` | Anmelden und Abmelden, Menü je Recht, Bedienung am Handy, Konto, Hell und Dunkel |
+| `pwa`, `neue-version` | Manifest, Offline-Seite, keine API-Daten im Cache, Hinweis auf eine neue Version |
+| `m365`, `evergreen`, `lizenz*`, `geraete` | Microsoft 365; die Konfiguration nur im leeren Zustand, weil die Testumgebung keinen Tenant hat |
+| `bestand*`, `eintritt*`, `austritte`, `software`, `standorte-*`, `statistik`, `zustaendigkeiten*` | IT-Bestand |
+| `netz`, `ip-adressen`, `vlan-abgleich`, `racks*`, `topologie`, `access-points`, `austausch` | Netz, Racks und Kabel, Import und Export |
+| `monitoring*`, `fortigate`, `netbird*` | IT-Monitoring |
+| `tickets*`, `doku`, `budget*`, `projekte*`, `it-tools`, `acl-simulator` | die übrigen Bereiche |
+| `aufgaben`, `suche`, `benachrichtigungen`, `verwaltung`, `handbuch`, `neuigkeiten` | gemeinsame Funktionen |
+
+Gemeinsame Hilfen: `tests/helpers.ts` (Anmelden, axe-core, Abstände), `tests/shared.ts` (Sperre für Tests mit gemeinsamem Zustand). Bilder für die Neuigkeiten macht `scripts/neuigkeiten-bild.mjs`.
 
 - **Geräteprofile:** Desktop, Tablet (iPad), Handy (iPhone). Tablet und Handy laufen vorerst als Chromium-Emulation. Echte WebKit-Tests folgen, sobald die Testumgebung HTTPS hat.
 - **Anmeldung:** Test-Login, nur aktiv bei `ENVIRONMENT=test` und `ENABLE_TEST_LOGIN=true`
