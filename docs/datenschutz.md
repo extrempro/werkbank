@@ -8,6 +8,9 @@
 - Sichtung und Dokumentation von Neuerungen der eingesetzten Software durch die IT (Evergreen)
 - Nachweis von Bewertungen und Entscheidungen (Audit-Log)
 - Bearbeitung von Anliegen in Ticket-Bereichen (Modul Tickets)
+- Verwaltung der IT: Hardware, Stellen, Arbeitsplätze, Ein- und Austritte, Verleih, Software, Lizenzen und Zuständigkeiten (IT-Bestand, Lizenzverwaltung)
+- Betrieb und Überwachung von Netz und Geräten (Netz, Racks, IT-Monitoring)
+- Dokumentation, Budget und Projekte der IT
 
 ## 2. Verarbeitete personenbezogene Daten
 

@@ -7,7 +7,7 @@ Aufbau:
 | Dienst | Aufgabe | Netzwerk |
 |---|---|---|
 | `web` | API und Oberfläche (PWA), fertiges Image aus der GitHub-Registry (`ghcr.io/extrempro/werkbank`) | gebunden an `${BIND_IP}:${BIND_PORT}` |
-| `worker` | Hintergrundaufträge: Aufräumen abgelaufener Sitzungen, Abruf der Tenant-Einstellungen, Nachrichtencenter, Prüfung der Umsetzung in Evergreen; Versand von Mail, Teams und Push; später Erinnerungen. Gleiches Image wie `web`, startet nach `web` (das die Datenbank migriert) | kein Port nach außen; ausgehend für Microsoft Graph und, wenn Push eingeschaltet ist, HTTPS zu den Push-Diensten (`fcm.googleapis.com`, `*.push.apple.com`, `*.push.services.mozilla.com`, `*.notify.windows.com`) |
+| `worker` | Hintergrundaufträge: Aufräumen abgelaufener Sitzungen, Abruf der Tenant-Einstellungen, Nachrichtencenter, Prüfung der Umsetzung in Evergreen; Abgleiche und Abrufe der übrigen Bereiche (z. B. Zabbix, FortiGate, NetBird, NinjaOne, Ticket-Postfächer, DNS), Datensicherung; Versand von Mail, Teams und Push. Gleiches Image wie `web`, startet nach `web` (das die Datenbank migriert) | kein Port nach außen; ausgehend für Microsoft Graph, die eingerichteten Systeme und, wenn Push eingeschaltet ist, HTTPS zu den Push-Diensten (`fcm.googleapis.com`, `*.push.apple.com`, `*.push.services.mozilla.com`, `*.notify.windows.com`) |
 | `pwsh` (geplant) | PowerShell-Jobs (Exchange Online, Teams) | nur intern |
 | `db` | PostgreSQL | nur intern (Docker-Netz ohne Außenzugang) |
 
@@ -108,7 +108,7 @@ Die `…_key.pem` werden nirgends hochgeladen und nicht vom Server kopiert.
 
 **7. Ordner eintragen:** `WERKBANK_SECRETS_DIR=/opt/werkbank/secrets` in den Umgebungsvariablen des Projekts.
 
-**Kontrolle:** `ls -l /opt/werkbank/secrets` zeigt genau die sechs Dateien aus der Tabelle.
+**Kontrolle:** `ls -l /opt/werkbank/secrets` zeigt genau die sieben Dateien aus der Tabelle.
 
 Die Zertifikate gelten 730 Tage. Ablaufdatum in den Kalender eintragen; danach neu erzeugen und wieder hochladen.
 

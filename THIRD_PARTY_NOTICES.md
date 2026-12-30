@@ -71,7 +71,7 @@ Die Lizenztexte der Dekoder liegen mit unter `/pdfjs/wasm/`.
 
 ## Tiptap und ProseMirror
 
-Editor der Dokumentation (Pakete `@tiptap/*` in Version 3.34.0). Wird mit der Oberfläche
+Editor der Dokumentation (Pakete `@tiptap/*`). Wird mit der Oberfläche
 gebündelt ausgeliefert, ohne CDN und ohne Tiptap-Cloud-Dienste.
 
 - Tiptap, https://github.com/ueberdosis/tiptap – MIT-Lizenz, Copyright (c) 2025, Tiptap GmbH

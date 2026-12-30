@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| Status | Entwurf v0.2 – zur Abstimmung |
-| Stand | 15.11.2026 |
+| Status | in Betrieb, wird mit jeder Version fortgeschrieben |
+| Stand | 30.12.2026 (Version 0.456.0) |
 | Verantwortlich | IT-Leitung |
 | Lizenz | MIT (Open Source) |
 
-> Dieses Dokument beschreibt **was** die Werkbank kann (Funktionen, Datenmodell, Screens) und **unter welchen Bedingungen** sie betrieben wird. Wie einzelne Teile programmiert werden, steht im Code und in den Architektur-Notizen unter `docs/`.
+> Dieses Dokument beschreibt **was** die Werkbank kann (Funktionen, Datenmodell, Screens) und **unter welchen Bedingungen** sie betrieben wird. Wie einzelne Teile programmiert werden, steht im Code, in [`module.md`](module.md) und in [`entscheidungen.md`](entscheidungen.md).
 > Entscheidungen sind in Kapitel 16 gesammelt.
 
 ---
@@ -21,11 +21,11 @@ Erste Module:
 1. **M365-Konfiguration** – erfasst die Einstellungen des Microsoft-365-Tenants, erkennt Änderungen und führt einen Verlauf je Einstellung.
 2. **Evergreen** – Neuerungen von Software (zunächst Microsoft 365) für die IT sichten, mit Notizen festhalten und abschließen.
 
-Weitere Module (z. B. Lizenzen, Zertifikate, Firewall-Konfiguration) sollen später ohne Umbau des Kerns ergänzt werden können.
+Dazugekommen sind Tenant und Lizenzverwaltung (7a), IT-Budget (7b), Gerätezuordnung (7c), IT-Tools (8a), IT-Monitoring (8b), IT-Projekte (8c), IT-Bestand mit Software, Netz und Racks (8d), Tickets (8e) und Dokumentation (8f). Weitere Module lassen sich ohne Umbau des Kerns ergänzen.
 
 ### Nicht-Ziele (Version 1)
 
-- Keine schreibenden Änderungen am M365-Tenant durch die Werkbank. Sie liest nur.
+- Keine schreibenden Änderungen an den Einstellungen des M365-Tenants. Ausnahmen, beide freiwillig: Import neuer Geräte mit dem Admin-Konto einer Person (7c) und die Ticket-Postfächer (8e).
 - Kein eigener Benutzer-/Passwortspeicher. Anmeldung ausschließlich über Microsoft Entra ID.
 - Keine Mandantenfähigkeit (ein Tenant, eine Organisation).
 
@@ -54,10 +54,10 @@ Weitere Module (z. B. Lizenzen, Zertifikate, Firewall-Konfiguration) sollen spä
 |---|---|
 | Laufzeit | Docker / Docker Compose |
 | Veröffentlichung | Hinter einem **Reverse Proxy**, **öffentlich erreichbar**. TLS endet am Proxy. |
-| Deployment | Docker Compose. Für den Betrieb genügt der Ordner `deploy/` (Compose-Datei und `Dockerfile`), z. B. per **Git-Sync** eines Docker-Verwaltungswerkzeugs. Das Dockerfile holt den Quellcode beim Bauen von GitHub. Eine neue Version läuft erst nach einem neuen Build des Images (`deploy/README.md`); ein Merge auf `main` allein stellt noch nichts bereit. |
+| Deployment | Docker Compose. Für den Betrieb genügt der Ordner `deploy/` (Compose-Datei und Vorlage der `.env`), z. B. per **Git-Sync** eines Docker-Verwaltungswerkzeugs. Das Image baut der Release-Workflow und legt es in die GitHub-Registry (`ghcr.io/extrempro/werkbank`). Eine neue Version läuft erst, wenn das neue Image geholt und neu bereitgestellt ist (`deploy/README.md`); ein Merge auf `main` allein stellt noch nichts bereit. |
 | Netzwerkbindung | `BIND_IP` und `BIND_PORT` über `.env`. `BIND_IP` ist die Adresse, über die der Reverse Proxy den Docker-Host erreicht (interne Adresse des Hosts oder `127.0.0.1`), **nicht** die öffentliche IP. Details: `deploy/README.md`. |
 | Konfiguration | Ausschließlich über Umgebungsvariablen bzw. Docker-Secrets. `.env.example` im Repo, `.env` niemals. |
-| Datensicherung | Eingebaut, im Worker: täglich zur eingestellten Stunde (Ortszeit Europe/Berlin), höchstens ein geplanter Versuch je Tag, zusätzlich „Jetzt sichern“ in der Verwaltung und per Kommando. Je Lauf ein Ordner mit `pg_dump` (Custom-Format) und tar aller Dateien, beide mit GnuPG symmetrisch verschlüsselt (AES-256, Passphrase im Docker-Secret `backup_key`, getrennt von `settings_key`), dazu `info.json` mit Version, Revision und SHA-256. Ziel ist das Volume `backups` oder ein Ordner auf dem Host (`WERKBANK_BACKUP_DIR`). Aufbewahrung als Anzahl (Vorgabe 14). Zurückspielen nur per Kommando bei angehaltener Werkbank (`python -m werkbank.backup wiederherstellen`), die Datenbank in einer Transaktion; Anleitung in `deploy/README.md` und auf der Seite. Die PostgreSQL-Werkzeuge im Image haben die Hauptversion des Servers (16). |
+| Datensicherung | Eingebaut, im Worker: täglich zur eingestellten Stunde (Ortszeit Europe/Berlin), höchstens ein geplanter Versuch je Tag, zusätzlich „Jetzt sichern“ in der Verwaltung und per Kommando. Je Lauf ein Ordner mit `pg_dump` (Custom-Format) und tar aller Dateien, beide mit GnuPG symmetrisch verschlüsselt (AES-256, Passphrase im Docker-Secret `backup_key`, getrennt von `settings_key`), dazu `info.json` mit Version, Revision und SHA-256. Ziel ist das Volume `backups` oder ein Ordner auf dem Host (`WERKBANK_BACKUP_DIR`). Aufbewahrung als Anzahl (Vorgabe 14). Zurückspielen nur per Kommando bei angehaltener Werkbank (`python -m werkbank.backup wiederherstellen`), die Datenbank in einer Transaktion; Anleitung in `deploy/README.md` und auf der Seite. Die PostgreSQL-Werkzeuge im Image haben die Hauptversion des Servers (18). |
 | Zeitzone | Speicherung in UTC, Anzeige in der Zeitzone des Browsers. |
 | Sprache | Oberfläche Deutsch. Die Texte stehen bisher direkt in den Seiten; eine zentrale Ablage für weitere Sprachen ist noch nicht umgesetzt. |
 
@@ -85,16 +85,16 @@ Weitere Module (z. B. Lizenzen, Zertifikate, Firewall-Konfiguration) sollen spä
 | Pflicht | Umsetzung |
 |---|---|
 | Berechtigungsnachweis | [`docs/berechtigungen.md`](berechtigungen.md), Abgleich je Halbjahr |
-| DAST | automatischer Scan gegen die laufende App in der CI – **offen** (siehe 16) |
+| DAST | automatischer passiver Scan mit ZAP gegen die laufende App in der CI, ohne und mit Anmeldung (13; 16, Punkt 18) |
 | Externer Penetrationstest | vor großen Änderungen (neue Anbindung mit Schreibrechten, neue öffentliche Route, neues Anmeldeverfahren) und mindestens einmal im Echtbetrieb – **offen** (siehe 16) |
 | Nachprüfung kritischer Änderungen | mit unabhängigem Prüfer, eine Zeile in `docs/security/asvs-l2.md`, Einzelheiten außerhalb des Repositorys |
-| Sicherheitsereignisse | Audit-Log (6); Messwerte für das Monitoring und Alarm an die Admins (6) |
+| Sicherheitsereignisse | Audit-Log (6.6); Messwerte für das Monitoring und Alarm an die Admins (6.6a) |
 
 ---
 
 ## 4. Rollen und Berechtigungen
 
-Seit 0.121.0 vergibt die Werkbank die Rechte selbst (6.2). Zwei Gruppen in Entra regeln nur den Einlass: Die **Zugangs-Gruppe** darf sich anmelden, die **Admin-Gruppe** darf sich anmelden und in die Verwaltung. In der Verwaltung bekommt jede Person je Bereich eine **Stufe** (z. B. Lesen, Bearbeiten, Verwalten). Intern steht jede Stufe für feste Rollen aus der Tabelle unten; alle Prüfungen im Code fragen weiter nach diesen Rollen. Jede Prüfung erfolgt **serverseitig**, mit den Rechten aus der Datenbank bei jeder Anfrage. Das Ausblenden in der Oberfläche ist nur Komfort.
+Seit 0.121.0 vergibt die Werkbank die Rechte selbst (6.1a). Zwei Gruppen in Entra regeln nur den Einlass: Die **Zugangs-Gruppe** darf sich anmelden, die **Admin-Gruppe** darf sich anmelden und in die Verwaltung. In der Verwaltung bekommt jede Person je Bereich eine **Stufe** (z. B. Lesen, Bearbeiten, Verwalten). Intern steht jede Stufe für feste Rollen aus der Tabelle unten; alle Prüfungen im Code fragen weiter nach diesen Rollen. Jede Prüfung erfolgt **serverseitig**, mit den Rechten aus der Datenbank bei jeder Anfrage. Das Ausblenden in der Oberfläche ist nur Komfort.
 
 | Bereich | Stufen (Rollen) |
 |---|---|
@@ -102,11 +102,14 @@ Seit 0.121.0 vergibt die Werkbank die Rechte selbst (6.2). Zwei Gruppen in Entra
 | Dokumentation | Nutzen (`Doku.Nutzer`), Verwalten (+ `Doku.Admin`) |
 | IT-Bestand | Lesen (`Bestand.Reader`), Bearbeiten (+ `Bestand.Editor`) |
 | Standorte (seit 0.387) | Lesen (`Standorte.Reader`), Verwalten (+ `Standorte.Admin`), immer für alle Standorte |
+| Software | Lesen (`Software.Reader`), Verwalten (+ `Software.Manager`) |
+| Netz | Lesen (`Netz.Reader`), Pflegen (+ `Netz.Editor`), Verwalten (+ `Netz.Admin`) |
 | Racks & Kabel (seit 0.331) | Lesen (`Racks.Reader`), Pflegen (+ `Racks.Editor`), Verwalten (+ `Racks.Admin`) |
 | Gerätezuordnung | Nutzen (`Geraete.Zuordnung`) |
 | IT-Projekte | Lesen (`Projekte.Reader`), Bearbeiten (+ `Projekte.Editor`), Verwalten (+ `Projekte.Admin`) |
 | IT-Budget | Lesen (`Budget.Reader`), Bearbeiten (+ `Budget.Editor`), Verwalten (+ `Budget.Manager`) |
 | IT-Monitoring | Nutzen (`Monitoring.Reader`), Verwalten (+ `Monitoring.Admin`); was „Nutzen“ in Zabbix sieht, regeln die Monitoring-Bereiche (8b) |
+| FortiGate | Lesen (`FortiGate.Reader`), Bearbeiten (+ `FortiGate.Editor`) |
 | NetBird | Nutzen (`NetBird.Reader`), Verwalten (+ `NetBird.Approver`, `NetBird.Admin`); was „Nutzen“ sieht und bestätigt, regeln die NetBird-Bereiche (8b) |
 | M365-Einstellungen | Lesen (`Config.Reader`, `Tenant.Reader`), Prüfen (+ `Config.Reviewer`) |
 | M365-Lizenzen | Lesen (`Lizenzen.Leser`), Verwalten (`Lizenzen.Verwaltung`) |
@@ -121,7 +124,7 @@ Die Stufen heißen überall gleich (entschieden 27.12.2026): Wo Freigaben je Ber
 
 | Rolle | Modul | Darf |
 |---|---|---|
-| `Werkbank.Admin` | Kern | Verwaltung: Module, Konnektoren, Kommentarregeln, Benachrichtigungsregeln, Audit-Log vollständig |
+| `Werkbank.Admin` | Kern | Verwaltung: Einstellungen, Berechtigungen, Verbindungen, Datensicherung, Audit-Log vollständig |
 | `Config.Reader` | M365-Konfiguration | Einstellungen, Verlauf, Änderungen, Snapshots ansehen (Export der Snapshots seit 0.132.1 nur `Werkbank.Admin`) |
 | `Config.Reviewer` | M365-Konfiguration | zusätzlich Änderungen bewerten, Beschreibungen und Begründungen pflegen, Soll-Werte setzen |
 | `Evergreen.Reader` | M365-Nachrichtencenter | Einträge mit Bewertung und Notizen ansehen; keine Aufgaben und Benachrichtigungen |
@@ -136,6 +139,10 @@ Die Stufen heißen überall gleich (entschieden 27.12.2026): Wo Freigaben je Ber
 | `Monitoring.Reader` | IT-Monitoring | Bereich IT-Monitoring öffnen (Stufe „Nutzen“): in Zabbix nur die Monitoring-Bereiche mit Freigabe (Lesen oder nur Berichte); ohne angelegte Bereiche alles wie bisher |
 | `Monitoring.Admin` | IT-Monitoring | Stufe „Verwalten“: alle Hosts in Zabbix, Pflege der Monitoring-Bereiche, Abgleich mit dem IT-Bestand |
 | `Monitoring.Berichte` | IT-Monitoring | nur noch Altbestand: seit 0.247.0 ersetzt durch einen Bereich mit „Nur Berichte“ (Migration 0132) |
+| `FortiGate.Reader` | IT-Monitoring › FortiGate | Policies, Adressen, Dienste und Befunde der Firewalls ansehen |
+| `FortiGate.Editor` | IT-Monitoring › FortiGate | zusätzlich neu abrufen, Ausnahmen begründen, offene Punkte im Regelwerk verteilen |
+| `NetBird.Reader` | IT-Monitoring › NetBird | Peers, Netze, Dienste und Richtlinien der freigegebenen NetBird-Bereiche ansehen, Änderungen bestätigen, wo der Bereich es erlaubt; ohne angelegte Bereiche alles |
+| `NetBird.Approver`, `NetBird.Admin` | IT-Monitoring › NetBird | Stufe „Verwalten“: alles sehen, alle Änderungen bestätigen, NetBird-Bereiche pflegen |
 | `Projekte.Reader` | IT-Projekte | Eintritt in den Bereich: eigene (Mitglied) und offene Projekte; was erlaubt ist, regeln die Rechte je Projekt (8c) |
 | `Projekte.Editor` | IT-Projekte | zusätzlich Projekte anlegen (wird Projektleitung); in offenen Projekten alles wie früher |
 | `Projekte.Admin` | IT-Projekte | alle Projekte sehen und verwalten, auch die nur für Mitglieder |
@@ -143,6 +150,8 @@ Die Stufen heißen überall gleich (entschieden 27.12.2026): Wo Freigaben je Ber
 | `Bestand.Editor` | IT-Bestand | Hardware erfassen und ändern, Inventurnummern setzen, ausmustern und wieder in Betrieb nehmen, Stammdaten pflegen |
 | `Standorte.Reader` | IT-Bestand › Standorte | alle Etagen mit Grundriss und Räumen ansehen, wie mit `Racks.*`: bei Büros nur Nummer, Lage und Art; keine Arbeitsplätze, Personen, Geräte, Racks und Access Points (seit 0.387) |
 | `Standorte.Admin` | IT-Bestand › Standorte | Stufe „Verwalten“: Städte, Standorte, Abschnitte, Etagen, Grundrisse und Räume samt Art anlegen, ändern und löschen; sieht dafür Namen und Nutzung aller Räume (seit 0.387, vorher `Bestand.Editor`) |
+| `Software.Reader` | IT-Bestand › Software | Software mit Lizenzen, Verträgen, Nutzern und Abgleich ansehen |
+| `Software.Manager` | IT-Bestand › Software | zusätzlich Software anlegen und ändern, Nutzerlisten pflegen, außer Betrieb nehmen |
 | `Netz.Reader` | IT-Bestand › Netz | DNS-Zonen, DNS-Abgleich, öffentliche IPs und alle internen Netze ansehen; interne Netze in freigegebenen Bereichen pflegen (seit 0.330) |
 | `Netz.Editor` | IT-Bestand › Netz | zusätzlich Zonen und Einträge pflegen, Zonendateien einlesen, im DNS-Abgleich „Jetzt prüfen“, „Bewusst so lassen“ und „Öffentlichen Stand übernehmen“; interne Netze ganz, solange es keinen Bereich gibt, danach nur in freigegebenen |
 | `Netz.Admin` | IT-Bestand › Netz | Stufe „Verwalten“ (seit 0.330): zusätzlich alle internen Netze pflegen, Bereiche anlegen und freigeben |
@@ -157,7 +166,7 @@ Die Stufen heißen überall gleich (entschieden 27.12.2026): Wo Freigaben je Ber
 
 Sichtbarkeit:
 
-- Wer nur eine Evergreen-Rolle hat, sieht nur **Start** und **Evergreen**.
+- Jede Person sieht im Menü nur die Bereiche, für die sie ein Recht hat. Wer nur eine Evergreen-Rolle hat, sieht neben **Start** nur **Microsoft 365** mit dem Nachrichtencenter.
 - Technische Details (Pfade, Links zu Einstellungen) sind für Nicht-IT-Rollen ausgeblendet.
 
 ---
@@ -179,7 +188,7 @@ Sichtbarkeit:
 │ werkbank-worker (gleicher Code, Jobs/Zeitplan)          │──► Microsoft Graph
 │   └─ Collector, Erinnerungen, Reports, Push             │──► Nachrichtencenter
 ├─────────────────────────────────────────────────────────┤
-│ werkbank-pwsh  (PowerShell 7, nur fest definierte Jobs) │──► Exchange Online / Teams
+│ werkbank-pwsh  (geplant: PowerShell 7, feste Jobs)      │──► Exchange Online / Teams
 ├─────────────────────────────────────────────────────────┤
 │ postgres                                                │
 └─────────────────────────────────────────────────────────┘
@@ -190,7 +199,7 @@ Sichtbarkeit:
 | Backend | Python 3.14+, FastAPI, SQLAlchemy 2, Alembic (Migrationen je Modul), Pydantic |
 | Frontend | React + Vite + TypeScript, als PWA mit Service Worker |
 | Worker | gleicher Code wie Backend, eigener Container (`python -m werkbank.worker`), Job-Tabelle in PostgreSQL (keine zusätzliche Queue in v1). Genau ein Worker; regelmäßige Aufträge plant er selbst ein. Fehlgeschlagene Aufträge stehen im Audit-Log. |
-| PowerShell | Container mit PowerShell 7, ExchangeOnlineManagement- und MicrosoftTeams-Modul. Nimmt **nur** benannte Jobs vom Worker an (kein freier Befehl). |
+| PowerShell (geplant) | Container mit PowerShell 7, ExchangeOnlineManagement- und MicrosoftTeams-Modul. Nimmt **nur** benannte Jobs vom Worker an (kein freier Befehl). |
 | Datenbank | PostgreSQL 18, JSONB für Einstellungswerte |
 | Container | non-root, schreibgeschütztes Dateisystem wo möglich, Healthchecks, Image-Versionen fest |
 
@@ -204,10 +213,10 @@ Ein Modul liefert:
 - Jobs (z. B. Collector)
 - Aufgaben für die Aufgabenliste
 - Dashboard-Kacheln
-- Berichtsvorlagen
 - Navigationseinträge
+- Treffer für die globale Suche
 
-Module werden über die Verwaltung aktiviert oder deaktiviert.
+Alle Module sind immer eingebaut. Was jemand sieht, regeln die Rechte (4); Anbindungen an andere Systeme schaltet die Verwaltung ein.
 
 ---
 
@@ -281,20 +290,17 @@ Entfernt in 0.124.2 (entschieden, Migration 0085): Die Engine für Abläufe in Y
 
 ### 6.4 Kommentare und Kommentarregeln
 
-- Kommentare an jedem Objekt (Änderung, Einstellung, Vorgang). Nur Klartext, keine HTML-Darstellung.
-- **Kommentarregeln** zentral in der Verwaltung pflegbar. Eine Regel gilt als erfüllt bei mindestens 10 Zeichen **oder** einer Ticket-/Change-Nummer (Muster konfigurierbar, Standard `#\d+`, `CHG-\d+`, `INC-\d+`).
-- Schnellauswahl-Texte je Modul konfigurierbar.
+- Kommentare und Notizen nur als Klartext, keine HTML-Darstellung.
+- Wann ein Kommentar Pflicht ist, steht fest im Code; in der Verwaltung lässt es sich nicht einstellen.
 - Der Button einer Aktion ist deaktiviert, solange eine Pflichtregel nicht erfüllt ist. Ein Hinweis erklärt, warum.
 - Die Prüfung erfolgt zusätzlich serverseitig.
 
-Standardregeln:
+Regeln:
 
 | Bereich | Fall | Kommentar |
 |---|---|---|
 | Änderungen | ungewollt | Pflicht |
 | Änderungen | gewollt bei Kritikalität „Hoch“ | Pflicht |
-| Änderungen | gewollt bei Änderung durch Konto außerhalb der IT | Pflicht |
-| Änderungen | Einstellung durch BR-Beschluss geregelt | Pflicht |
 | Änderungen | gewollt, sonst | optional |
 | Evergreen | Notiz anfügen | Pflicht (die Notiz selbst) |
 | Evergreen | abschließen, wieder öffnen | optional |
@@ -363,6 +369,8 @@ Standardregeln:
 Ab 0.151.0 (`modules/feedback`, Migration 0095). Knopf mit Daumen oben rechts in der Kopfzeile (am Handy im Kontomenü, dort auch „Meine Rückmeldungen“) öffnet ein Fenster über der aktuellen Seite (PC und Tablet rechts oben, Handy als Blatt von unten). Jede angemeldete Person kann **Fehler** oder **Idee** melden: Text 5–2000 Zeichen (nur Text, Zeilenumbrüche erlaubt), die Seite (Pfad der Werkbank) geht automatisch mit. Nur bei Fehlern: technische Angaben (Version aus den Neuigkeiten, Fenstergröße, Browser aus dem User-Agent, die letzten fünf Fehlermeldungen des Browsers, je höchstens 280 Zeichen, ohne Zeilenumbrüche), vor dem Senden aufklappbar sichtbar, und freiwillig ein **Bildschirmfoto** (am PC über `getDisplayMedia` aufnehmen, Bild auswählen oder mit Strg + V einfügen; im Browser auf höchstens 1600 px Breite und etwa 150 KB als JPEG verkleinert; Server prüft am Inhalt PNG/JPEG/WebP bis 300 KB). Ein Entwurf bleibt je Seite erhalten, solange die Werkbank offen ist. Höchstens 10 Rückmeldungen je Stunde und Person (429). Endpunkte: `POST /api/feedback`, `GET /api/feedback/mine` (eigene ohne technische Angaben und Bild), für **`Werkbank.Admin`** (entschieden) `GET /api/feedback?state=offen|fehler|idee|erledigt|alle`, `GET /api/feedback/{id}`, `GET …/screenshot` (`nosniff`, `no-store`), `PUT …/status` (`neu`, `in_arbeit`, `erledigt`, `abgelehnt`), `POST …/replies`. Seit 0.278.0 antwortet auch die Person selbst: `POST /api/feedback/{id}/my-replies` (nur die eigene Rückmeldung, sonst 404; nur offen, abgeschlossen 409 mit Hinweis auf eine neue Rückmeldung, entschieden; Melden und Antworten zusammen höchstens 10 je Stunde, 429). Jede Antwort trägt `side` (`it` oder `person`, Migration 0147); ist die letzte Antwort von der Person, zeigt die Verwaltung „neue Antwort“ (`new_answer`), bis die IT antwortet. Der Stand bleibt dabei unverändert. Ideen bleiben privat (entschieden, kein Abstimmen), kein Ticket aus einer Rückmeldung (entschieden). Benachrichtigungen nur über die Glocke (entschieden): `rueckmeldung.neu` und `rueckmeldung.antwort_person` an Admins, `rueckmeldung.antwort` (nur Antworten der IT) und `rueckmeldung.stand` an die Person, Titel nur mit Nummer (`RM-0001`). Seit 0.257.0 zusätzlich eine **Aufgabe** für `Werkbank.Admin` (`modules/feedback/tasks.py`): „Neue Rückmeldung(en) sichten“ mit der Zahl der Rückmeldungen im Stand `neu`, Link auf Verwaltung › Rückmeldungen; sie verschwindet, sobald kein Eintrag mehr `neu` ist. Seit 0.278.0 zusätzlich „Antwort(en) auf Rückmeldungen lesen“ mit der Zahl der offenen Rückmeldungen, deren letzte Antwort von der Person ist. Abgeschlossene Rückmeldungen (Erledigt, Nicht umgesetzt) löscht der stündliche Aufräumauftrag 30 Tage nach Abschluss ganz, mit Antworten und Bildschirmfoto (0.151.1, entschieden); offene bleiben. Seiten: Konto › Meine Rückmeldungen (`/konto/rueckmeldungen`), Verwaltung › Rückmeldungen (`/verwaltung/rueckmeldungen`, Liste und Ansicht). Audit `rueckmeldungen` (neu, stand, antwort, antwort_person; ohne Inhalte).
 
 ### 6.8 Reports
+
+Noch nicht gebaut. Exporte gibt es je Liste als Excel, in der Dokumentation als PDF und Word. Geplant:
 
 - Erzeugung als PDF und Excel im Worker.
 - Geplanter Versand per Mail mit Link, kein Anhang mit Inhalten. Abruf nach Anmeldung.
@@ -1398,7 +1406,7 @@ Nach jeder Phase ein Halt mit Zusammenfassung, Testergebnis und Entwurf der Neui
 
 Seiten wie in Microsoft Loop: Arbeitsbereiche mit Seiten und Unterseiten, gleichzeitiges Bearbeiten, Versionen, Rechte je Seite. Eigener Bereich „Doku“ in der Bereichsleiste (`/doku`); statt der Liste aus der Navigation steht im Seitenmenü der Seitenbaum (Suche, „Neue Seite“, Arbeitsbereiche mit Seiten, Schloss bei eigenen Rechten, für die Doku-Verwaltung „Arbeitsbereiche“). Am Handy öffnet „Seiten“ den Baum als Blatt.
 
-Umsetzung in vier Phasen mit Halt nach jeder Phase (entschieden): **D1** Arbeitsbereiche, Seitenbaum, Rechte, Bausteine, automatisches Speichern, Versionen, Sperren, Papierkorb, Verwaltung · **D2** gleichzeitiges Bearbeiten in Echtzeit (Yjs mit Tiptap im Browser, pycrdt im Server, WebSocket) mit Anwesenheit · **D3** Kommentare, Verweise auf Objekte der Werkbank, Live-Bausteine · **D4** Lese-Links für Externe (zeitlich begrenzt, Kennwort freiwillig, sonst zufällige Adresse), Export als PDF und Markdown. Stand: **D1 umgesetzt** (0.118.0, `modules/doku`, Migration 0080), **D2 umgesetzt** (0.119.0, `collab.py`, `ydoc.py`, Migration 0081), **D3 umgesetzt** (0.123.0, `d3_api.py`, `refs.py`, Migration 0083).
+Umsetzung in vier Phasen mit Halt nach jeder Phase (entschieden): **D1** Arbeitsbereiche, Seitenbaum, Rechte, Bausteine, automatisches Speichern, Versionen, Sperren, Papierkorb, Verwaltung · **D2** gleichzeitiges Bearbeiten in Echtzeit (Yjs mit Tiptap im Browser, pycrdt im Server, WebSocket) mit Anwesenheit · **D3** Kommentare, Verweise auf Objekte der Werkbank, Live-Bausteine · **D4** Lese-Links für Externe (zeitlich begrenzt, Kennwort freiwillig, sonst zufällige Adresse), Export als PDF und Markdown (PDF und Word seit 0.363.0 umgesetzt, Lese-Links offen). Stand: **D1 umgesetzt** (0.118.0, `modules/doku`, Migration 0080), **D2 umgesetzt** (0.119.0, `collab.py`, `ydoc.py`, Migration 0081), **D3 umgesetzt** (0.123.0, `d3_api.py`, `refs.py`, Migration 0083).
 
 **Gemeinsam bearbeiten (D2)**: Jede geöffnete Seite verbindet sich über WebSocket mit `/api/doku/live/{id}` (Protokoll von `y-websocket`: Synchronisation und Anwesenheit). Im Browser Yjs mit Tiptap (`@tiptap/extension-collaboration`, Cursor anderer Personen mit Namen über `@tiptap/extension-collaboration-caret`), im Server pycrdt (MIT). Der Server hält je offener Seite ein gemeinsames Dokument im Speicher (ein Prozess), verteilt Änderungen und speichert 2 Sekunden nach der letzten Änderung und wenn die letzte Person geht: den Stand des gemeinsamen Dokuments (`doku_pages.ystate`) und daraus das JSON des Editors, geprüft mit derselben Positivliste wie beim Speichern über die API. Ist der Inhalt nicht erlaubt, speichert der Server nichts und alle laden neu (Code 4001). Seit 0.365.1 prüft er Aufbau, Tiefe und Umfang jeder Änderung vor dem Übernehmen (`doku/yupdate.py`); schlägt das Speichern fehl, folgt nach 10 Sekunden ein neuer Versuch.
 - Anmeldung über das Sitzungs-Cookie; die Herkunft (`Origin`) muss die der Werkbank sein, sonst Trennen mit 4403. Rechte beim Verbinden: Wer nur lesen darf, eine gesperrte Seite oder einen archivierten Arbeitsbereich offen hat, bekommt Änderungen live mit; seine eigenen nimmt der Server nicht an. Ändern sich Sperre, Rechte, Personen oder Archiv, trennt der Server die Seiten (4001) und alle verbinden sich mit den neuen Rechten neu. Seit 0.384.1 gehört die Verbindung zur Sitzung: Endet sie (abgemeldet, auf einem anderen Gerät beendet, neue Anmeldung), trennt der Server sofort (4401) und die Anmeldeseite erscheint; Leerlauf, Höchstdauer und geänderte Rollen prüft er alle 10 Sekunden. Bearbeiten zählt als Nutzung der Sitzung, Mitlesen nicht.
@@ -1465,41 +1473,31 @@ Umsetzung in vier Phasen mit Halt nach jeder Phase (entschieden): **D1** Arbeits
 
 ## 9. Datenmodell (Überblick)
 
-Kern:
+Maßgeblich ist der Code: Jedes Modul hat seine Tabellen in `models.py` (Wegweiser in [`module.md`](module.md)), Änderungen laufen über Migrationen in `backend/migrations`. Die Fachkapitel nennen die Tabellen, die für ihre Regeln wichtig sind.
 
-| Tabelle | Wichtige Felder |
+| Bereich | Tabellen (Präfix oder Name) |
 |---|---|
-| `users` | id, entra_oid, anzeigename, mail, zuletzt_angemeldet, push_aktiv |
-| `sessions` | id, user_id, erstellt, zuletzt_aktiv, ablauf, step_up_zeit |
-| `modules` | key, name, aktiv, version |
-| `tasks` | id, module, objekt_typ, objekt_id, titel, untertitel, rolle, user_id?, faellig, erledigt |
-| `comments` | id, objekt_typ, objekt_id, user_id, text, zeitpunkt |
-| `attachments` | id, objekt_typ, objekt_id, dateiname, mime, groesse, sha256, speicherpfad, user_id, zeitpunkt |
-| `audit_log` | id, zeitpunkt, user_id, module, aktion, objekt_typ, objekt_id, ergebnis, ip_gekuerzt, details (JSONB) |
-| `comment_rules` | id, module, kontext, bedingung, pflicht, muster |
-| `notification_rules` | id, module, ereignis, kanal, ziel |
-| `push_subscriptions` | id, user_id, endpoint, keys, erstellt |
-| `jobs` | id, typ, status (geplant, laeuft, fertig, fehler), daten (JSONB), geplant, gestartet, beendet, versuche, fehler |
-| `connectors` | key, typ, status, letzter_erfolg, letzter_fehler, zertifikat_ablauf |
-
-M365-Konfiguration:
-
-| Tabelle | Wichtige Felder |
-|---|---|
-| `cfg_snapshots` | id, start, ende, status, quellen_status (JSONB), anzahl_aenderungen |
-| `cfg_settings` | id, pfad (unique), workload, bereich, objekt_id, objekt_name, eigenschaft, quelle, aktiv |
-| `cfg_setting_versions` | id, setting_id, wert (JSONB), gueltig_ab, gueltig_bis, snapshot_id |
-| `cfg_changes` | id, setting_id, art, alt (JSONB), neu (JSONB), snapshot_id, geaendert_von, audit_ref, status, bewertet_von, bewertet_am, kommentar |
-| `cfg_setting_meta` | setting_id, beschreibung, beschreibung_quelle, beschreibung_geprueft, begruendung, kritikalitaet, soll_wert (JSONB), soll_quelle, verantwortlich, learn_url |
-| `cfg_setting_meta_history` | id, setting_id, feld, alt, neu, user_id, zeitpunkt |
-
-Evergreen:
-
-| Tabelle | Wichtige Felder |
-|---|---|
-| `ev_entries` | id, jahr, nummer, software, titel, quelle, quelle_ref, dienste (JSONB), kategorie, major, handeln_bis, veroeffentlicht, geaendert_ms, text, status, angelegt_von, angelegt, aktualisiert, abgeschlossen |
-| `ev_entries` (seit 0.83 zusätzlich) | kennzeichen (JSONB), abschnitte (JSONB: Überschrift, Text), zeitplan_vorher, zeitplan_geaendert, betroffen, standard (an, aus, entfaellt), steuerbar (ja, nein), steuerbar_womit, phasen (JSONB: Name, Beginn, Ende), phasen_vorher (JSONB), vorschlag (JSONB: Felder, die noch Vorschlag sind), kurzfassung, aenderung_mitarbeitende, schulung, mitbestimmung (ja, nein, pruefen), mitbestimmung_grund, setting_id? |
-| `ev_notes` | id, entry_id, art (notiz, abgeschlossen, geoeffnet, aktualisiert, zeitplan, bewertet), text, details (JSONB, geänderte Felder), user_id?, zeitpunkt |
+| Personen, Anmeldung, Rechte | `users`, `user_sessions`, `auth_flows`, `user_avatars`, `permission_profiles`, `user_permission_profiles` |
+| Persönliches | `nav_entries` (angeheftet, zuletzt besucht), `user_views` (Ansichten), `saved_filters` |
+| Protokoll und Betrieb | `audit_log`, `security_counters`, `jobs`, `backup_runs`, `app_settings`, `branding_assets` |
+| Benachrichtigungen | `notifications`, `notification_*`, `push_subscriptions` |
+| Rückmeldungen | `feedback_*` |
+| M365-Konfiguration | `cfg_*`: Abrufe, Einstellungen mit Versionen, Änderungen, Angaben je Einstellung, Empfehlungen |
+| Evergreen | `ev_entries`, `ev_notes` |
+| Tenant | `tenant_*` |
+| Lizenzverwaltung | `lic_*`; die Stellen liegen gemeinsam mit dem IT-Bestand in `inventory_positions` |
+| Gerätezuordnung | `dev_*` |
+| IT-Bestand | `inventory_*` |
+| Software | `software`, `software_*` |
+| Zuständigkeiten | `responsibilities`, `responsibility_*` |
+| Netz | `net_*` |
+| Racks und Kabel | `racks`, `rack_*`; Access Points auf dem Grundriss `plan_*` |
+| IT-Monitoring | `mon_zbx_*` (Zabbix), `mon_fg_*` (FortiGate), `mon_nb_*` (NetBird), `mon_dns_*` (DNS-Abgleich) |
+| Tickets | `tickets`, `ticket_*` |
+| Dokumentation | `doku_*` |
+| IT-Budget | `budget_*` |
+| IT-Projekte | `projects`, `project_*` |
+| IT-Tools | `tool_prefs`, `tool_history`, `acl_*` |
 
 ---
 
@@ -1556,12 +1554,16 @@ Evergreen:
 | DNS-Abgleich (IT-Bestand › Netz) | Netz.Reader, Netz.Editor | Liste nach Zone mit „In der Zone“ und „Im DNS“, Filter Zu klären/Neu/Nur TTL/Andere Werte/Fehlt im DNS/Nicht zu übernehmen/In Ordnung/Bewusst so gelassen/Alle mit Anzahl, Entschiedenes der letzten 24 Stunden, Fenster je Eintrag mit Vergleich und Stand danach, Excel-Export, Verlauf 90 Tage; „Jetzt prüfen“, „Bewusst so lassen“ und Übernehmen, auch für mehrere, mit `Netz.Editor` |
 | IP-Adressen (IT-Bestand › Netz) | Netz.* | Liste der internen Netze und öffentlichen Blöcke; ein Netz mit Angaben, Hinweisen, Kacheln, Adressen und Verlauf; Netz und Adresse im Fenster anlegen und ändern, Liste einfügen, aus der Firewall übernehmen |
 | Pflegebereiche (IT-Bestand › Verwaltung) | Netz.Admin | Bereiche mit Freigaben an Personen und Profile |
+| Weitere Seiten im IT-Bestand | je Bereich | Eintritte, Austritte, Vorgänge, Ausgabe, Rückgabe, Verleih, Stellen, Arbeitsplätze, Standorte, Statistik, Software, Zuständigkeiten, VLANs, öffentliche IPs, Racks, Rack-Geräte, Kabel, Access Points, Topologie, Rack-Modelle, Import und Export: beschrieben in 8d |
+| IT-Monitoring | Monitoring.*, FortiGate.*, NetBird.* | Start, Zabbix, FortiGate und NetBird mit ihren Seiten: beschrieben in 8b |
+| Tickets | Tickets.*, Rolle je Bereich | Übersicht, Liste, Ticketseite, Erfolge, Einstellungen der Bereiche: beschrieben in 8e |
+| Dokumentation | Doku.*, Rechte je Arbeitsbereich | Übersicht, Seiten, Verwaltung: beschrieben in 8f |
 | Handbuch | alle | Bereiche, Teile und je Thema eine Seite nach Rollen; eigenes Seitenmenü mit Suche (am Handy „Alle Themen“); Begriffe A–Z; Themenseite mit Rollen, Verweis, weiteren Themen und vor/zurück |
 | Offline | alle | Hinweis „Keine Verbindung“, erneut versuchen |
 
 Maßstab für das Aussehen sind `docs/design.md` und die bestehenden Seiten.
 
-**Stand der Umsetzung (Version 0.55):** Alle Seiten der Tabelle sind gebaut, auch das Handbuch, Push und Vergleich und Export der Snapshots. Noch nicht vorhanden: Reports. (Kennzeichen „Mitbestimmung“ und PDF der BR-Vorlage entfallen mit dem Umbau von Evergreen in 0.76.)
+**Stand der Umsetzung (Version 0.456):** Alle Seiten der Tabelle sind gebaut, nur Reports fehlen noch.
 
 ---
 
@@ -1658,6 +1660,7 @@ Handy (ab 360 px), Tablet, Desktop. Aktuelle Versionen von Edge, Chrome, Firefox
 | Lighthouse | jeder PR | Lighthouse CI: Accessibility ≥ 95, Best Practices ≥ 95, Performance ≥ 85, PWA-Kriterien erfüllt |
 | Docker-Deployment | jeder PR | Image bauen (`backend/Dockerfile`), `docker compose up`, Healthchecks, Smoke-Test; die Compose-Datei für den Betrieb wird geprüft (Image aus der Registry, kein Build) |
 | Container-Scan | jeder PR, wöchentlich | Trivy: Dateisystem (Abhängigkeiten, Konfiguration, Secrets) und das gebaute Docker-Image; Abbruch bei HIGH/CRITICAL mit verfügbarem Update, begründete Ausnahmen in `.trivyignore`; Trivy auf Version und Digest festgelegt |
+| DAST | jeder PR | ZAP, passiv: „DAST (ZAP Baseline)“ ohne Anmeldung wie im Betrieb, „DAST (ZAP, angemeldet)“ mit Test-Login; Regeln in `.zap/rules.tsv` |
 | Statische Analyse | jeder PR, wöchentlich | CodeQL (Python, JavaScript/TypeScript), Semgrep (inkl. XSS-Regeln) |
 | Secrets | jeder Push, wöchentlich | Betterleaks |
 | Abhängigkeiten | wöchentlich und jeder PR | Dependabot (wöchentlich), pip-audit und npm audit (jeder PR). Blockierend für npm sind die Pakete der ausgelieferten App (`--omit=dev`); Treffer in Entwicklungs- und Testwerkzeugen erscheinen als Warnung, weil sie nicht ausgeliefert werden und Lücken dort teils noch keine Korrektur haben (entschieden November 2026). Eine automatische Prüfung auf ungenutzte Pakete gibt es noch nicht |
@@ -1748,12 +1751,12 @@ Ein Ordner `powershell/` kommt mit den Diensten, die PowerShell brauchen (Phase 
 | 2 | M365-Konfiguration: Collector Entra, Versionierung, Änderungen, Bewertung, Einstellungen, Verlauf | erster echter Nutzen | ✅ umgesetzt (2a bis 2e), dazu Baumansicht, KI-Texte und Empfehlungen aus Secure Score. dazu Benachrichtigung bei Abweichung vom Soll und (0.55) Snapshot-Vergleich und -Export |
 | 3 | Evergreen: Nachrichtencenter, Workflow, BR-/GF-Ansicht, Soll-Werte | Freigabeprozess digital | ✅ umgesetzt (3a bis 3e); in 0.76 umgebaut: nur für die IT, Einträge mit Status und Notizen je Software (Kapitel 8) |
 | – | Einheitliche Oberfläche, heller und dunkler Modus, Neuigkeiten, Konto mit Profilbild, automatische Releases | einheitliches Aussehen | ✅ umgesetzt, mit Handbuch und letzten Aktivitäten auf der Startseite |
-| 4 | Ausbau: Exchange, Teams, Intune, SharePoint, Benachrichtigungen, Push | Vollumfang v1 | 🔄 weitgehend: Exchange, Teams, Intune und SharePoint (Konfiguration), Benachrichtigungen (Glocke, Mail, Teams, Push) umgesetzt |
+| 4 | Ausbau: Exchange, Teams, Intune, SharePoint, Benachrichtigungen, Push | Vollumfang v1 | 🔄 weitgehend: Exchange, Teams, Intune und SharePoint (Konfiguration), Benachrichtigungen (Glocke, Mail, Teams, Push) umgesetzt; offen: PowerShell-Dienst, Reports |
 | 5 | weitere Module nach Bedarf | – | 🔄 laufend, siehe die Zeilen darunter |
 | T1–T4 | Modul Tickets (8e) | Ticketsystem für Bereiche mit eigenem Postfach | ✅ umgesetzt (T1 Grundlagen, T2 E-Mail, T3 Arbeitshilfen, T4 Betrieb); dazu Leiste „Favoriten“ und „Geöffnet“ (0.124.0) |
-| – | Weitere Bereiche nach Bedarf (Phase 5) | Werkzeuge der IT in einer Oberfläche | ✅ umgesetzt: Tenant (7a), IT-Budget (7b), Gerätezuordnung (7c), IT-Tools (8a), IT-Monitoring mit NetBox und Zabbix (8b), IT-Projekte (8c), IT-Bestand mit NinjaOne (8d) |
+| – | Weitere Bereiche nach Bedarf (Phase 5) | Werkzeuge der IT in einer Oberfläche | ✅ umgesetzt: Tenant (7a), IT-Budget (7b), Gerätezuordnung (7c), IT-Tools (8a), IT-Monitoring mit Zabbix, FortiGate und NetBird (8b), IT-Projekte (8c), IT-Bestand mit NinjaOne, Software, Netz und Racks (8d) |
 | – | Berechtigungen in der Werkbank (6.1a) | Rechte je Bereich statt App-Rollen | ✅ umgesetzt (0.121.0); App-Rollen nur noch für die einmalige Übernahme |
-| D1–D4 | Modul Dokumentation (8f) | Wissen der Abteilungen festhalten und teilen | 🔄 D1 bis D3 umgesetzt (0.118.0, 0.119.0, 0.123.0); offen: D4 (Lese-Links für Externe, Export als PDF und Markdown) |
+| D1–D4 | Modul Dokumentation (8f) | Wissen der Abteilungen festhalten und teilen | 🔄 D1 bis D3 umgesetzt (0.118.0, 0.119.0, 0.123.0); aus D4 der Export als PDF und Word (0.363.0); offen: Lese-Links für Externe |
 
 ---
 
@@ -1771,8 +1774,8 @@ Ein Ordner `powershell/` kommt mit den Diensten, die PowerShell brauchen (Phase 
 | 8 | Datenschutz | Rechtsgrundlage, Abstimmung mit dem DSB und Beteiligung des BR klärt der Betreiber; nicht Teil der Werkbank. Die Werkbank liefert dafür `docs/datenschutz.md` |
 | 9 | Hostname | Erledigt: Der öffentliche Hostname ist Konfiguration (`PUBLIC_URL`) und steht nicht im Repository |
 | 14 | Anrede | Entschieden: überall „du“ (`design.md`, Kapitel 7) |
-| 15 | Handbuch | Entsteht nach Abschluss der Oberfläche; ab dann bei jeder Änderung mitpflegen (`CLAUDE.md`) |
-| 10 | Mail | Entschieden: Versand über einen SMTP-Server, der in der Verwaltung eingetragen wird (Absender dort). Benachrichtigungen selbst folgen in Phase 4 |
+| 15 | Handbuch | Erledigt: steht in der Anwendung (6.11) und wird bei jeder Änderung mitgepflegt (`CLAUDE.md`) |
+| 10 | Mail | Entschieden: Versand über einen SMTP-Server, der in der Verwaltung eingetragen wird (Absender dort). Benachrichtigungen per Mail sind umgesetzt (6.7) |
 | 11 | Copyright | Entschieden: `extrempro` |
 | 12 | ASVS-Version | Entschieden: OWASP ASVS 5.0.0 |
 | 16 | Evergreen: BR-Vorlage | Hinfällig: Seit dem Umbau in 0.76 ist Evergreen nur noch für die IT, ohne Vorlage an Betriebsrat und Geschäftsführung |

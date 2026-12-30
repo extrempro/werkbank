@@ -2,7 +2,7 @@
 
 Reihenfolge für das erste Deployment mit Prüfschritten. Beispielwerte verwenden `example.com`; echte Adressen, Kennungen und Zertifikate gehören nicht ins Repository.
 
-> **Stand:** Version 0.5. Die Reihenfolge beschreibt den Betrieb mit Docker Compose hinter einem Reverse Proxy, wahlweise mit einem Docker-Verwaltungswerkzeug, das den Ordner `deploy/` per Git-Sync holt.
+> **Stand:** Version 0.456. Die Reihenfolge beschreibt den Betrieb mit Docker Compose hinter einem Reverse Proxy, wahlweise mit einem Docker-Verwaltungswerkzeug, das den Ordner `deploy/` per Git-Sync holt.
 
 ## 1. Entra ID
 

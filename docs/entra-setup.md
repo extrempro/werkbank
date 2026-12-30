@@ -11,9 +11,10 @@ Microsoft ordnet das Menü des Entra Admin Centers gelegentlich neu. Stimmt ein 
 
 | App-Registrierung | Zweck | Wann |
 |---|---|---|
-| **Werkbank** | Anmeldung der Benutzer, Rollen | jetzt (Phase 1) |
-| **Werkbank (Entwicklung)** | Anmeldung bei lokaler Entwicklung über `localhost` | optional, jetzt |
-| **Werkbank Collector** | Lesender Zugriff auf die Tenant-Konfiguration ohne Benutzer | Phase 2 |
+| **Werkbank** | Anmeldung der Benutzer, Rollen | immer |
+| **Werkbank (Entwicklung)** | Anmeldung bei lokaler Entwicklung über `localhost` | optional |
+| **Werkbank Collector** | Lesender Zugriff auf die Tenant-Konfiguration ohne Benutzer | für alles aus Microsoft 365 und die Personensuche |
+| **Werkbank Tickets** | Postfächer der Ticket-Bereiche | freiwillig, siehe 4b |
 
 Voraussetzung: **Entra ID P1** für alle Werkbank-Nutzer. Das wird für Conditional Access und für die Rollenzuweisung über Gruppen benötigt.
 
@@ -226,7 +227,7 @@ Für die automatischen Tests (CI) wird **keine** Entra-Registrierung benötigt: 
 
 ---
 
-## 4. App-Registrierung „Werkbank Collector“ (Phase 2)
+## 4. App-Registrierung „Werkbank Collector“
 
 Der Collector liest die Einstellungen des Tenants über **Unified Tenant Configuration Management (UTCM)** in Microsoft Graph. Grundsätze:
 
