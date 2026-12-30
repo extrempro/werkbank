@@ -358,6 +358,20 @@ class UserView(Base):
     value: Mapped[str] = mapped_column(String(200))
 
 
+class SavedFilter(Base):
+    """Filter einer Liste, den eine Person unter eigenem Namen gespeichert hat (core/filters.py)."""
+
+    __tablename__ = "saved_filters"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    list_key: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(60))
+    values: Mapped[dict[str, str]] = mapped_column(JSONB)
+
+
 class BackupRun(Base):
     """Ein Lauf der Datensicherung (Zeitplan, Verwaltung oder Kommando).
 

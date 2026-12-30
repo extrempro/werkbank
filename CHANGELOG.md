@@ -9,6 +9,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Behoben
 
 - **VLAN-Abgleich, Switches mit Einschüben:** Meldet ein einzelner Switch seine Anschlüsse als „1/1“, „2/1“, „3/4“, hielt der Abgleich ihn für einen Stack und ordnete nichts zu. Jetzt zählen gleiche Namen, wenn die eigenen Anschlüsse mehrere der Nummern davor tragen (`vlan_match.py`); gilt auch für die Topologie.
+- **E2E-Test der Kabelansicht:** meint den sichtbaren Weg, nicht den Satz für Screenreader (scheiterte je nach Ladezeit).
+
+## [0.448.0] – 2026-12-30
+
+### Neu
+
+- **Gespeicherte Filter:** In Tickets, Hardware, Stellen, Arbeitsplätze, Rechnungen und Netze lassen sich Suche, Filter, Sortierung und Gruppierung unter einem eigenen Namen speichern, bewusst wählen, ändern, umbenennen und löschen (`components/SavedFilters.tsx`, `FilterBar` mit `saved`, `GET|POST /api/filter`, `PUT|DELETE /api/filter/{id}`, `core/filters.py`, Tabelle `saved_filters`, Migration 0213). Jede Person sieht nur ihre eigenen, auf allen Geräten; von selbst stellt sich nie ein Filter ein.
 
 ## [0.447.0] – 2026-12-30
 

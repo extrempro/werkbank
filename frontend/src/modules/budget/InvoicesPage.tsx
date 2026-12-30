@@ -12,6 +12,7 @@ import {
 } from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { FilterBar } from "../../components/FilterBar";
+import { SavedFilters } from "../../components/SavedFilters";
 import {
   compareStable,
   GroupHead,
@@ -72,6 +73,12 @@ interface Loaded {
 
 const INVOICE_FILTERS = ["alle", "zu_pruefen", "gebucht", "ohne_nummer"] as const;
 type InvoiceFilter = (typeof INVOICE_FILTERS)[number];
+const INVOICE_FILTER_LABELS: Record<InvoiceFilter, string> = {
+  alle: "Alle",
+  zu_pruefen: "Zu prüfen",
+  gebucht: "Gebucht",
+  ohne_nummer: "Ohne interne Nummer",
+};
 
 /** IT-Budget › Rechnungen: erfassen, prüfen und buchen. Erst Gebuchtes zählt zum Ist.
  *  Tabelle mit Ansicht rechts; erfassen und bearbeiten im Dialog. */
@@ -375,6 +382,10 @@ export function InvoicesPage({
   const invoicers = [...new Map(entries.map((entry) => [entry.invoicer_id, entry.invoicer_name]))]
     .map(([id, name]) => ({ id, name }))
     .sort((left, right) => left.name.localeCompare(right.name, "de"));
+  // Aus einem gespeicherten Filter oder einem anderen Jahr: Die Auswahl zeigt auch dann, was gilt
+  const otherInvoicer = invoicers.some((entry) => String(entry.id) === invoicerFilter)
+    ? undefined
+    : data?.partners.find((entry) => String(entry.id) === invoicerFilter);
   const accountNumbers = [
     ...new Map(
       entries.flatMap((entry) =>
@@ -567,14 +578,18 @@ export function InvoicesPage({
             value: statusFilter,
             onChange: setStatusFilter,
             options: [
-              { value: "alle", label: "Alle", count: entries.length },
-              { value: "zu_pruefen", label: "Zu prüfen", count: open },
-              { value: "gebucht", label: "Gebucht", count: entries.length - open },
+              { value: "alle", label: INVOICE_FILTER_LABELS.alle, count: entries.length },
+              { value: "zu_pruefen", label: INVOICE_FILTER_LABELS.zu_pruefen, count: open },
+              {
+                value: "gebucht",
+                label: INVOICE_FILTER_LABELS.gebucht,
+                count: entries.length - open,
+              },
               ...(unnumbered > 0 || statusFilter === "ohne_nummer"
                 ? [
                     {
                       value: "ohne_nummer" as const,
-                      label: "Ohne interne Nummer",
+                      label: INVOICE_FILTER_LABELS.ohne_nummer,
                       count: unnumbered,
                     },
                   ]
@@ -594,6 +609,52 @@ export function InvoicesPage({
               : undefined
           }
           extra={<SortGroupFields state={sortGroup} />}
+          saved={
+            <SavedFilters
+              list="rechnungen"
+              sortGroup={sortGroup}
+              onMessage={setMessage}
+              fields={[
+                {
+                  key: "suche",
+                  label: "Suche",
+                  value: search,
+                  standard: "",
+                  set: setSearch,
+                  text: (value) => `Suche „${value}“`,
+                },
+                {
+                  key: "status",
+                  label: "Status",
+                  value: statusFilter,
+                  standard: "alle",
+                  set: (value) => setStatusFilter(value as InvoiceFilter),
+                  text: (value) =>
+                    Object.hasOwn(INVOICE_FILTER_LABELS, value)
+                      ? INVOICE_FILTER_LABELS[value as InvoiceFilter]
+                      : null,
+                },
+                {
+                  key: "rechnungssteller",
+                  label: "Rechnungssteller",
+                  value: invoicerFilter,
+                  standard: "",
+                  set: setInvoicerFilter,
+                  text: (value) =>
+                    data.partners.find((entry) => String(entry.id) === value)?.name ?? null,
+                },
+                {
+                  key: "konto",
+                  label: "Konto",
+                  value: accountFilter,
+                  standard: "",
+                  set: setAccountFilter,
+                  text: (value) =>
+                    accountNumbers.find(([number]) => number === value)?.[1] ?? `Konto ${value}`,
+                },
+              ]}
+            />
+          }
           more={
             <>
               <label className="filter-field">
@@ -603,6 +664,7 @@ export function InvoicesPage({
                   onChange={(event) => setInvoicerFilter(event.target.value)}
                 >
                   <option value="">alle</option>
+                  {otherInvoicer && <option value={otherInvoicer.id}>{otherInvoicer.name}</option>}
                   {invoicers.map((entry) => (
                     <option key={entry.id} value={entry.id}>
                       {entry.name}
@@ -617,6 +679,10 @@ export function InvoicesPage({
                   onChange={(event) => setAccountFilter(event.target.value)}
                 >
                   <option value="">alle</option>
+                  {accountFilter !== "" &&
+                    !accountNumbers.some(([number]) => number === accountFilter) && (
+                      <option value={accountFilter}>Konto {accountFilter}</option>
+                    )}
                   {accountNumbers.map(([number, text]) => (
                     <option key={number} value={number}>
                       {text}

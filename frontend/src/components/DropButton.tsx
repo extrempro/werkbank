@@ -51,6 +51,10 @@ function useWithinContent(open: boolean) {
     if (!open) {
       return;
     }
+    // Der Kasten um eine Filterleiste schneidet ab, was über ihn hinausragt
+    const frame = () =>
+      (document.fullscreenElement ? null : panel.current?.closest(".filter-bar, main")) ??
+      document.documentElement;
     const place = () => {
       const box = panel.current;
       if (!box) {
@@ -58,9 +62,7 @@ function useWithinContent(open: boolean) {
       }
       box.style.left = "";
       box.style.maxWidth = "";
-      const area = (
-        (document.fullscreenElement ? null : box.closest("main")) ?? document.documentElement
-      ).getBoundingClientRect();
+      const area = frame().getBoundingClientRect();
       if (box.offsetWidth > area.width - 2 * EDGE) {
         box.style.maxWidth = `${area.width - 2 * EDGE}px`;
       }
@@ -72,7 +74,13 @@ function useWithinContent(open: boolean) {
     };
     place();
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
+    // Rückt der Knopf bei offener Fläche in eine andere Zeile, etwa wenn Zahlen nachladen
+    const watch = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null;
+    watch?.observe(frame());
+    return () => {
+      window.removeEventListener("resize", place);
+      watch?.disconnect();
+    };
   }, [open]);
   return panel;
 }
