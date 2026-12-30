@@ -39,6 +39,14 @@ def test_forms_go_and_ports_stay(migrated_db: None) -> None:
     )
     ports = forms.format("ports", "")
     layout = forms.format("layout", "JOIN rack_model_photos p ON p.model_id = m.id")
+    former = (
+        "SELECT jsonb_path_query_array(ports, '$[*].plug') FROM rack_model_names"
+        " WHERE merged_as = :name"
+    )
+    former_layout = (
+        "SELECT jsonb_path_query_array(p.layout, '$[*].plug') FROM rack_model_name_photos p"
+        " JOIN rack_model_names n ON n.id = p.name_id WHERE n.merged_as = :name"
+    )
     try:
         command.downgrade(cfg, "0210")
         run(
@@ -69,10 +77,22 @@ def test_forms_go_and_ports_stay(migrated_db: None) -> None:
             " FROM rack_models WHERE name = :name",
             layout=LIST,
         )
+        # Zum Trennen gemerkte Angaben eines zusammengelegten Modells
+        run(
+            "INSERT INTO rack_model_names (model_id, name, merged_as, ports)"
+            " SELECT id, 'Test 0211 alt', name, ports FROM rack_models WHERE name = :name"
+        )
+        run(
+            "INSERT INTO rack_model_name_photos"
+            " (name_id, side, content_type, data, etag, width, height, layout)"
+            " SELECT id, 'vorn', 'image/webp', '', 'x', 1, 1, ports"
+            " FROM rack_model_names WHERE merged_as = :name"
+        )
         command.downgrade(cfg, "0210")
         assert read(group) == ""
         # Die Form bei Strom kannte schon die Version davor
         assert read(ports) == read(layout) == ["", "C14"]
+        assert read(former) == read(former_layout) == ["", "C14"]
     finally:
         command.upgrade(cfg, "head")
         run("DELETE FROM rack_devices WHERE name = :name")
