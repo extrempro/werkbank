@@ -593,6 +593,10 @@ test("IT-Bestand: Grundriss mit Raumnummern und anklickbaren Arbeitsplätzen", a
     .getByRole("group", { name: "Art des Raums" })
     .getByRole("button", { name: "Etagenverteiler" })
     .click();
+  // Schon vor dem Anlegen in der Farbe seiner Art
+  await expect(editor.locator(".plan-outline-on")).toHaveClass(
+    /plan-outline-tech/,
+  );
   await expectNoA11yViolations(page);
   await editor.getByRole("button", { name: "Raum anlegen" }).click();
   await expect(editor.getByLabel("Raum", { exact: true })).toHaveValue(/\d+/);

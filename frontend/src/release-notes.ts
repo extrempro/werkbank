@@ -40,6 +40,32 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.438.1",
+    date: "2026-12-30",
+    summary: "Räume haben beim Einzeichnen dieselben Farben wie danach im Grundriss.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Behoben: Unter „Räume bearbeiten“ sind Technikräume jetzt auch grün schraffiert und die übrigen Räume blau. Wählst du bei einem neuen Raum die Art, wechselt die Farbe sofort.",
+          "Den Raum, den du gerade bearbeitest, erkennst du am orangen Rand.",
+        ],
+        images: [
+          {
+            file: "0.438.1-raumfarbe-vorher.webp",
+            alt: "Räume bearbeiten: alle Räume sind blau, der neue Serverraum ist orange gefüllt",
+            label: "Vorher",
+          },
+          {
+            file: "0.438.1-raumfarbe-nachher.webp",
+            alt: "Räume bearbeiten: der Etagenverteiler ist grün schraffiert, ebenso der neue Serverraum mit orangem Rand, Büros sind blau",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.438.0",
     date: "2026-12-30",
     summary: "Kassettenrahmen mit Patchkabeln zum Herausziehen lassen sich im Rack abbilden.",
