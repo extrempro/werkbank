@@ -78,6 +78,27 @@ describe("Netzplan: Texte", () => {
     ]);
   });
 
+  it("entwarnt beim HA-Verbund nicht, wenn die Angaben alt sind oder etwas direkt daran hängt", () => {
+    const data = haNet(true);
+    const { ha } = data.units[0]!;
+    const members = ha!.members.map((member) => ({ ...member, lost: [] }));
+    const cases = (more: Partial<typeof ha>, unitMore: Partial<NetUnit> = {}) =>
+      outagesOf(new Net(data), {
+        ...data.units[0]!,
+        ...unitMore,
+        ha: { ...ha!, members, uneven: false, ...more },
+      });
+    expect(cases({})[0]).toMatchObject({ title: "Nur eine Firewall", unsure: false });
+    expect(cases({ old: true })[0]).toMatchObject({ unsure: true });
+    expect(cases({ uneven: true })[0]).toMatchObject({ unsure: true });
+    // Was nur an diesem Mitglied hängt, fällt schon mit ihm allein aus
+    expect(cases({}, { end_devices: 5 }).map(({ title, direct }) => [title, direct])).toEqual([
+      ["Nur fw-a", "5 Endgeräte"],
+      ["Nur fw-b", ""],
+      ["Ganzer Verbund", "5 Endgeräte"],
+    ]);
+  });
+
   it("nennt mehrere Firewalls im selben Netz als Annahme", () => {
     const inner = unit(8, "fw-innen", { kind: "firewall", depth: 0 });
     const alone = new Net({ ...NET, units: [...NET.units, inner] });

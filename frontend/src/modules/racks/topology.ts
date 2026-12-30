@@ -263,14 +263,6 @@ export const moveUnit = (id: number, [x, y]: readonly [number, number]) =>
   putJson(`${BASE}/lage`, { id, x, y });
 export const arrangeTopology = () => postJson(`${BASE}/lage/automatisch`, {});
 
-export const STATUS_TEXT: Record<LinkStatus, string> = {
-  eingetragen: "eingetragen",
-  gelesen: "gelesen, kein Kabel eingetragen",
-  beide: "eingetragen und so gelesen",
-  unbestaetigt: "eingetragen, nicht bestätigt",
-  anders: "gelesen weicht vom Eingetragenen ab",
-};
-
 const KIND_TEXT: Record<UnitKind, string> = {
   switch: "Switch",
   router: "Router",
@@ -565,6 +557,8 @@ export interface Outage {
   calm: string;
   /** was direkt daran hängt und auf jeden Fall betroffen ist */
   direct: string;
+  /** Ob wirklich eine andere übernimmt, steht nicht fest: keine Entwarnung */
+  unsure?: boolean;
 }
 
 /** Was bei einem Ausfall passiert, je Fall ein Eintrag; bei HA erst je Mitglied, dann alle zusammen */
@@ -575,17 +569,23 @@ export function outagesOf(net: Net, unit: NetUnit): Outage[] {
   if (!ha) {
     return [{ title: "", lost: net.named(unit.lost), calm, direct }];
   }
-  const single = ha.members.map(({ name, lost, device_id }) => {
+  const unsure = ha.old || ha.uneven;
+  // Steht jede für sich im Plan, ist bekannt, was nur an ihr hängt
+  const alone = isMerged(unit) ? "" : direct;
+  const single = ha.members.map(({ name, lost, device_id, unit_id }) => {
     const others = ha.members.filter((other) => other.device_id !== device_id);
     return {
       title: `Nur ${name}`,
       lost: net.named(lost),
       calm: `${others.map((other) => other.name).join(" oder ")} übernimmt`,
-      direct: "",
+      direct: unit_id === unit.id ? alone : "",
+      unsure,
     };
   });
   // Übernimmt immer eine andere, genügt dafür eine Zeile
-  const safe = single.every(({ lost }) => lost.length === 0) && blindText(ha) === "";
+  const safe =
+    single.every(({ lost, direct: own }) => lost.length === 0 && own === "") &&
+    blindText(ha) === "";
   return [
     ...(safe
       ? [
@@ -594,6 +594,7 @@ export function outagesOf(net: Net, unit: NetUnit): Outage[] {
             lost: [],
             calm: ha.members.length > 2 ? "Eine andere übernimmt" : "Die andere übernimmt",
             direct: "",
+            unsure,
           },
         ]
       : single),

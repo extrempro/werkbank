@@ -4703,7 +4703,7 @@ export const AREAS: readonly Area[] = [
                   "Stehen sie in verschiedenen Räumen oder gehören sie zu verschiedenen Bereichen, siehst du beide, verbunden mit einer doppelten Linie „HA“. Die Linie ist kein Kabel.",
                   "Der gefüllte Punkt oder „aktiv“ zeigt, welche beim letzten Abruf gearbeitet hat. Dafür brauchst du das Recht, die FortiGates anzusehen.",
                   "Die Karte zeigt getrennt, was passiert, wenn nur eine ausfällt und wenn beide ausfallen. Geräte, die nur an einer hängen, siehst du dort mit Namen: Eine zweite Leitung fehlt.",
-                  "Hängen die beiden an verschiedenen Switches, rechnet die Werkbank damit, dass der Verbund umschaltet, sobald die aktive keinen Weg mehr hat. Ob das bei euch so eingestellt ist, weiß sie nicht; die Karte weist darauf hin.",
+                  "Hängen die beiden an verschiedenen Switches, rechnet die Werkbank damit, dass der Verbund umschaltet, sobald die aktive keinen Weg mehr hat. Ob das bei euch so eingestellt ist, weiß sie nicht; in der Karte steht das unter „So ist gerechnet“.",
                   "Antwortet die FortiGate länger als einen Tag nicht, steht in der Karte, von wann die Angaben sind.",
                   "VPN-Tunnel gelten für beide zusammen.",
                 ],

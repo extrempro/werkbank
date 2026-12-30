@@ -61,7 +61,18 @@ const devicesOf = (unit: NetUnit) =>
 const addressOf = (detail: DeviceDetail) =>
   detail.addresses.find((entry) => entry.management) ?? detail.addresses[0];
 
-function Address({ detail }: { detail: DeviceDetail | "fehlt" | undefined }) {
+/** Ohne das Recht „Netz“ und nach einem Fehler gibt es zur Adresse nichts zu sagen */
+const addressKnown = (detail: Details[number] | undefined) =>
+  !detail || (detail !== "fehlt" && detail.can_see_addresses);
+
+function Address({
+  detail,
+  member = false,
+}: {
+  detail: Details[number] | undefined;
+  /** Adresse eines Mitglieds statt des ganzen Stacks: Das steht dabei */
+  member?: boolean;
+}) {
   if (!detail) {
     return <span className="budget-muted">Adresse wird geladen …</span>;
   }
@@ -70,6 +81,7 @@ function Address({ detail }: { detail: DeviceDetail | "fehlt" | undefined }) {
     <span className="unit-address">
       <span className="mono dns-wrap">{main.address}</span>
       <CopyButton value={main.address} label={`${main.address} kopieren`} />
+      {member && detail !== "fehlt" && <span className="dns-wrap">{detail.device.name}</span>}
     </span>
   ) : (
     <span className="budget-muted">
@@ -96,7 +108,12 @@ function Neighbor({
   room?: boolean;
   onUnit: (id: number) => void;
 }) {
-  const pill = PILL[link.status];
+  // Mehrere Kabel, aber nicht alle im selben Zustand: Das Schild steht am einzelnen
+  const mixed = new Set(ends.map(({ status }) => status)).size > 1;
+  const sign = (status: LinkStatus) => {
+    const pill = PILL[status];
+    return pill && <span className={`pill ${pill.tone}`}>{pill.text}</span>;
+  };
   return (
     <li className="unit-row">
       <div className="unit-row-head">
@@ -117,35 +134,67 @@ function Neighbor({
             index === 0 && room && other.room?.name,
           ]
             .filter(Boolean)
-            .join(", ")}
+            .join(", ")}{" "}
+          {mixed && sign(end.status)}
         </div>
       ))}
-      {pill && <span className={`pill ${pill.tone}`}>{pill.text}</span>}
+      {!mixed && sign(link.status)}
     </li>
   );
 }
 
 const byName = (a: NetUnit, b: NetUnit) => a.name.localeCompare(b.name, "de", { numeric: true });
 
-/** Nach Räumen, in der Reihenfolge der Namen */
-function byRoom<T>(rows: readonly T[], unitOf: (row: T) => NetUnit): [string, T[]][] {
-  const groups = new Map<string, T[]>();
+interface RoomGroup<T> {
+  /** 0: ohne Raum */
+  id: number;
+  name: string;
+  rows: T[];
+}
+
+/** Nach Räumen, in der Reihenfolge der Namen; gleichnamige Räume mit ihrem Ort */
+function byRoom<T>(rows: readonly T[], unitOf: (row: T) => NetUnit): RoomGroup<T>[] {
+  const groups = new Map<number, { room: NetUnit["room"]; rows: T[] }>();
   for (const row of [...rows].sort((a, b) => byName(unitOf(a), unitOf(b)))) {
-    const name = unitOf(row).room?.name ?? "Ohne Raum";
-    groups.set(name, [...(groups.get(name) ?? []), row]);
+    const { room } = unitOf(row);
+    const group = groups.get(room?.id ?? 0) ?? { room, rows: [] };
+    group.rows.push(row);
+    groups.set(room?.id ?? 0, group);
   }
-  return [...groups].sort(([a], [b]) => a.localeCompare(b, "de", { numeric: true }));
+  const rooms = [...groups.values()].map(({ room }) => room?.name);
+  return [...groups]
+    .map(([id, { room, rows: own }]) => ({
+      id,
+      name: !room
+        ? "Ohne Raum"
+        : rooms.filter((name) => name === room.name).length > 1
+          ? `${room.name} (${placeText(room)})`
+          : room.name,
+      rows: own,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
+}
+
+/** „in Lager“, „in 3 Räumen“; Geräte ohne Raum zählen nicht als Raum */
+function whereText(groups: readonly RoomGroup<unknown>[]) {
+  const rooms = groups.filter(({ id }) => id !== 0);
+  if (rooms.length === 0) {
+    return "";
+  }
+  const text = rooms.length === 1 ? `in ${rooms[0]?.name}` : `in ${rooms.length} Räumen`;
+  return rooms.length < groups.length ? `${text}, teils ohne Raum` : text;
 }
 
 function OutageCase({ entry, onUnit }: { entry: Outage; onUnit: (id: number) => void }) {
-  const { title, lost, calm, direct } = entry;
+  const { title, lost, calm, direct, unsure } = entry;
+  const clear = !direct && !unsure;
   const rooms = byRoom(lost, (unit) => unit);
   return (
-    <div className="unit-case" data-ton={lost.length > 0 ? "aus" : direct ? "teils" : "gut"}>
+    <div className="unit-case" data-ton={lost.length > 0 ? "aus" : clear ? "gut" : "teils"}>
       {title && <div className="small unit-case-title">{title}</div>}
       {lost.length === 0 ? (
         <p className="unit-verdict">
-          {!direct && <Icon name="haken" />} {calm}
+          {clear && <Icon name="haken" />} {calm}
         </p>
       ) : (
         <>
@@ -153,19 +202,16 @@ function OutageCase({ entry, onUnit }: { entry: Outage; onUnit: (id: number) => 
             <Icon name="warnung" />
             <span>
               {counted(lost.length, "Gerät", "Geräte")} ohne Netz
-              <span className="small unit-where">
-                {" "}
-                in {rooms.length === 1 ? rooms[0]?.[0] : `${rooms.length} Räumen`}
-              </span>
+              <span className="small unit-where"> {whereText(rooms)}</span>
             </span>
           </p>
           <details className="topo-links">
             <summary>Betroffene ansehen</summary>
             <ul>
-              {rooms.map(([name, units]) => (
-                <li key={name}>
+              {rooms.map(({ id, name, rows }) => (
+                <li key={id}>
                   <div className="small unit-group">{name}</div>
-                  {units.map((one) => (
+                  {rows.map((one) => (
                     <div key={one.id} className="unit-name">
                       <button
                         type="button"
@@ -257,6 +303,7 @@ function Overview({
           {unit.members > 0 ? "Wenn der ganze Stack ausfällt" : "Wenn es ausfällt"}{" "}
           <InfoTip term={unit.ha ? "racks.netzplan-ha" : "racks.netzplan-ausfall"} />
         </h3>
+        {unit.ha?.old && <p className="small">{oldText(unit.ha)}</p>}
         {unit.depth === null ? (
           <p>Lässt sich nicht sagen, weil kein Weg zur Firewall bekannt ist.</p>
         ) : (
@@ -267,7 +314,6 @@ function Overview({
           </div>
         )}
         {unit.ha && blindText(unit.ha) && <p className="small">{blindText(unit.ha)}</p>}
-        {unit.ha?.old && <p className="small">{oldText(unit.ha)}</p>}
       </section>
       <Up net={net} unit={unit} onUnit={onUnit} />
       <section className="unit-more">
@@ -340,9 +386,9 @@ function Connections({
       {down.length > 0 && (
         <section>
           <h3>{unit.depth === null ? "Verbunden mit" : "Direkt daran"}</h3>
-          {byRoom(down, ({ other }) => other).map(([name, rows]) => (
+          {byRoom(down, ({ other }) => other).map(({ id, name, rows }) => (
             <details
-              key={`${name}-${needle ? "offen" : ""}`}
+              key={`${id}-${needle ? "offen" : ""}`}
               className="unit-fold"
               open={all.length <= MANY || needle !== ""}
             >
@@ -429,8 +475,21 @@ function PortUse({ detail }: { detail: DeviceDetail }) {
   );
 }
 
-function DeviceFacts({ unit, details }: { unit: NetUnit; details: Details }) {
+function DeviceFacts({
+  net,
+  unit,
+  details,
+  onUnit,
+}: {
+  net: Net;
+  unit: NetUnit;
+  details: Details;
+  onUnit: (id: number) => void;
+}) {
   const devices = devicesOf(unit);
+  // Ohne Leserecht oder bei alten Angaben ist keins aktiv: Dann lässt sich nichts dazu sagen
+  const known = unit.ha?.members.some(({ active }) => active) ?? false;
+  const partners = net.partners(unit);
   return (
     <>
       {devices.map(({ id, name }) => {
@@ -444,10 +503,29 @@ function DeviceFacts({ unit, details }: { unit: NetUnit; details: Details }) {
               <p className="small">Angaben des Mitglieds {ready.device.name}</p>
             )}
             <dl className="topo-facts">
-              {unit.ha && (
+              {known && (
                 <>
                   <dt>HA</dt>
                   <dd>{active ? "aktiv beim letzten Abruf" : "wartet, beim letzten Abruf"}</dd>
+                </>
+              )}
+              {partners.length > 0 && (
+                <>
+                  <dt>Verbund mit</dt>
+                  <dd>
+                    {partners.map((one) => (
+                      <div key={one.id} className="unit-name">
+                        <button
+                          type="button"
+                          className="button-link link-title dns-wrap"
+                          onClick={() => onUnit(one.id)}
+                        >
+                          {one.name}
+                        </button>
+                        <div className="cell-sub">{one.room?.name ?? "in keinem Rack"}</div>
+                      </div>
+                    ))}
+                  </dd>
                 </>
               )}
               <dt>Ort</dt>
@@ -549,7 +627,15 @@ export function UnitBody({
     if (body.current) {
       body.current.scrollTop = 0;
     }
-  }, [shown]);
+  }, [shown, unit.id]);
+  const before = useRef(unit.id);
+  useEffect(() => {
+    // Im Blatt der Liste: Der angeklickte Nachbar ist weg, der Fokus soll im Blatt bleiben
+    if (before.current !== unit.id && document.activeElement === document.body) {
+      body.current?.focus({ preventScroll: true });
+    }
+    before.current = unit.id;
+  }, [unit.id]);
   return (
     <>
       <Tabs label="Angaben zum Gerät" prefix="netz" tabs={tabs} value={shown} onChange={onTab} />
@@ -581,9 +667,13 @@ export function UnitBody({
             <Overview net={net} unit={unit} onUnit={onUnit} onRoom={onRoom} />
           </>
         )}
-        {shown === "verbindungen" && <Connections net={net} unit={unit} onUnit={onUnit} />}
+        {shown === "verbindungen" && (
+          <Connections key={unit.id} net={net} unit={unit} onUnit={onUnit} />
+        )}
         {shown === "vpn" && <Tunnels net={net} unit={unit} onUnit={onUnit} onTunnels={onTunnels} />}
-        {shown === "geraet" && <DeviceFacts unit={unit} details={details} />}
+        {shown === "geraet" && (
+          <DeviceFacts net={net} unit={unit} details={details} onUnit={onUnit} />
+        )}
       </div>
     </>
   );
@@ -610,9 +700,9 @@ export function UnitCard({
           <h2 ref={heading} tabIndex={-1} className="dns-wrap">
             {unit.name}
           </h2>
-          {single && (
+          {single && addressKnown(details[unit.device_id]) && (
             <p className="small unit-line">
-              <Address detail={details[unit.device_id]} />
+              <Address detail={details[unit.device_id]} member={unit.members > 0} />
             </p>
           )}
         </div>

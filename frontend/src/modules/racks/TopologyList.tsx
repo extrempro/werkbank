@@ -19,6 +19,7 @@ import { DeviceLinks, RoomFacts } from "./TopologyFacts";
 import { UnitBody, useDetails, type UnitTab } from "./TopologyUnit";
 
 /** Angaben wie in der Karte am Netzplan; Knöpfe hat das Blatt selbst */
+/** Bleibt beim Blättern stehen, damit der Reiter derselbe bleibt */
 function SheetUnit(
   props: Pick<Parameters<typeof UnitBody>[0], "net" | "unit" | "onRoom" | "onUnit">,
 ) {
@@ -247,13 +248,7 @@ export function TopologyList({
                 <p className="module-label">{kindText(selected)}</p>
                 <h2 className="dns-wrap">{selected.name}</h2>
               </header>
-              <SheetUnit
-                key={selected.id}
-                net={net}
-                unit={selected}
-                onRoom={onRoom}
-                onUnit={onSelect}
-              />
+              <SheetUnit net={net} unit={selected} onRoom={onRoom} onUnit={onSelect} />
             </div>
           </DetailSheet>
         );

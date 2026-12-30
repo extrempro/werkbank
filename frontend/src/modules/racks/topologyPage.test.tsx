@@ -93,7 +93,7 @@ describe("Netzplan", () => {
     const card = screen.getByRole("region", { name: "sw-2" });
     expect(card).toHaveTextContent("1 Gerät ohne Netz in Verteiler 2");
     expect(card).toHaveTextContent("Direkt daran: 12 Endgeräte und 1 Access Point");
-    expect(card).toHaveTextContent("core-1HauptwegAnschluss 49, dort 2, Verteiler 1weicht ab");
+    expect(card).toHaveTextContent("core-1HauptwegAnschluss 49, dort 2, Verteiler 1 weicht ab");
     expect(card).toHaveTextContent("core-2weiterer Weg");
     expect(card).toHaveTextContent("Eingetragen ist core-1, der Switch meldet dort core-2.");
     expect(within(card).getByRole("heading", { name: "sw-2" })).toHaveFocus();
@@ -444,6 +444,73 @@ describe("Angaben zu einem Gerät", () => {
     tab("VPN");
     fireEvent.click(screen.getByRole("button", { name: "Tunnel und Gegenseiten" }));
     expect(await screen.findByRole("dialog", { name: "VPN-Tunnel von fw-1" })).toBeVisible();
+  });
+
+  it("hält gleichnamige Räume auseinander und zählt „Ohne Raum“ nicht als Raum", async () => {
+    const extra = [
+      unit(20, "sw-x1", { room: room(8, "Kammer") }),
+      unit(21, "sw-x2", { room: room(9, "Kammer", { site: "Gebäude B" }) }),
+      unit(22, "sw-x3", { room: null }),
+    ];
+    const lost = (ids: number[]) => ({
+      ...NET,
+      units: [...NET.units.map((one) => (one.id === 4 ? { ...one, lost: ids } : one)), ...extra],
+    });
+    await open("?auswahl=4", lost([20, 21, 22]));
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(
+      "3 Geräte ohne Netz in 2 Räumen, teils ohne Raum",
+    );
+    expect(screen.getByText(/^Kammer \(.*Gebäude B/)).toBeInTheDocument();
+    cleanup();
+    await open("?auswahl=4", lost([22]));
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("1 Gerät ohne Netz Betroffene");
+  });
+
+  it("nennt den Zustand am einzelnen Kabel, wenn er sich unterscheidet", async () => {
+    const links = NET.links.map((one) => {
+      const [plug] = one.plugs;
+      return one.a === 2 && one.b === 5
+        ? {
+            ...one,
+            plugs: [
+              { ...plug!, b: "49", status: "beide" as const },
+              { ...plug!, b: "50", status: "anders" as const },
+            ],
+          }
+        : one;
+    });
+    await open("?auswahl=5", { ...NET, links });
+    const row = card("sw-2").getByRole("button", { name: "core-1" }).closest("li")!;
+    const ends = [...row.querySelectorAll(".cell-sub")].map((end) => end.textContent);
+    expect(ends[0]).not.toContain("weicht ab");
+    expect(ends[1]).toContain("weicht ab");
+  });
+
+  it("lässt die Adresse ohne das Recht „Netz“ weg", async () => {
+    answers["/api/racks/geraete/4"] = {
+      device: { name: "sw-1", model: "", place: null, responsible: {} },
+      addresses: [],
+      can_see_addresses: false,
+      firmware: "",
+      ports: [],
+    };
+    await open("?auswahl=4");
+    await waitFor(() => expect(screen.queryByText("Adresse wird geladen …")).toBeNull());
+    expect(document.querySelector(".unit-line")).toBeNull();
+  });
+
+  it("behält im Blatt der Liste Reiter und Fokus beim Sprung zum Nachbarn", async () => {
+    await open("?darstellung=liste&auswahl=5");
+    tab("Leitungen (3)");
+    const jump = within(screen.getByRole("tabpanel")).getByRole("button", { name: "sw-3" });
+    jump.focus();
+    fireEvent.click(jump);
+    const sheet = screen.getByRole("dialog", { name: "sw-3" });
+    expect(within(sheet).getByRole("tab", { name: "Leitungen (1)" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(sheet).toContainElement(document.activeElement as HTMLElement);
   });
 
   it("führt vom Hinweis zum Klären", async () => {
@@ -909,6 +976,13 @@ describe("HA-Verbund", () => {
   it("sagt ohne Leserecht für die FortiGates nicht, welches Mitglied aktiv ist", async () => {
     await open("", haNet(true, false));
     expect(document.body).not.toHaveTextContent(/HA, (aktiv|wartet)/);
+    fireEvent.click(node("fw-a"));
+    fireEvent.click(screen.getByRole("tab", { name: "Gerät" }));
+    expect(screen.getByRole("tabpanel")).not.toHaveTextContent(/aktiv|wartet/);
+    // Das andere Mitglied steht mit seinem Raum da und ist einen Klick entfernt
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Verbund mitfw-bTechnik 2");
+    fireEvent.click(within(screen.getByRole("tabpanel")).getByRole("button", { name: "fw-b" }));
+    expect(window.location.search).toBe("?auswahl=2");
   });
 
   it("bietet ihn als Gegenseite nur einmal an", async () => {
