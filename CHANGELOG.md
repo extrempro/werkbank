@@ -9,6 +9,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Geändert
 
 - **Rack-Geräte, zuständige Abteilung ist Pflicht:** sobald es in den Stammdaten eine gibt (`require_department`, sonst 422), beim Anlegen, bei gefundenen Geräten und beim Bearbeiten. Vorausgewählt ist die des Bereichs, auch an älteren Geräten ohne Abteilung. Die Mehrfachbearbeitung trägt sie bei Geräten nicht mehr aus. Der Import vorhandener Geräte geht ohne weiter, an Racks und Netzen bleibt sie freiwillig.
+- **`CLAUDE.md`:** Regel „Sortieren und Gruppieren“ an 0.447.0 angepasst: Die Wahl wird je Person am Konto gemerkt, nicht mehr nur im Browser.
 
 ## [0.448.0] – 2026-12-30
 
