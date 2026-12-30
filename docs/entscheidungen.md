@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 30.12.2026 | Beim Wechsel des Modells behalten Anschlüsse ihre Kabel nur bei eindeutiger Zuordnung (Bezeichnung, sonst Art und Anzahl); alles andere nennt die Vorschau als getrennt | Ein Kabel am falschen Anschluss fällt später niemandem auf, ein getrenntes sofort |
 | 30.12.2026 | Stromanschlüsse auf Fotos sucht die Werkbank nur auf Rückseiten und nur Kaltgeräte-Eingänge (C14); die Art von Netzwerkanschlüssen ist hinten immer zu bestätigen | Probe an rund 145 Rückseiten: kein Fund zu viel; an Vorderseiten gab es Fehlfunde. Kupfer, LWL und Stacking sehen hinten zu ähnlich aus, eine falsch eingetragene Art fiele erst beim Verkabeln auf |
 | 30.12.2026 | Heißen Anschlüsse am Gerät anders als am Modell, ordnet die Werkbank sie auf dem Foto nicht nach Anzahl zu; Ausnahme ist nur ein Block, der sichtbar aus Steckmodulen besteht (`at_device`) | Ein Rahmen am falschen Anschluss führt zum falschen Kabel. Fehlendes nennt ein Satz unter dem Foto |
 | 30.12.2026 | Wo eine Firewall ins Internet geht, leitet der Netzplan aus ihren Standardrouten ab, nicht aus der Rolle WAN allein; reicht es nicht, bleibt „angenommen“ (0.439) | Eine WAN-Schnittstelle ohne Standardroute führt nirgends hin, und eine Standardroute durch den Tunnel ist kein eigener Ausgang. Konfiguration und Routingtabelle zusammen, weil in der einen vom Anbieter vergebene Routen fehlen, in der anderen Leitungen nur für den Ausfall |

@@ -268,6 +268,29 @@ test("Rack-Geräte und Modelle: suchen, ausbauen, löschen, nur lesen", async ({
   await page.goto("/bestand/racks/geraete");
   await page.getByLabel("Suchen").fill(tag);
   await page.getByRole("link", { name: `switch-${tag}` }).click();
+
+  // Anderes Modell wählen: Vorschau nennt Größe und Anschlüsse, nach dem Speichern gelten sie
+  const other = models.models.find((entry) =>
+    entry.name.startsWith("Patchfeld, 24 Kupfer"),
+  )!;
+  await page.getByRole("button", { name: "Bearbeiten" }).click();
+  const edit = page.getByRole("dialog");
+  await edit
+    .locator(".field, .combo-field")
+    .filter({ hasText: "Modell (freiwillig)" })
+    .getByRole("button", { name: "Ändern" })
+    .click();
+  await edit.getByPlaceholder("Modell oder Art …").fill(other.name);
+  await edit.getByRole("option", { name: other.name }).first().click();
+  await expect(edit.getByText(/^Anschlüsse: .*danach/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await edit.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(page.getByText("Das Gerät ist gespeichert.")).toBeVisible();
+  await expect(
+    page.getByText(new RegExp(`^${other.name}`)).first(),
+  ).toBeVisible();
+
   await page.getByRole("button", { name: "Bearbeiten" }).click();
   await page.getByRole("button", { name: "Gerät löschen" }).click();
   await confirmDialog(page, "Löschen");

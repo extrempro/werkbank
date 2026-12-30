@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.443.0",
+    date: "2026-12-30",
+    summary:
+      "Beim Bearbeiten eines Rack-Geräts wählst du das Modell jetzt aus, und Höhe und Anschlüsse kommen mit.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Bisher war das Modell beim Bearbeiten ein Textfeld, und die Anschlüsse blieben die alten. Jetzt wählst du aus den Rack-Modellen, und das Gerät bekommt Art, Höhe, Tiefe und Anschlüsse des Modells.",
+          "Vor dem Speichern siehst du, was sich ändert und welche Kabel getrennt würden. Willst du nur den Namen ändern, wählst du „nur den Namen“.",
+          "Stimmt der Name schon, aber die Anschlüsse nicht, holst du sie unter „Bearbeiten“ mit „Größe und Anschlüsse“ nach.",
+        ],
+        images: [
+          {
+            file: "0.443.0-modell-vorher.webp",
+            alt: "Fenster „switch-01 bearbeiten“: Das Modell ist ein Textfeld neben Name und Art.",
+            label: "Vorher",
+          },
+          {
+            file: "0.443.0-modell-nachher.webp",
+            alt: "Dasselbe Fenster: Als Modell ist „Core-Switch 48 Ports“ gewählt, darunter steht, wie sich Größe und Anschlüsse ändern.",
+            label: "Nachher",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.442.0",
     date: "2026-12-30",
     summary: "Gleiche Rack-Modelle lassen sich zu einem zusammenlegen.",
