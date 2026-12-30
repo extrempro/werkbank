@@ -34,7 +34,8 @@ from werkbank.modules.racks.common import (
     refs,
     request_ip,
 )
-from werkbank.modules.racks.models import KINDS, RackDevice, RackField, RackModel
+from werkbank.modules.racks.model_names import build_key, worn_names
+from werkbank.modules.racks.models import KINDS, RackDevice, RackField, RackModel, RackModelName
 from werkbank.modules.racks.photo_view import PhotosOut, photos_of_models
 from werkbank.modules.racks.port_vlans import HISTORY_PREFIX
 from werkbank.modules.racks.ports import GROUPS_MAX, PortGroupIn, check_groups, model_summary
@@ -77,6 +78,15 @@ def kinds_out() -> list[KindOut]:
     return [KindOut(key=key, name=name, rule=rule_of(key)) for key, name in KINDS.items()]
 
 
+class FormerOut(BaseModel):
+    """Modell, das in diesem aufgegangen ist und sich wieder trennen lässt"""
+
+    id: int
+    name: str
+    ports_text: str
+    devices: int
+
+
 class ModelOut(BaseModel):
     id: int
     name: str
@@ -91,6 +101,11 @@ class ModelOut(BaseModel):
     # Modell im IT-Bestand („Hersteller Modell“)
     inventory_model: Ref | None
     photos: PhotosOut
+    # Gleich bei gleicher Zahl, Art und Seite der Anschlüsse
+    build: str
+    # Geräte, die seinen Namen tragen
+    devices: int
+    former: list[FormerOut]
 
 
 class FieldOut(BaseModel):
@@ -132,6 +147,42 @@ def fields_for(db: Session, kind: str | None = None) -> list[RackField]:
     return [row for row in rows if kind is None or kind in row.kinds]
 
 
+def _devices_per_model(db: Session) -> dict[int, int]:
+    # Kleinschreibung nur in der Datenbank: Python schreibt manche Buchstaben anders klein
+    rows = db.execute(
+        select(RackModel.id, func.count(RackDevice.id))
+        .join(RackDevice, func.lower(RackDevice.model) == func.lower(RackModel.name))
+        .group_by(RackModel.id)
+    )
+    return {model_id: count for model_id, count in rows}
+
+
+def _former(db: Session) -> dict[int, list[FormerOut]]:
+    out: dict[int, list[FormerOut]] = {}
+    names = worn_names(db)
+    models = {
+        device_id: name.lower()
+        for device_id, name in db.execute(select(RackDevice.id, RackDevice.model)).all()
+    }
+    for row in db.scalars(
+        select(RackModelName)
+        .where(RackModelName.kind.is_not(None))
+        .order_by(func.lower(RackModelName.name), RackModelName.id)
+    ):
+        out.setdefault(row.model_id, []).append(
+            FormerOut(
+                id=row.id,
+                name=row.name,
+                ports_text=model_summary(row.ports),
+                # Nur, wer beim Trennen auch zurückkommt
+                devices=sum(
+                    models.get(key) in names.get(row.model_id, set()) for key in row.devices
+                ),
+            )
+        )
+    return out
+
+
 @router.get("/modelle")
 def catalog(user: Reader, db: DbDep) -> CatalogOut:
     names = _inventory_models(db)
@@ -142,6 +193,7 @@ def catalog(user: Reader, db: DbDep) -> CatalogOut:
             used[key] = used.get(key, 0) + bool(value)
     rows = db.scalars(select(RackModel).order_by(func.lower(RackModel.name))).all()
     photos = photos_of_models(db, {row.id: row.ports for row in rows})
+    devices, former = _devices_per_model(db), _former(db)
     return CatalogOut(
         models=[
             ModelOut(
@@ -160,6 +212,9 @@ def catalog(user: Reader, db: DbDep) -> CatalogOut:
                 if row.inventory_model_id is not None
                 else None,
                 photos=photos.get(row.id, PhotosOut()),
+                build=build_key(row.ports),
+                devices=devices.get(row.id, 0),
+                former=former.get(row.id, []),
             )
             for row in rows
         ],
@@ -210,11 +265,21 @@ def fill_model(db: Session, row: RackModel, body: ModelIn) -> None:
     check_groups(body.ports, body.kind)
     other = db.scalars(
         select(RackModel.id).where(
-            func.lower(RackModel.name) == body.name.lower(), RackModel.id != (row.id or 0)
+            func.lower(RackModel.name) == func.lower(body.name), RackModel.id != (row.id or 0)
         )
     ).first()
     if other is not None:
         raise conflict(MODEL_TAKEN)
+    # Unter einem früheren Namen findet der Import das zusammengelegte Modell
+    owner = db.scalars(
+        select(RackModel.name)
+        .join(RackModelName, RackModelName.model_id == RackModel.id)
+        .where(
+            func.lower(RackModelName.name) == func.lower(body.name), RackModel.id != (row.id or 0)
+        )
+    ).first()
+    if owner is not None and (row.name or "").lower() != body.name.lower():
+        raise conflict(f"Ein Modell mit diesem Namen ist in „{owner}“ aufgegangen. Trenn es dort.")
     if body.inventory_model_id is not None:
         if db.get(InventoryModel, body.inventory_model_id) is None:
             raise invalid("Dieses Modell gibt es im IT-Bestand nicht.")
@@ -308,6 +373,11 @@ def update_model(
 def delete_model(request: Request, model_id: DbId, user: Admin, db: DbDep) -> dict[str, bool]:
     row = _model(db, model_id)
     details = model_audit(row)
+    merged = select(RackModelName.name).where(
+        RackModelName.model_id == row.id, RackModelName.kind.is_not(None)
+    )
+    if former := list(db.scalars(merged.order_by(RackModelName.id))):
+        details["zusammengelegt_aus"] = former
     audit(db, user, request_ip(request), "rack_modell.geloescht", "rack_modell", row.id, details)
     db.delete(row)
     db.commit()

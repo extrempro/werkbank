@@ -789,6 +789,37 @@ export interface RackModel {
   ports_text: string;
   inventory_model: Ref | null;
   photos: Photos;
+  /** Gleich bei gleicher Zahl, Art und Seite der Anschlüsse; leer ohne Anschlüsse */
+  build: string;
+  /** Geräte, die seinen Namen tragen */
+  devices: number;
+  former: FormerModel[];
+}
+
+/** Modell, das in einem anderen aufgegangen ist und sich wieder trennen lässt */
+export interface FormerModel {
+  id: number;
+  name: string;
+  ports_text: string;
+  devices: number;
+}
+
+export interface MergeDevice {
+  id: number;
+  name: string;
+  place: string;
+  area: string;
+  ports_text: string;
+  build: string;
+  cables: number;
+}
+
+export interface MergeInput {
+  /** Das Modell, das bleibt */
+  keep: number;
+  ids: number[];
+  name: string;
+  photos_from: number | null;
 }
 
 export interface RackField {
@@ -1154,6 +1185,15 @@ export const createModel = (input: ModelInput): Saved => postJson(`${BASE}/model
 export const updateModel = (id: number, input: ModelInput): Saved =>
   putJson(`${BASE}/modelle/${id}`, input);
 export const deleteModel = (id: number): Deleted => deleteJson(`${BASE}/modelle/${id}`);
+/** Je Modell die Geräte, die seinen Namen tragen */
+export const previewMerge = (ids: number[]) =>
+  postJson<{ devices: Record<string, MergeDevice[]> }>(`${BASE}/modelle/zusammenlegen/vorschau`, {
+    ids,
+  });
+export const mergeModels = (input: MergeInput) =>
+  postJson<{ id: number; devices: number }>(`${BASE}/modelle/zusammenlegen`, input);
+export const splitModel = (model: number, former: number) =>
+  postJson<{ id: number; devices: number }>(`${BASE}/modelle/${model}/trennen/${former}`, {});
 const photoUrl = (model: number, side: Side) => `${BASE}/modelle/${model}/foto/${side}`;
 export const deletePhoto = (model: number, side: Side): Deleted =>
   deleteJson(photoUrl(model, side));

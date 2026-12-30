@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from werkbank.modules.inventory.models import InventoryHardware
+from werkbank.modules.racks.model_names import former_inventory, former_names
 from werkbank.modules.racks.models import RackDevice, RackModel, RackModelPhoto
 from werkbank.modules.racks.photo_layout import LayoutOut, at_device, fitting
 from werkbank.modules.racks.ports import PortGroupOut
@@ -60,13 +61,15 @@ def photos_of_models(
 def _models_of(db: Session, devices: Collection[RackDevice]) -> dict[int, int]:
     """Kennung des Geräts → Kennung seines Modells"""
     by_name: dict[str, int] = {}
-    by_inventory: dict[int, int] = {}
+    by_inventory = former_inventory(db)
     for model_id, name, inventory_id in db.execute(
         select(RackModel.id, RackModel.name, RackModel.inventory_model_id)
     ).all():
         by_name[name.lower()] = model_id
         if inventory_id is not None:
             by_inventory[inventory_id] = model_id
+    for old, name in former_names(db).items():
+        by_name[old] = by_name[name.lower()]
     linked = {row.hardware_id for row in devices if row.hardware_id is not None}
     hardware = {
         hardware_id: inventory_id

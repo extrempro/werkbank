@@ -150,6 +150,62 @@ class RackModelPhoto(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class RackModelName(Base):
+    """Früherer Name eines Modells. Mit `kind` ein ganzes Modell, das beim Zusammenlegen darin
+    aufgegangen ist und sich wieder trennen lässt; ohne nur der Name, den es vorher hatte."""
+
+    __tablename__ = "rack_model_names"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    model_id: Mapped[int] = mapped_column(
+        ForeignKey("rack_models.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(80))
+    # So hieß das bleibende Modell danach; diesen Namen tragen die Geräte seitdem
+    merged_as: Mapped[str] = mapped_column(String(80))
+    # Kam mit diesem Modell dazu und geht beim Trennen wieder mit
+    part_of_id: Mapped[int | None] = mapped_column(
+        ForeignKey("rack_model_names.id", ondelete="SET NULL"), index=True
+    )
+    kind: Mapped[str | None] = mapped_column(String(20))
+    passive: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))
+    units: Mapped[float] = mapped_column(Half, default=1, server_default="1")
+    half_depth: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sql_text("false")
+    )
+    ports: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default=sql_text("'[]'::jsonb")
+    )
+    inventory_model_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_models.id", ondelete="SET NULL"), index=True
+    )
+    # Kennungen der Geräte, die dieses Modell hatten
+    devices: Mapped[list[int]] = mapped_column(
+        JSONB, default=list, server_default=sql_text("'[]'::jsonb")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RackModelNamePhoto(Base):
+    """Fotos eines aufgegangenen Modells, bis es wieder getrennt wird"""
+
+    __tablename__ = "rack_model_name_photos"
+    __table_args__ = (CheckConstraint("side IN ('vorn', 'hinten')", name="side_known"),)
+
+    name_id: Mapped[int] = mapped_column(
+        ForeignKey("rack_model_names.id", ondelete="CASCADE"), primary_key=True
+    )
+    side: Mapped[str] = mapped_column(String(6), primary_key=True)
+    content_type: Mapped[str] = mapped_column(String(32))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    etag: Mapped[str] = mapped_column(String(32))
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    layout: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default=sql_text("'[]'::jsonb")
+    )
+
+
 class Rack(Base):
     """Ein Rack in einem Raum der Standorte. Höheneinheiten zählen von unten."""
 

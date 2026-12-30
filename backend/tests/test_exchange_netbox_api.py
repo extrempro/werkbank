@@ -2720,3 +2720,24 @@ def test_text_of_removes_only_control_characters() -> None:
     # Tabulator und Zeilenumbrüche bleiben, alle anderen Steuerzeichen fallen weg
     kept = {code for code in range(0x100) if netbox_client.text_of(chr(code))}
     assert kept == {0x09, 0x0A, 0x0D, *range(0x20, 0x7F), *range(0x80, 0x100)}
+
+
+@pytest.mark.db
+def test_merged_models_do_not_come_back(live: Live) -> None:
+    """Aus NetBox kommt der alte Name; hier gilt das Modell, in dem er aufgegangen ist"""
+    live.login(ALL)
+    live.take(live.fetch("geraete", 1))
+    old = live.db.scalars(select(RackModel).where(RackModel.name == S24)).one()
+    keep = RackModel(name=f"{PREFIX} Neutral", kind=old.kind, units=old.units, ports=old.ports)
+    live.db.add(keep)
+    live.db.commit()
+    body = {"keep": keep.id, "ids": [old.id], "name": keep.name}
+    live.send("post", "/modelle/zusammenlegen", body)
+    assert _preview(live, "geraete", 1)[1]["rows"] == []
+    fetched, preview = _preview(live, "geraete", 2)
+    assert not [row for row in preview["rows"] if row["table"] == "modelle"]
+    notes = [note for file in preview["files"] for note in file["notes"]]
+    assert any("zusammengelegt" in note and S24 in note for note in notes)
+    _apply(live, fetched, preview)
+    live.db.expire_all()
+    assert _device(live, "sw-1").model == _device(live, "sw-2").model == keep.name
