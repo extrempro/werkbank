@@ -258,6 +258,8 @@ export interface Device extends Entry {
   } | null;
   maintenance_until: string | null;
   linked: boolean;
+  /** Leer ohne Angabe oder ohne Recht, sie zu sehen */
+  serial: string;
   hints: string[];
   /** Zahl der Anschlüsse, die PoE liefern bzw. brauchen */
   poe_gives: number;

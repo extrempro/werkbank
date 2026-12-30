@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 30.12.2026 | 0.435.0 | Rackansicht: Gerät über einen freien Platz suchen und einbauen | nur Versionsdateien | unabhängiger Prüfer; `racks.test.tsx`, `racks.spec.ts` |
 | 30.12.2026 | 0.434.0 | Netzplan: Weg der VPN-Tunnel anzeigen und festlegen, Gebäude, kleinere Abschnitte | `backend/migrations/versions/0206_tunnel_wege.py`, Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_topology_tunnels.py`, `topologyPage.test.tsx`, `topology.test.ts` |
 | 30.12.2026 | 0.433.0 | Racks: Blase am Anschluss, Gerät mit Anschlüssen beim Verbinden, Kabelnummern je Art | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `tests/test_racks_cable_numbers.py`, `tests/test_exchange.py`, `portBubble.test.tsx`, `cableNumbers.test.tsx`, `cables.test.tsx`, `racks.spec.ts` |
 | 30.12.2026 | 0.432.0 | Topologie: Angaben zu einem Gerät neu aufgebaut | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `topology.test.ts`, `topologyPage.test.tsx`, `cableCamera.test.ts`, `topologie.spec.ts` |
