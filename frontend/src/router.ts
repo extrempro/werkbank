@@ -36,10 +36,11 @@ export function setLeaveGuard(guard: LeaveGuard | null): void {
   currentEntry = window.history.state;
 }
 
-function go(path: string, entry: unknown): void {
-  window.history.pushState(entry, "", path);
+/** `state`: was im Verlauf des Browsers steht, also nur der Schlüssel (`stateOf`) */
+function go(path: string, state: unknown): void {
+  window.history.pushState(state, "", path);
   currentUrl = path;
-  currentEntry = entry;
+  currentEntry = state;
   window.dispatchEvent(new Event(NAVIGATE_EVENT));
 }
 
@@ -52,8 +53,11 @@ export function withLeaveGuard(proceed: () => void): void {
   proceed();
 }
 
-/** Was sich ein Eintrag im Verlauf des Browsers merkt; nie in der Adresse, sonst stünde ein
- *  Suchtext mit Namen in Protokollen. */
+/**
+ * Was sich ein Eintrag im Verlauf des Browsers merkt. Suchtexte und Namen von Seiten stehen nur
+ * hier im Speicher, im Verlauf bloß ein Schlüssel: Nach dem Abmelden (lädt die Seite neu) ist
+ * alles weg, auch für die nächste Person im selben Tab. In der Adresse stünden sie in Protokollen.
+ */
 interface Entry {
   origin?: Origin;
   /** Eingaben einer Liste, z. B. der Suchtext (`useKept`) */
@@ -71,7 +75,34 @@ export interface Origin {
 /** So viele Seiten weit reicht der Weg zurück; danach gilt die Liste */
 const TRAIL_MAX = 20;
 
-const entryNow = (): Entry | null => window.history.state as Entry | null;
+/** So viele Einträge bleiben höchstens gemerkt */
+const ENTRIES_MAX = 300;
+const entries = new Map<string, Entry>();
+
+const keyNow = (): string | null => (window.history.state as { key?: string } | null)?.key ?? null;
+
+const entryNow = (): Entry | null => entries.get(keyNow() ?? "") ?? null;
+
+function keep(key: string, entry: Entry): void {
+  entries.set(key, entry);
+  for (const old of entries.keys()) {
+    if (entries.size <= ENTRIES_MAX) break;
+    entries.delete(old);
+  }
+}
+
+/** Legt den Eintrag ab und gibt, was dafür in den Verlauf gehört */
+function stateOf(entry: Entry | null): { key: string } | null {
+  if (!entry) {
+    return null;
+  }
+  const key = newKey();
+  keep(key, entry);
+  return { key };
+}
+
+/** Der Zufall hält Schlüssel aus einer früheren Sitzung im selben Tab auseinander */
+const newKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 function shorten(entry: Entry | null, left: number): Entry | null {
   if (!entry?.origin) {
@@ -101,7 +132,10 @@ function pageName(): string {
 function here(): Entry | null {
   const label = pageName();
   const url = window.location.pathname + window.location.search;
-  return label ? { origin: { url, label, entry: shorten(entryNow(), TRAIL_MAX - 1) } } : null;
+  // Eine Adresse mit „//“ vorn wäre als Link eine fremde Seite
+  return label && !/^\/[/\\]/.test(url)
+    ? { origin: { url, label, entry: shorten(entryNow(), TRAIL_MAX - 1) } }
+    : null;
 }
 
 const pathOf = (url: string) => new URL(url, window.location.origin).pathname;
@@ -124,24 +158,24 @@ export function originNow(): Origin | null {
   return typeof window === "undefined" ? null : (entryNow()?.origin ?? null);
 }
 
-function open(path: string, entry: Entry | null): void {
+function open(path: string, state: unknown): void {
   if (path === window.location.pathname + window.location.search) return;
   if (leaveGuard) {
-    leaveGuard(() => go(path, entry));
+    leaveGuard(() => go(path, state));
     return;
   }
-  go(path, entry);
+  go(path, state);
 }
 
 export function navigate(path: string): void {
   // Ein anderer Reiter oder ein Fenster auf derselben Seite ändert nichts an der Herkunft
   const same = pathOf(path) === window.location.pathname;
-  open(path, same ? entryNow() : recording ? here() : null);
+  open(path, same ? window.history.state : recording ? stateOf(here()) : null);
 }
 
 /** Zur Herkunft zurück, mit dem, was sie sich gemerkt hat; `url`: eine genauere Adresse von ihr */
 export function navigateBack(origin: Origin, url = origin.url): void {
-  open(url, origin.entry);
+  open(url, stateOf(origin.entry));
 }
 
 /** Abbrechen oder fertig: zurück, woher man kam, sonst zur Liste */
@@ -156,7 +190,7 @@ export function leaveTo(list: string): void {
 
 /** Zu einer gleichrangigen Seite (z. B. anderes Mitglied des Stacks): „Zurück“ bleibt dasselbe. */
 export function navigateBeside(path: string): void {
-  open(path, entryNow());
+  open(path, window.history.state);
 }
 
 /** Wie `useState`, nur steht der Wert nach „Zurück“ (Link oder Browser) wieder da. */
@@ -165,7 +199,14 @@ export function useKept(name: string, fallback = ""): [string, (value: string) =
   const change = (next: string) => {
     setValue(next);
     const entry = entryNow();
-    window.history.replaceState({ ...entry, kept: { ...entry?.kept, [name]: next } }, "");
+    const kept = { ...entry, kept: { ...entry?.kept, [name]: next } };
+    const key = keyNow();
+    if (key) {
+      keep(key, kept);
+      return;
+    }
+    window.history.replaceState(stateOf(kept), "");
+    currentEntry = window.history.state;
   };
   return [value, change];
 }

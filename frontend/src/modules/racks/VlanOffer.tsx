@@ -381,7 +381,13 @@ function OfferForm({
             </button>
           )}
         </p>
-        {!offer.linked && <p className="small">Beim Übernehmen wird die Quelle fest verknüpft.</p>}
+        {!offer.linked && (
+          <p className="small">
+            Beim Übernehmen wird die Quelle fest verknüpft.
+            {offer.replaces.length > 0 &&
+              ` Sie ersetzt die eigene Quelle von ${offer.replaces.join(", ")}.`}
+          </p>
+        )}
       </div>
       {choosing && <SourceChoice device={device} value={offer.reading_id} onChoose={onSource} />}
       {offer.devices.length > 1 && (

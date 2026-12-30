@@ -1190,6 +1190,7 @@ def test_take_only_with_rights(net: World) -> None:
     net.login([*READER, "Netz.Reader", *SOURCES], "rack-a")
     # Die Quelle gilt für den ganzen Stack, der andere Switch gehört jemand anderem
     net.send("post", path, body, 403)
+    assert net.send("get", f"{CHECK}/geraete/{first}")["hint"] is None
     net.send("get", f"{CHECK}/geraete/{second}/angebot?reading_id={reading}", code=403)
     # Ohne Zugriff auf die Quelle gibt es sie nicht
     net.login([*READER, "Netz.Reader"], "rack-a")
@@ -1209,6 +1210,9 @@ def test_take_only_with_rights(net: World) -> None:
     assert seen["name"] == "" and seen["can_create"]
     assert [row["can_edit"] for row in seen["devices"]] == [True, False]
     own["vlans"] = {**picks, "area_id": mine}
+    assert net.send("get", f"{CHECK}/geraete/{first}")["hint"] == {"ports": 2, "devices": 1}
     assert net.send("post", path, own) == {"count": 2, "vlans": 1, "left": 0}
+    # Offen ist nur noch der fremde Switch: kein Hinweis, der zu nichts führt
+    assert net.send("get", f"{CHECK}/geraete/{first}")["hint"] is None
     net.login([*READER, "Netz.Reader"], "niemand")
     net.send("get", path, code=403)

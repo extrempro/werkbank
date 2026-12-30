@@ -1042,7 +1042,15 @@ def _hint(
     if not switch.can_edit or (state.reading is None and not switch.can_link):
         return None
     found = _offer(db, user, state.device, suggested, vlans)
-    counts = [len(row.offer) for row in found.states if row.offer] if found is not None else []
+    if found is None:
+        return None
+    access = rack_access(db, user)
+    mates = _mates(db, state.device) if found.whole and not found.linked else []
+    # Verknüpfen gilt für den ganzen Stack, das darf nur, wer alle Mitglieder pflegt
+    if any(not access.may_edit(row.area_id) for row in mates):
+        return None
+    mine = [row for row in found.states if access.may_edit(row.device.area_id)]
+    counts = [len(row.offer) for row in mine if row.offer]
     return HintOut(ports=sum(counts), devices=len(counts)) if counts else None
 
 
@@ -1094,6 +1102,8 @@ class OfferOut(BaseModel):
     groups: list[OfferGroupOut]
     missing: list[OfferVlanOut]
     can_create: bool
+    # Mitglieder, deren eigene Quelle beim Verknüpfen des Stacks entfällt
+    replaces: list[str]
 
 
 def _groups(found: Offer, vlans: Vlans) -> list[OfferGroupOut]:
@@ -1143,6 +1153,12 @@ def read_offer(
     rack = racks.get(device.rack_id or 0)
     room = rooms.get(rack.room_id) if rack is not None else None
     stack = db.get(RackStack, device.stack_id) if found.whole and device.stack_id else None
+    can_create = net_access(db, user).any
+    own = (
+        set()
+        if found.linked
+        else {row.device_id for row in _replaced(db, device, found.whole, True)}
+    )
     return OfferOut(
         kind=found.reading.kind,
         name=found.reading.name if visible_for(db, user).sees(found.reading) else "",
@@ -1165,10 +1181,14 @@ def read_offer(
         ],
         groups=groups,
         missing=[
-            OfferVlanOut(number=number, name=plain_text(names.get(number, ""), NAME_MAX))
+            OfferVlanOut(
+                number=number,
+                name=plain_text(names.get(number, ""), NAME_MAX) if can_create else "",
+            )
             for number in sorted(wanted)
         ],
-        can_create=net_access(db, user).any,
+        can_create=can_create,
+        replaces=sorted(row.name for row in _mates(db, device) if row.id in own),
     )
 
 

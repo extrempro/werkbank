@@ -7,7 +7,6 @@ import {
 import {
   cleanUp,
   headers,
-  post,
   type Named,
   postDevice,
   postOwned,
@@ -223,4 +222,36 @@ test("VLAN-Abgleich: verknüpfen, übernehmen, Abweichung klären, bewusst so la
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   await cleanUp(page, tag);
+});
+
+test("Zurück nennt die Liste mit ihrem Suchtext, nach dem Abmelden ist er weg", async ({
+  page,
+}, testInfo) => {
+  const tag = `rueck-${testInfo.project.name}`;
+  await loginAs(page, ROLES, "Rita Rack");
+  const number = { desktop: 3101, tablet: 3102, handy: 3103 }[
+    testInfo.project.name
+  ]!;
+  if (!(await vlans(page)).some((entry) => entry.number === number)) {
+    await postOwned(page, "/api/netz/vlans", { number, name: tag });
+  }
+  await page.goto("/bestand/netz/vlans");
+  await page.getByLabel("Suchen").fill(tag);
+  await page
+    .getByRole("link", { name: new RegExp(tag) })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/vlans\/\d+$/);
+  await page.getByRole("link", { name: "Zurück: VLANs" }).click();
+  await expect(page.getByLabel("Suchen")).toHaveValue(tag);
+  await expectNoA11yViolations(page);
+
+  // Nächste Person im selben Tab
+  await page.evaluate(() =>
+    document.querySelector<HTMLFormElement>("#abmelden")?.submit(),
+  );
+  await page.waitForURL((url) => !url.pathname.startsWith("/bestand"));
+  await loginAs(page, ROLES, "Paul Port");
+  await page.goBack();
+  await expect(page.getByLabel("Suchen")).toHaveValue("");
 });

@@ -236,6 +236,7 @@ describe("VLAN-Abgleich", () => {
     ],
     missing: [{ number: 60, name: "drucker" }],
     can_create: true,
+    replaces: [],
   };
   const places = {
     vlans: [],

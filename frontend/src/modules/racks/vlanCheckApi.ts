@@ -204,6 +204,8 @@ export interface VlanOffer {
   groups: OfferGroup[];
   missing: { number: number; name: string }[];
   can_create: boolean;
+  /** Mitglieder, deren eigene Quelle beim Verknüpfen des Stacks entfällt */
+  replaces: string[];
 }
 
 export const fetchVlanOffer = (device: number, reading: number | null): Promise<VlanOffer> =>

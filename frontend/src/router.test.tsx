@@ -78,7 +78,8 @@ describe("Herkunft und Suchtext", () => {
     navigate("/liste");
     render(<List />);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Ina" } });
-    expect(window.location.href).not.toContain("Ina");
+    // Nicht in der Adresse und nicht im Verlauf: Dort läse ihn die nächste Person im selben Tab
+    expect(window.location.href + JSON.stringify(window.history.state)).not.toContain("Ina");
     visit("/a", "A");
     const origin = originNow();
     expect(origin?.label).toBe("Liste");
