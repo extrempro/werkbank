@@ -36510,6 +36510,40 @@ button.port-tile:hover {
   border-radius: 8px;
 }
 
+.port-row[data-gezogen] {
+  outline: 2px solid var(--farbe-primaer);
+  opacity: 0.7;
+}
+
+.port-row-head {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.port-row-head .rack-grip {
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.port-row-place {
+  color: var(--farbe-text-leise);
+  font-variant-numeric: tabular-nums;
+}
+
+.port-row-head .row-actions {
+  margin-left: auto;
+}
+
+@media (pointer: coarse) {
+  .port-row-head .rack-grip {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 /* Gefundene Geräte: Name breit, Höheneinheit daneben, am Handy darunter */
 .found-row {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));

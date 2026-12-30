@@ -362,6 +362,20 @@ def test_change_by_ident(ex: Exchange) -> None:
 
 
 @pytest.mark.db
+def test_old_devices_change_without_department(ex: Exchange) -> None:
+    """Ohne Spalte für die Abteilung behalten vorhandene Geräte ihre, auch keine"""
+    ex.login(ALL)
+    ex.apply(MODELS, RACK_ROWS, DEVICES)
+    ex.db.add(InventoryDepartment(name=f"{PREFIX} Technik"))
+    ex.db.commit()
+    result = ex.apply("Gerät;Höhe (HE)\nSW-1;1,5\n")
+    assert [row["status"] for row in result["rows"]] == ["geaendert"], result["rows"]
+    ex.db.rollback()
+    row = ex.db.scalars(select(RackDevice).where(RackDevice.name == "SW-1")).one()
+    assert (row.units, row.department_id) == (1.5, None)
+
+
+@pytest.mark.db
 def test_swap_and_grow(ex: Exchange) -> None:
     """Eine Zeile, der eine spätere Platz macht, und größer werden am neuen Platz"""
     ex.login(ALL)

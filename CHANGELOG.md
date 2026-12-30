@@ -9,7 +9,23 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Behoben
 
 - **VLAN-Abgleich, Switches mit Einschüben:** Meldet ein einzelner Switch seine Anschlüsse als „1/1“, „2/1“, „3/4“, hielt der Abgleich ihn für einen Stack und ordnete nichts zu. Jetzt zählen gleiche Namen, wenn die eigenen Anschlüsse mehrere der Nummern davor tragen (`vlan_match.py`); gilt auch für die Topologie.
-- **E2E-Test der Kabelansicht:** meint den sichtbaren Weg, nicht den Satz für Screenreader (scheiterte je nach Ladezeit).
+
+## [0.450.0] – 2026-12-30
+
+### Neu
+
+- **Rack-Geräte und Modelle, Reihenfolge der Anschlüsse:** Die Zeilen unter „Anschlüsse“ lassen sich am Griff ziehen oder mit Pfeilen verschieben (`PortRows.tsx`). Kabel, Beschriftung und VLANs bleiben an ihren Anschlüssen. Das Ziehen teilen sich „Racks ordnen“ und die Anschlüsse (`useOrderDrag.ts`).
+
+### Geändert
+
+- **Anschlüsse ändern:** „Entfernen“ steht jetzt oben rechts in der Zeile, neben den Pfeilen.
+
+## [0.449.0] – 2026-12-30
+
+### Geändert
+
+- **Rack-Geräte, zuständige Abteilung ist Pflicht:** sobald es in den Stammdaten eine gibt (`require_department`, sonst 422), beim Anlegen, bei gefundenen Geräten und beim Bearbeiten. Vorausgewählt ist die des Bereichs, auch an älteren Geräten ohne Abteilung. Die Mehrfachbearbeitung trägt sie bei Geräten nicht mehr aus. Der Import vorhandener Geräte geht ohne weiter, an Racks und Netzen bleibt sie freiwillig.
+- **`CLAUDE.md`:** Regel „Sortieren und Gruppieren“ an 0.447.0 angepasst: Die Wahl wird je Person am Konto gemerkt, nicht mehr nur im Browser.
 
 ## [0.448.0] – 2026-12-30
 

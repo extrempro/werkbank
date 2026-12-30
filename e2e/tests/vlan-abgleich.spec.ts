@@ -4,7 +4,7 @@ import {
   expectNoA11yViolations,
   loginAs,
 } from "./helpers";
-import { cleanUp, headers, post, type Named } from "./raeume";
+import { cleanUp, headers, post, type Named, postDevice } from "./raeume";
 import { test } from "./shared";
 
 // Legt einen Switch ohne Bereich an: Das geht nur, solange es keinen gibt. Damit verknüpft auch
@@ -56,7 +56,7 @@ test("VLAN-Abgleich: verknüpfen, übernehmen, Abweichung klären, bewusst so la
   const models = (await (
     await page.request.get("/api/racks/modelle")
   ).json()) as { models: Named[] };
-  await post(page, "/api/racks/geraete", {
+  await postDevice(page, {
     name,
     model_id: models.models.find((entry) => entry.name.startsWith("Switch"))!
       .id,

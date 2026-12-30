@@ -4258,6 +4258,7 @@ export const AREAS: readonly Area[] = [
                   "Sobald es einen Bereich gibt, ist er Pflicht, auch wenn du ältere Einträge bearbeitest. DNS-Zonen und öffentliche IPs haben keinen.",
                   "Bist du in genau einem Bereich Mitglied, ist er schon gewählt, auch beim Import. Bei mehreren stehen deine oben. Bei einem neuen Gerät ist der Bereich seines Racks vorgeschlagen.",
                   "Die zuständige Abteilung folgt dem Bereich, bis du sie selbst wählst. Änderst du sie am Bereich, bleibt sie bei vorhandenen Einträgen, wie sie ist.",
+                  "Bei Rack-Geräten ist die zuständige Abteilung Pflicht, sobald in den Stammdaten welche stehen. Trag sie am Bereich ein, dann ist sie bei jedem neuen Gerät schon gewählt.",
                   "Aus einem Bereich herausnehmen kannst du nichts, nur in einen anderen verschieben. Löschen lässt er sich erst, wenn nichts mehr dazugehört.",
                 ],
               },
@@ -4927,7 +4928,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Seriennummer, Rolle und Bereich stehen unter „Weitere Angaben“. Dort legst du das Gerät auf Wunsch auch in der Hardware-Liste an. Was nicht mehr ins Rack passt, ist gesperrt und gekennzeichnet.",
+                text: "Seriennummer, Rolle, Bereich und zuständige Abteilung stehen unter „Weitere Angaben“. Die Abteilung ist Pflicht: Steht am Bereich eine, ist sie schon gewählt, sonst ist „Weitere Angaben“ gleich offen. Dort legst du das Gerät auf Wunsch auch in der Hardware-Liste an. Was nicht mehr ins Rack passt, ist gesperrt und gekennzeichnet.",
               },
               { kind: "heading", text: "Über die Liste der Rack-Geräte" },
               {
@@ -5029,6 +5030,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Tipp auf einen Anschluss: Daneben steht, was dort steckt, am Handy unten. Dort kannst du ihn verbinden, trennen, seinen ganzen Weg ansehen oder ihn beschriften, z. B. mit „Uplink“.",
                   "„Anschlüsse ändern“ fügt welche hinzu oder nimmt sie weg, auch mit eigener Art.",
+                  "Dort änderst du auch die Reihenfolge: Zieh eine Zeile am Griff oder nimm die Pfeile. Vorn und hinten zählen für sich. Kabel, Beschriftungen und VLANs bleiben an ihren Anschlüssen.",
                   "Falsches Modell? Wähl unter „Bearbeiten“ das richtige. Art, Höhe, Tiefe und Anschlüsse kommen mit, und du siehst vorher, welche Kabel getrennt würden. „Nur den Namen“ lässt alles andere, wie es ist.",
                   "PoE ist Strom über das Netzwerkkabel. Unter „Anschlüsse ändern“ wählst du je Gruppe „liefert“ oder „braucht“, bei „Nur Nummern“ auch für einzelne, z. B. „1-24, 40“. Ein gefüllter Blitz heißt „liefert“, ein leerer „braucht“.",
                   "Der Standard ist freiwillig: PoE (af) gibt bis 15 Watt, PoE+ (at) bis 30 und PoE++ (bt) bis 90.",
@@ -5381,6 +5383,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Jede Gruppe von Anschlüssen hat Art, Anzahl, Bezeichnung und Seite. Mit der Bezeichnung „SFP“ heißen sie „SFP 1“, „SFP 2“ und so weiter.",
+                  "In der Reihenfolge der Gruppen stehen die Anschlüsse später am Gerät. Du änderst sie mit dem Griff oder den Pfeilen.",
                   "Anschlüsse für Stack-Kabel bekommen die Art „Stacking“. Kabel verbinden sie nur untereinander.",
                   "Für PoE legst du je Gruppe fest, welche Anschlüsse Strom liefern oder brauchen.",
                   "Bei Strom wählst du die Steckerform an der Zeichnung: „Strom rein“ hat Stifte (Kaltgeräte-Eingang C14 und C20), „Strom raus“ hat Schlitze oder Löcher (C13, C19, Schuko). Für andere wählst du die Richtung selbst.",

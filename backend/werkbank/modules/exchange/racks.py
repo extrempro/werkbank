@@ -763,7 +763,7 @@ class Devices(RackTable):
                 "half_depth": values["Halbe Tiefe"] == "ja",
             }
         )
-        return devices.update_device(ctx.request, device_id, body, ctx.user, ctx.db)
+        return devices.change_device(ctx.request, device_id, body, ctx.user, ctx.db)
 
     def _info(self, ctx: Context, device_id: int, values: Values) -> None:
         body = devices.InfoIn(

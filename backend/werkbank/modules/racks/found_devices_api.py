@@ -18,7 +18,7 @@ from werkbank.core.deps import DbDep
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.inventory.models import InventoryHardware
-from werkbank.modules.network.responsible import DepartmentIn, check_department
+from werkbank.modules.network.responsible import DepartmentIn, require_department
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.racks.catalog import ModelIn, new_model
 from werkbank.modules.racks.common import (
@@ -354,7 +354,7 @@ def create_found(request: Request, body: CreateIn, user: Finder, db: DbDep) -> C
     ip = request_ip(request)
     lock_racks(db)
     check_area(db, rack_access(db, user), body.area_id)
-    check_department(db, body.department_id)
+    require_department(db, body.department_id)
     rows = found_devices(db)
     wanted = _wanted(db, body, rows)
     # Aus allen dieses Typs wie in der Liste: Sonst entstünde ein anderes Modell als gezeigt

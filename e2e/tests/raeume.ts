@@ -1,6 +1,6 @@
 /** Etagen mit Räumen und Racks über die Schnittstelle, für Tests, die sie nur brauchen. */
 
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { BASE_URL } from "./helpers";
 
 export const headers = { Origin: new URL(BASE_URL).origin };
@@ -18,6 +18,65 @@ interface City extends Named {
 export async function post(page: Page, path: string, data: unknown) {
   const response = await page.request.post(path, { headers, data });
   expect(response.ok(), `${path}: ${response.status()}`).toBe(true);
+}
+
+/**
+ * Rack-Gerät anlegen, mit einer zuständigen Abteilung, sobald es eine gibt. Andere Tests legen
+ * nebenher Abteilungen an: Kommt die erste genau dazwischen, gilt der zweite Versuch.
+ */
+export async function postDevice(
+  page: Page,
+  data: Record<string, unknown>,
+): Promise<{ id: number }> {
+  const known = async () =>
+    (
+      (await (await page.request.get("/api/racks")).json()) as {
+        departments: Named[];
+      }
+    ).departments;
+  const send = async () => {
+    let departments = await known();
+    if (!departments.length) {
+      // Ohne Recht im IT-Bestand bleibt es dabei, dann ist sie auch nicht nötig
+      await page.request.post("/api/inventory/departments", {
+        headers,
+        data: { name: "Abteilung für Geräte" },
+      });
+      departments = await known();
+    }
+    return page.request.post("/api/racks/geraete", {
+      headers,
+      data: { department_id: departments[0]?.id ?? null, ...data },
+    });
+  };
+  let response = await send();
+  if (response.status() === 422) {
+    response = await send();
+  }
+  expect(response.ok(), `Gerät: ${await response.text()}`).toBe(true);
+  return (await response.json()) as { id: number };
+}
+
+/** Abteilung mit diesem Namen in den Stammdaten; beim Wiederholen gibt es sie schon (409). */
+export async function addDepartment(page: Page, name: string) {
+  const response = await page.request.post("/api/inventory/departments", {
+    headers,
+    data: { name },
+  });
+  expect([201, 409]).toContain(response.status());
+}
+
+/** Zuständige Abteilung wählen: wenige als Karten, viele (auch aus anderen Tests) mit Suche. */
+export async function chooseDepartment(dialog: Locator, name: string) {
+  const card = dialog.getByRole("radio", { name, exact: true });
+  const search = dialog.getByPlaceholder("Name der Abteilung …");
+  await expect(card.or(search).first()).toBeVisible();
+  if (await card.count()) {
+    await card.check();
+  } else {
+    await search.fill(name);
+    await dialog.getByRole("option", { name, exact: true }).click();
+  }
 }
 
 /** Reste eines früheren Laufs entfernen: feste Leitungen, Geräte, Racks (je Profil eigene Namen). */

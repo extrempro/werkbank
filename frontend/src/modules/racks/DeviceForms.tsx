@@ -50,8 +50,8 @@ import {
   NoteField,
   OwnerFields,
   ownerInput,
-  ownerOf,
-  ownerProblems,
+  deviceOwnerOf,
+  deviceOwnerProblems,
   TextField,
 } from "./parts";
 import { portInput, portProblems, PortRows, portRows } from "./PortRows";
@@ -190,7 +190,7 @@ export function DeviceForm({
       : null,
   );
   const [serial, setSerial] = useState(detail.serial);
-  const [owner, setOwner] = useState(() => ownerOf(device, racks));
+  const [owner, setOwner] = useState(() => deviceOwnerOf(device, racks));
   const state = useSave(onSaved);
   const dirty = useDirty([
     name,
@@ -234,7 +234,7 @@ export function DeviceForm({
     found.push(
       ...modelChangeProblems(model, preview),
       ...roleProblems(role, catalog.roles),
-      ...ownerProblems(owner, racks),
+      ...deviceOwnerProblems(owner, racks),
     );
     state.save(found, () =>
       updateDevice(device.id, {
@@ -339,7 +339,13 @@ export function DeviceForm({
           onChange={setSerial}
         />
       )}
-      <OwnerFields owner={owner} rights={racks} problems={state.problems} onChange={setOwner} />
+      <OwnerFields
+        device
+        owner={owner}
+        rights={racks}
+        problems={state.problems}
+        onChange={setOwner}
+      />
     </EditDialog>
   );
 }

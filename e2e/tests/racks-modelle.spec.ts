@@ -6,7 +6,7 @@ import {
   expectSelectionBarBelowList,
   loginAs,
 } from "./helpers";
-import { cleanUp, headers, type Named } from "./raeume";
+import { cleanUp, headers, type Named, postDevice } from "./raeume";
 import { test } from "./shared";
 
 // Legt Geräte ohne Bereich an: Das geht nur, solange es keinen gibt
@@ -38,20 +38,16 @@ test("Rack-Modelle: gleiche vergleichen, zusammenlegen, wieder trennen", async (
     await page.request.delete(`/api/racks/modelle/${model.id}`, { headers });
   }
   const add = async (name: string, model: string, kind: string) => {
-    const response = await page.request.post("/api/racks/geraete", {
-      headers,
-      data: {
-        name: `${name}-${tag}`,
-        new_model: {
-          name: model,
-          kind: "patchfeld",
-          units: 1,
-          ports: [{ kind, count: 6, rows: 1, prefix: "", side: "vorn" }],
-        },
-        place: null,
+    await postDevice(page, {
+      name: `${name}-${tag}`,
+      new_model: {
+        name: model,
+        kind: "patchfeld",
+        units: 1,
+        ports: [{ kind, count: 6, rows: 1, prefix: "", side: "vorn" }],
       },
+      place: null,
     });
-    expect(response.ok(), await response.text()).toBe(true);
   };
   await add("pf-1", first, "kupfer");
   await add("pf-2", second, "kupfer");
