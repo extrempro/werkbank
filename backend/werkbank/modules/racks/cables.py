@@ -51,7 +51,8 @@ from werkbank.modules.racks.poe import GIVES, NEEDS, mismatch, poe_text, stronge
 from werkbank.modules.racks.ports import PortGroupOut, RunRef, kind_text, port_name
 
 router = APIRouter(prefix="/api/racks")
-router.include_router(cable_numbers.router)
+router.add_api_route("/kabelnummern", cable_numbers.numbers, methods=["GET"])
+router.add_api_route("/kabelnummern", cable_numbers.save_numbers, methods=["PUT"])
 PATCH = "patchfeld"
 # So viele Stationen zeigt der Weg in jede Richtung; mehr hat kein echtes Kabel
 MAX_STOPS = 40

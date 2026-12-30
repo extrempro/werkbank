@@ -10,7 +10,7 @@ import re
 from dataclasses import asdict, dataclass, replace
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import Depends, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -22,8 +22,6 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.modules.racks.common import Reader, audit, conflict, invalid, lock_racks, request_ip
 from werkbank.modules.racks.models import PORT_KINDS, RackCable
 
-# Hängt an `cables.router`
-router = APIRouter(prefix="/kabelnummern")
 Admin = Annotated[CurrentUser, Depends(require_roles(Role.RACKS_ADMIN))]
 Kind = Literal["kupfer", "lwl", "strom"]
 
@@ -187,12 +185,11 @@ def _out(db: Session, user: CurrentUser) -> NumbersOut:
     return NumbersOut(ranges=rows, can_edit=user.has_any_role(Role.RACKS_ADMIN))
 
 
-@router.get("")
+# Beide Routen meldet `cables.py` am Router der Kabel an
 def numbers(user: Reader, db: DbDep) -> NumbersOut:
     return _out(db, user)
 
 
-@router.put("")
 def save_numbers(request: Request, body: NumbersIn, user: Admin, db: DbDep) -> NumbersOut:
     if len({row.kind for row in body.ranges}) < len(body.ranges):
         raise invalid("Jede Art geht nur einmal.")
