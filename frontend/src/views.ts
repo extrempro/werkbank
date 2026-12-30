@@ -8,18 +8,19 @@
  * hängen am Bildschirm, und gemerkte Filter ließen später unbemerkt Einträge fehlen.
  */
 
-import { getJson, putJson } from "./api";
+import { ApiError, getJson, putJson } from "./api";
 
 const BASE = "/api/ansichten";
 /** Wem die Ansichten in diesem Browser gehören und welche der Server noch nicht hat */
 const NOTE_KEY = "werkbank-ansichten";
 /** Länger wartet die Oberfläche beim Start nicht auf den Stand des Kontos */
 const WAIT_MS = 1500;
-/** Grenze des Servers (core/views.py) */
-const VALUE_MAX = 200;
+/** Was der Server annimmt (core/views.py); alle Ansichten der Oberfläche passen hinein */
+const KEY_FORM = /^(?=.{1,80}$)werkbank-[a-z0-9]+(-[a-z0-9]+)*$/;
+const VALUE_FORM = /^[\x20-\x7e]{1,200}$/;
 
 /** Sortierung und Gruppierung heißen immer „…-ansicht“, der Schalter für Stacks hängt daran */
-const LIST_KEY = /^werkbank-[a-z0-9-]+-ansicht(-stacks)?$/;
+const LIST_KEY = /-ansicht(-stacks)?$/;
 const SWITCH_KEYS: readonly string[] = [
   "werkbank-rack-darstellung",
   "werkbank-rack-namen",
@@ -29,26 +30,44 @@ const SWITCH_KEYS: readonly string[] = [
   "werkbank-grundriss-access-points",
 ];
 
-export const isViewKey = (key: string) => LIST_KEY.test(key) || SWITCH_KEYS.includes(key);
+export const isViewKey = (key: string) =>
+  KEY_FORM.test(key) && (LIST_KEY.test(key) || SWITCH_KEYS.includes(key));
 
 interface Note {
   konto: string;
   offen: string[];
+  /** Noch nie mit dem Konto abgeglichen: Die bisherige Wahl aus dem Browser kommt noch dazu */
+  neu: boolean;
 }
+
+/** Konto dieses Tabs; in einem anderen Tab kann sich inzwischen jemand anders angemeldet haben */
+let account: string | null = null;
+/** Seit Beginn des Ladens gewählt: Eine späte Antwort des Servers darf das nicht überschreiben */
+let chosen = new Set<string>();
 
 function readNote(): Note | null {
   try {
     const value: unknown = JSON.parse(readView(NOTE_KEY) ?? "null");
     if (value && typeof value === "object") {
-      const { konto, offen } = value as { konto?: unknown; offen?: unknown };
+      const { konto, offen, neu } = value as Record<string, unknown>;
       if (typeof konto === "string" && Array.isArray(offen)) {
-        return { konto, offen: offen.filter((key) => typeof key === "string" && isViewKey(key)) };
+        return {
+          konto,
+          offen: offen.filter((key) => typeof key === "string" && isViewKey(key)),
+          neu: neu === true,
+        };
       }
     }
   } catch {
     // unlesbar: wie beim ersten Mal
   }
   return null;
+}
+
+/** Vermerk, solange er zum Konto dieses Tabs gehört */
+function ownNote(): Note | null {
+  const note = readNote();
+  return note?.konto === account ? note : null;
 }
 
 /** Gemerkte Ansicht; null: nichts gemerkt oder Speicher gesperrt. */
@@ -60,29 +79,32 @@ export function readView(key: string): string | null {
   }
 }
 
-function write(key: string, value: string): void {
+function write(key: string, value: string): boolean {
   try {
     window.localStorage.setItem(key, value);
+    return true;
   } catch {
-    // Speicher gesperrt: gilt nur bis zum Verlassen der Seite
+    // Speicher gesperrt oder voll: gilt nur bis zum Verlassen der Seite
+    return false;
   }
 }
 
 const writeNote = (note: Note) => write(NOTE_KEY, JSON.stringify(note));
 
-function localKeys(): string[] {
-  try {
-    return Object.keys(window.localStorage).filter(isViewKey);
-  } catch {
-    return [];
-  }
-}
-
 /** Merkt eine Ansicht im Browser und am Konto. */
 export function saveView(key: string, value: string): void {
-  write(key, value);
+  if (!account || !isViewKey(key)) {
+    write(key, value);
+    return;
+  }
   const note = readNote();
-  if (note && isViewKey(key)) {
+  if (note && note.konto !== account) {
+    // Der Browser gehört inzwischen einem anderen Konto: gilt nur bis zum Verlassen der Seite
+    return;
+  }
+  write(key, value);
+  chosen.add(key);
+  if (note) {
     writeNote({ ...note, offen: [...new Set([...note.offen, key])] });
     void send();
   }
@@ -97,25 +119,30 @@ async function send(): Promise<void> {
   }
   sending = true;
   try {
-    for (let note = readNote(); note && note.offen.length > 0; note = readNote()) {
+    for (let note = ownNote(); note && note.offen.length > 0; note = ownNote()) {
+      const sent = note.offen;
       const values: Record<string, string> = {};
-      for (const key of note.offen) {
+      for (const key of sent) {
         const value = readView(key);
-        if (value && value.length <= VALUE_MAX) {
+        if (value && VALUE_FORM.test(value)) {
           values[key] = value;
         }
       }
       if (Object.keys(values).length > 0) {
-        await putJson(BASE, { werte: values }, { quiet: true });
+        await putJson(BASE, { werte: values }, { quiet: true }).catch((error: unknown) => {
+          // Abgelehntes nicht ewig wiederholen, sonst käme auch nichts anderes mehr ans Konto
+          if (!(error instanceof ApiError && error.status === 422)) {
+            throw error;
+          }
+        });
       }
-      const now = readNote();
-      if (now?.konto !== note.konto) {
+      const now = ownNote();
+      // Inzwischen noch einmal geändert: noch einmal senden
+      const again = sent.filter((key) => key in values && readView(key) !== values[key]);
+      const rest = now?.offen.filter((key) => !sent.includes(key)) ?? [];
+      if (!now || !writeNote({ ...now, offen: [...rest, ...again] })) {
         return;
       }
-      const sent = note.offen;
-      // Inzwischen noch einmal geändert: bleibt vorgemerkt
-      const changed = (key: string) => key in values && readView(key) !== values[key];
-      writeNote({ ...now, offen: now.offen.filter((key) => !sent.includes(key) || changed(key)) });
     }
   } catch {
     // Bleibt vorgemerkt bis zum nächsten Speichern oder Laden
@@ -124,37 +151,49 @@ async function send(): Promise<void> {
   }
 }
 
-async function load(account: string): Promise<void> {
-  let note = readNote();
-  if (note && note.konto !== account) {
-    // Anderes Konto im selben Browser: dessen Ansichten weder zeigen noch übernehmen
-    localKeys().forEach((key) => window.localStorage.removeItem(key));
-    note = { konto: account, offen: [] };
-    writeNote(note);
+async function load(konto: string): Promise<void> {
+  const before = readNote();
+  if (before?.konto !== konto) {
+    if (before) {
+      // Anderes Konto im selben Browser: dessen Ansichten weder zeigen noch übernehmen
+      Object.keys(window.localStorage)
+        .filter(isViewKey)
+        .forEach((key) => window.localStorage.removeItem(key));
+    }
+    writeNote({ konto, offen: [], neu: !before });
   }
-  const body = await getJson<{ werte?: unknown } | null>(BASE);
-  const values = body?.werte;
-  if (!values || typeof values !== "object") {
+  const values = (await getJson<{ werte?: unknown } | null>(BASE))?.werte;
+  const note = ownNote();
+  if (!note || account !== konto || !values || typeof values !== "object") {
     return;
   }
   const known = Object.entries(values).filter(
     (entry): entry is [string, string] => isViewKey(entry[0]) && typeof entry[1] === "string",
   );
+  for (const [key, value] of known) {
+    if (!note.offen.includes(key) && !chosen.has(key)) {
+      write(key, value);
+    }
+  }
   // Beim ersten Mal kommt ans Konto, was nur dieser Browser weiß; sonst gilt der Stand des Kontos
-  const pending =
-    readNote()?.offen ?? localKeys().filter((key) => !known.some(([other]) => other === key));
-  known.filter(([key]) => !pending.includes(key)).forEach(([key, value]) => write(key, value));
-  writeNote({ konto: account, offen: pending });
+  const only = note.neu
+    ? Object.keys(window.localStorage).filter(
+        (key) => isViewKey(key) && !known.some(([other]) => other === key),
+      )
+    : [];
+  writeNote({ konto, offen: [...new Set([...note.offen, ...only])], neu: false });
   void send();
 }
 
 /** Holt die Ansichten des Kontos; ohne Antwort geht es nach kurzer Zeit mit denen im Browser weiter. */
-export function loadViews(account: string | undefined): Promise<void> {
-  if (!account) {
+export function loadViews(konto: string | undefined): Promise<void> {
+  account = konto ?? null;
+  chosen = new Set();
+  if (!konto) {
     return Promise.resolve();
   }
   return Promise.race([
-    load(account).catch(() => undefined),
+    load(konto).catch(() => undefined),
     new Promise<void>((resolve) => window.setTimeout(resolve, WAIT_MS)),
   ]);
 }

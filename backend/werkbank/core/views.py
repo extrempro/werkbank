@@ -32,7 +32,8 @@ def _known_form(key: str) -> str:
 
 
 Key = Annotated[str, StringConstraints(max_length=80), AfterValidator(_known_form)]
-Value = Annotated[str, StringConstraints(min_length=1, max_length=200)]
+# Kurze Kennungen und JSON der Oberfläche: nur druckbare ASCII-Zeichen
+Value = Annotated[str, StringConstraints(max_length=200, pattern=r"^[ -~]+$")]
 
 
 class ViewsOut(BaseModel):

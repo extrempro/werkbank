@@ -9,6 +9,9 @@ type Values = Record<string, string>;
 let account: Values;
 let sent: Values[];
 let online: boolean;
+/** Hält die Antwort auf das Laden fest, bis der Test sie freigibt */
+let hold: Promise<void> | null;
+let status: number;
 
 const note = () => JSON.parse(readView(NOTE) ?? "null") as { konto: string; offen: string[] };
 
@@ -16,6 +19,8 @@ beforeEach(() => {
   account = {};
   sent = [];
   online = true;
+  hold = null;
+  status = 200;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (_url: string, init?: RequestInit) => {
@@ -25,14 +30,22 @@ beforeEach(() => {
       if (init?.method === "PUT") {
         const { werte } = JSON.parse(String(init.body)) as { werte: Values };
         sent.push(werte);
+        if (status !== 200) {
+          return new Response("{}", { status });
+        }
         account = { ...account, ...werte };
       }
-      return new Response(JSON.stringify({ werte: account }));
+      const answer = JSON.stringify({ werte: account });
+      if (!init?.method) {
+        await hold;
+      }
+      return new Response(answer);
     }),
   );
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await loadViews(undefined);
   vi.unstubAllGlobals();
   vi.useRealTimers();
   window.localStorage.clear();
@@ -63,7 +76,7 @@ describe("Ansichten am Konto", () => {
     await loadViews("a");
     expect(readView(SORT)).toBe("konto");
     await vi.waitFor(() => expect(sent).toEqual([{ [LOOK]: "schema" }]));
-    await vi.waitFor(() => expect(note()).toEqual({ konto: "a", offen: [] }));
+    await vi.waitFor(() => expect(note()).toEqual({ konto: "a", offen: [], neu: false }));
     expect(account).toEqual({ [SORT]: "konto", [LOOK]: "schema" });
   });
 
@@ -109,7 +122,70 @@ describe("Ansichten am Konto", () => {
     expect(readView(LOOK)).toBeNull();
     expect(readView("werkbank-rack-groesse")).toBe("gross");
     expect(sent).toEqual([]);
-    expect(note()).toEqual({ konto: "b", offen: [] });
+    expect(note()).toEqual({ konto: "b", offen: [], neu: false });
+  });
+
+  it("überschreibt eine neue Wahl nicht mit einer späten Antwort", async () => {
+    // Beim allerersten Laden und später
+    for (let round = 0; round < 2; round++) {
+      account = { [LOOK]: "fotos" };
+      let release = () => {};
+      hold = new Promise((resolve) => (release = resolve));
+      const loading = loadViews("a");
+      saveView(LOOK, "schema");
+      await vi.waitFor(() => expect(account[LOOK]).toBe("schema"));
+      release();
+      await loading;
+      expect(readView(LOOK)).toBe("schema");
+      await vi.waitFor(() => expect(note().offen).toEqual([]));
+    }
+  });
+
+  it("holt die Übernahme nach, wenn das erste Laden scheitert", async () => {
+    window.localStorage.setItem(SORT, "browser");
+    account = { [LOOK]: "fotos" };
+    online = false;
+    await loadViews("a");
+    saveView(LOOK, "schema");
+    online = true;
+    await loadViews("a");
+    await vi.waitFor(() => expect(account).toEqual({ [SORT]: "browser", [LOOK]: "schema" }));
+  });
+
+  it("speichert aus einem alten Tab nichts am Konto der nächsten Person", async () => {
+    await loadViews("a");
+    // Anderer Tab: Dort hat sich „b“ angemeldet
+    window.localStorage.setItem(NOTE, JSON.stringify({ konto: "b", offen: [] }));
+    saveView(LOOK, "schema");
+    expect(readView(LOOK)).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  it("bleibt nicht an einem abgelehnten Wert hängen", async () => {
+    window.localStorage.setItem(SORT, "a\u0000b");
+    await loadViews("a");
+    await vi.waitFor(() => expect(note().offen).toEqual([]));
+    expect(sent).toEqual([]);
+    status = 422;
+    saveView(LOOK, "schema");
+    await vi.waitFor(() => expect(note().offen).toEqual([]));
+    status = 200;
+    saveView(LOOK, "fotos");
+    await vi.waitFor(() => expect(account).toEqual({ [LOOK]: "fotos" }));
+  });
+
+  it("sendet nicht endlos, wenn der Browser nichts mehr speichert", async () => {
+    await loadViews("a");
+    window.localStorage.setItem(NOTE, JSON.stringify({ konto: "a", offen: [LOOK] }));
+    window.localStorage.setItem(LOOK, "schema");
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("voll", "QuotaExceededError");
+    });
+    saveView(LOOK, "fotos");
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    await new Promise((resolve) => window.setTimeout(resolve, 20));
+    full.mockRestore();
+    expect(sent).toHaveLength(1);
   });
 
   it("schreibt nichts Fremdes aus der Antwort in den Browser", async () => {
