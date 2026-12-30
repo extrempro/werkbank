@@ -174,6 +174,32 @@ describe("Räume einzeichnen", () => {
     expect(last()).toMatchObject({ method: "POST", body: { kind: "verteiler" } });
   });
 
+  it("färbt Räume schon beim Einzeichnen nach ihrer Art", async () => {
+    floor = { ...floor, rooms: [room(1, "0.11"), room(2, "0.12", { x: 60, kind: "verteiler" })] };
+    render(<Editor />);
+    const outline = (number: string) =>
+      within(canvas() as HTMLElement)
+        .getByText(number)
+        .closest("g");
+    expect(outline("0.11")).not.toHaveClass("plan-outline-tech");
+    expect(outline("0.12")).toHaveClass("plan-outline-tech");
+
+    press("Rechteck");
+    tap(400, 400);
+    tap(500, 500);
+    const drawn = () => canvas().querySelector(".plan-outline-on");
+    expect(drawn()).not.toHaveClass("plan-outline-tech");
+    fireEvent.click(screen.getByRole("button", { name: "Serverraum" }));
+    expect(drawn()).toHaveClass("plan-outline-tech");
+    expect(drawn()?.querySelector(".plan-hatched")).toBeInTheDocument();
+
+    // Der nächste Raum beginnt wieder ohne Art
+    press("Verwerfen");
+    tap(400, 400);
+    tap(500, 500);
+    expect(drawn()).not.toHaveClass("plan-outline-tech");
+  });
+
   it("rastet nicht ein, wenn es ausgeschaltet ist", async () => {
     render(<Editor />);
     fireEvent.click(screen.getByRole("checkbox", { name: "Einrasten" }));

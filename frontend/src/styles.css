@@ -10420,12 +10420,20 @@ td > .budget-row-actions {
   fill: #fff;
 }
 
+/* Füllung nach Art des Raums wie in der Ansicht, auch beim Zeichnen und Auswählen */
 .plan-outline polygon {
   fill: var(--farbe-primaer);
-  fill-opacity: 0.08;
+  fill-opacity: 0.12;
   stroke: var(--farbe-primaer);
   stroke-width: 1.5px;
   stroke-linejoin: round;
+}
+
+.plan-outline-tech polygon {
+  fill: var(--farbe-technik);
+  fill-opacity: 0.14;
+  stroke: var(--farbe-technik);
+  stroke-width: 2px;
 }
 
 /* Farben fest: Der Grundriss ist in hell und dunkel weiß */
@@ -10440,17 +10448,19 @@ td > .budget-row-actions {
   pointer-events: none;
 }
 
-.plan-outline-on polygon,
-.plan-new {
-  fill: #f2a33a;
-  fill-opacity: 0.28;
+/* Bearbeiteter Raum: Nur der Rand ist orange, die Füllung zeigt weiter die Art */
+.plan-outline-on polygon {
   stroke: #b54708;
-  stroke-width: 2.5px;
-  stroke-linejoin: round;
+  stroke-width: 3px;
 }
 
-.plan-new-open {
+.plan-outline-open polygon {
   stroke-dasharray: 7 5;
+}
+
+.plan-outline polygon.plan-hatched {
+  fill-opacity: 1;
+  stroke: none;
 }
 
 .plan-grip {

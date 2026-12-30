@@ -10,6 +10,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Netzplan, Internet:** Eine Linie ins Internet hat nur noch, wessen Standardroute über eine WAN-Schnittstelle führt, je Leitung eine (`exits.py`, aus Konfiguration und Routingtabelle der FortiGate, nichts gespeichert). Ohne eigenen Ausgang keine Linie; reicht es nicht für eine Aussage oder fehlt das Leserecht auf die FortiGates, bleibt „Internet (angenommen)“, jetzt gepunktet. Karte, Liste und Excel nennen die Leitungen, 3D zeigt eine Linie je Firewall.
 
+## [0.438.1] – 2026-12-30
+
+### Behoben
+
+- **Standorte, „Räume bearbeiten“:** Räume haben beim Einzeichnen dieselben Farben wie in der Ansicht, Technikräume grün schraffiert, Büros und übrige blau. Ein neuer Raum wechselt die Farbe mit der gewählten Art. Der bearbeitete Raum ist nur noch am orangen Rand zu erkennen, nicht mehr an der Füllung (`PlanEditor.tsx`).
+
 ## [0.438.0] – 2026-12-30
 
 ### Neu
