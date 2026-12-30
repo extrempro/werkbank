@@ -1,4 +1,4 @@
-"""Migration 0207: Wege von VPN-Tunneln, herunter und wieder hoch."""
+"""Migration 0206: Wege von VPN-Tunneln, herunter und wieder hoch."""
 
 import os
 
@@ -20,7 +20,7 @@ def test_down_and_up(migrated_db: None) -> None:
     try:
         command.downgrade(cfg, "0205")
         assert not NEW & set(inspect(engine).get_table_names())
-        command.upgrade(cfg, "0207")
+        command.upgrade(cfg, "0206")
         assert set(inspect(engine).get_table_names()) >= NEW
     finally:
         command.upgrade(cfg, "head")

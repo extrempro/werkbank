@@ -1,13 +1,13 @@
 """Netzplan: worüber ein VPN-Tunnel läuft, von Hand festgelegt
 
-Revision ID: 0207
+Revision ID: 0206
 Revises: 0205
 """
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0207"
+revision = "0206"
 down_revision = "0205"
 branch_labels = None
 depends_on = None
