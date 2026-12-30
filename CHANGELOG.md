@@ -16,6 +16,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Topologie, Netzplan:** Abschnitte sind nur noch so breit und hoch, wie ihre eigenen Räume brauchen. Im Feld um einen Raum mit Core-Switch stehen die Verteiler nebeneinander, wo Platz ist.
 - **Topologie, VPN-Tunnel:** Wählt sich dieselbe Gegenstelle an zwei Schnittstellen ein, werden beide Tunnel erkannt.
 
+## [0.431.0] – 2026-12-30
+
+### Geändert
+
+- **Topologie in 3D, Namen:** Gebäude und Abschnitte ohne Kasten, unter der Platte bzw. über dem Dach; Zahl der Abschnitte und Geräte am Zeiger. Namen der Räume nur noch bei gewähltem Abschnitt, Gebäude ohne Abschnitte oder gewählter Etage, am gewählten Raum, am Weg eines Geräts und beim Ausfall (`scene/NetScene.ts`). Räume mit Punkten zu klären haben einen orangefarbenen Rand.
+
 ## [0.430.0] – 2026-12-30
 
 ### Geändert

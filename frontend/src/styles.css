@@ -32042,6 +32042,8 @@ tr[data-art="uebergeordnet"] > th {
   --netz-aus: #b42318;
   --netz-aus-flaeche: #fde4e2;
   --netz-rahmen: #e2e9f5;
+  --netz-grund: #eaeff7;
+  --netz-wahl-text: #1d4ed8;
 
   --kabel-hoehe: max(460px, calc(100vh - 340px));
 
@@ -32059,6 +32061,8 @@ tr[data-art="uebergeordnet"] > th {
   --netz-aus: #ff8f86;
   --netz-aus-flaeche: #4d1d1d;
   --netz-rahmen: #1a2437;
+  --netz-grund: #0c121e;
+  --netz-wahl-text: #6ea3ff;
 }
 
 .topo-field {
@@ -32705,52 +32709,54 @@ tr[data-art="uebergeordnet"] > th {
   white-space: nowrap;
 }
 
-/* Gebäude gefüllt an der Grundplatte, Abschnitte umrandet über dem Dach */
+/* Ohne Kasten, damit nichts verdeckt ist: Gebäude unter der Platte, Abschnitte über dem Dach */
+.topo-sign:is([data-art="gebaeude"], [data-art="ort"], [data-art="etage"]) {
+  display: block;
+  padding: 0 var(--abstand-1);
+  text-shadow:
+    0 0 3px var(--netz-grund),
+    0 0 3px var(--netz-grund),
+    0 0 5px var(--netz-grund),
+    0 0 5px var(--netz-grund);
+}
+
 .topo-sign[data-art="gebaeude"] {
-  align-items: baseline;
-  padding: var(--abstand-1) var(--abstand-3);
-  border-radius: 6px;
-  background: var(--farbe-text);
-  color: var(--farbe-flaeche);
-  font-size: 1rem;
+  font-size: 0.875rem;
   font-weight: 700;
 }
 
 .topo-sign[data-art="ort"] {
-  padding: var(--abstand-1) var(--abstand-3);
-  border: 2px solid var(--farbe-text);
-  border-radius: 6px;
-  background: var(--farbe-flaeche);
-  font-size: 0.9375rem;
-  font-weight: 700;
+  color: var(--farbe-text-mittel);
 }
 
 .topo-sign:is([data-art="gebaeude"], [data-art="ort"]):is([data-ton="wahl"], [data-zeiger]) {
-  border-color: var(--netz-eins);
-  box-shadow: 0 0 0 3px var(--netz-eins);
+  box-shadow: none;
+  color: var(--netz-wahl-text);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
 }
 
 /* Nach der Breite der Ansicht: neben dem Menü ist sie auch am Tablet schmal */
 @container (max-width: 820px) {
-  .topo-sign[data-art="gebaeude"] {
-    padding: var(--abstand-1) var(--abstand-2);
-    font-size: 0.8125rem;
-  }
-
-  .topo-sign[data-art="gebaeude"] span {
-    display: none;
-  }
-
-  .topo-sign[data-art="ort"] {
-    padding: 0 var(--abstand-2);
-    border-width: 1px;
+  .topo-sign:is([data-art="gebaeude"], [data-art="ort"]) {
+    max-width: 130px;
+    overflow: hidden;
     font-size: 0.75rem;
+    text-overflow: ellipsis;
   }
 }
 
 .topo-sign[data-art="etage"] {
   color: var(--farbe-text-mittel);
-  font-size: 0.875rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.topo-sign[data-art="raum"] {
+  padding: 0 var(--abstand-1);
+  font-size: 0.75rem;
+  font-weight: 500;
 }
 
 .topo-sign:is([data-art="raum"], [data-art="internet"]) {
@@ -32783,17 +32789,10 @@ tr[data-art="uebergeordnet"] > th {
   background: var(--netz-aus-flaeche);
 }
 
-.topo-sign[data-ton="blass"] {
-  opacity: 0.35;
-}
-
-.topo-sign:is([data-art="gebaeude"], [data-art="ort"])[data-ton="blass"] {
-  opacity: 0.6;
-}
-
-.topo-sign[data-art="gebaeude"] span {
-  color: inherit;
-  font-size: 0.8125rem;
+/* Bleibt lesbar (Kontrast), denn ein Klick wechselt dorthin */
+.topo-sign[data-ton="blass"]:not([data-zeiger]) {
+  font-weight: 500;
+  opacity: 0.8;
 }
 
 .cable-lost {
