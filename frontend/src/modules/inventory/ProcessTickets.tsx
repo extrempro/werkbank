@@ -322,13 +322,15 @@ export function ProcessTickets({
  * Vorbelegung beim Anlegen aus einem Ticket (Adresse `?ticket=…&melder=…`): das Ticket und
  * die Person aus Entra, deren Anmeldename der Mailadresse des Melders entspricht.
  */
-export function useTicketPrefill(): {
+export function useTicketPrefill(from?: number): {
   ticket: TicketItem | null;
   setTicket: (next: TicketItem | null) => void;
   mail: string;
   person: Person | null;
 } {
-  const [address] = useState(() => ticketFromAddress());
+  const [address] = useState(() =>
+    from === undefined ? ticketFromAddress() : { ticket: from, mail: "" },
+  );
   const [ticket, setTicket] = useState<TicketItem | null>(null);
   const [person, setPerson] = useState<Person | null>(null);
 

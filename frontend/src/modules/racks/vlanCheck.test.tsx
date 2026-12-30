@@ -202,20 +202,90 @@ describe("VLAN-Abgleich", () => {
     ).toBeTruthy();
   });
 
-  it("übernimmt ein Angebot erst nach Rückfrage", async () => {
+  const offer = {
+    kind: "zabbix",
+    name: "stack-a",
+    reading_id: 5,
+    linked: true,
+    read_at: "2026-12-28T08:00:00Z",
+    state: "aktuell",
+    stack: "Stack A",
+    site: { id: 3, name: "Gebäude A" },
+    devices: [
+      { id: 8, name: "switch-02", place: "A1", can_edit: true, ports: 9, value: "acht" },
+      { id: 9, name: "switch-03", place: "A1", can_edit: true, ports: 2, value: "neun" },
+      { id: 10, name: "switch-04", place: "B1", can_edit: false, ports: 4, value: "zehn" },
+    ],
+    groups: [
+      {
+        found: { untagged: "20 Clients", tagged: [], more: 0, everything: false },
+        ports: [
+          { device_id: 8, count: 8, names: ["1", "2", "3", "4", "5", "6", "7", "8"] },
+          { device_id: 9, count: 2, names: ["1", "2"] },
+          { device_id: 10, count: 4, names: ["1", "2", "3", "4"] },
+        ],
+        missing: [],
+        problem: "",
+      },
+      {
+        found: { untagged: "60", tagged: [], more: 0, everything: false },
+        ports: [{ device_id: 8, count: 1, names: ["SFP 1"] }],
+        missing: [60],
+        problem: "",
+      },
+    ],
+    missing: [{ number: 60, name: "drucker" }],
+    can_create: true,
+  };
+  const places = {
+    vlans: [],
+    own_areas: [],
+    departments: [],
+    without_area: true,
+    sites: [{ id: 3, name: "Gebäude A" }],
+  };
+
+  it("übernimmt für mehrere Switches in einem Fenster und legt Fehlendes mit an", async () => {
     const sent = serve({
       [`GET ${BASE}`]: check,
-      [`POST ${BASE}/geraete/8/uebernehmen`]: { count: 8, left: 1 },
+      [`GET ${BASE}/geraete/8/angebot`]: offer,
+      "GET /api/netz/vlans": places,
+      [`POST ${BASE}/geraete/8/angebot`]: { count: 9, vlans: 1, left: 0 },
     });
     render(<VlanCheckPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Alle übernehmen: switch-02" }));
+    const button = { name: "Ansehen und übernehmen: switch-02" };
+    fireEvent.click(await screen.findByRole("button", button));
+    const dialog = within(await screen.findByRole("dialog", { name: "Gelesene VLANs übernehmen" }));
+    // Fremde Switches zählen nicht mit
+    expect(dialog.getByRole("checkbox", { name: /switch-04/ })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: "11 Anschlüsse übernehmen" })).toBeVisible();
+    expect(dialog.getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual([
+      "switch-02: 1-8switch-03: 1-2",
+      "switch-02: SFP 1",
+    ]);
+    fireEvent.click(dialog.getByRole("checkbox", { name: /switch-03/ }));
+    // Ohne das neue VLAN bleiben seine Anschlüsse offen
+    fireEvent.click(dialog.getByRole("checkbox", { name: "VLAN 60" }));
+    expect(dialog.getByRole("button", { name: "8 Anschlüsse übernehmen" })).toBeVisible();
+    fireEvent.click(dialog.getByRole("checkbox", { name: "VLAN 60" }));
+    const name = dialog.getByRole("textbox", { name: /Name von VLAN 60/ });
+    fireEvent.change(name, { target: { value: " " } });
+    fireEvent.click(dialog.getByRole("button", { name: "9 Anschlüsse übernehmen" }));
+    expect(dialog.getAllByText(/Der Name fehlt/)).not.toHaveLength(0);
     expect(sent).toHaveLength(0);
-    fireEvent.click(
-      within(await screen.findByRole("alertdialog")).getByRole("button", {
-        name: "8 Anschlüsse übernehmen",
-      }),
-    );
-    expect(await screen.findByText("switch-02: 8 Anschlüsse übernommen.")).toBeTruthy();
+    fireEvent.change(name, { target: { value: "Drucker" } });
+    fireEvent.click(dialog.getByRole("button", { name: "9 Anschlüsse übernehmen" }));
+    await screen.findByText("9 Anschlüsse haben jetzt ihre VLANs, 1 VLAN ist angelegt.");
+    expect(sent[0]?.body).toEqual({
+      reading_id: 5,
+      devices: [{ id: 8, value: "acht" }],
+      vlans: {
+        items: [{ number: 60, name: "Drucker" }],
+        area_id: null,
+        site_id: 3,
+        department_id: null,
+      },
+    });
   });
 
   it("schickt für mehrere je Anschluss den Stand mit", async () => {
@@ -274,7 +344,9 @@ describe("VLAN-Abgleich", () => {
     const dialog = await openRow("switch-01, Anschluss 12");
     expect(within(dialog).queryByRole("radio")).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Alle übernehmen|Quelle wählen/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Ansehen und übernehmen|Quelle wählen/ }),
+    ).toBeNull();
   });
 
   it("übernimmt Suche und Filter aus der Adresse und erklärt die leere Seite", async () => {

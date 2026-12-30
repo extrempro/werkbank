@@ -21,7 +21,8 @@ import { WorkplaceDetailPage } from "./WorkplaceDetailPage";
 import { WorkplacesPage } from "./WorkplacesPage";
 import { navigate } from "../../router";
 
-vi.mock("../../router", () => ({
+vi.mock("../../router", async (original) => ({
+  ...(await original<typeof import("../../router")>()),
   navigate: vi.fn(),
   setLeaveGuard: vi.fn(),
   useSearchParam: () => "",

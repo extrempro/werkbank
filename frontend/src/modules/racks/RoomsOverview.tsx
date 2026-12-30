@@ -6,6 +6,7 @@ import { fetchRuns, roomPath, type RacksData, type Run, type TechRoom } from "./
 import { racks, roomLabel } from "./parts";
 import { linkedRooms, matchesRoom, rackCounts, roomsBySite, runCount } from "./roomList";
 import { roomCount, SiteToggle } from "./RoomPicker";
+import { useKept } from "../../router";
 
 const STEP = 200;
 type Filter = "alle" | "serverraum" | "verteiler" | "ohne-rack";
@@ -13,7 +14,7 @@ type Filter = "alle" | "serverraum" | "verteiler" | "ohne-rack";
 /** Alle Technikräume je Standort, auch die noch ohne Rack; ein Klick öffnet den Raum. */
 export function RoomsOverview({ data }: { data: RacksData }) {
   const [runs, setRuns] = useState<Run[]>([]);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("suche");
   const [filter, setFilter] = useState<Filter>("alle");
   const [closed, setClosed] = useState<readonly number[]>([]);
   useEffect(() => {

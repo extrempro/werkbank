@@ -83,7 +83,9 @@ export function RunPage({ id }: { id: number }) {
   if (failed || !detail) {
     return (
       <div className="page">
-        <BackLink to={RACK_RUNS_PATH}>Feste Leitungen</BackLink>
+        <BackLink toOrigin to={RACK_RUNS_PATH}>
+          Feste Leitungen
+        </BackLink>
         {failed ? (
           <p role="alert" className="panel panel-empty">
             {failed === "fehlt"
@@ -121,7 +123,9 @@ export function RunPage({ id }: { id: number }) {
     );
   return (
     <div className="page page-wide">
-      <BackLink to={RACK_RUNS_PATH}>Feste Leitungen</BackLink>
+      <BackLink toOrigin to={RACK_RUNS_PATH}>
+        Feste Leitungen
+      </BackLink>
       <header className="page-head project-head">
         <div>
           <p className="module-label">IT-Bestand · Feste Leitung</p>

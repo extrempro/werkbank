@@ -5,7 +5,7 @@ import { Link } from "../../components/Link";
 import { usePageMessage } from "../../components/nextMessage";
 import { Tabs, tabIds } from "../../components/Tabs";
 import { RACK_DEVICES_PATH } from "../../navigation";
-import { useSearchParam } from "../../router";
+import { useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { fetchCables, fetchRuns, type Cables, type Run } from "./api";
 import { RunForm } from "./CableForms";
@@ -28,8 +28,9 @@ export function CablesPage() {
   const [round, setRound] = useState(0);
   const [message, setMessage] = usePageMessage();
   // Beide Reiter teilen sich die Suche: Man muss nicht wissen, wo etwas steht
-  const [text, setText] = useState(
-    () => new URLSearchParams(window.location.search).get("q") ?? "",
+  const [text, setText] = useKept(
+    "suche",
+    new URLSearchParams(window.location.search).get("q") ?? "",
   );
   const search = [text, setText] as const;
   const tab: Tab = useSearchParam("reiter") === "fest" ? "fest" : "patch";
@@ -63,7 +64,7 @@ export function CablesPage() {
       }
       if (url.href !== window.location.href) {
         // Kein eigener Schritt für „Zurück“
-        window.history.replaceState(null, "", url);
+        window.history.replaceState(window.history.state, "", url);
       }
     }, 400);
     return () => window.clearTimeout(timer);

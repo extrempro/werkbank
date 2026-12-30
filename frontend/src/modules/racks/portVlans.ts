@@ -1,6 +1,7 @@
 import type { Port, PortGroup, PortVlan } from "./api";
 import { vlanText } from "../network/vlansApi";
 import { numbersText } from "./poe";
+import type { VlanSide } from "./vlanCheckApi";
 
 /** Anschlüsse mit denselben VLANs, für die Übersicht am Switch */
 export interface VlanUse {
@@ -46,6 +47,20 @@ export function portSpan(ports: readonly Pick<Port, "name" | "number">[]): strin
     .map(([prefix, numbers]) => `${prefix ? `${prefix} ` : ""}${numbersText(numbers)}`)
     .join(", ");
 }
+
+/** Wie `portSpan`, wenn nur die Namen da sind */
+export const spanOfNames = (names: readonly string[]): string =>
+  portSpan(names.map((name) => ({ name, number: Number(/\d+$/.exec(name)?.[0] ?? 0) })));
+
+/** „An 48 Anschlüssen“ */
+export const portsDative = (count: number) =>
+  `${count} ${count === 1 ? "Anschluss" : "Anschlüssen"}`;
+
+/** Gelesenes in der Kürze einer Kachel: „20“ und „+3“ bzw. „alle“ */
+export const readParts = (side: VlanSide): [string, string] => {
+  const more = side.tagged.length + side.more;
+  return [side.untagged.split(" ")[0] ?? "", side.everything ? "alle" : more > 0 ? `+${more}` : ""];
+};
 
 export const portCount = (count: number) => (count === 1 ? "1 Anschluss" : `${count} Anschlüsse`);
 

@@ -120,10 +120,15 @@ function RoomHead({
     .join(" · ");
   return (
     <header className="rack-top">
-      <BackLink compact to={from ? locationPath(room.floor_id, room.id) : RACKS_PATH}>
+      <BackLink
+        compact
+        toOrigin
+        exact={from !== undefined}
+        to={from ? locationPath(room.floor_id, room.id) : RACKS_PATH}
+      >
         {from ? "Standorte" : "Racks"}
       </BackLink>
-      <div className="rack-title">
+      <div className="rack-title" data-herkunft={`Racks in ${roomLabel(room)}`}>
         <RoomSwitch own={room} from={from} display={display} />
         <p className="page-sub" title={place}>
           {place}

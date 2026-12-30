@@ -44,7 +44,11 @@ export function useToolParams<T extends Record<string, string>>(
       }
     }
     const query = params.toString();
-    window.history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : ""));
+    window.history.replaceState(
+      window.history.state,
+      "",
+      window.location.pathname + (query ? `?${query}` : ""),
+    );
     setValues(next);
     scheduleHistory(window.location.pathname, Object.fromEntries(params));
   };
@@ -78,5 +82,9 @@ export function dropParams(names: string[]): void {
     params.delete(name);
   }
   const query = params.toString();
-  window.history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : ""));
+  window.history.replaceState(
+    window.history.state,
+    "",
+    window.location.pathname + (query ? `?${query}` : ""),
+  );
 }

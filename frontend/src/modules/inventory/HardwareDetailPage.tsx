@@ -955,7 +955,9 @@ export function HardwareDetailPage({
 
   return (
     <div className="page page-wide">
-      <BackLink to={listPath(INVENTORY_HARDWARE_PATH)}>Alle Geräte</BackLink>
+      <BackLink toOrigin to={listPath(INVENTORY_HARDWARE_PATH)}>
+        Alle Geräte
+      </BackLink>
       {failed && (
         <p role="alert" className="hint-box hint-bad">
           {failed}

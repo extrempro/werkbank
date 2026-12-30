@@ -89,7 +89,11 @@ function writeAddress(sort: string, group: string, isDefault: boolean): void {
   }
   const text = query.toString();
   // Ersetzt den Eintrag im Verlauf: Zurück im Browser führt nicht durch jede Sortierung
-  window.history.replaceState(null, "", `${window.location.pathname}${text ? `?${text}` : ""}`);
+  window.history.replaceState(
+    window.history.state,
+    "",
+    `${window.location.pathname}${text ? `?${text}` : ""}`,
+  );
   window.dispatchEvent(new Event("werkbank:navigate"));
 }
 

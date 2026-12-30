@@ -1,3 +1,4 @@
+import { BackLink } from "../../components/BackLink";
 import { TicketProcessesPanel } from "../inventory/TicketProcessesPanel";
 import { IconButton } from "../../components/IconButton";
 import { Field, RequiredNote } from "../../components/Field";
@@ -1911,11 +1912,10 @@ export function TicketPage({ number }: { number: number }) {
       <AchievementToast trigger={ticket.updated_at} />
       <header className="ticket-head">
         <div className="ticket-head-row">
-          <Link to={TICKETS_PATH} className="ticket-back">
-            <Icon name="zurueck" />
-            <span className="visually-hidden">Zurück zu allen Tickets</span>
-          </Link>
-          <h1 className="ticket-title">
+          <BackLink compact toOrigin to={TICKETS_PATH}>
+            Alle Tickets
+          </BackLink>
+          <h1 className="ticket-title" data-herkunft={`Ticket ${ticketLabel(ticket.number)}`}>
             <span className="mono">{ticketLabel(ticket.number)}</span>{" "}
             <span className="ticket-subject" title={ticket.subject}>
               {ticket.subject}

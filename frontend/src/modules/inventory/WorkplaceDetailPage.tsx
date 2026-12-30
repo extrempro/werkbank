@@ -291,7 +291,9 @@ export function WorkplaceDetailPage({
 
   return (
     <div className="page page-wide">
-      <BackLink to={listPath(INVENTORY_WORKPLACES_PATH)}>Alle Arbeitsplätze</BackLink>
+      <BackLink toOrigin to={listPath(INVENTORY_WORKPLACES_PATH)}>
+        Alle Arbeitsplätze
+      </BackLink>
       {failed && (
         <p role="alert" className="hint-box hint-bad">
           {failed}

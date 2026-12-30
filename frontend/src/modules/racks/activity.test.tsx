@@ -93,6 +93,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  window.history.replaceState(null, "", "/");
   cleanup();
   vi.unstubAllGlobals();
   window.localStorage.clear();

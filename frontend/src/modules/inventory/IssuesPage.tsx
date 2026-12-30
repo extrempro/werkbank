@@ -1,4 +1,4 @@
-import { BackLink } from "../../components/BackLink";
+import { BackLink, OriginLink } from "../../components/BackLink";
 import { useEffect, useState, type FormEvent } from "react";
 import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
@@ -26,7 +26,7 @@ import { Link } from "../../components/Link";
 import { ListChoice } from "../../components/ListChoice";
 import { SignaturePad } from "../../components/SignaturePad";
 import { INVENTORY_ISSUES_PATH, INVENTORY_LOANS_PATH } from "../../navigation";
-import { navigate } from "../../router";
+import { leaveTo, navigateBeside, useKept } from "../../router";
 import { hardwarePath, INVENTORY_EDITOR_ROLE, positionPath, type Person } from "./api";
 import {
   addIssueTask,
@@ -414,7 +414,7 @@ function NewIssueForm({ onCreated }: { onCreated: (issue: Issue) => void }) {
           <button
             type="button"
             className="button button-secondary"
-            onClick={() => navigate(INVENTORY_ISSUES_PATH)}
+            onClick={() => leaveTo(INVENTORY_ISSUES_PATH)}
           >
             Abbrechen
           </button>
@@ -1009,7 +1009,7 @@ export function IssuesPage({
   const [filter, setFilter] = useState<IssueFilter>("laufend");
   const [ticketFilter, setTicketFilter] = useState<TicketFilter>("");
   const [reload, setReload] = useState(0);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("suche");
   const query = useDebounced(search);
   const sortGroup = useSortGroup<IssueSort, "keine">({
     storageKey: "werkbank-bestand-ausgaben-ansicht",
@@ -1035,6 +1035,7 @@ export function IssuesPage({
 
   return (
     <div className="page page-wide">
+      <OriginLink section={INVENTORY_ISSUES_PATH} />
       <header className="page-head project-head">
         <div>
           <p className="module-label">IT-Bestand</p>
@@ -1047,7 +1048,7 @@ export function IssuesPage({
           <button
             type="button"
             className="button button-primary"
-            onClick={() => navigate(issuePath("neu"))}
+            onClick={() => navigateBeside(issuePath("neu"))}
           >
             Neue Ausgabe
           </button>
@@ -1127,7 +1128,7 @@ export function IssuesPage({
                       type="button"
                       className="case-item"
                       aria-current={entry.id === issueId ? "true" : undefined}
-                      onClick={() => navigate(issuePath(entry.id))}
+                      onClick={() => navigateBeside(issuePath(entry.id))}
                     >
                       <span className="case-item-head">
                         <span className="mono">{entry.number}</span>
@@ -1165,7 +1166,7 @@ export function IssuesPage({
             <BackLink
               className="case-back no-print"
               to={INVENTORY_ISSUES_PATH}
-              onBack={() => navigate(INVENTORY_ISSUES_PATH)}
+              onBack={() => navigateBeside(INVENTORY_ISSUES_PATH)}
             >
               Alle Ausgaben
             </BackLink>
@@ -1174,7 +1175,7 @@ export function IssuesPage({
             <NewIssueForm
               onCreated={(issue) => {
                 setReload(reload + 1);
-                navigate(issuePath(issue.id));
+                navigateBeside(issuePath(issue.id));
               }}
             />
           ) : issueId === null || issueId === "neu" ? (

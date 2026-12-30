@@ -116,7 +116,9 @@ export function PartnerDetailPage({ roles, partnerId }: Props) {
 
   return (
     <div className="page page-wide budget-page">
-      <BackLink to={BUDGET_PARTNERS_PATH}>Partner</BackLink>
+      <BackLink toOrigin to={BUDGET_PARTNERS_PATH}>
+        Partner
+      </BackLink>
       <BudgetHead title={partner?.name ?? "Partner"} />
       <ReadOnlyNote roles={roles} />
       {state === "fehler" && (

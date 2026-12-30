@@ -531,14 +531,14 @@ export function TicketSettingsPage({ tab }: { tab: SettingsTab }) {
   useEffect(() => {
     const wantedPath = settingsPath(current, areaFromUrl());
     if (`${window.location.pathname}${window.location.search}` !== wantedPath) {
-      window.history.replaceState(null, "", wantedPath);
+      window.history.replaceState(window.history.state, "", wantedPath);
     }
   }, [current]);
 
   const chooseArea = (id: number) => {
     setWanted(id);
     // Bereich in der Adresse merken (ohne neuen Eintrag im Verlauf)
-    window.history.replaceState(null, "", settingsPath(current, id));
+    window.history.replaceState(window.history.state, "", settingsPath(current, id));
   };
 
   return (

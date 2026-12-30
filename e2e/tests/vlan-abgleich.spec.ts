@@ -74,20 +74,44 @@ test("VLAN-Abgleich: verknüpfen, übernehmen, Abweichung klären, bewusst so la
   await source.getByRole("button", { name: "Speichern" }).click();
   await expect(source).toBeHidden();
 
-  // Noch steht nichts am Switch: alles auf einmal übernehmen
-  await page.getByRole("button", { name: `Alle übernehmen: ${name}` }).click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: /Anschlüsse übernehmen/ })
-    .click();
-  await expect(page.getByText(/Anschlüsse übernommen\.$/)).toBeVisible();
-  await expect(page.getByText("Nichts passt zur Suche.")).toBeVisible();
-
-  // Zwei Anschlüsse von Hand umstellen: Sie weichen jetzt ab
+  // Noch steht nichts am Switch: Auf seiner Seite ist das Gelesene gestrichelt, einen Anschluss
+  // übernimmt man beim Klick darauf
   const devices = (await (
     await page.request.get("/api/racks/geraete")
   ).json()) as { devices: Named[] };
   const device = devices.devices.find((entry) => entry.name === name)!.id;
+  await page.goto(`/bestand/racks/geraete/${device}`);
+  const hint = page.getByRole("button", { name: "Ansehen und übernehmen" });
+  await expect(hint).toBeVisible();
+  const tiles = page.locator(".port-tile:has(.port-tile-read)");
+  await expect(tiles.first()).toBeVisible();
+  const count = await tiles.count();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await tiles.first().click();
+  await expect(page.getByText("Am Switch gelesen:")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByRole("button", { name: "Übernehmen", exact: true }).click();
+  await expect(page.getByText(/hat jetzt seine VLANs\.$/)).toBeVisible();
+  await expect(tiles).toHaveCount(count - 1);
+
+  // Den Rest auf einmal, aus dem Abgleich
+  await page.goto(`/bestand/netz/vlans/abgleich?suche=${name}`);
+  await page
+    .getByRole("button", { name: `Ansehen und übernehmen: ${name}` })
+    .click();
+  const offer = page.getByRole("dialog", { name: "Gelesene VLANs übernehmen" });
+  const take = offer.getByRole("button", { name: /Anschlüsse übernehmen$/ });
+  await expect(take).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await take.click();
+  await expect(
+    page.getByText(/Anschlüsse haben jetzt ihre VLANs/),
+  ).toBeVisible();
+  await expect(offer).toBeHidden();
+
+  // Zwei Anschlüsse von Hand umstellen: Sie weichen jetzt ab
   const detail = (await (
     await page.request.get(`/api/racks/geraete/${device}`)
   ).json()) as { ports: { ports: { id: number; number: number }[] }[] };

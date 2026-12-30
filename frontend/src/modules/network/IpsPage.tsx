@@ -24,7 +24,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { MONITORING_FORTIGATE_OBJECTS_PATH, NETZ_DNS_PATH } from "../../navigation";
-import { setLeaveGuard, useSearchParam } from "../../router";
+import { setLeaveGuard, useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { DeviceFact } from "./DeviceLinkField";
 import { IpBlockSection } from "./IpBlockSection";
@@ -355,7 +355,7 @@ export function IpsPage() {
   const [data, setData] = useState<IpsData | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("suche");
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkPurpose, setBulkPurpose] = useState<Purpose | "">("");

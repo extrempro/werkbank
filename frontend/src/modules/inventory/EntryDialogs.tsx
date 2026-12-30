@@ -262,7 +262,7 @@ function leaveProblems(leave: string): Problem[] {
 }
 
 /** Alle Angaben beim Anlegen an einer Stelle, damit Prüfen und Senden dasselbe sehen. */
-function useCreateForm(options: EntryOptions, start: number | null) {
+function useCreateForm(options: EntryOptions, start: number | null, from: number | undefined) {
   const given = options.positions.find((row) => row.id === start);
   const [base, setBase] = useState<BaseValues>(() => ({
     ...splitName(given?.person_text ?? ""),
@@ -272,7 +272,7 @@ function useCreateForm(options: EntryOptions, start: number | null) {
   const [mode, setMode] = useState<Mode>(options.positions.length > 0 ? "frei" : "neu");
   const [positionId, setPositionId] = useState(given ? String(given.id) : "");
   const [leave, setLeave] = useState("");
-  const { ticket, setTicket } = useTicketPrefill();
+  const { ticket, setTicket } = useTicketPrefill(from);
   const [title, setTitle] = useState("");
   const [departmentId, setDepartmentId] = useState("");
   const [templateId, setTemplateId] = useState(String(options.templates[0]?.id ?? ""));
@@ -446,10 +446,13 @@ export function EntryCreateDialog({
   options,
   open,
   positionId = null,
+  ticket,
   onSaved,
   onClose,
 }: {
   options: EntryOptions;
+  /** Ticket, über dem das Fenster offen ist; sonst zählt die Adresse */
+  ticket?: number;
   /** Stelle aus der Personalliste, schon gewählt */
   positionId?: number | null;
   /** Offene Eintritte, um doppelte Namen vor dem Speichern zu zeigen */
@@ -457,7 +460,7 @@ export function EntryCreateDialog({
   onSaved: (entry: Entry) => void;
   onClose: () => void;
 }) {
-  const form = useCreateForm(options, positionId);
+  const form = useCreateForm(options, positionId, ticket);
   const [tried, setTried] = useState(false);
   const [warned, setWarned] = useState("");
   const { busy, error, save } = useSave(onSaved, "Der Eintritt konnte nicht angelegt werden.");

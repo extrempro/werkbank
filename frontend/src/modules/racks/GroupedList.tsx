@@ -17,7 +17,7 @@ import {
   type SortOption,
   type SortState,
 } from "../../components/SortGroup";
-import { navigate, useSearchParam, viewParam } from "../../router";
+import { navigate, useSearchParam, viewParam, useKept } from "../../router";
 import { readView, saveView } from "../../views";
 import { replaceParams } from "../monitoring/fortigate/params";
 import type { StackRef } from "./api";
@@ -251,7 +251,7 @@ export function GroupedList<
   /** Blatt neben der Liste; bekommt die Treffer in ihrer Reihenfolge, ohne zugeklappte Gruppen */
   sheet?: (rows: readonly T[]) => ReactNode;
 }) {
-  const own = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
+  const own = useKept("suche", new URLSearchParams(window.location.search).get("q") ?? "");
   const [search, setSearch] = shared ?? own;
   const all = filters[0]?.value ?? "";
   const [filter, setFilter] = useState(() =>

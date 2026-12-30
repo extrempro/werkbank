@@ -309,7 +309,9 @@ export function PositionDetailPage({
 
   return (
     <div className="page page-wide">
-      <BackLink to={listPath(INVENTORY_POSITIONS_PATH)}>Alle Stellen</BackLink>
+      <BackLink toOrigin to={listPath(INVENTORY_POSITIONS_PATH)}>
+        Alle Stellen
+      </BackLink>
       {failed && (
         <p role="alert" className="hint-box hint-bad">
           {failed}

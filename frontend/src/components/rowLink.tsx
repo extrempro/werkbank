@@ -1,5 +1,5 @@
 import type { ComponentProps, MouseEvent } from "react";
-import { navigate } from "../router";
+import { fromHere, navigate } from "../router";
 
 /*
  * Klickbare Zeilen (design.md, „Klickbare Zeilen“): Führt eine Zeile zu einem Detail, ist die
@@ -47,13 +47,14 @@ export function rowLink({
   selected = false,
   className,
 }: RowLinkOptions): RowLinkProps {
-  const open = () => {
-    if (onOpen) {
-      onOpen();
-    } else if (href) {
-      navigate(href);
-    }
-  };
+  const open = () =>
+    fromHere(() => {
+      if (onOpen) {
+        onOpen();
+      } else if (href) {
+        navigate(href);
+      }
+    });
   return {
     className: ["row-link", selected ? "is-selected" : "", className ?? ""]
       .filter(Boolean)

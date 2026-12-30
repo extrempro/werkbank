@@ -1439,7 +1439,9 @@ export function SoftwareDetailPage({
 
   return (
     <div className="page page-wide">
-      <BackLink to={SOFTWARE_PATH}>Alle Software</BackLink>
+      <BackLink toOrigin to={SOFTWARE_PATH}>
+        Alle Software
+      </BackLink>
       {failed && (
         <p role="alert" className="hint-box hint-bad">
           {failed}

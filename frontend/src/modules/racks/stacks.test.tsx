@@ -164,7 +164,8 @@ describe("Stack am Gerät", () => {
     expect(rows[2]).toContain("Rack B1, HE 37, Raum\u00a01.02");
     expect(rows[0]).not.toContain("Raum");
     expect(list.getByRole("link", { name: "sw-1" }).getAttribute("href")).toBe(
-      "/bestand/racks/geraete/1",
+      // Der Reiter bleibt beim Wechsel
+      "/bestand/racks/geraete/1?reiter=infos",
     );
     expect(screen.getByText(/Die gemeinsame Adresse des Stacks/).textContent).toContain(
       "sw-1: 10.0.0.5.",

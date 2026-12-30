@@ -25,7 +25,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { NETZ_VLANS_CHECK_PATH } from "../../navigation";
-import { navigate, useSearchParam, viewParam } from "../../router";
+import { navigate, useSearchParam, viewParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { MissingVlans, Side, type Missing } from "../racks/VlanDeviation";
 import { fetchVlanCheck, type VlanCheck } from "../racks/vlanCheckApi";
@@ -370,7 +370,7 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
   const [data, setData] = useState<VlansData | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("suche");
   const [filter, setFilter] = useState<Filter>(() => {
     const wanted = viewParam(FILTERS, "alle");
     return wanted === "klaeren" && !canCheck ? "alle" : wanted;

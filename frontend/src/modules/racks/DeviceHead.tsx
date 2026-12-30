@@ -2,7 +2,8 @@ import { formatDateTime } from "../../api";
 import { CopyButton } from "../../components/CopyButton";
 import { Link } from "../../components/Link";
 import { Responsible } from "../network/Responsible";
-import { devicePath, type DeviceDetail } from "./api";
+import type { DeviceDetail } from "./api";
+import { besidePath } from "./DeviceStack";
 import { mainPorts } from "./portVlans";
 import { RoleTag } from "./RoleTag";
 import { STATE_NAMES, type SwitchVlansDetail } from "./vlanCheckApi";
@@ -100,7 +101,8 @@ export function DeviceHead({
             {stack.members.map((member) => (
               <Link
                 key={member.device_id}
-                to={devicePath(member.device_id)}
+                beside
+                to={besidePath(member.device_id)}
                 className="stack-chip"
                 aria-current={member.device_id === device.id ? "page" : undefined}
                 aria-label={`Mitglied ${member.number}, ${member.name}${member.master ? " (Master)" : ""}`}

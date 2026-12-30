@@ -217,7 +217,9 @@ export function VlanPage({ id }: { id: number }) {
   if (failed || !vlan) {
     return (
       <div className="page">
-        <BackLink to={NETZ_VLANS_PATH}>VLANs</BackLink>
+        <BackLink toOrigin to={NETZ_VLANS_PATH}>
+          VLANs
+        </BackLink>
         {failed ? (
           <p role="alert" className="panel panel-empty">
             {failed === "fehlt"
@@ -257,11 +259,13 @@ export function VlanPage({ id }: { id: number }) {
 
   return (
     <div className="page page-wide">
-      <BackLink to={NETZ_VLANS_PATH}>VLANs</BackLink>
+      <BackLink toOrigin to={NETZ_VLANS_PATH}>
+        VLANs
+      </BackLink>
       <header className="page-head project-head">
         <div>
           <p className="module-label">IT-Bestand · Netz</p>
-          <h1 className="dns-wrap vlan-tag">
+          <h1 className="dns-wrap vlan-tag" data-herkunft={`VLAN ${vlanText(vlan)}`}>
             <VlanMark vlan={vlan} />
           </h1>
         </div>

@@ -55,6 +55,7 @@ import {
   type TicketStatus,
   type View,
 } from "./api";
+import { useKept } from "../../router";
 
 /** Wert in der Auswahl für „niemand“ bzw. „keine Kategorie“ (an den Server geht leer). */
 const NOBODY = "-";
@@ -142,7 +143,7 @@ export function viewFromUrl(search = window.location.search): View {
 export function TicketsPage({ access }: { access: TicketAccess }) {
   const [view, setView] = useState<View>(() => viewFromUrl());
   const [area, setArea] = useState<number | null>(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("suche");
   const query = useDebounced(search);
   const sortGroup = useSortGroup<TicketSort, TicketGroup>({
     storageKey: "werkbank-tickets-ansicht",

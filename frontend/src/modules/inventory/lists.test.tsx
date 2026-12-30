@@ -7,7 +7,8 @@ import { IssuesPage } from "./IssuesPage";
 import { PositionsPage } from "./PositionsPage";
 import { WorkplacesPage } from "./WorkplacesPage";
 
-vi.mock("../../router", () => ({
+vi.mock("../../router", async (original) => ({
+  ...(await original<typeof import("../../router")>()),
   navigate: vi.fn(),
   setLeaveGuard: vi.fn(),
   useSearchParam: () => "",

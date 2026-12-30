@@ -22,7 +22,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { ENTRY_TEMPLATES_PATH, LICENSING_POSITIONS_PATH } from "../../navigation";
-import { viewParam } from "../../router";
+import { viewParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { formatDate, positionPath, today } from "./api";
 import {
@@ -109,7 +109,7 @@ function OpenAreas({ row }: { row: EntrySummary }) {
 function useEntryList() {
   const [rows, setRows] = useState<EntrySummary[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("suche");
   const [filter, setFilter] = useState<EntryFilter>(() => viewParam(FILTER_KEYS, "offen"));
   const sortGroup = useSortGroup<EntrySort, "keine">({
     storageKey: "werkbank-eintritte-ansicht",

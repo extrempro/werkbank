@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Segmented } from "../../components/Field";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { Icon } from "../../components/Icon";
@@ -7,7 +7,7 @@ import { rowLink } from "../../components/rowLink";
 import { SearchField } from "../../components/SearchField";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
 import { TodoPill } from "../../components/TodoPanel";
-import { useSearchParam } from "../../router";
+import { useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { VlanTag, VlanTags } from "../network/VlanTag";
 import { vlanText } from "../network/vlansApi";
@@ -61,17 +61,21 @@ function Net({
   vlans,
   limit,
   off,
+  offer,
 }: {
   port: Port;
   vlans: readonly PortVlan[];
   limit?: number;
   off?: Deviation;
+  /** Nur gelesen */
+  offer?: Deviation;
 }) {
   const untagged = untaggedOf(port, vlans);
   return (
     <>
       <td data-label="Untagged">
         {untagged ? <VlanTag vlan={untagged} /> : none}
+        {offer && <div className="cell-sub">Gelesen: {sideText(offer.found)}</div>}
         {off && (
           <div className="cell-sub vlan-differs">
             <Icon name="warnung" small /> <span>Am Switch: {sideText(off.found)}</span>
@@ -90,6 +94,7 @@ export function VlanOverview({
   detail,
   highlight,
   deviations,
+  offers,
   onPort,
   onEdit,
   onHighlight,
@@ -99,6 +104,8 @@ export function VlanOverview({
   highlight: number | null;
   /** Nur die offenen */
   deviations: readonly Deviation[];
+  /** Gelesen, aber noch nicht eingetragen */
+  offers: readonly Deviation[];
   onPort: (port: Port) => void;
   onEdit: (ports: Port[]) => void;
   onHighlight: (vlan: number | null) => void;
@@ -108,13 +115,13 @@ export function VlanOverview({
   // Am Handy wären es über 50 Karten, dort beginnt die kurze Fassung
   const view: View =
     VIEWS.find((entry) => entry.value === wanted)?.value ?? (phone ? "gleiche" : "anschluss");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useKept("vlans");
   const more = useShowMore(STEP, `${view}|${search}|${highlight ?? ""}`);
   const { vlans } = detail;
   const canEdit = detail.device.can_edit;
   const ports = vlanPorts(detail.ports);
   // Nicht an `vlans` festmachen: „alle“ nennt kein einzelnes VLAN
-  if (!ports.some(hasVlans)) {
+  if (!ports.some(hasVlans) && offers.length === 0) {
     return null;
   }
   const needle = lower(search.trim());
@@ -129,6 +136,7 @@ export function VlanOverview({
   const chosen = vlans.find((vlan) => vlan.id === highlight);
   const elsewhere = vlans.filter((vlan) => vlan.elsewhere);
   const offOf = (port: Port) => deviations.find((row) => row.id === port.id);
+  const offerOf = (port: Port) => offers.find((row) => row.id === port.id);
   const edit = (entries: Port[]) =>
     canEdit && (
       <td data-label="Aktionen">
@@ -150,6 +158,7 @@ export function VlanOverview({
       head: ["Anschluss", "Steckt an", "Untagged", "Tagged", ...actions],
       rows: shown.slice(0, more.limit).map((port) => {
         const off = offOf(port);
+        const offer = offerOf(port);
         const sub = [port.label, port.access_point && `Access Point ${port.access_point}`];
         return (
           <tr
@@ -172,6 +181,11 @@ export function VlanOverview({
                   <TodoPill count={1} />
                 </div>
               )}
+              {offer && (
+                <div className="cell-sub">
+                  <span className="pill">nur gelesen</span>
+                </div>
+              )}
             </th>
             <td data-label="Steckt an" className="dns-wrap">
               {port.connected || none}
@@ -179,7 +193,7 @@ export function VlanOverview({
                 <div className="cell-sub">{sub.filter(Boolean).join(" · ")}</div>
               )}
             </td>
-            <Net port={port} vlans={vlans} limit={TAGGED_MAX} off={off} />
+            <Net port={port} vlans={vlans} limit={TAGGED_MAX} off={off} offer={offer} />
             {edit([port])}
           </tr>
         );
