@@ -139,6 +139,9 @@ class UplinkWay:
     # „sw-1, SFP 2“
     to: str
     number: int
+    # Am anderen Ende nur eingetragen, nicht gelesen: zählt nur für diesen Pflegebereich
+    entered: bool = False
+    area_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -146,6 +149,10 @@ class Uplink:
     """Wohin VLAN 1 an einem Switch führt"""
 
     ways: tuple[UplinkWay, ...] = ()
+    # Es gibt einen Weg, der nicht zählt, weil er in einem anderen Pflegebereich nur eingetragen ist
+    foreign: bool = False
+    # Ein Switch ist verbunden, sein VLAN dort aber weder gelesen noch eingetragen
+    silent: bool = False
     # Eine Firewall oder ein Router nimmt es als VLAN 1 entgegen, und nichts spricht dagegen
     real: bool = False
 
@@ -202,6 +209,19 @@ class SwitchState:
             return True
         read = sum(not port.read.skip for port in self.ports)
         return not self.uplink.real and 2 * len(self.on_default) > read
+
+    @property
+    def why_unclear(self) -> str:
+        """Woran es liegt, dass niemand weiß, wohin VLAN 1 führt"""
+        if self.uplink is None or self.uplink_state != "unklar":
+            return ""
+        if self.uplink.ways:
+            return "wege"
+        if self.uplink.foreign:
+            return "bereich"
+        if self.uplink.real:
+            return "firewall"
+        return "stand" if self.uplink.silent else "kabel"
 
     @property
     def uplink_state(self) -> str:
@@ -566,10 +586,12 @@ class Taken:
 
 def taken(port: PortState, state: SwitchState, vlans: Vlans) -> Taken:
     wanted = PortVlans(everything=covers(port.entered, port.found, state.on_switch))
-    number = None if port.unclear else port.found.net
+    wanted.uplink = port.found.via is not None
+    # Ist der Weg unklar, bleibt der Eintrag; seine Nummer kann inzwischen angelegt sein
+    number = port.stored.open_untagged if port.unclear else port.found.net
     untagged = frozenset() if number is None else frozenset({number})
     own = vlans.look_up(untagged, state.site_id)
-    wanted.untagged = port.stored.untagged if port.unclear else next(iter(own.ids), None)
+    wanted.untagged = next(iter(own.ids), port.stored.untagged if port.unclear else None)
     tagged = port.found.tagged - {port.found.via}
     rest = vlans.look_up(frozenset() if wanted.everything else tagged, state.site_id)
     wanted.tagged = set(rest.ids)

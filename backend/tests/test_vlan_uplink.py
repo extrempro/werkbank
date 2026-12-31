@@ -49,6 +49,7 @@ def test_a_cable_tells_the_vlan_behind(net: World) -> None:
     # Ohne Kabel: Der größte Teil steht in VLAN 1, die Einträge bleiben, umstellen geht nicht
     seen = detail(net, device)
     assert seen["uplink"]["state"] == "unklar" and seen["uplink"]["ways"] == []
+    assert seen["uplink"]["reason"] == "kabel"
     assert seen["deviations"] == [] and ports[0] not in seen["matching"]
     found = plan(net, device)
     assert not found["ready"] and found["unclear"] == 2 and found["different"] == []
@@ -58,6 +59,7 @@ def test_a_cable_tells_the_vlan_behind(net: World) -> None:
     seen = detail(net, device)
     assert seen["uplink"] == {
         "state": "vlan1",
+        "reason": "",
         "number": 20,
         "vlan": "20 V20",
         "ways": [{"port": "SFP 1", "to": "SW-2, SFP 1", "vlan": "20 V20"}],
@@ -242,6 +244,7 @@ def test_a_silent_switch_above_changes_nothing(net: World) -> None:
     read(net, "9901", PART)
     sync(net)
     assert _marks(net, device) == before and before[0][0] == 20
+    assert detail(net, device)["uplink"]["reason"] == "stand"
 
 
 def test_every_page_gives_the_same_answer(net: World) -> None:
@@ -282,15 +285,23 @@ def test_the_preview_names_an_entered_vlan_1(net: World) -> None:
 
 
 def test_entries_of_another_area_prove_nothing(net: World) -> None:
+    """Auch nicht über einen gelesenen Switch dazwischen"""
     device, ports, up = floor(net)
+    middle, between = third(net, [port("1", 1), port("SFP 1", 1)])
+    read(net, "9901", FLOOR)
+    sync(net)
     area = NetArea(name="Anderer Bereich")
     net.db.add(area)
     net.db.flush()
-    net.db.execute(update(RackDevice).where(RackDevice.name == "SW-2").values(area_id=area.id))
+    others = RackDevice.name.in_(["SW-2", "SW-3"])
+    net.db.execute(update(RackDevice).where(others).values(area_id=area.id))
     net.db.commit()
-    cable(net, ports[4], up[4])
+    cable(net, ports[2], between[0])
+    cable(net, between[4], up[4])
     try:
-        assert detail(net, device)["uplink"]["state"] == "unklar"
+        seen = detail(net, device)["uplink"]
+        assert (seen["state"], seen["reason"], seen["ways"]) == ("unklar", "bereich", [])
+        assert detail(net, middle)["uplink"]["state"] == "vlan1"
     finally:
         net.db.execute(update(RackDevice).values(area_id=None))
         net.db.execute(delete(NetArea))
@@ -298,7 +309,8 @@ def test_entries_of_another_area_prove_nothing(net: World) -> None:
     assert detail(net, device)["uplink"]["state"] == "vlan1"
 
 
-def test_a_switch_below_does_not_prove_the_old_vlan(net: World) -> None:
+@pytest.mark.parametrize("auto", [True, False])
+def test_a_switch_below_does_not_prove_the_old_vlan(net: World, auto: bool) -> None:
     device, ports, up = floor(net)
     key = cable(net, ports[4], up[4])
     rows = [port("1", 1), port("2", 1)]
@@ -306,11 +318,49 @@ def test_a_switch_below_does_not_prove_the_old_vlan(net: World) -> None:
     read(net, "9901", FLOOR)
     sync(net)
     cable(net, ports[2], others[0])
-    convert(net, below)
+    if auto:
+        convert(net, below)
+    else:
+        work = next(row for row in net.send("get", VLANS)["vlans"] if row["number"] == 20)
+        _set(net, below, others[:2], untagged=work["id"])
     assert _marks(net, below)[0][0] == 20
     read(net, "9903", rows, ago=timedelta(hours=30))
     net.send("delete", f"/kabel/{key}")
     assert detail(net, device)["uplink"]["state"] == "unklar"
+
+
+def test_a_person_confirms_the_vlan(net: World) -> None:
+    """Danach ist es eine Angabe wie jede andere und nicht mehr „unklar“"""
+    device, ports, up = floor(net)
+    key = cable(net, ports[4], up[4])
+    read(net, "9901", PART)
+    sync(net)
+    convert(net, device)
+    net.send("delete", f"/kabel/{key}")
+    assert detail(net, device)["uplink"]["state"] == "unklar"
+    body = {"port_ids": [ports[0], ports[4]], "mode": "fest", "reason": ""}
+    net.send("put", f"{CHECK}/geraete/{device}/herkunft", body)
+    vlans = {row["number"]: row["id"] for row in net.send("get", VLANS)["vlans"]}
+    _set(net, device, [ports[0]], untagged=vlans[20])
+    _set(net, device, [ports[4]], untagged=vlans[20], tagged=[vlans[30]])
+    seen = detail(net, device)
+    assert seen["uplink"] is None
+    assert [row["port"] for row in seen["deviations"]] == ["1", "SFP 1"]
+
+
+def test_a_number_gets_its_vlan_without_a_way(net: World) -> None:
+    device, ports, up = floor(net)
+    key = cable(net, ports[4], up[4])
+    read(net, "9901", PART)
+    sync(net)
+    convert(net, device)
+    net.send("delete", f"/kabel/{key}")
+    work = next(row for row in net.send("get", VLANS)["vlans"] if row["number"] == 20)
+    net.send("delete", f"{VLANS}/{work['id']}")
+    assert _marks(net, device)[0][0] is None
+    _vlan(net, 20)
+    sync(net)
+    assert _marks(net, device)[0][0] == 20 and _marks(net, device)[4] == (20, [30], False)
 
 
 def test_the_vlan_behind_is_not_tagged_too(net: World) -> None:

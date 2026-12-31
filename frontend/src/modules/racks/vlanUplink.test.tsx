@@ -68,12 +68,20 @@ const detail = {
 } as unknown as DeviceDetail;
 const clear: DefaultVlan = {
   state: "vlan1",
+  reason: "",
   number: 20,
   vlan: "20 Clients",
   ways: [{ port: "Anschluss 2", to: "switch-02, SFP 2", vlan: "20 Clients" }],
   ports: [101, 102, 103],
 };
-const lost: DefaultVlan = { ...clear, state: "unklar", number: null, vlan: "", ways: [] };
+const lost: DefaultVlan = {
+  ...clear,
+  state: "unklar",
+  reason: "kabel",
+  number: null,
+  vlan: "",
+  ways: [],
+};
 const reading = (uplink: DefaultVlan | null, more: Partial<SwitchVlansDetail> = {}) =>
   ({
     id: 7,
@@ -179,12 +187,18 @@ describe("VLAN 1 über den Uplink am Switch", () => {
     const hint = (uplink: DefaultVlan | null, more = {}) => (
       <UplinkHint read={reading(uplink, more)} ports={ports} onPort={() => undefined} />
     );
-    const { container, rerender } = render(hint({ ...lost, ways }));
+    const { container, rerender } = render(hint({ ...lost, reason: "wege", ways }));
     expect(screen.getByText(/Zwei Wege führen in verschiedene VLANs/)).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
     rerender(hint(lost, { can_edit: false }));
     expect(screen.getByText("Uplink unklar: Es fehlt ein Kabel.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Kabel eintragen/ })).toBeNull();
+    rerender(hint({ ...lost, reason: "bereich" }));
+    expect(screen.getByText(/gehört zu einem anderen Bereich/)).toBeTruthy();
+    rerender(hint({ ...lost, reason: "stand" }));
+    expect(screen.getByText(/am anderen Ende ist nicht bekannt/)).toBeTruthy();
+    rerender(hint({ ...lost, reason: "firewall" }));
+    expect(screen.getByText(/geht jetzt an eine Firewall/)).toBeTruthy();
     rerender(hint(null));
     expect(container.textContent).toBe("");
   });
