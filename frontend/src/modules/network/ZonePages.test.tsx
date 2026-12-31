@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DnsRecord, Zone, ZoneDetail } from "./api";
 import { parseZonePath, reverseNet } from "./api";
+import { navigate, setLeaveGuard } from "../../router";
 import { ZonePage } from "./ZonePage";
 import { ZonesPage } from "./ZonesPage";
 
@@ -141,7 +142,7 @@ describe("ZonesPage", () => {
     expect(screen.getByText("2 nicht geprüft")).toBeVisible();
     fireEvent.click(within(todo).getByRole("button", { name: "Klären, www.example.com A" }));
     expect(window.location.pathname + window.location.search).toBe(
-      "/bestand/netz/abgleich?auswahl=www.example.com%7CA",
+      "/bestand/netz/dns/1?reiter=abgleich&auswahl=www.example.com%7CA",
     );
   });
 
@@ -244,6 +245,164 @@ describe("ZonesPage", () => {
   });
 });
 
+/** Abgleich mit einer offenen Abweichung in der Zone und zwei in einer anderen */
+const zoneCheck = () => {
+  const row = (fqdn: string, zoneName: string) => ({
+    key: `${fqdn}|A`,
+    fqdn,
+    type: "A",
+    zone: zoneName,
+    status: "abweichend",
+    new: false,
+    expected: ["192.0.2.10"],
+    inactive: [],
+    public: ["192.0.2.99"],
+    missing: ["192.0.2.10"],
+    extra: ["192.0.2.99"],
+    notes: [],
+    link: null,
+    can_adopt: true,
+    stamp: "stand",
+  });
+  const run = {
+    id: 1,
+    started_at: "2026-12-01T08:00:00Z",
+    status: "ok",
+    counts: {},
+    delegations: [],
+    skipped_types: {},
+  };
+  const decided = (key: string) => ({
+    key,
+    fqdn: key.split("|")[0],
+    type: "A",
+    kind: "uebernommen",
+    state: "stimmt",
+    result: null,
+    reason: "",
+    by: "Ina Beispiel",
+    by_oid: null,
+    at: "2026-12-01T08:00:00Z",
+  });
+  return {
+    enabled: true,
+    interval_hours: 4,
+    last_run: run,
+    result_run: run,
+    next_run_at: null,
+    rows: [
+      row("www.example.com", "example.com"),
+      row("a.example.org", "example.org"),
+      row("b.example.org", "example.org"),
+    ],
+    decided: [decided("www.example.com|A"), decided("a.example.org|A")],
+    history: [
+      { started_at: "2026-11-30T08:00:00Z", status: "ok", counts: {} },
+      { started_at: "2026-12-01T08:00:00Z", status: "ok", counts: {} },
+    ],
+  };
+};
+
+describe("ZonePage, Reiter „Abgleich“", () => {
+  it("zeigt nur die Abweichungen dieser Zone und führt zurück zu den Einträgen", async () => {
+    const calls = stub({ "GET /api/netz/zones/1": detail, "GET /api/netz/abgleich": zoneCheck() });
+    window.history.replaceState(null, "", "/bestand/netz/dns/1?reiter=abgleich");
+    render(<ZonePage id={1} />);
+    expect(await screen.findByRole("button", { name: "www.example.com" })).toBeVisible();
+    expect(screen.queryByText("a.example.org")).toBeNull();
+    const tabs = screen.getByRole("navigation", { name: "Zone example.com" });
+    expect(within(tabs).getByRole("link", { name: "Abgleich 1 offen" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    // Verlauf und Gruppen nach Zone gelten nur über alle Zonen
+    expect(screen.queryByText("Verlauf der letzten 90 Tage")).toBeNull();
+    expect(screen.queryByRole("option", { name: "nach Zone" })).toBeNull();
+    expect(screen.getByText(/^1 Eintrag in den letzten 24 Stunden/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Alle Zonen jetzt prüfen" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Abgleich aller Zonen" })).toHaveAttribute(
+      "href",
+      "/bestand/netz/abgleich",
+    );
+    expect(screen.queryByRole("button", { name: "Eintrag anlegen" })).toBeNull();
+
+    const zoneCalls = () => calls.filter((call) => call.url === "/api/netz/zones/1").length;
+    const before = zoneCalls();
+    fireEvent.click(within(tabs).getByRole("link", { name: "Einträge" }));
+    expect(await screen.findByRole("button", { name: "Eintrag anlegen" })).toBeVisible();
+    // Übernommenes ändert die Einträge, darum neu geladen
+    expect(zoneCalls()).toBe(before + 1);
+  });
+
+  it("sucht je Reiter für sich und behält die Seite, wenn das Neuladen scheitert", async () => {
+    const answers: Record<string, unknown> = {
+      "GET /api/netz/zones/1": detail,
+      "GET /api/netz/abgleich": zoneCheck(),
+    };
+    stub(answers);
+    navigate("/bestand/netz/dns/1");
+    render(<ZonePage id={1} />);
+    fireEvent.change(await screen.findByLabelText("Suchen"), { target: { value: "alt" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/netz/abgleich"
+          ? new Response(JSON.stringify(zoneCheck()), { status: 200 })
+          : new Response("{}", { status: 503 }),
+      ),
+    );
+    fireEvent.click(screen.getByRole("link", { name: "Abgleich 1 offen" }));
+    expect(await screen.findByRole("button", { name: "www.example.com" })).toBeVisible();
+    expect(screen.getByLabelText("Suchen")).toHaveValue("");
+    expect(await screen.findByText("Die Zone konnte nicht neu geladen werden.")).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "example.com" })).toBeVisible();
+  });
+
+  it("zeigt auch, was der Abgleich in einer genaueren Zone geprüft hat", async () => {
+    const check = zoneCheck();
+    stub({
+      "GET /api/netz/zones/1": {
+        ...detail,
+        records: [record(2, "a", "A", { status: "abweichend", key: "a.example.org|A" })],
+      },
+      "GET /api/netz/abgleich": { ...check, rows: check.rows.slice(1) },
+    });
+    const key = encodeURIComponent("a.example.org|A");
+    window.history.replaceState(null, "", `/bestand/netz/dns/1?reiter=abgleich&auswahl=${key}`);
+    render(<ZonePage id={1} />);
+    expect(
+      await screen.findByRole("dialog", { name: "DNS-Eintrag: a.example.org (A)" }),
+    ).toBeVisible();
+    expect(screen.queryByText("b.example.org")).toBeNull();
+  });
+
+  it("öffnet nach „Zurück“ nicht wieder das Bearbeiten", async () => {
+    stub({ "GET /api/netz/zones/1": detail, "GET /api/netz/abgleich": zoneCheck() });
+    navigate("/bestand/netz/dns/1?auswahl=2");
+    render(<ZonePage id={1} />);
+    const sheet = await screen.findByRole("dialog", { name: "Eintrag www.example.com" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Bearbeiten" }));
+    expect(screen.getByRole("dialog", { name: /bearbeiten$/ })).toBeVisible();
+    act(() => {
+      setLeaveGuard(null);
+      navigate("/bestand/netz/dns/1?reiter=abgleich");
+    });
+    act(() => navigate("/bestand/netz/dns/1?auswahl=2"));
+    expect(await screen.findByRole("dialog", { name: "Eintrag www.example.com" })).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: /bearbeiten$/ })).toBeNull();
+  });
+
+  it("gibt es nicht bei Zonen ohne Prüfung, auch nicht über einen Link", async () => {
+    stub({
+      "GET /api/netz/zones/1": { ...detail, zone: { ...zone, check: "keine", problems: 0 } },
+    });
+    window.history.replaceState(null, "", "/bestand/netz/dns/1?reiter=abgleich");
+    render(<ZonePage id={1} />);
+    expect(await screen.findByRole("heading", { level: 2, name: "Einträge" })).toBeVisible();
+    expect(screen.queryByRole("navigation", { name: "Zone example.com" })).toBeNull();
+  });
+});
+
 describe("ZonePage", () => {
   it("zeigt Einträge, filtert nach Abweichung und öffnet einen Eintrag", async () => {
     stub({ "GET /api/netz/zones/1": detail });
@@ -256,7 +415,9 @@ describe("ZonePage", () => {
     expect(window.location.search).toBe("?auswahl=2");
     const sheet = screen.getByRole("dialog", { name: "Eintrag www.example.com" });
     expect(within(sheet).getByText("abweichend")).toBeVisible();
-    expect(within(sheet).getByRole("link", { name: "Im Abgleich ansehen" })).toBeVisible();
+    expect(
+      within(sheet).getByRole("link", { name: "Vergleichen und entscheiden" }),
+    ).toHaveAttribute("href", "/bestand/netz/dns/1?reiter=abgleich&auswahl=www%7CA");
     // Im Blatt steht der Eintrag nur zum Lesen
     expect(within(sheet).queryByLabelText(/^Wert/)).toBeNull();
   });

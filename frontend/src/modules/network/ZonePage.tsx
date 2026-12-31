@@ -12,6 +12,7 @@ import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { PageTabs, PageTabsContext } from "../../components/PageTabs";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
@@ -25,7 +26,7 @@ import {
   type GroupOption,
   type SortOption,
 } from "../../components/SortGroup";
-import { NETZ_CHECK_PATH, NETZ_DNS_PATH } from "../../navigation";
+import { NETZ_DNS_PATH } from "../../navigation";
 import { navigate, setLeaveGuard, useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
@@ -39,12 +40,18 @@ import {
   previewRecordBulk,
   RECORD_STATUS_LABELS,
   RECORD_STATUS_PILL,
+  zoneCheckPath,
   zoneFileUrl,
+  zonePath,
   type DnsRecord,
   type RecordBulk,
   type RecordStatus,
+  type Zone,
   type ZoneDetail,
 } from "./api";
+import type { DnsOverview } from "./checkApi";
+import { CheckView, inZone, type CheckZone } from "./CheckPage";
+import { isOpen } from "./checkRows";
 import { RecordForm } from "./RecordForm";
 import { RecordSheet } from "./RecordSheet";
 import { ZoneFileImport } from "./ZoneFileImport";
@@ -109,14 +116,36 @@ function groupOf(record: DnsRecord, group: Group): string {
   return "";
 }
 
-/** IT-Bestand › Netz › DNS-Zonen › eine Zone mit ihren Einträgen. */
+/** Reiter einer Zone: ihre Einträge und ihr Abgleich, beide mit eigener Adresse */
+function ZoneTabs({ zone, onCheck, open }: { zone: Zone; onCheck: boolean; open: number }) {
+  const records = zonePath(zone.id);
+  const check = zoneCheckPath(zone.id);
+  return (
+    <PageTabsContext.Provider
+      value={{
+        path: onCheck ? check : records,
+        tabs: [
+          { path: records, label: "Einträge", count: 0 },
+          { path: check, label: "Abgleich", count: open },
+        ],
+      }}
+    >
+      <PageTabs label={`Zone ${zone.name}`} />
+    </PageTabsContext.Provider>
+  );
+}
+
+/** IT-Bestand › Netz › DNS-Zonen › eine Zone mit ihren Einträgen und ihrem Abgleich. */
 export function ZonePage({
   id,
   canCheckMail = false,
+  isAdmin = false,
 }: {
   id: number;
   /** Darf die IT-Tools nutzen (Mail-Check) */
   canCheckMail?: boolean;
+  /** Bekommt den Weg zum Einschalten des Abgleichs genannt */
+  isAdmin?: boolean;
 }) {
   const [data, setData] = useState<ZoneDetail | null>(null);
   const [failed, setFailed] = useState<"fehlt" | "fehler" | null>(null);
@@ -130,8 +159,18 @@ export function ZonePage({
   const [bulkOn, setBulkOn] = useState("");
   const [ask, confirmDialog] = useConfirm();
   const selected = useSearchParam("auswahl");
+  const checkTab = useSearchParam("reiter") === "abgleich";
+  // Stand des Abgleichs, solange sein Reiter offen ist: Entscheidungen zählen dort sofort
+  const [check, setCheck] = useState<DnsOverview | null>(null);
   // Der Eintrag im Blatt wird gerade im Fenster bearbeitet
   const [editing, setEditing] = useState(false);
+  // Auch über „Zurück“ im Browser: An einer anderen Stelle ist nichts mehr in Bearbeitung
+  const place = `${checkTab}|${selected}`;
+  const [editPlace, setEditPlace] = useState(place);
+  if (place !== editPlace) {
+    setEditPlace(place);
+    setEditing(false);
+  }
   // Neuer Eintrag: je Runde eine leere Maske, mit Rückmeldung zum vorigen
   const [created, setCreated] = useState<{ round: number; notice: string | null }>({
     round: 0,
@@ -158,12 +197,14 @@ export function ZonePage({
       .catch((problem: unknown) => {
         if (active) {
           setFailed(problem instanceof ApiError && problem.status === 404 ? "fehlt" : "fehler");
+          setMessage({ kind: "alert", text: "Die Zone konnte nicht neu geladen werden." });
         }
       });
     return () => {
       active = false;
     };
-  }, [id, round]);
+    // Zurück bei den Einträgen: Im Abgleich kann sich die Zone geändert haben
+  }, [id, round, checkTab]);
 
   const reload = () => setRound((current) => current + 1);
   const zone = data?.zone ?? null;
@@ -325,7 +366,8 @@ export function ZonePage({
     );
   };
 
-  if (failed) {
+  // Beim Neuladen bleibt stehen, was schon da ist
+  if (failed === "fehlt" || (failed && !data)) {
     return (
       <div className="page">
         <BackLink toOrigin to={NETZ_DNS_PATH}>
@@ -350,6 +392,18 @@ export function ZonePage({
     );
   }
 
+  // Ohne Prüfung gibt es keinen Abgleich, auch nicht über einen alten Link
+  const checked = zone.check !== "keine";
+  const onCheck = checkTab && checked;
+  const checkZone: CheckZone = {
+    name: zone.name,
+    keys: new Set(records.filter((record) => record.checked).map((record) => record.key)),
+  };
+  const problems =
+    onCheck && check
+      ? check.rows.filter((row) => inZone(row, checkZone) && isOpen(row)).length
+      : zone.problems;
+
   return (
     <div className="page page-wide">
       <BackLink toOrigin to={NETZ_DNS_PATH}>
@@ -361,11 +415,11 @@ export function ZonePage({
           <h1 className="mono dns-wrap">{zone.name}</h1>
           <p className="page-sub">
             {KIND_LABELS[zone.kind]} · {CHECK_LABELS[zone.check]}
-            {zone.problems > 0 && (
+            {problems > 0 && (
               <>
                 {" · "}
-                <Link to={NETZ_CHECK_PATH}>
-                  {zone.problems === 1 ? "1 Abweichung" : `${zone.problems} Abweichungen`}
+                <Link to={zoneCheckPath(zone.id)}>
+                  {problems === 1 ? "1 Abweichung" : `${problems} Abweichungen`}
                 </Link>
               </>
             )}
@@ -375,7 +429,7 @@ export function ZonePage({
           <a className="button button-secondary" href={zoneFileUrl(zone.id)} download>
             Zonendatei herunterladen
           </a>
-          {canEdit && (
+          {canEdit && !onCheck && (
             <>
               <button
                 type="button"
@@ -398,395 +452,411 @@ export function ZonePage({
           )}
         </div>
       </header>
-      <dl className="facts facts-dense">
-        <div>
-          <dt>Anbieter</dt>
-          <dd>{zone.provider || "–"}</dd>
-        </div>
-        <div>
-          <dt>Vertrag</dt>
-          <dd>
-            {!zone.contract ? (
-              "–"
-            ) : zone.contract.title && zone.contract.link ? (
-              <Link to={zone.contract.link}>{zone.contract.title}</Link>
-            ) : (
-              <span className="budget-muted">verknüpft (kein Zugriff aufs IT-Budget)</span>
+      {checked && <ZoneTabs zone={zone} onCheck={onCheck} open={problems} />}
+      {onCheck ? (
+        <CheckView canEdit={canEdit} isAdmin={isAdmin} zone={checkZone} onLoaded={setCheck} />
+      ) : (
+        <>
+          <dl className="facts facts-dense">
+            <div>
+              <dt>Anbieter</dt>
+              <dd>{zone.provider || "–"}</dd>
+            </div>
+            <div>
+              <dt>Vertrag</dt>
+              <dd>
+                {!zone.contract ? (
+                  "–"
+                ) : zone.contract.title && zone.contract.link ? (
+                  <Link to={zone.contract.link}>{zone.contract.title}</Link>
+                ) : (
+                  <span className="budget-muted">verknüpft (kein Zugriff aufs IT-Budget)</span>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>
+                TTL der Zone <InfoTip term="netz.ttl" />
+              </dt>
+              <dd>{zone.default_ttl ?? "–"}</dd>
+            </div>
+            {zone.updated_by && (
+              <div>
+                <dt>Zuletzt geändert</dt>
+                <dd>
+                  <PersonName name={zone.updated_by} oid={zone.updated_by_oid} />
+                </dd>
+              </div>
             )}
-          </dd>
-        </div>
-        <div>
-          <dt>
-            TTL der Zone <InfoTip term="netz.ttl" />
-          </dt>
-          <dd>{zone.default_ttl ?? "–"}</dd>
-        </div>
-        {zone.updated_by && (
-          <div>
-            <dt>Zuletzt geändert</dt>
-            <dd>
-              <PersonName name={zone.updated_by} oid={zone.updated_by_oid} />
-            </dd>
-          </div>
-        )}
-        {zone.note && (
-          <div>
-            <dt>Notiz</dt>
-            <dd>{zone.note}</dd>
-          </div>
-        )}
-      </dl>
-      <DokuBacklinks kind="zone" id={zone.id} />
-      <h2>Einträge</h2>
-      <FilterBar<Filter>
-        search={{
-          label: "Suchen",
-          value: search,
-          placeholder: "Name, Typ, Wert oder Notiz …",
-          onChange: setSearch,
-        }}
-        status={{
-          label: "Anzeigen",
-          value: filter,
-          onChange: setFilter,
-          options: [
-            { value: "alle", label: "Alle", count: records.length },
-            { value: "abweichung", label: "Mit Abweichung", count: counts.abweichung },
-            { value: "ohne_pruefung", label: "Ohne Prüfung", count: counts.ohne_pruefung },
-            { value: "inaktiv", label: "Nicht aktiv", count: counts.inaktiv },
-          ],
-        }}
-        onReset={
-          filtered || sortGroup.changed
-            ? () => {
-                setSearch("");
-                setFilter("alle");
-                sortGroup.reset();
-              }
-            : undefined
-        }
-        extra={<SortGroupFields state={sortGroup} />}
-      />
-      {records.length > 0 && (
-        <div className="list-head">
-          <p role="status" className="small budget-muted">
-            {filtered ? `${shown.length} von ${records.length}` : records.length} Einträge
-          </p>
-          <span className="list-head-actions">
-            {canEdit && (
+            {zone.note && (
+              <div>
+                <dt>Notiz</dt>
+                <dd>{zone.note}</dd>
+              </div>
+            )}
+          </dl>
+          <DokuBacklinks kind="zone" id={zone.id} />
+          <h2>Einträge</h2>
+          <FilterBar<Filter>
+            search={{
+              label: "Suchen",
+              value: search,
+              placeholder: "Name, Typ, Wert oder Notiz …",
+              onChange: setSearch,
+            }}
+            status={{
+              label: "Anzeigen",
+              value: filter,
+              onChange: setFilter,
+              options: [
+                { value: "alle", label: "Alle", count: records.length },
+                { value: "abweichung", label: "Mit Abweichung", count: counts.abweichung },
+                { value: "ohne_pruefung", label: "Ohne Prüfung", count: counts.ohne_pruefung },
+                { value: "inaktiv", label: "Nicht aktiv", count: counts.inaktiv },
+              ],
+            }}
+            onReset={
+              filtered || sortGroup.changed
+                ? () => {
+                    setSearch("");
+                    setFilter("alle");
+                    sortGroup.reset();
+                  }
+                : undefined
+            }
+            extra={<SortGroupFields state={sortGroup} />}
+          />
+          {records.length > 0 && (
+            <div className="list-head">
+              <p role="status" className="small budget-muted">
+                {filtered ? `${shown.length} von ${records.length}` : records.length} Einträge
+              </p>
+              <span className="list-head-actions">
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() => selection.toggleVisible(!selection.allVisible)}
+                  >
+                    {selection.allVisible
+                      ? "Auswahl der angezeigten aufheben"
+                      : "Angezeigte wählen"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => exportRows(filtered ? shown.map((record) => record.id) : null)}
+                >
+                  Excel-Export
+                </button>
+              </span>
+            </div>
+          )}
+          {records.length === 0 && (
+            <p className="panel panel-empty">
+              Die Zone hat noch keine Einträge.
+              {canEdit && " Leg einen an oder lies eine Zonendatei ein."}
+            </p>
+          )}
+          {records.length > 0 && shown.length === 0 && (
+            <p className="panel panel-empty">Kein Eintrag passt zu Suche und Filter.</p>
+          )}
+          {visible.length > 0 && (
+            <div
+              className="table-wrap card-wrap table-sticky table-adapt"
+              tabIndex={0}
+              role="region"
+              aria-label={`Einträge von ${zone.name}`}
+            >
+              <table className="table-cards">
+                <caption className="visually-hidden">Einträge von {zone.name}</caption>
+                <thead>
+                  <tr>
+                    {canEdit && (
+                      <th scope="col" className="col-pick">
+                        <input
+                          type="checkbox"
+                          className="check"
+                          aria-label="Alle angezeigten Einträge auswählen"
+                          checked={selection.allVisible}
+                          onChange={(event) => selection.toggleVisible(event.target.checked)}
+                        />
+                      </th>
+                    )}
+                    <SortHeader state={sortGroup} sortKey="name">
+                      Name
+                    </SortHeader>
+                    <SortHeader state={sortGroup} sortKey="typ">
+                      Typ
+                    </SortHeader>
+                    <th scope="col">Wert</th>
+                    <th scope="col" className="col-wide">
+                      TTL
+                    </th>
+                    <SortHeader state={sortGroup} sortKey="stand">
+                      Stand
+                    </SortHeader>
+                  </tr>
+                </thead>
+                {buckets.map((bucket) => {
+                  const groupOpen = groupsOpen.isOpen(bucket.key);
+                  return (
+                    <tbody key={bucket.key || "alle"}>
+                      {sortGroup.group !== "keine" && (
+                        <GroupHead
+                          colSpan={columns}
+                          title={bucket.key}
+                          meta={noun(bucket.rows.length)}
+                          open={groupOpen}
+                          onToggle={() => groupsOpen.toggle(bucket.key)}
+                        />
+                      )}
+                      {groupOpen &&
+                        bucket.rows.map((record) => (
+                          <tr
+                            key={record.id}
+                            {...rowLink({
+                              onOpen: () => open(record.id),
+                              selected: selectedRecord?.id === record.id,
+                            })}
+                          >
+                            {canEdit && (
+                              <td className="col-pick">
+                                <input
+                                  type="checkbox"
+                                  className="check"
+                                  aria-label={`${record.name} ${record.type} auswählen`}
+                                  checked={selection.has(record.id)}
+                                  onChange={(event) =>
+                                    selection.toggle(record.id, event.target.checked)
+                                  }
+                                />
+                              </td>
+                            )}
+                            <th scope="row">
+                              <button
+                                type="button"
+                                className="button-link link-title mono"
+                                onClick={() => open(record.id)}
+                              >
+                                {record.name}
+                              </button>
+                              {record.note && <div className="cell-sub">{record.note}</div>}
+                            </th>
+                            <td data-label="Typ">{record.type}</td>
+                            <td data-label="Wert" className="mono dns-value">
+                              {record.value}
+                            </td>
+                            <td data-label="TTL" className="col-wide">
+                              {record.ttl ?? <span className="budget-muted">Zone</span>}
+                            </td>
+                            <td data-label="Stand">
+                              <span className={RECORD_STATUS_PILL[record.status]}>
+                                {RECORD_STATUS_LABELS[record.status]}
+                              </span>
+                              {record.accepted && (
+                                <div className="cell-sub">bewusst so gelassen</div>
+                              )}
+                              {!record.active && record.status !== "inaktiv" && (
+                                <div className="cell-sub">nicht aktiv</div>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  );
+                })}
+              </table>
+            </div>
+          )}
+          <ShowMore
+            shown={visible.length}
+            total={shown.length}
+            onMore={more.more}
+            onAll={more.all}
+          />
+          {canEdit && (
+            <SelectionBar selection={selection} total={shown.length} noun={["Eintrag", "Einträge"]}>
               <button
                 type="button"
                 className="button button-secondary"
-                onClick={() => selection.toggleVisible(!selection.allVisible)}
+                onClick={() => setBulkOpen(true)}
               >
-                {selection.allVisible ? "Auswahl der angezeigten aufheben" : "Angezeigte wählen"}
+                Bearbeiten
               </button>
-            )}
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => exportRows(filtered ? shown.map((record) => record.id) : null)}
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => exportRows(selection.ids)}
+              >
+                Auswahl exportieren
+              </button>
+              <button
+                type="button"
+                className="button button-secondary button-danger"
+                disabled={bulk.busy}
+                onClick={() =>
+                  bulk.run(
+                    { ids: selection.ids, action: "loeschen" },
+                    {
+                      title: `${noun(selection.count)} löschen?`,
+                      action: "{n} löschen",
+                      verb: "gelöscht",
+                      danger: true,
+                    },
+                  )
+                }
+              >
+                Löschen
+              </button>
+            </SelectionBar>
+          )}
+          {canEdit && bulkOpen && selection.count > 0 && (
+            <BulkDialog<RecordBulk>
+              {...bulkActions}
+              title={`${noun(selection.count)} bearbeiten`}
+              sub="Ein Feld auf einmal."
+              dirty={bulkAction !== ""}
+              body={editBody}
+              action="{n} ändern"
+              verb="geändert"
+              onClose={closeBulk}
             >
-              Excel-Export
-            </button>
-          </span>
-        </div>
-      )}
-      {records.length === 0 && (
-        <p className="panel panel-empty">
-          Die Zone hat noch keine Einträge.
-          {canEdit && " Leg einen an oder lies eine Zonendatei ein."}
-        </p>
-      )}
-      {records.length > 0 && shown.length === 0 && (
-        <p className="panel panel-empty">Kein Eintrag passt zu Suche und Filter.</p>
-      )}
-      {visible.length > 0 && (
-        <div
-          className="table-wrap card-wrap table-sticky table-adapt"
-          tabIndex={0}
-          role="region"
-          aria-label={`Einträge von ${zone.name}`}
-        >
-          <table className="table-cards">
-            <caption className="visually-hidden">Einträge von {zone.name}</caption>
-            <thead>
-              <tr>
-                {canEdit && (
-                  <th scope="col" className="col-pick">
-                    <input
-                      type="checkbox"
-                      className="check"
-                      aria-label="Alle angezeigten Einträge auswählen"
-                      checked={selection.allVisible}
-                      onChange={(event) => selection.toggleVisible(event.target.checked)}
-                    />
-                  </th>
+              <Field label="Feld">
+                {(control) => (
+                  <select
+                    {...control}
+                    value={bulkAction}
+                    onChange={(event) => {
+                      setBulkAction(event.target.value as BulkAction);
+                      setBulkOn("");
+                      setBulkTtl("");
+                    }}
+                  >
+                    <option value="">bitte wählen</option>
+                    <option value="ttl">TTL</option>
+                    <option value="pruefung">Im Abgleich prüfen</option>
+                    <option value="aktiv">Aktiv</option>
+                  </select>
                 )}
-                <SortHeader state={sortGroup} sortKey="name">
-                  Name
-                </SortHeader>
-                <SortHeader state={sortGroup} sortKey="typ">
-                  Typ
-                </SortHeader>
-                <th scope="col">Wert</th>
-                <th scope="col" className="col-wide">
-                  TTL
-                </th>
-                <SortHeader state={sortGroup} sortKey="stand">
-                  Stand
-                </SortHeader>
-              </tr>
-            </thead>
-            {buckets.map((bucket) => {
-              const groupOpen = groupsOpen.isOpen(bucket.key);
-              return (
-                <tbody key={bucket.key || "alle"}>
-                  {sortGroup.group !== "keine" && (
-                    <GroupHead
-                      colSpan={columns}
-                      title={bucket.key}
-                      meta={noun(bucket.rows.length)}
-                      open={groupOpen}
-                      onToggle={() => groupsOpen.toggle(bucket.key)}
+              </Field>
+              {bulkAction === "ttl" && (
+                <Field label="Neue TTL" hint="Leer lassen: wie die Zone.">
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      value={bulkTtl}
+                      aria-invalid={ttlValid ? undefined : true}
+                      onChange={(event) => setBulkTtl(event.target.value)}
                     />
                   )}
-                  {groupOpen &&
-                    bucket.rows.map((record) => (
-                      <tr
-                        key={record.id}
-                        {...rowLink({
-                          onOpen: () => open(record.id),
-                          selected: selectedRecord?.id === record.id,
-                        })}
-                      >
-                        {canEdit && (
-                          <td className="col-pick">
-                            <input
-                              type="checkbox"
-                              className="check"
-                              aria-label={`${record.name} ${record.type} auswählen`}
-                              checked={selection.has(record.id)}
-                              onChange={(event) =>
-                                selection.toggle(record.id, event.target.checked)
-                              }
-                            />
-                          </td>
-                        )}
-                        <th scope="row">
-                          <button
-                            type="button"
-                            className="button-link link-title mono"
-                            onClick={() => open(record.id)}
-                          >
-                            {record.name}
-                          </button>
-                          {record.note && <div className="cell-sub">{record.note}</div>}
-                        </th>
-                        <td data-label="Typ">{record.type}</td>
-                        <td data-label="Wert" className="mono dns-value">
-                          {record.value}
-                        </td>
-                        <td data-label="TTL" className="col-wide">
-                          {record.ttl ?? <span className="budget-muted">Zone</span>}
-                        </td>
-                        <td data-label="Stand">
-                          <span className={RECORD_STATUS_PILL[record.status]}>
-                            {RECORD_STATUS_LABELS[record.status]}
-                          </span>
-                          {record.accepted && <div className="cell-sub">bewusst so gelassen</div>}
-                          {!record.active && record.status !== "inaktiv" && (
-                            <div className="cell-sub">nicht aktiv</div>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                </tbody>
-              );
-            })}
-          </table>
-        </div>
-      )}
-      <ShowMore shown={visible.length} total={shown.length} onMore={more.more} onAll={more.all} />
-      {canEdit && (
-        <SelectionBar selection={selection} total={shown.length} noun={["Eintrag", "Einträge"]}>
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={() => setBulkOpen(true)}
-          >
-            Bearbeiten
-          </button>
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={() => exportRows(selection.ids)}
-          >
-            Auswahl exportieren
-          </button>
-          <button
-            type="button"
-            className="button button-secondary button-danger"
-            disabled={bulk.busy}
-            onClick={() =>
-              bulk.run(
-                { ids: selection.ids, action: "loeschen" },
-                {
-                  title: `${noun(selection.count)} löschen?`,
-                  action: "{n} löschen",
-                  verb: "gelöscht",
-                  danger: true,
-                },
-              )
-            }
-          >
-            Löschen
-          </button>
-        </SelectionBar>
-      )}
-      {canEdit && bulkOpen && selection.count > 0 && (
-        <BulkDialog<RecordBulk>
-          {...bulkActions}
-          title={`${noun(selection.count)} bearbeiten`}
-          sub="Ein Feld auf einmal."
-          dirty={bulkAction !== ""}
-          body={editBody}
-          action="{n} ändern"
-          verb="geändert"
-          onClose={closeBulk}
-        >
-          <Field label="Feld">
-            {(control) => (
-              <select
-                {...control}
-                value={bulkAction}
-                onChange={(event) => {
-                  setBulkAction(event.target.value as BulkAction);
-                  setBulkOn("");
-                  setBulkTtl("");
-                }}
-              >
-                <option value="">bitte wählen</option>
-                <option value="ttl">TTL</option>
-                <option value="pruefung">Im Abgleich prüfen</option>
-                <option value="aktiv">Aktiv</option>
-              </select>
-            )}
-          </Field>
-          {bulkAction === "ttl" && (
-            <Field label="Neue TTL" hint="Leer lassen: wie die Zone.">
-              {(control) => (
-                <input
-                  {...control}
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  value={bulkTtl}
-                  aria-invalid={ttlValid ? undefined : true}
-                  onChange={(event) => setBulkTtl(event.target.value)}
-                />
+                </Field>
               )}
-            </Field>
-          )}
-          {(bulkAction === "pruefung" || bulkAction === "aktiv") && (
-            <Field label="Neuer Wert">
-              {(control) => (
-                <select
-                  {...control}
-                  value={bulkOn}
-                  onChange={(event) => setBulkOn(event.target.value)}
-                >
-                  <option value="">bitte wählen</option>
-                  <option value="ja">ja</option>
-                  <option value="nein">nein</option>
-                </select>
+              {(bulkAction === "pruefung" || bulkAction === "aktiv") && (
+                <Field label="Neuer Wert">
+                  {(control) => (
+                    <select
+                      {...control}
+                      value={bulkOn}
+                      onChange={(event) => setBulkOn(event.target.value)}
+                    >
+                      <option value="">bitte wählen</option>
+                      <option value="ja">ja</option>
+                      <option value="nein">nein</option>
+                    </select>
+                  )}
+                </Field>
               )}
-            </Field>
+            </BulkDialog>
           )}
-        </BulkDialog>
-      )}
-      {selectedRecord && (
-        <RecordSheet
-          zone={zone}
-          record={selectedRecord}
-          all={records}
-          list={shown}
-          canEdit={canEdit}
-          canCheckMail={canCheckMail}
-          onOpen={open}
-          onClose={close}
-          onEdit={() => {
-            setMessage(null);
-            setEditing(true);
-          }}
-          onDelete={() => removeRecord(selectedRecord)}
-        />
-      )}
-      {canEdit && selectedRecord && editing && (
-        <RecordForm
-          key={`eintrag-${selectedRecord.id}`}
-          zone={zone}
-          record={selectedRecord}
-          types={data.types}
-          checkedTypes={data.checked_types}
-          onCancel={() => setEditing(false)}
-          onSaved={() => {
-            setEditing(false);
-            setMessage({ kind: "status", text: "Der Eintrag ist gespeichert." });
-            reload();
-          }}
-        />
-      )}
-      {canEdit && selected === "neu" && (
-        <RecordForm
-          key={`neu-${created.round}`}
-          zone={zone}
-          record={null}
-          notice={created.notice}
-          types={data.types}
-          checkedTypes={data.checked_types}
-          onCancel={closeCreate}
-          onSaved={(saved, next) => {
-            const text = `Der Eintrag ${saved.fqdn} (${saved.type}) ist angelegt.`;
-            if (next) {
-              setCreated({ round: created.round + 1, notice: text });
-            } else {
-              closeCreate();
-              setMessage({ kind: "status", text });
-            }
-            reload();
-          }}
-        />
-      )}
-      {canEdit && selected === "zone" && (
-        <ZoneForm
-          zone={zone}
-          canPickContract={data.can_pick_contract}
-          onCancel={close}
-          onDelete={removeZone}
-          onSaved={(_saved, note) => {
-            close();
-            setMessage({ kind: "status", text: note });
-            reload();
-          }}
-        />
-      )}
-      {canEdit && selected === "datei" && (
-        <DetailSheet label="Zonendatei einlesen" onClose={close}>
-          <div className="detail-body">
-            <p className="module-label">{zone.name}</p>
-            <h2>Zonendatei einlesen</h2>
-            <ZoneFileImport
+          {selectedRecord && (
+            <RecordSheet
               zone={zone}
+              record={selectedRecord}
+              all={records}
+              list={shown}
+              canEdit={canEdit}
+              canCheckMail={canCheckMail}
+              onOpen={open}
+              onClose={close}
+              onEdit={() => {
+                setMessage(null);
+                setEditing(true);
+              }}
+              onDelete={() => removeRecord(selectedRecord)}
+            />
+          )}
+          {canEdit && selectedRecord && editing && (
+            <RecordForm
+              key={`eintrag-${selectedRecord.id}`}
+              zone={zone}
+              record={selectedRecord}
+              types={data.types}
+              checkedTypes={data.checked_types}
+              onCancel={() => setEditing(false)}
+              onSaved={() => {
+                setEditing(false);
+                setMessage({ kind: "status", text: "Der Eintrag ist gespeichert." });
+                reload();
+              }}
+            />
+          )}
+          {canEdit && selected === "neu" && (
+            <RecordForm
+              key={`neu-${created.round}`}
+              zone={zone}
+              record={null}
+              notice={created.notice}
+              types={data.types}
+              checkedTypes={data.checked_types}
+              onCancel={closeCreate}
+              onSaved={(saved, next) => {
+                const text = `Der Eintrag ${saved.fqdn} (${saved.type}) ist angelegt.`;
+                if (next) {
+                  setCreated({ round: created.round + 1, notice: text });
+                } else {
+                  closeCreate();
+                  setMessage({ kind: "status", text });
+                }
+                reload();
+              }}
+            />
+          )}
+          {canEdit && selected === "zone" && (
+            <ZoneForm
+              zone={zone}
+              canPickContract={data.can_pick_contract}
               onCancel={close}
-              onDone={(note) => {
+              onDelete={removeZone}
+              onSaved={(_saved, note) => {
                 close();
                 setMessage({ kind: "status", text: note });
                 reload();
               }}
             />
-          </div>
-        </DetailSheet>
+          )}
+          {canEdit && selected === "datei" && (
+            <DetailSheet label="Zonendatei einlesen" onClose={close}>
+              <div className="detail-body">
+                <p className="module-label">{zone.name}</p>
+                <h2>Zonendatei einlesen</h2>
+                <ZoneFileImport
+                  zone={zone}
+                  onCancel={close}
+                  onDone={(note) => {
+                    close();
+                    setMessage({ kind: "status", text: note });
+                    reload();
+                  }}
+                />
+              </div>
+            </DetailSheet>
+          )}
+        </>
       )}
       {confirmDialog}
       <Feedback message={message} onClose={() => setMessage(null)} />
