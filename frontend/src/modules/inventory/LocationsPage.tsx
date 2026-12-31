@@ -12,7 +12,7 @@ import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
 import { INVENTORY_ROLES, RACK_ROLES } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
-import { PALETTE_OPTIONS, paletteColor, type PaletteColor } from "../../palette";
+import { PALETTE_OPTIONS, paletteClass, paletteColor, type PaletteColor } from "../../palette";
 import { readView, saveView } from "../../views";
 import {
   fetchOpenFloor,
@@ -410,6 +410,7 @@ function LocationTree({
     figures,
     current,
     hasChildren,
+    color,
   }: {
     id: string;
     level: TreeLevel;
@@ -418,6 +419,8 @@ function LocationTree({
     figures: Figures;
     current: boolean;
     hasChildren: boolean;
+    /** Farbe des Standorts, wie an seiner Marke */
+    color?: string;
   }) => {
     const text = figuresText(figures, show);
     return (
@@ -442,7 +445,13 @@ function LocationTree({
           aria-current={current ? "page" : undefined}
         >
           <span className="lt-line">
-            <Icon name={LEVEL_ICON[level]} />
+            {color ? (
+              <span className={`lt-color ${paletteClass(color)}`}>
+                <Icon name={LEVEL_ICON[level]} />
+              </span>
+            ) : (
+              <Icon name={LEVEL_ICON[level]} />
+            )}
             <span className="lt-name">{name}</span>
             {compact && (
               <span className="lt-count" aria-hidden="true">
@@ -487,6 +496,7 @@ function LocationTree({
                       figures={sumFigures(site.sections.flatMap((section) => section.floors))}
                       current={node?.level === "standort" && node.id === site.id}
                       hasChildren={site.sections.length > 0}
+                      color={site.color}
                     />
                     {isOpen(`s${site.id}`) && site.sections.length > 0 && (
                       <ul className="lt-children">
@@ -693,7 +703,7 @@ function RenameDelete({
               value={colorValue}
               options={PALETTE_OPTIONS}
               onChange={setColorValue}
-              hint="An der Farbe findest du den Standort bei IP-Adressen, VLANs und Öffentlichen IPs wieder."
+              hint="An der Farbe findest du den Standort in den Listen wieder, z. B. bei Hardware, Rack-Geräten und IP-Adressen."
             />
           )}
           <button type="submit" className="button button-primary">

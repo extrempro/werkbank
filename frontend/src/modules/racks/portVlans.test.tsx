@@ -75,6 +75,7 @@ const group = (id: number, kind: string, prefix: string, ports: Port[]) => ({
 });
 
 const detail: DeviceDetail = {
+  site_ref: null,
   device,
   active: true,
   serial: "",

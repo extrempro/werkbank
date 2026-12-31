@@ -10,6 +10,7 @@ import { Link } from "../../components/Link";
 import { MenuButton } from "../../components/MenuButton";
 import { PersonName } from "../../components/PersonName";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
+import { SiteTag } from "../../components/SiteTag";
 import { INVENTORY_WORKPLACES_PATH } from "../../navigation";
 import { navigate } from "../../router";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
@@ -89,7 +90,12 @@ function WorkplaceFacts({ workplace, tickets }: { workplace: Workplace; tickets:
         <dt>Raum</dt>
         <dd>
           {location ? (
-            <Link to={locationPath(location.floor_id, location.room_id)}>{workplace.place}</Link>
+            <>
+              <Link to={locationPath(location.floor_id, location.room_id)}>
+                {[workplace.room ?? location.room, location.floor].join(", ")}
+              </Link>
+              <SiteTag site={workplace.site_ref ?? { name: location.site }} small />
+            </>
           ) : (
             "keiner"
           )}

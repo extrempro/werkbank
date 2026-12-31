@@ -81,6 +81,10 @@ const gap: WorkplaceSummary = {
   department: null,
   room_id: null,
   place: "1.12 · Gebäude A, 1. OG",
+  room: "1.12",
+  floor: "1. OG",
+  site: "Gebäude A",
+  site_id: 7,
   positions: [sitting(4, "Ina Beispiel"), sitting(5, "")],
   kit_id: 1,
   kit: "Büro",
@@ -126,6 +130,7 @@ const list = {
   total: 3,
   ids: [1, 2, 3],
   groups: [],
+  sites: [{ id: 7, name: "Gebäude A, Musterstadt", short: "Gebäude A", color: "orange" }],
   counts: { alle: 3, einzeln: 1, geteilt: 1, pool: 1, frei: 1, unvollstaendig: 2 },
   todo: {
     total: 5,
@@ -170,6 +175,27 @@ const ticket = (number: number, status: "new" | "closed", person = "Ina Beispiel
 });
 
 beforeEach(() => window.history.replaceState(null, "", "/bestand/arbeitsplaetze"));
+
+describe("Arbeitsplätze: Standort", () => {
+  it("zeigt ihn als Marke unter dem Raum und am Kopf der Gruppe", async () => {
+    window.history.replaceState(null, "", "/bestand/arbeitsplaetze?gruppe=standort");
+    const homeless = { ...vacant, place: null, room: null, floor: null, site: null, site_id: null };
+    stubFetch({
+      "GET /api/inventory/workplaces": { ...list, items: [gap, homeless] },
+      "GET /api/inventory/master-data": {},
+    });
+    render(<WorkplacesPage roles={["Bestand.Reader"]} />);
+    const row = (await screen.findByRole("link", { name: /AP-001/ })).closest("tr")!;
+    const cell = row.querySelector('td[data-label="Raum"]')!;
+    expect(cell).toHaveTextContent("1.121. OGGebäude A");
+    expect(cell.querySelector(".site-tag")).toHaveClass("bereich-orange");
+    const head = screen.getByRole("button", { name: /^Gebäude A/ });
+    expect(head.querySelector(".site-tag")).toHaveClass("bereich-orange");
+    expect(screen.getByRole("button", { name: /^ohne Standort/ })).toBeVisible();
+    const other = screen.getByRole("link", { name: /AP-002/ }).closest("tr")!;
+    expect(other.querySelector('td[data-label="Raum"]')).toHaveTextContent("keiner");
+  });
+});
 
 describe("Arbeitsplätze: Liste", () => {
   const rowOf = (name: string) => screen.getByRole("link", { name }).closest("tr") as HTMLElement;

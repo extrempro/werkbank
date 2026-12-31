@@ -13,6 +13,7 @@ import {
   type GroupOption,
   type SortOption,
 } from "../../components/SortGroup";
+import { siteById, type SiteOption } from "../../components/SiteTag";
 import { BULK_CLEAR, bulkValueOf, SelectionBar, useSelection } from "../../components/Bulk";
 import { BulkDialog } from "../../components/BulkDialog";
 import { CreateActions, CreatedNote } from "../../components/CreateActions";
@@ -517,9 +518,12 @@ function HolderCell({ device }: { device: HardwareSummary }) {
 /** Eine Zeile der Liste; die ganze Zeile führt zum Gerät */
 function DeviceRow({
   device,
+  sites,
   pick,
 }: {
   device: HardwareSummary;
+  /** Mit Farbe, für die Marke */
+  sites: readonly SiteOption[] | undefined;
   /** Kästchen für die Mehrfachbearbeitung, nur wer bearbeiten darf */
   pick: { checked: boolean; toggle: (checked: boolean) => void } | null;
 }) {
@@ -563,7 +567,7 @@ function DeviceRow({
         <HolderCell device={device} />
       </td>
       <td role="cell" data-label="Standort">
-        <RoomLines where={device.where} />
+        <RoomLines room={device.room} floor={device.floor} site={siteById(sites, device.site_id)} />
       </td>
       <td role="cell" data-label="Nummern" className="mono">
         {device.inventory_no ?? "ohne Inventurnummer"}
@@ -1097,6 +1101,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                         <DeviceRow
                           key={device.id}
                           device={device}
+                          sites={last?.sites}
                           pick={
                             canEdit
                               ? {

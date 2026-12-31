@@ -2,6 +2,7 @@ import type { PaletteColor } from "../../palette";
 import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { ComboItem, ComboResult } from "../../components/ComboField";
+import type { SiteOption } from "../../components/SiteTag";
 import {
   RACK_CABLES_PATH,
   RACK_DEVICES_PATH,
@@ -383,6 +384,8 @@ export interface Kind {
 }
 
 export interface DevicesData extends Rights {
+  /** Alle Standorte mit Farbe, für die Marke am Platz */
+  sites: SiteOption[];
   roles: RoleRef[];
   kinds: Kind[];
   devices: Device[];
@@ -742,6 +745,8 @@ export interface FieldValue {
 
 export interface DeviceDetail {
   device: Device;
+  /** Standort mit Farbe, für die Marke; null: nicht eingebaut */
+  site_ref: SiteOption | null;
   /** wie an `device` */
   active: boolean;
   serial: string;

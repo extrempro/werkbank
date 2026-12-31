@@ -33,7 +33,6 @@ from werkbank.modules.inventory.api import (
     Editor,
     EventOut,
     HardwareSummary,
-    KindChoice,
     LocationOut,
     ObjectId,
     Reader,
@@ -84,7 +83,7 @@ from werkbank.modules.inventory.person_change import (
     lock_changes,
 )
 from werkbank.modules.inventory.personnel_list import KEEP, last_list_at, list_status, usage
-from werkbank.modules.inventory.places import room_place, site_of_room
+from werkbank.modules.inventory.places import room_place, room_spots
 from werkbank.modules.inventory.position_usage import (
     PositionReason,
     PositionTodo,
@@ -102,6 +101,7 @@ from werkbank.modules.inventory.workplace_usage import (
     missing_summary,
     stock_of,
 )
+from werkbank.modules.network.sites import SiteRef, site_ref
 
 router = APIRouter(prefix="/api/inventory")
 
@@ -430,6 +430,9 @@ class WorkplaceSummary(BaseModel):
     # Standort (Gebäude) des Raums
     site: str | None = None
     site_id: int | None = None
+    # Raum und Etage einzeln, wie in `place`
+    room: str | None = None
+    floor: str | None = None
     created_at: datetime
 
 
@@ -442,13 +445,15 @@ class WorkplaceListOut(BaseModel):
     # Über den ganzen Bestand, unabhängig von Filter und Suche
     counts: dict[str, int] = {}
     todo: MissingSummary = MissingSummary()
-    # Standorte, an denen etwas ist, für den Filter
-    sites: list[KindChoice] = []
+    # Standorte, an denen etwas ist, für den Filter und die Marke
+    sites: list[SiteRef] = []
 
 
 class WorkplaceOut(WorkplaceSummary):
     note: str
     location: LocationOut | None
+    # Standort des Raums mit Farbe, für die Marke
+    site_ref: SiteRef | None = None
     # Platz im Raum (Prozent des Raums), None = nicht gesetzt
     spot_x: float | None
     spot_y: float | None
@@ -918,7 +923,7 @@ def workplace_summaries(
     rows = db.scalars(query.order_by(InventoryWorkplace.number, InventoryWorkplace.id)).all()
     places = _places(db)
     sites = _site_names(db)
-    site_ids = site_of_room(db)
+    spots = room_spots(db)
     kits = {row.id: row.name for row in db.scalars(select(InventoryKit)).all()}
     purposes = {row.id: row.name for row in db.scalars(select(InventoryWorkplacePurpose)).all()}
     departments = {row.id: row.name for row in db.scalars(select(InventoryDepartment)).all()}
@@ -933,6 +938,7 @@ def workplace_summaries(
     result: list[WorkplaceSummary] = []
     for row in rows:
         stock = stocks[row.id]
+        spot = spots.get(row.room_id) if row.room_id else None
         seated = sorted(positions_of.get(row.id, []), key=lambda entry: entry.number)
         result.append(
             WorkplaceSummary(
@@ -959,7 +965,9 @@ def workplace_summaries(
                 todo=stock.missing > 0 and any(entry.person_name for entry in seated),
                 kinds=kind_counts(stock, kind_names),
                 site=sites.get(row.room_id) if row.room_id else None,
-                site_id=site_ids.get(row.room_id) if row.room_id else None,
+                site_id=spot.site_id if spot else None,
+                room=spot.room if spot else None,
+                floor=spot.floor if spot else None,
                 created_at=row.created_at,
             )
         )
@@ -973,6 +981,7 @@ def workplace_out(db: Session, row: InventoryWorkplace) -> WorkplaceOut:
         **summary.model_dump(),
         note=row.note,
         location=LocationOut(**vars(place)) if place else None,
+        site_ref=site_ref(db, place.site_id) if place else None,
         spot_x=row.spot_x if row.room_id else None,
         spot_y=row.spot_y if row.room_id else None,
         hardware_list=_hardware_of(db, workplace_id=row.id),

@@ -54,6 +54,7 @@ from werkbank.modules.network.responsible import (
     responsible_text,
 )
 from werkbank.modules.network.service import plain_text
+from werkbank.modules.network.sites import SiteRef, site_ref, site_refs
 from werkbank.modules.network.subnets import Choice, _like
 from werkbank.modules.racks import poe as power
 from werkbank.modules.racks.access_point_links import release_devices, release_ports
@@ -247,6 +248,8 @@ class DevicesOut(BaseModel):
     # Zur Auswahl für „Zuständig“
     departments: list[Ref]
     roles: list[RoleRef]
+    # Standorte mit Farbe, für die Marke am Platz
+    sites: list[SiteRef]
     # Arten zur Auswahl, mit der Regel für aktiv und passiv
     kinds: list[KindOut]
     without_area: bool
@@ -397,6 +400,7 @@ def list_devices(user: Reader, db: DbDep) -> DevicesOut:
         own_areas=access.own_areas(),
         departments=refs(labels.departments),
         roles=list(role_refs(db).values()),
+        sites=site_refs(db),
         kinds=kinds_out(),
         without_area=access.may_place(None),
         can_create=access.any,
@@ -449,6 +453,8 @@ def _outdated(db: Session, user: CurrentUser, row: RackDevice) -> OutdatedOut | 
 
 class DeviceDetailOut(BaseModel):
     device: DeviceOut
+    # Standort mit Farbe, für die Marke; None: nicht eingebaut
+    site_ref: SiteRef | None
     # Wie an `device`; ältere geöffnete Seiten lesen es hier
     active: bool
     serial: str
@@ -532,8 +538,10 @@ def read_device(device_id: DbId, user: Reader, db: DbDep) -> DeviceDetailOut:
     mark_connections(db, ports)
     active = device_active(db, row.id)
     has_vlans = netz and row.kind == WITH_VLANS
+    device = _devices_out(db, [row], labels, user_oids(db, [row.updated_by_id]))[0]
     return DeviceDetailOut(
-        device=_devices_out(db, [row], labels, user_oids(db, [row.updated_by_id]))[0],
+        device=device,
+        site_ref=site_ref(db, device.place.room.site_id) if device.place else None,
         active=active,
         serial=row.serial,
         hardware=_hardware_out(db, row.hardware_id, labels.inventory),
