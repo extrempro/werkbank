@@ -484,6 +484,15 @@ def test_credentials_api_tasks_and_warn_days(credentials_db: Session) -> None:
     ]
     assert tasks[0]["subtitle"].startswith("1 abgelaufen, 2 laufen in höchstens ")
     assert tasks[0]["link"] == "/m365/zugangsdaten"
+    # Einzeln mit Datum, das Dringendste zuerst und nur mit Bezeichnungen
+    entries = tasks[0]["entries"]
+    assert [entry["title"].split("von ")[1] for entry in entries] == [
+        "„Zeiterfassung“ ist abgelaufen",
+        "„Zeiterfassung“ läuft ab",
+        "„Reiseportal“ läuft ab",
+    ]
+    assert [e["due"] for e in entries] == sorted(e["due"] for e in entries)
+    assert set(entries[0]) == {"title", "link", "due", "note", "badge"}
 
     # Der Vorlauf lässt sich in der Verwaltung ändern; nur Admins dürfen das.
     headers = {"Origin": ORIGIN}

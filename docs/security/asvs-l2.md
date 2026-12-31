@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 31.12.2026 | 0.458.0 | Startseite: Stand der Systeme und Einträge einzeln | `backend/werkbank/main.py` (neue Schnittstelle), `backend/werkbank/modules/devices/tasks.py`, Versionsdateien | unabhängiger Prüfer; `tests/test_start_systems.py`, `tests/test_netbird_areas.py`, `tests/test_fortigate_rules.py`, `tests/test_entries.py`, `tests/test_devices_api.py`, `tests/test_doku_overview.py` |
 | 30.12.2026 | 0.456.0 | Statistik im IT-Bestand: Überblick, Planung, Filter nach Standort und Pflegebereich in den Listen | nur Versionsdateien | unabhängiger Prüfer (Rechte je Rolle, Eingaben, Zahlen gegen Listen); `tests/test_inventory_overview.py`, `statistik.spec.ts` |
 | 30.12.2026 | 0.455.0 | Rechnungssteller in der Rechnungsmaske, Arbeitsplatz aus der Aufgabe im Eintritt | nur Versionsdateien | Rechte in `tests/test_entries.py`; `budget.spec.ts`, `eintritte.spec.ts` |
 | 30.12.2026 | 0.454.0 | Kabel hintereinander, Geräte an ein geändertes Modell anpassen, neue IP-Adresse am Gerät | `main.py` (ein Router mehr), Migration 0214, Versionsdateien | unabhängiger Prüfer (Rechte, Bereiche, Sperren, Migration auf und ab); `tests/test_racks_model_change.py`, `test_rack_addresses.py`, `test_topology_decide.py`, `racks-ablauf.spec.ts` |

@@ -1133,6 +1133,11 @@ export const HELP = {
     text: "Was gerade für dich zu tun ist, aus allen Bereichen: zuerst alles mit Frist, dann was dir zugewiesen ist, dann die Stapel zum Abarbeiten. Erledigtes verschwindet von selbst.",
     topic: ["grundlagen", "aufgaben"],
   },
+  "start.systeme": {
+    term: "Stand der Systeme",
+    text: "Wie es den angebundenen Systemen beim letzten Abruf ging. Du siehst nur Systeme und Bereiche, die du auch öffnen darfst.",
+    topic: ["grundlagen", "aufgaben"],
+  },
   "start.was_ist_passiert": {
     term: "Was ist passiert?",
     text: "Neuigkeiten aus deinen Bereichen seit deinem letzten Besuch, sortiert nach „Braucht dich“, „Wichtig“ und „Zur Info“. Du siehst nur, was du auch öffnen darfst.",

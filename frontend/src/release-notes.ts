@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.458.0",
+    date: "2026-12-31",
+    summary: "Die Startseite nennt jede Frist mit Datum und zeigt, wie es den Systemen geht.",
+    sections: [
+      {
+        area: "Startseite",
+        entries: [
+          "„Mit Frist“ zeigt jede Frist einzeln mit Datum und wie lange noch Zeit ist, die früheste zuerst. Ein Klick führt direkt zum Eintrag.",
+          "„Für dich“ nennt deine Tickets, Kommentare und Bestätigungen einzeln, statt sie nur zu zählen.",
+          "„Stand der Systeme“ zeigt auf einen Blick, wo etwas nicht stimmt. Alles ohne Befund ist eingeklappt. Das ersetzt „Bereiche im Blick“.",
+          "Läuft gerade eine Störung bei Microsoft, steht sie ganz oben.",
+        ],
+        images: [
+          {
+            file: "0.458.0-startseite-vorher.webp",
+            label: "Vorher",
+            alt: "Startseite, auf der Fristen und eigene Einträge nur als Zahl je Aufgabe stehen, rechts „Bereiche im Blick“.",
+          },
+          {
+            file: "0.458.0-startseite-nachher.webp",
+            label: "Nachher",
+            alt: "Startseite mit rotem Hinweis auf eine Störung, einzelnen Fristen mit Datum und rechts dem Stand der Systeme.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.457.0",
     date: "2026-12-31",
     summary: "Die Startseite sagt dir im Klartext, was ansteht und was neu ist.",

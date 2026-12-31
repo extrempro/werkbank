@@ -183,6 +183,13 @@ def test_others_names_only_and_confirm_per_area(db: Session, tmp_path: Path) -> 
     grant(db, it.id, approver, role="bestaetigen")
     mine = client.get(f"{BASE}/changes").json()
     assert mine["can_confirm"] is True and mine["confirmable_count"] == 1
+    # Aufgabe einzeln: nur die Änderung im eigenen Bereich
+    (task,) = [t for t in client.get("/api/tasks").json()["tasks"] if t["area"] == "NetBird"]
+    assert [entry["link"] for entry in task["entries"]] == [
+        f"/monitoring/netbird/gruppen?auswahl={change['id']}"
+        for change in mine["items"]
+        if change["object_id"] == "pol-dev"
+    ]
     response = client.post(f"{BASE}/changes/{server.id}/confirm", json={}, headers=HEADERS)
     assert response.status_code == 404  # nicht im eigenen Bereich
     result = client.post(f"{BASE}/changes/confirm-all", headers=HEADERS).json()

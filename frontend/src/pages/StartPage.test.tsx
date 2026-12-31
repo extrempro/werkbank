@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "../api";
 import { resetNavPrefs } from "../navPrefs";
-import { configTile } from "./ModuleTiles";
 import { leadText, StartPage } from "./StartPage";
 
 afterEach(() => {
@@ -30,6 +29,8 @@ const me: Me = {
   roles: ["Config.Reviewer"],
   authenticated_at: "2026-11-14T08:00:00Z",
 };
+
+const NOW = new Date(2026, 10, 14, 8, 30);
 
 describe("StartPage", () => {
   it("zeigt Angeheftet und Zuletzt besucht nicht, die stehen im Menü", () => {
@@ -106,14 +107,14 @@ describe("StartPage", () => {
       count,
       group,
     });
-    expect(leadText([])).toBe("Für dich ist nichts offen.");
-    expect(leadText([task("frist", 1), task("dich", 1)])).toBe(
+    expect(leadText([], NOW)).toBe("Für dich ist nichts offen.");
+    expect(leadText([task("frist", 1), task("dich", 1)], NOW)).toBe(
       "1 Frist steht an. 1 Eintrag wartet auf dich.",
     );
-    expect(leadText([task("frist", 2), task("dich", 1), task("dich", 3), task("stapel", 9)])).toBe(
-      "2 Fristen stehen an. 4 Einträge warten auf dich.",
-    );
-    expect(leadText([task("stapel", 9)])).toBe("Nichts Dringendes, 9 zum Abarbeiten.");
+    expect(
+      leadText([task("frist", 2), task("dich", 1), task("dich", 3), task("stapel", 9)], NOW),
+    ).toBe("2 Fristen stehen an. 4 Einträge warten auf dich.");
+    expect(leadText([task("stapel", 9)], NOW)).toBe("Nichts Dringendes, 9 zum Abarbeiten.");
   });
 
   const summary = {
@@ -180,7 +181,8 @@ describe("StartPage", () => {
   it("sagt, wenn die Neuigkeiten nicht abrufbar sind", async () => {
     mockApi({});
     render(<StartPage me={me} tasks={[]} />);
-    expect(await screen.findByText("Konnte nicht geladen werden.")).toBeVisible();
+    const panel = await screen.findByRole("region", { name: /^Neu seit/ });
+    expect(await within(panel).findByText("Konnte nicht geladen werden.")).toBeVisible();
   });
 
   it("zeigt den leeren Zustand und den Ladezustand", () => {
@@ -204,64 +206,112 @@ describe("StartPage", () => {
     );
   });
 
-  it("zeigt Bereiche im Blick nur für Module, die die Person sehen darf", async () => {
+  const system = (name: string, state: string, extra: object = {}) => ({
+    name,
+    link: "/monitoring/zabbix",
+    state,
+    text: state === "ok" ? "in Ordnung" : "3 Probleme",
+    note: null,
+    at: "2026-11-14T07:20:00Z",
+    outages: [],
+    ...extra,
+  });
+
+  it("zeigt Systeme mit Befund einzeln, die übrigen eingeklappt", async () => {
     mockApi({
-      "/api/m365-config/overview": {
-        collector_configured: true,
-        collect_pending: false,
-        last_snapshot: null,
-        settings_total: 42,
-        open_changes: 3,
-        deviations: 1,
-        resources_this_month: 0,
-        monthly_limit: 20000,
-        workloads: [],
+      "/api/start/systems": {
+        systems: [system("Zabbix", "todo", { note: "1 Hoch" }), system("NetBird", "ok")],
       },
     });
-    render(<StartPage me={me} tasks={[]} />);
-    const watch = await screen.findByRole("region", { name: "Bereiche im Blick" });
-    const link = await within(watch).findByRole("link", { name: "M365-Konfiguration" });
-    expect(link).toHaveAttribute("href", "/m365");
-    const row = link.closest("li")!;
-    expect(row).toHaveTextContent("3 offen");
-    expect(row).toHaveTextContent("Überwachte Einstellungen: 42");
-    expect(within(watch).queryByRole("link", { name: "M365-Neuerungen" })).toBeNull();
+    render(<StartPage me={me} tasks={[]} now={NOW} />);
+    const panel = await screen.findByRole("region", { name: /^Stand der Systeme/ });
+    const row = within(panel).getByRole("link", { name: "Zabbix" }).closest("li")!;
+    expect(row).toHaveTextContent(/1 Hoch · Stand heute, .*3 Probleme/);
+    expect(within(panel).getByText("1 weiteres ohne Befund")).toBeVisible();
+    expect(within(panel).getByText("NetBird").closest("details")).not.toHaveAttribute("open");
+    expect(document.querySelector(".start-outage")).toBeNull();
   });
 
-  it("zählt bei den M365-Neuerungen neue und offene Einträge", async () => {
+  it("zeigt eine Störung ganz oben und führt hin", async () => {
+    const outage = (title: string) => ({
+      title,
+      link: "/m365/dienststatus#EX1",
+      since: "2026-11-14T06:12:00Z",
+    });
     mockApi({
-      "/api/evergreen/entries": { entries: [], total: 5, open: 5, new: 3, can_edit: false },
+      "/api/start/systems": {
+        systems: [
+          system("Dienste", "bad", { outages: [outage("Störung A"), outage("Störung B")] }),
+        ],
+      },
     });
-    render(<StartPage me={{ ...me, roles: ["Evergreen.Reader"] }} tasks={[]} />);
-    const watch = await screen.findByRole("region", { name: "Bereiche im Blick" });
-    const row = (await within(watch).findByRole("link", { name: "M365-Neuerungen" })).closest(
-      "li",
-    )!;
-    expect(row).toHaveTextContent("3 neu");
-    expect(row).toHaveTextContent("Microsoft 365: offen: 5 · davon neu: 3");
+    render(<StartPage me={me} tasks={[]} now={NOW} />);
+    const link = await screen.findByRole("link", { name: "Störung A" });
+    expect(link).toHaveAttribute("href", "/m365/dienststatus#EX1");
+    expect(link.parentElement).toHaveTextContent(/Seit heute, .* · 1 weitere Störung/);
   });
 
-  it("meldet „alles geprüft“ nur nach einem Abruf", () => {
-    const base = {
-      collector_configured: true,
-      collect_pending: false,
-      last_snapshot: null,
-      settings_total: 0,
-      open_changes: 0,
-      deviations: 0,
-      resources_this_month: 0,
-      monthly_limit: 20000,
-      workloads: [],
-    } as unknown as Parameters<typeof configTile>[0];
-    expect(configTile({ ...base, collector_configured: false })).toMatchObject({
-      status: "nicht eingerichtet",
-      neutral: true,
+  it("blendet den Stand ohne Systeme aus und schweigt nicht bei einem Fehler", async () => {
+    mockApi({ "/api/start/systems": { systems: [] }, "/api/catchup/summary": summary });
+    const { unmount } = render(<StartPage me={me} tasks={[]} />);
+    await screen.findByRole("link", { name: "Alle 5 ansehen" });
+    expect(screen.queryByRole("region", { name: /^Stand der Systeme/ })).toBeNull();
+    unmount();
+    mockApi({ "/api/start/systems": { systems: [], incomplete: true } });
+    const partly = render(<StartPage me={me} tasks={[]} />);
+    expect(await screen.findByText(/^Ein System lässt sich/)).toBeVisible();
+    partly.unmount();
+    mockApi({ "/api/catchup/summary": summary });
+    render(<StartPage me={me} tasks={[]} />);
+    expect(await screen.findByRole("region", { name: /^Stand der Systeme/ })).toHaveTextContent(
+      "Konnte nicht geladen werden.",
+    );
+  });
+
+  it("zeigt Fristen einzeln nach Datum und klappt den Rest auf", () => {
+    mockApi({});
+    const entry = (title: string, due: string | null) => ({
+      title,
+      link: `/budget/vertraege/${title}`,
+      due,
+      note: null,
+      badge: due ? null : "Hoch",
     });
-    expect(configTile(base)).toMatchObject({ status: "noch kein Abruf", neutral: true });
-    const done = configTile({
-      ...base,
-      last_snapshot: { finished_at: "2026-12-01T08:00:00Z" },
-    } as unknown as Parameters<typeof configTile>[0]);
-    expect(done).toMatchObject({ status: "alles geprüft", neutral: false });
+    const base = { module: "IT-Budget", area: "Verträge", subtitle: "Satz", link: "/budget" };
+    const tasks = [
+      {
+        ...base,
+        title: "Kündigungstermine prüfen",
+        count: 6,
+        group: "frist" as const,
+        entries: ["2026-12-20", "2026-11-13", "2026-11-14", "2026-11-22", "2027-01-05"].map((due) =>
+          entry(due, due),
+        ),
+      },
+      { ...base, title: "Tickets", count: 1, group: "dich" as const, entries: [entry("T", null)] },
+    ];
+    render(<StartPage me={me} tasks={tasks} now={NOW} />);
+    const list = screen.getByRole("heading", { name: "Mit Frist 6" }).parentElement!;
+    const texts = within(list)
+      .getAllByRole("listitem")
+      .map((row) => row.textContent);
+    expect(texts).toHaveLength(5);
+    expect(texts[0]).toContain("1 Tag überfällig");
+    expect(texts[1]).toContain("heute");
+    expect(texts[2]).toContain("in 8 Tagen");
+    // Was der Server nicht einzeln nennt, bleibt als Zahl mit Link auf die Liste
+    fireEvent.click(within(list).getByRole("button", { name: "1 weitere Frist anzeigen" }));
+    const rest = within(list).getByRole("link", { name: /weitere Einträge$/ });
+    expect(rest).toHaveAttribute("href", "/budget");
+    expect(rest.closest("li")).toHaveTextContent("1 Eintrag");
+    expect(within(list).getByRole("button", { name: "Weniger anzeigen" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    const own = screen.getByRole("heading", { name: "Für dich 1" }).parentElement!;
+    expect(within(own).getByRole("listitem")).toHaveTextContent("Hoch");
+    expect(leadText(tasks, NOW)).toBe(
+      "1 Frist ist überfällig. 2 weitere Fristen in den nächsten 14 Tagen. 1 Eintrag wartet auf dich.",
+    );
   });
 });
