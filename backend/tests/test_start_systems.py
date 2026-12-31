@@ -24,7 +24,7 @@ from tests.test_netbird_areas import person, setup
 from werkbank.core.app_settings import NETZ_DNS_KEY, ZABBIX_KEY, set_setting
 from werkbank.core.sessions import now_utc
 from werkbank.core.tasks import ENTRIES_MAX, TaskEntry, first_entries
-from werkbank.modules.m365_config.models import CfgSnapshot
+from werkbank.modules.m365_config.models import CfgSetting, CfgSnapshot
 from werkbank.modules.monitoring.models import MonDnsRun
 from werkbank.modules.monitoring.netbird.models import NbState
 from werkbank.modules.monitoring.zabbix.collector import TASK_FAST
@@ -75,7 +75,9 @@ def issue(
 @pytest.fixture
 def tenant_db(migrated_db: None, db_session: Session) -> Iterator[Session]:
     def clean() -> None:
-        for table in (TenantServiceIssue, TenantServiceHealth, CfgSnapshot):
+        # CfgSetting vor CfgSnapshot: Reste anderer Tests (Versionen, Änderungen) hängen an beiden
+        # und gehen nur mit der Einstellung weg.
+        for table in (TenantServiceIssue, TenantServiceHealth, CfgSetting, CfgSnapshot):
             db_session.execute(delete(table))
         db_session.commit()
 
