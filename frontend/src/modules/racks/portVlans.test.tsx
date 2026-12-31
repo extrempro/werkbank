@@ -403,7 +403,13 @@ describe("VLANs lesen aus", () => {
     expect(screen.queryByText("VLANs lesen aus")).toBeNull();
   });
 
-  const side = (untagged: string) => ({ untagged, tagged: [], more: 0, everything: false });
+  const side = (untagged: string) => ({
+    untagged,
+    via: "",
+    tagged: [],
+    more: 0,
+    everything: false,
+  });
   const deviation = (id: number, more = {}) => ({
     id: 100 + id,
     device_id: 7,
@@ -463,7 +469,7 @@ describe("VLANs lesen aus", () => {
       deviation(1, { entered: side("") }),
       deviation(3, {
         entered: side(""),
-        found: { untagged: "60", tagged: ["20 Clients"], more: 2, everything: false },
+        found: { untagged: "60", via: "", tagged: ["20 Clients"], more: 2, everything: false },
         problem: "VLAN 60 ist noch nicht angelegt",
         missing: [60],
       }),

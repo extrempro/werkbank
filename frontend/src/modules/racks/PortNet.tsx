@@ -3,7 +3,7 @@ import { formatDateTime } from "../../api";
 import { Icon } from "../../components/Icon";
 import { TodoCompare, TodoPanel } from "../../components/TodoPanel";
 import { paletteClass } from "../../palette";
-import { OpenVlan, VlanMark, VlanTag, VlanTags } from "../network/VlanTag";
+import { VlanMark, VlanTags } from "../network/VlanTag";
 import { vlanText } from "../network/vlansApi";
 import type { DeviceDetail, Port, PortVlan } from "./api";
 import {
@@ -20,6 +20,7 @@ import {
 import type { Deviation, SwitchVlansDetail } from "./vlanCheckApi";
 import { originOf } from "./vlanOrigin";
 import { OriginMark } from "./VlanOrigin";
+import { overUplink, UntaggedVlan } from "./VlanUplink";
 import { sideText } from "./vlanSide";
 
 /** So viele VLANs stehen als Knöpfe da, der Rest klappt auf */
@@ -197,7 +198,7 @@ export function PortNet({
   /** Letzte Änderung und was sich an der Herkunft tun lässt */
   children?: ReactNode;
 }) {
-  const untagged = untaggedOf(port, vlans);
+  const way = overUplink(read, port, vlans) === "vlan1" ? read?.uplink?.ways[0] : undefined;
   const offer = read?.offers.find((row) => row.id === port.id);
   const deviation = read?.deviations.find((row) => row.id === port.id);
   const origin = originOf(read, port.id);
@@ -212,13 +213,7 @@ export function PortNet({
         <div>
           <dt>Untagged</dt>
           <dd>
-            {untagged ? (
-              <VlanTag vlan={untagged} />
-            ) : port.open_vlan !== null ? (
-              <OpenVlan number={port.open_vlan} />
-            ) : (
-              "keins"
-            )}
+            <UntaggedVlan port={port} vlans={vlans} read={read} none="keins" />
           </dd>
         </div>
         <div>
@@ -233,6 +228,14 @@ export function PortNet({
             )}
           </dd>
         </div>
+        {way && (
+          <div>
+            <dt>Weg zum VLAN</dt>
+            <dd className="dns-wrap">
+              Uplink {way.port} steckt an {way.to}, dort untagged VLAN {way.vlan}
+            </dd>
+          </div>
+        )}
         {origin && (
           <div>
             <dt>Herkunft</dt>

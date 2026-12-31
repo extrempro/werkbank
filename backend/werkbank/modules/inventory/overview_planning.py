@@ -19,12 +19,12 @@ from werkbank.modules.network.ips import usable
 from werkbank.modules.network.models import NetHost, NetIpHistory, NetSubnet
 from werkbank.modules.network.subnets import Dhcp, NetIndex, free_count
 from werkbank.modules.racks import supply
-from werkbank.modules.racks.access_point_list import uplinks
 from werkbank.modules.racks.access_point_view import access_points_out
 from werkbank.modules.racks.common import RoomRef, room_refs
 from werkbank.modules.racks.models import Rack, RackDevice
 from werkbank.modules.racks.places import largest_gap
 from werkbank.modules.racks.port_use import SWITCH, port_use
+from werkbank.modules.racks.way_ends import uplinks
 
 # So weit schaut „neu in 6 Monaten“ zurück, und so viel Verlauf braucht eine Aussage
 WINDOW_DAYS = 182

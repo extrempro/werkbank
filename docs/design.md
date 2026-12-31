@@ -204,6 +204,8 @@ Gelesenes, zu dem noch nichts eingetragen ist, steht an der Kachel gestrichelt u
 
 An Switches, die auf „vom Switch“ umgestellt sind, trägt nur die Ausnahme ein Zeichen neben der Nummer des Anschlusses (`modules/racks/VlanOrigin.tsx`): das Schloss für „festgehalten“, ein „R“ für „vergibt RADIUS“; ohne Zeichen kommt das VLAN vom Switch. Die Legende steht über den Kacheln, die Liste hat statt „Aktionen“ die Spalte „Herkunft“ mit Text. Eine Nummer ohne VLAN in der Werkbank steht gestrichelt und ohne Farbe (`OpenVlan`) mit „nicht angelegt“. Der Buchstabe „R“ kommt aus dem CSS, damit er nicht vor dem Vorlesetext der Kachel steht.
 
+Meldet der Switch VLAN 1 und das wirkliche VLAN kommt erst über den Uplink (`modules/racks/VlanUplink.tsx`), steht an der Kachel das wirkliche VLAN mit kleinem Pfeil nach oben, in Liste und Blase „VLAN 1, über Uplink 20 Clients“. Was zu tun ist, steht einmal oben am Switch, nicht an jedem Anschluss. Der Normalfall ist ein ruhiger Hinweis ohne Warnzeichen; nur „Uplink unklar“ steht als Punkt zum Klären da.
+
 ### Zu klären über der Liste
 
 Gibt es in einer Liste Abweichungen oder Hinweise, steht über Suche und Filter der Kasten „N Punkte zu klären“ (`components/TodoPanel.tsx`, `TodoPanel`): je Punkt worum es geht, was nicht stimmt und ein Knopf dorthin, wo man es klärt. Er zeigt drei Punkte (am Handy einen), dann „Alle N zeigen“. Ohne offene Punkte steht dort nichts, auch keine grüne Meldung.

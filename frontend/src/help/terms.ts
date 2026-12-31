@@ -638,6 +638,11 @@ export const HELP = {
     text: "Nach dem Umstellen steht Gelesenes von selbst am Anschluss, Änderungen findest du im Verlauf. Festgehaltene Anschlüsse bleiben, wie sie sind, und melden sich, wenn der Switch abweicht.",
     topic: ["it-bestand", "vlans-automatisch"],
   },
+  "racks.vlan-uplink": {
+    term: "VLAN 1 über den Uplink",
+    text: "Der Switch führt alles in VLAN 1, erst der Switch darüber steckt es in das richtige VLAN. Die Werkbank findet es über das eingetragene Kabel und zeigt es dir am Anschluss.",
+    topic: ["it-bestand", "vlans-automatisch"],
+  },
   "racks.vlan-quelle": {
     term: "VLANs lesen aus",
     text: "Der Zabbix-Host oder FortiSwitch, der die VLANs dieses Switches meldet. Bei gleicher Seriennummer verknüpft ihn die Werkbank selbst, sonst wählst du.",

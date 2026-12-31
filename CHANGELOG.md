@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.469.0] – 2026-12-31
+
+### Neu
+
+- **VLAN 1 über den Uplink:** Meldet ein Switch untagged VLAN 1 und ist das andere Ende des Uplinks in einem anderen VLAN, zeigt die Werkbank dieses („VLAN 1, über Uplink 20 …“). Es zählt beim VLAN mit, gilt im Abgleich und in der Vorschau nicht als Unterschied und kommt beim Umstellen an den Anschluss. Grundlage sind die eingetragenen Kabel (`vlan_uplink.py`, Migration 0217).
+- **Hinweis, wo das VLAN noch nicht eingestellt ist:** einmal oben am Switch, als Pfeil am Anschluss und als Marke mit Filter in der Liste der Rack-Geräte (`GET /api/racks/vlan-abgleich/uplinks`).
+
+### Geändert
+
+- Ist unklar, wohin VLAN 1 führt, bleiben eingetragene VLANs stehen, und der Switch lässt sich erst danach umstellen.
+
 ## [0.467.0] – 2026-12-31
 
 ### Neu

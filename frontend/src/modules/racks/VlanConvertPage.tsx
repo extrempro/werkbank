@@ -85,6 +85,10 @@ function sourceState(entry: ConvertSwitch): string {
   if (entry.kind === "") {
     return "keine, bleibt von Hand gepflegt";
   }
+  if (entry.unclear > 0) {
+    const kept = entry.unclear === 1 ? "1 Eintrag bleibt" : `${entry.unclear} Einträge bleiben`;
+    return `Uplink unklar: Trag am Switch zuerst das Kabel zum Switch darüber ein. ${kept} so lange stehen.`;
+  }
   const read = entry.read_at ? `, ${formatDateTime(entry.read_at)}` : "";
   return `${KIND_NAMES[entry.kind]}${read}${entry.ready ? "" : `: ${STATE_NAMES[entry.state]}`}`;
 }

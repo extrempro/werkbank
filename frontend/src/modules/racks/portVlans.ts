@@ -67,7 +67,10 @@ export const portsDative = (count: number) =>
 /** Gelesenes in der Kürze einer Kachel: „20“ und „+3“ bzw. „alle“ */
 export const readParts = (side: VlanSide): [string, string] => {
   const more = side.tagged.length + side.more;
-  return [side.untagged.split(" ")[0] ?? "", side.everything ? "alle" : more > 0 ? `+${more}` : ""];
+  return [
+    (side.via || side.untagged).split(" ")[0] ?? "",
+    side.everything ? "alle" : more > 0 ? `+${more}` : "",
+  ];
 };
 
 export const portCount = (count: number) => (count === 1 ? "1 Anschluss" : `${count} Anschlüsse`);

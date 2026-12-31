@@ -216,6 +216,7 @@ test("VLAN-Abgleich: verknüpfen, übernehmen, Abweichung klären, bewusst so la
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 
+  await overUplink(page, device, name);
   await convertAndHold(page, device, name, async (index) => {
     const answer = await page.request.put(
       `/api/racks/geraete/${device}/vlans`,
@@ -233,6 +234,68 @@ test("VLAN-Abgleich: verknüpfen, übernehmen, Abweichung klären, bewusst so la
   });
   await cleanUp(page, tag);
 });
+
+/** VLAN 1 am Switch, das wirkliche VLAN kommt über den Uplink. In den erfundenen FortiGates gibt es
+ *  so einen Switch nicht, darum bekommt nur die Antwort des Servers den Zusatz. */
+async function overUplink(page: Page, device: number, name: string) {
+  const detail = `**/api/racks/vlan-abgleich/geraete/${device}`;
+  const list = "**/api/racks/vlan-abgleich/uplinks";
+  let clear = true;
+  await page.route(detail, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { matching: number[] };
+    const ways = [
+      { port: "SFP 1", to: "switch-darüber, SFP 2", vlan: "20 Clients" },
+    ];
+    const uplink = clear
+      ? { state: "vlan1", number: CLIENTS, vlan: "20 Clients", ways }
+      : { state: "unklar", number: null, vlan: "", ways: [] };
+    await route.fulfill({
+      response,
+      json: { ...body, uplink: { ...uplink, ports: body.matching } },
+    });
+  });
+  await page.route(list, (route) =>
+    route.fulfill({ json: [{ device_id: device, state: "vlan1", ports: 6 }] }),
+  );
+  await page.goto(`/bestand/racks/geraete/${device}`);
+  await expect(
+    page.getByText("VLAN am Switch noch nicht eingestellt."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("gezeigt wird das VLAN hinter dem Uplink"),
+  ).toBeVisible();
+  const tile = page
+    .locator(".port-tile")
+    .and(page.getByRole("button", { name: /über Uplink/ }))
+    .first();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await tile.click();
+  await expect(
+    page.getByText(/^Uplink SFP 1 steckt an switch-darüber/),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  clear = false;
+  await page.goto(`/bestand/racks/geraete/${device}`);
+  const todo = page.getByRole("region", {
+    name: "Uplink unklar: Es fehlt ein Kabel",
+  });
+  await expect(todo).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await todo.getByRole("button", { name: /^Kabel eintragen/ }).click();
+  await expect(page.getByRole("dialog", { name: `${name}, ` })).toBeVisible();
+
+  await page.goto("/bestand/racks/geraete?filter=vlan-uplink");
+  await expect(page.getByText("VLAN 1 am Uplink: 6 Anschlüsse")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.unroute(detail);
+  await page.unroute(list);
+}
 
 /** Umstellen mit Vorschau; danach kommt alles vom Switch, außer an festgehaltenen Anschlüssen.
  *  `edit` trägt am Anschluss mit diesem Index von Hand etwas anderes ein. */

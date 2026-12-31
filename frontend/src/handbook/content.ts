@@ -4279,6 +4279,24 @@ export const AREAS: readonly Area[] = [
                 kind: "text",
                 text: "Klick auf einen Anschluss, um das zu ändern, oder nutz „Mehrere wählen“. Wechselt ein Anschluss in 7 Tagen dreimal das VLAN, fragt die Werkbank, ob dort RADIUS das VLAN vergibt.",
               },
+              { kind: "heading", text: "Der Switch meldet überall VLAN 1" },
+              {
+                kind: "text",
+                text: "Manche Switches führen alles in VLAN 1, und erst der Switch darüber steckt es in das richtige VLAN. Ein Anschluss zeigt dann zum Beispiel „VLAN 1, über Uplink 20 Clients“ und einen kleinen Pfeil. Beim VLAN 20 zählt er mit.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "VLAN am Switch noch nicht eingestellt",
+                    "Der Hinweis steht oben auf der Seite des Switches und nennt den Uplink und die betroffenen Anschlüsse. Unter „Rack-Geräte“ findest du alle solchen Switches mit dem Filter „VLAN noch nicht eingestellt“. Stellst du am Switch das richtige VLAN ein, verschwindet alles beim nächsten Lesen.",
+                  ],
+                  [
+                    "Uplink unklar",
+                    "Es fehlt das Kabel zum Switch darüber, oder zwei Wege führen in verschiedene VLANs. Trag das Kabel ein oder prüf die Wege. Fällt der Switch darüber aus oder ist sein Kabel entfernt, steht es ebenfalls da. So lange bleiben die eingetragenen VLANs, wie sie sind, und ein noch nicht umgestellter Switch lässt sich nicht umstellen.",
+                  ],
+                ],
+              },
               { kind: "heading", text: "Häufige Fragen" },
               {
                 kind: "faq",

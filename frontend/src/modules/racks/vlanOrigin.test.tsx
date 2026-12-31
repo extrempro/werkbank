@@ -10,6 +10,7 @@ import { portsIn, VlanConvertPage } from "./VlanConvertPage";
 const CHECK = "/api/racks/vlan-abgleich";
 const side = (untagged: string, tagged: string[] = []): VlanSide => ({
   untagged,
+  via: "",
   tagged,
   more: 0,
   everything: false,
@@ -313,6 +314,7 @@ describe("Umstellen", () => {
     state: "aktuell",
     read_at: "2026-12-30T17:00:00Z",
     ready: true,
+    unclear: 0,
     value: "stand",
     same: 2,
     blank: 1,

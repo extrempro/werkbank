@@ -120,6 +120,8 @@ class VlanDeviceOut(BaseModel):
     name: str
     untagged: str
     tagged: str
+    # Davon über den Uplink: Am Switch steht dort VLAN 1
+    uplink: str = ""
 
 
 class VlanDetailOut(VlanOut):
@@ -544,9 +546,18 @@ def get_vlan(vlan_id: ItemId, user: Reader, db: DbDep) -> VlanDetailOut:
 
 def _devices(db: Session, row: NetVlan) -> tuple[list[VlanDeviceOut], list[VlanDeviceOut]]:
     """Switches, an denen das VLAN einzeln steht, und die, durch die es sonst noch läuft"""
+    # Erst hier: Das Modul braucht seinerseits die VLANs
+    from werkbank.modules.racks.vlan_uplink import over_uplink
+
     ports: dict[int, tuple[list[str], list[str]]] = defaultdict(lambda: ([], []))
-    for port in port_vlans.ports_with(db, [row.id])[row.id]:
+    found = port_vlans.ports_with(db, [row.id])[row.id]
+    for port in found:
         ports[port.device_id][0 if port.untagged else 1].append(port.name)
+    behind = over_uplink(db, row.number, {port.device_id for port in found if port.untagged})
+    behind_names: dict[int, list[str]] = defaultdict(list)
+    for port in found:
+        if port.untagged and port.port_id in behind:
+            behind_names[port.device_id].append(port.name)
     everything = port_vlans.devices_with_all(db)
     sites = port_vlans.sites_of(db, everything)
     through = {
@@ -560,7 +571,11 @@ def _devices(db: Session, row: NetVlan) -> tuple[list[VlanDeviceOut], list[VlanD
     return (
         [
             VlanDeviceOut(
-                id=key, name=names[key], untagged=text(ports[key][0]), tagged=text(ports[key][1])
+                id=key,
+                name=names[key],
+                untagged=text(ports[key][0]),
+                tagged=text(ports[key][1]),
+                uplink=text(behind_names[key]),
             )
             for key in order
             if key in ports
