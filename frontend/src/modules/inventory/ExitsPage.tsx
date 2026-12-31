@@ -7,6 +7,7 @@ import { Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import {
   ReviewSheet,
@@ -151,7 +152,7 @@ export function ExitsPage({ roles }: { roles: readonly string[] }) {
           Die Austritte konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !rows && <p role="status">Wird geladen …</p>}
+      {!failed && !rows && <Loading page />}
       {rows && all.length === 0 && (
         <p className="panel panel-empty">Bisher gibt es keinen Austritt.</p>
       )}
@@ -347,7 +348,7 @@ function ExitSheet({
             {error}
           </p>
         )}
-        {!data && !error && <p role="status">Wird geladen …</p>}
+        {!data && !error && <Loading />}
         {data?.details.map((part) => (
           <PartSection key={part.kind} part={part} closed={data.state === "kein_austritt"}>
             <PartBody part={part} data={data} roles={roles} busy={busy} run={run} />

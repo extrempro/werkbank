@@ -10,6 +10,7 @@ import { FormDialog } from "../../components/FormDialog";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { rowLink } from "../../components/rowLink";
 import { useDirty } from "../../components/useDirty";
 import { ENTRIES_PATH, ENTRY_MAILS_PATH } from "../../navigation";
@@ -142,7 +143,7 @@ export function EntryTemplatesPage() {
           Die Vorlagen konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !templates && <p role="status">Wird geladen …</p>}
+      {!failed && !templates && <Loading page />}
       {rows.length > 0 && (
         <>
           <p className="small" role="status">

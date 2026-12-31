@@ -3,6 +3,7 @@ import { errorText } from "../../../api";
 import { Segmented } from "../../../components/Field";
 import { InfoTip } from "../../../components/InfoTip";
 import { Link } from "../../../components/Link";
+import { Loading } from "../../../components/Loading";
 import { MONITORING_FORTIGATE_PATH_PATH } from "../../../navigation";
 import { fetchFgExits, type FgExit, type FgExits, type FgTopology } from "./api";
 
@@ -99,7 +100,7 @@ export function FortigateInternetPage() {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       {data && (
         <>
           <Summary data={data} bundles={bundles} />

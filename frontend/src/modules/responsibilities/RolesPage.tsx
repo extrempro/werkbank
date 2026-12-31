@@ -11,6 +11,7 @@ import {
   type Problem,
 } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
+import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
 import { IconButton } from "../../components/IconButton";
@@ -368,7 +369,7 @@ export function RolesPage({ roles: userRoles }: { roles: readonly string[] }) {
           Die Rollen konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !roles && <p role="status">Wird geladen …</p>}
+      {!failed && !roles && <Loading page />}
       {roles && (
         <>
           <p className="small budget-muted" role="status">

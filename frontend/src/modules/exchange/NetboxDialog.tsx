@@ -17,6 +17,7 @@ import {
   type Ref,
 } from "./api";
 import { inArea } from "./defaults";
+import { Loading } from "../../components/Loading";
 
 const RACK_CHOICES: readonly { value: NetboxChoice; label: string; hint: string }[] = [
   { value: "geraete", label: "Einzelne Geräte", hint: "Mit dem Rack, in dem sie stecken." },
@@ -359,7 +360,7 @@ export function NetboxDialog({
       }
       summary={
         busy ? (
-          <p role="status">NetBox wird gelesen. Das kann bis zu einer Minute dauern …</p>
+          <Loading text="NetBox wird gelesen. Das kann bis zu einer Minute dauern …" />
         ) : undefined
       }
     >

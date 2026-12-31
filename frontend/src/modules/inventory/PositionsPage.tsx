@@ -1,3 +1,4 @@
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { rowLink } from "../../components/rowLink";
@@ -785,7 +786,7 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
               {listFailed}
             </p>
           )}
-          {!listFailed && !list && <p role="status">Wird geladen …</p>}
+          {!listFailed && !list && <Loading page />}
           {list && list.length === 0 && <EmptyList noun="Stellen" onReset={resetFilters} />}
           {list &&
             !showHidden &&

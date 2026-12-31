@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import type { NetHistory } from "../network/subnetsApi";
 import { fetchDeviceHistory } from "./api";
@@ -105,7 +106,7 @@ export function DeviceHistory({
     return <p role="alert">Der Verlauf konnte nicht geladen werden.</p>;
   }
   if (!rows) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading page />;
   }
   if (entries.length === 0) {
     return <p>Noch kein Eintrag.</p>;

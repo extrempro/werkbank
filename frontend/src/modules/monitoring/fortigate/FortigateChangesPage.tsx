@@ -11,6 +11,7 @@ import {
   type FgChanges,
   type FgCompare,
 } from "./api";
+import { Loading } from "../../../components/Loading";
 
 /* IT-Monitoring › FortiGate › Änderungen: was sich zwischen zwei Abrufen geändert hat. */
 
@@ -135,7 +136,7 @@ export function FortigateChangesPage() {
           werden nach der eingestellten Aufbewahrung gelöscht.
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       {data && data.entries.length === 0 && (
         <p className="empty">Keine Änderung passt zur Auswahl.</p>
       )}

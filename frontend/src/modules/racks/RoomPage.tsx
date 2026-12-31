@@ -3,6 +3,7 @@ import { ApiError, errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { Loading } from "../../components/Loading";
 import { leaveMessage, usePageMessage } from "../../components/nextMessage";
 import { Segmented } from "../../components/Field";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
@@ -78,7 +79,7 @@ function RoomPlan({
     return failed ? (
       <p className="small">Der Grundriss konnte nicht geladen werden.</p>
     ) : (
-      <p className="small">Wird geladen …</p>
+      <Loading />
     );
   }
   return (
@@ -418,7 +419,7 @@ export function RoomPage({ id }: { id: number }) {
               : "Der Raum konnte nicht geladen werden."}
           </p>
         ) : (
-          <p role="status">Wird geladen …</p>
+          <Loading page />
         )}
         {failed && feedback}
       </div>

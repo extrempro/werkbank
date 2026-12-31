@@ -7,6 +7,7 @@ import { InfoTip } from "../../components/InfoTip";
 import { useLeaveGuard } from "../../components/LeaveGuard";
 import { Link } from "../../components/Link";
 import { FixedChoice } from "../../components/ListChoice";
+import { Loading } from "../../components/Loading";
 import { ENTRY_TEMPLATES_PATH } from "../../navigation";
 import { setLeaveGuard } from "../../router";
 import { pagePath } from "../doku/api";
@@ -77,7 +78,7 @@ export function EntryMailsPage() {
           {failed}
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && (
         <>
           <SettingsForm data={data} onSaved={setData} onFeedback={setMessage} />

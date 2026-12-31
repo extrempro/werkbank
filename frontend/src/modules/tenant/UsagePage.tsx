@@ -3,6 +3,7 @@ import { formatDateTime } from "../../api";
 import { formatDay, LineChart } from "../../components/LineChart";
 import { fetchUsage, formatCount, USAGE_PERIODS, type ServiceUsage, type Usage } from "./api";
 import { PeriodSelect } from "./PeriodSelect";
+import { Loading } from "../../components/Loading";
 
 const percentFormat = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
 
@@ -66,7 +67,7 @@ export function UsagePage() {
           Die Nutzung konnte nicht geladen werden.
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && !hasData && (
         <p className="panel panel-empty">
           {data.enabled

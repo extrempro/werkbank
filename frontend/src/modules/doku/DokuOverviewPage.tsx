@@ -4,6 +4,7 @@ import { Segmented } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { SearchField, type SearchHit as FieldHit } from "../../components/SearchField";
 import { timeAgo } from "../../notifications";
 import { useDokuTree } from "./DokuMenu";
@@ -154,7 +155,7 @@ export function DokuStartPage() {
           {failed || error}
         </p>
       )}
-      {!spaces && !failed && <p role="status">Wird geladen …</p>}
+      {!spaces && !failed && <Loading page />}
       {spaces?.length === 0 && (
         <p className="hint-box">
           Du bist noch in keinem Arbeitsbereich. Die Doku-Verwaltung ordnet dich einem zu.

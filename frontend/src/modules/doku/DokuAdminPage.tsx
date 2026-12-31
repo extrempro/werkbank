@@ -1,4 +1,5 @@
 import { EmojiPicker } from "../../components/EmojiPicker";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Field, Segmented } from "../../components/Field";
@@ -230,7 +231,7 @@ function SpacesTab({ notify }: { notify: Notify }) {
           }}
         />
       )}
-      {spaces === null && <p role="status">Wird geladen …</p>}
+      {spaces === null && <Loading page />}
       {spaces?.length === 0 && <p>Noch keine Arbeitsbereiche.</p>}
       {spaces && spaces.length > 0 && (
         <FilterBar
@@ -383,7 +384,7 @@ function RightsTab({ notify }: { notify: Notify }) {
       <p className="page-sub">
         Alle Seiten, deren Rechte vom Arbeitsbereich abweichen, und was genau anders ist.
       </p>
-      {pages === null && <p role="status">Wird geladen …</p>}
+      {pages === null && <Loading page />}
       {pages?.length === 0 && <p>Keine Seite hat eigene Rechte.</p>}
       {pages && pages.length > 0 && (
         <FilterBar
@@ -510,7 +511,7 @@ function VersionsTab({ notify }: { notify: Notify }) {
     );
   }, [notify]);
   if (!settings) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading page />;
   }
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -618,7 +619,7 @@ function TrashTab({ notify }: { notify: Notify }) {
       <p className="page-sub">
         Gelöschte Seiten bleiben 30 Tage hier, danach werden sie endgültig gelöscht.
       </p>
-      {items === null && <p role="status">Wird geladen …</p>}
+      {items === null && <Loading page />}
       {items?.length === 0 && <p>Der Papierkorb ist leer.</p>}
       {items && items.length > 0 && (
         <FilterBar

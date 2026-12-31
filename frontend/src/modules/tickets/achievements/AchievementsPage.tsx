@@ -3,6 +3,7 @@ import { errorText } from "../../../api";
 import { useConfirm } from "../../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../../components/Feedback";
 import { InfoTip } from "../../../components/InfoTip";
+import { Loading } from "../../../components/Loading";
 import { PreviewChoice } from "../../../components/PreviewChoice";
 import {
   fetchAchievements,
@@ -48,11 +49,7 @@ export function AchievementsPage() {
     );
   }
   if (!data) {
-    return (
-      <p className="page-message" role="status">
-        Wird geladen …
-      </p>
-    );
+    return <Loading page />;
   }
 
   const settings: AchievementSettings = {

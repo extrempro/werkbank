@@ -6,6 +6,7 @@ import type { Problem } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { ListChoice } from "../../components/ListChoice";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { fetchPosition, formatDate, today, type Position } from "./api";
 import {
@@ -233,7 +234,7 @@ export function TakeoverDialog({
       {leaving.places.length > 0 && <RequiredNote />}
       <ErrorSummary problems={problems} />
       <DevicesError error={loadError} reload={reload} />
-      {!position && !loadError && <p role="status">Wird geladen …</p>}
+      {!position && !loadError && <Loading />}
       {position && (
         <>
           <p>

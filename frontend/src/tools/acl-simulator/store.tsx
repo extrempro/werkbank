@@ -7,6 +7,7 @@ import { DetailSheet } from "../../components/DetailSheet";
 import { Field } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { PLATFORM_LABELS, validateScenario, type Platform, type Scenario } from "./engine";
+import { Loading } from "../../components/Loading";
 
 const BASE = "/api/tools/acl/scenarios";
 
@@ -124,7 +125,7 @@ export function ScenariosSheet({
               {problem}
             </p>
           )}
-          {list === null && !problem && <p className="small">Wird geladen …</p>}
+          {list === null && !problem && <Loading />}
           {list?.length === 0 && <p className="small">Du hast noch keine Szenarien gespeichert.</p>}
           {list && list.length > 0 && (
             <ul className="acl-stored">
@@ -293,7 +294,7 @@ export function VersionsSheet({
             {problem}
           </p>
         )}
-        {list === null && !problem && <p className="small">Wird geladen …</p>}
+        {list === null && !problem && <Loading />}
         {list && (
           <ul className="acl-stored">
             {list.map((version) => (

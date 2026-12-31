@@ -6,6 +6,7 @@ import { FilterBar } from "../../components/FilterBar";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { Loading } from "../../components/Loading";
 import {
   compareStable,
   SortGroupFields,
@@ -636,7 +637,7 @@ export function EntriesPage({
             </span>
           </div>
         )}
-        {!entries && !failed && <p role="status">Wird geladen …</p>}
+        {!entries && !failed && <Loading page />}
         {groups && groups.length === 0 && (
           <p className="empty">
             {query.trim() ? "Kein Eintrag passt zur Suche." : "Keine Einträge in dieser Liste."}

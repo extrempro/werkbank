@@ -1,5 +1,6 @@
 import { Field } from "../../components/Field";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import { InfoTip } from "../../components/InfoTip";
@@ -666,7 +667,7 @@ function ScanDialog({ onClose, onDone, onOpenEntry }: ScanDialogProps) {
           {step.kind === "kamera" && <Scanner onCode={onCode} />}
 
           {step.kind === "pruefen" && !step.scan && !step.error && (
-            <p role="status">QR-Code wird geprüft …</p>
+            <Loading text="QR-Code wird geprüft …" />
           )}
           {step.kind === "pruefen" && step.error && (
             <>

@@ -7,6 +7,7 @@ import { Field, RequiredNote } from "../../components/Field";
 import { FileDrop } from "../../components/FileDrop";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import {
@@ -438,7 +439,7 @@ function EvidenceSheet({
                 {mailError}
               </p>
             )}
-            {!mail && !mailError && <p role="status">Wird geladen …</p>}
+            {!mail && !mailError && <Loading />}
             {mail && (
               <>
                 <dl className="evidence-mail-head">
@@ -574,7 +575,7 @@ export function EvidencePanel({
           {failed}
         </p>
       )}
-      {!failed && !entries && <p role="status">Wird geladen …</p>}
+      {!failed && !entries && <Loading page />}
       {entries && (
         <section className="panel" aria-labelledby="nachweise-liste">
           <div className="panel-head">

@@ -5,6 +5,7 @@ import {
   useColumnResize,
   type ColumnResize,
 } from "../../components/ColumnResize";
+import { Loading } from "../../components/Loading";
 import { rowLink } from "../../components/rowLink";
 import { errorText, formatDateTime } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
@@ -429,11 +430,7 @@ export function TicketsPage({ access }: { access: TicketAccess }) {
             {failed}
           </p>
         )}
-        {!failed && !items && (
-          <p role="status" className="detail-body">
-            Wird geladen …
-          </p>
-        )}
+        {!failed && !items && <Loading page />}
         {items && items.length === 0 && (
           <div className="detail-body">
             <EmptyList noun="Tickets" emptyText="Keine offenen Tickets." onReset={resetFilters} />

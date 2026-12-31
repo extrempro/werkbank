@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { subnetPath } from "../network/subnetsApi";
 import { devicePath, roomPath } from "../racks/api";
 import { heText } from "../racks/layout";
@@ -335,7 +336,7 @@ export function StatisticsPlanning({ site, area }: { site: string; area: string 
     );
   }
   if (!loaded) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading page />;
   }
   return (
     <div className="stat-answers">

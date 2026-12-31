@@ -8,6 +8,7 @@ import { ChoiceCards, Field, Segmented } from "../../components/Field";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { LICENSING_PACKAGES_PATH } from "../../navigation";
 import { useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
@@ -564,7 +565,7 @@ export function SoftwareUsersTab({
           </button>
         </div>
       )}
-      {!data && !failed && !byNumber && <p role="status">Wird geladen …</p>}
+      {!data && !failed && !byNumber && <Loading page />}
       {data && !byNumber && (
         <>
           <QuotaStand

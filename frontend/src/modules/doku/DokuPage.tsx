@@ -1,5 +1,6 @@
 import { BackLink } from "../../components/BackLink";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { ApiError, errorText, formatDateTime } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
@@ -438,11 +439,7 @@ export function DokuPageView({ pageId }: { pageId: string }) {
     );
   }
   if (!page) {
-    return (
-      <p className="page-message" role="status">
-        Wird geladen …
-      </p>
-    );
+    return <Loading page />;
   }
 
   const editable = page.role === "edit" && !page.locked && !page.archived && viewing === null;

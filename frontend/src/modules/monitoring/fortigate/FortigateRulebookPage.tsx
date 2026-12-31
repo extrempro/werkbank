@@ -8,6 +8,7 @@ import { FormDialog } from "../../../components/FormDialog";
 import { IconButton } from "../../../components/IconButton";
 import { InfoTip } from "../../../components/InfoTip";
 import { useLeaveGuard } from "../../../components/LeaveGuard";
+import { Loading } from "../../../components/Loading";
 import { useDirty } from "../../../components/useDirty";
 import { setLeaveGuard } from "../../../router";
 import {
@@ -111,7 +112,7 @@ export function FortigateRulebookPage() {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       {data && (
         <RulebookForm
           key={round}

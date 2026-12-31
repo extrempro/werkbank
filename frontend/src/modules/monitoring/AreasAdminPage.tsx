@@ -7,6 +7,7 @@ import { ErrorSummary, Field, RequiredNote } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { NameList } from "../../components/NameList";
 import { rowLink } from "../../components/rowLink";
 import type { HelpKey } from "../../help/terms";
@@ -261,7 +262,7 @@ export function AreasAdminPage({ config }: { config: AreaAdminConfig }) {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       {data && editing !== null && (
         <AreaEditor
           key={editing === "neu" ? "neu" : editing.id}

@@ -1,4 +1,5 @@
 import { BackLink } from "../../components/BackLink";
+import { Loading } from "../../components/Loading";
 import { TicketProcessesPanel } from "../inventory/TicketProcessesPanel";
 import { IconButton } from "../../components/IconButton";
 import { Field, RequiredNote } from "../../components/Field";
@@ -1860,11 +1861,7 @@ export function TicketPage({ number }: { number: number }) {
     );
   }
   if (!ticket) {
-    return (
-      <p className="page-message" role="status">
-        Wird geladen …
-      </p>
-    );
+    return <Loading page />;
   }
 
   const canEdit = ticket.permissions.edit && ticket.status !== "merged";

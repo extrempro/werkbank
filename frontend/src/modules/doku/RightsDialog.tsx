@@ -5,6 +5,7 @@ import type { FeedbackMessage } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { useModal } from "../../components/nav/useModal";
 import { MembersEditor } from "./MembersEditor";
 import {
@@ -153,7 +154,7 @@ export function RightsDialog({
             {failed}
           </p>
         )}
-        {!rights && !failed && <p role="status">Wird geladen …</p>}
+        {!rights && !failed && <Loading />}
         {rights && inherited && (
           <p className="hint-box">
             Für diese Seite gelten die eigenen Rechte von „

@@ -7,6 +7,7 @@ import { errorText, formatDateTime } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import type { FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { deleteNameLink, fetchNameLinks, type ColumnRole, type NameLink } from "./api";
 
@@ -157,7 +158,7 @@ export function NameLinks({ onMessage }: { onMessage: (message: FeedbackMessage)
         Zuordnungen gelten für die Lizenzverwaltung und den IT-Bestand.
       </p>
       {links === null ? (
-        <p role="status">Wird geladen …</p>
+        <Loading />
       ) : links.length === 0 ? (
         <p>Noch keine Zuordnungen gemerkt.</p>
       ) : (

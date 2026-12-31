@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
 import { BULK_TYPE_LIMIT, BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
@@ -772,7 +773,7 @@ export function QuotasPage() {
           Die Kontingente konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !quotas && <p role="status">Wird geladen …</p>}
+      {!failed && !quotas && <Loading page />}
       <LicensingReadOnlyNote />
       {departments && departments.length === 0 && (
         <p className="panel panel-empty">
