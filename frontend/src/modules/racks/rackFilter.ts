@@ -14,7 +14,18 @@ export type PageView = "raeume" | "racks";
 
 /** Größe eines Geräts, das einen Platz sucht (`?platz=4`) */
 const SPACE_PARAM = "platz";
-export const SPACES = [1, 2, 3, 4, 6, 10, 20] as const;
+const SPACES = [1, 2, 3, 4, 6, 10, 20];
+/** So hoch kann ein Rack sein */
+const UNITS_MAX = 60;
+
+/** Höheneinheiten aus der Adresse; 0: kein Filter. Unsinn passt nirgends, statt still alles zu zeigen */
+function neededUnits(value: string): number {
+  if (value === "") {
+    return 0;
+  }
+  const units = /^\d{1,2}$/.test(value) ? Number(value) : 0;
+  return units >= 1 && units <= UNITS_MAX ? units : Infinity;
+}
 
 const STATUS = [
   "alle",
@@ -75,7 +86,7 @@ const emptyRoomFits = (room: TechRoom, status: Status) =>
 /** Trifft die Suche das Rack selbst, seinen Raum oder ein Gerät darin? */
 function matchesRack(rack: ListedRack, search: string): boolean {
   return (
-    matchesRoom(rack.room, search) ||
+    matchesRoom(rack.room, search, true) ||
     textMatch(search)([
       rack.name,
       rack.area?.name,
@@ -99,7 +110,7 @@ export function useRackFilter(data: RacksData | null, view: PageView) {
   const [site, setSite] = usePick(SITE_PARAM);
   const [area, setArea] = usePick(AREA_PARAM);
   const [space, setSpace] = usePick(SPACE_PARAM);
-  const need = SPACES.find((units) => String(units) === space) ?? 0;
+  const need = neededUnits(space);
 
   const racks = data?.racks ?? [];
   const defs = (data ? statusDefs(data) : []).filter(
@@ -133,7 +144,7 @@ export function useRackFilter(data: RacksData | null, view: PageView) {
         area === "" &&
         (site === "" || String(room.site_id) === site) &&
         emptyRoomFits(room, status) &&
-        matchesRoom(room, search),
+        matchesRoom(room, search, true),
   );
 
   const count = (entry: StatusDef) => {
@@ -171,7 +182,14 @@ export function useRackFilter(data: RacksData | null, view: PageView) {
     setArea,
     areas: picks.find(({ param }) => param === AREA_PARAM)?.options ?? [],
     need,
+    space,
     setSpace,
+    /** Übliche Größen, dazu die aus einem Link */
+    spaces: [...new Set([...SPACES, need])]
+      .filter((units) => units > 0 && units < Infinity)
+      .sort((left, right) => left - right),
+    /** Ändert sich mit jedem Filter: Lange Listen beginnen dann wieder beim ersten Schritt */
+    key: `${search.trim()}|${status}|${site}|${area}|${space}`,
     near,
     hits,
     rooms,

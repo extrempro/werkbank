@@ -92,6 +92,8 @@ export interface FrameDef {
   bar: (list: { fields: ReactNode; changed: boolean; reset: () => void }) => ReactNode;
   /** Über der Liste statt ihrer Trefferzahl, z. B. Umschalter und Zahl */
   lead: ReactNode;
+  /** Ändert sich mit Suche und Filtern: Die Liste beginnt dann wieder beim ersten Schritt */
+  key: string;
   /** Es fehlen Einträge: Der Export nennt dann, welche gemeint sind */
   filtered: boolean;
 }
@@ -347,7 +349,7 @@ export function GroupedList<
   }
   const more = useShowMore(
     STEP,
-    `${needle}|${filter}|${part}|${chosenKey}|${sortGroup.sort.key}|${sortGroup.group}`,
+    `${frame?.key ?? needle}|${filter}|${part}|${chosenKey}|${sortGroup.sort.key}|${sortGroup.group}`,
   );
   const groupKey = groupOf ?? (() => "");
   const totals = new Map<string, number>();

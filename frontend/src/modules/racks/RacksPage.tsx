@@ -145,6 +145,7 @@ function RackTable({
           <RackFilterBar filter={filter} fields={fields} changed={changed} onReset={reset} />
         ),
         lead: views,
+        key: filter.key,
         filtered: filter.filtered,
       }}
       sorts={SORTS}
@@ -264,7 +265,9 @@ export function RacksPage() {
     notice: null,
   });
   const selected = useSearchParam("auswahl");
-  const [view, setView] = usePageView();
+  const [chosen, setView] = usePageView();
+  // Ohne Rack gibt es keine Tabelle, auch wenn sie gemerkt ist
+  const view = data?.racks.length === 0 ? "raeume" : chosen;
   const filter = useRackFilter(data, view);
 
   useEffect(() => {
@@ -297,10 +300,8 @@ export function RacksPage() {
     );
   const canCreate = (data?.can_create ?? false) && (data?.rooms.length ?? 0) > 0;
 
-  const table = data !== null && view === "racks" && data.racks.length > 0;
-  const views = data && data.racks.length > 0 && (
-    <RackViews data={data} filter={filter} view={view} onView={setView} />
-  );
+  const table = data !== null && view === "racks";
+  const views = data && <RackViews data={data} filter={filter} view={view} onView={setView} />;
 
   return (
     <div className="page page-wide">

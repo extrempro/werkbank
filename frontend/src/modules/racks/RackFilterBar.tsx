@@ -5,7 +5,7 @@ import { InfoTip } from "../../components/InfoTip";
 import { PickField } from "../../components/PickFilter";
 import type { RacksData } from "./api";
 import { racks } from "./parts";
-import { SPACES, type PageView, type RackFilter } from "./rackFilter";
+import type { PageView, RackFilter } from "./rackFilter";
 import { roomCount } from "./RoomPicker";
 
 /** Suche und Filter über beiden Ansichten der Seite „Racks“ */
@@ -43,8 +43,8 @@ export function RackFilterBar({
           <PickField
             label="Platz für"
             all="egal"
-            value={filter.need ? String(filter.need) : ""}
-            options={SPACES.map((units) => ({
+            value={filter.space}
+            options={filter.spaces.map((units) => ({
               value: String(units),
               label: `${units} HE am Stück`,
             }))}
@@ -97,16 +97,18 @@ export function RackViews({
         : roomCount(all);
   return (
     <div className="rack-views">
-      <Segmented<PageView>
-        compact
-        label="Ansicht"
-        value={view}
-        options={[
-          { value: "raeume", label: "Übersicht" },
-          { value: "racks", label: "Tabelle" },
-        ]}
-        onChange={onView}
-      />
+      {data.racks.length > 0 && (
+        <Segmented<PageView>
+          compact
+          label="Ansicht"
+          value={view}
+          options={[
+            { value: "raeume", label: "Übersicht" },
+            { value: "racks", label: "Tabelle" },
+          ]}
+          onChange={onView}
+        />
+      )}
       <p role="status" className="small budget-muted">
         {filtered ? `${shown} von ${found}` : found}
         {view === "raeume" && `, ${racks(hits.length)}`}

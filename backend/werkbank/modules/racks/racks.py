@@ -676,7 +676,8 @@ def export_racks(request: Request, body: ExportIn, user: Reader, db: DbDep) -> R
     if body.ids is not None:
         query = query.where(Rack.id.in_(set(body.ids)))
     labels = labels_for(db, user)
-    racks = _racks_out(db, list(db.scalars(query)), room_refs(db), labels, _devices(db))
+    inside = _devices(db)
+    racks = _racks_out(db, list(db.scalars(query)), room_refs(db), labels, inside)
     rows: list[list[Cell]] = [
         [
             "Rack",
@@ -686,6 +687,7 @@ def export_racks(request: Request, body: ExportIn, user: Reader, db: DbDep) -> R
             "Standort",
             "Höheneinheiten",
             "Belegt",
+            "Platz am Stück",
             "Geräte",
             "Bereich",
             "Zuständig",
@@ -702,6 +704,7 @@ def export_racks(request: Request, body: ExportIn, user: Reader, db: DbDep) -> R
                 rack.room.site,
                 rack.units,
                 he_number(rack.used),
+                he_number(largest_gap(rack.units, inside.get(rack.id, []))),
                 rack.devices,
                 rack.area.name if rack.area else None,
                 responsible_cell(rack.responsible),

@@ -295,6 +295,41 @@ describe("Seite „Racks“", () => {
     expect(window.location.search).not.toContain("standort");
   });
 
+  it("zeigt ohne Rack die Räume, auch wenn die Tabelle gemerkt ist", async () => {
+    data.racks = [];
+    window.history.replaceState(null, "", "/?liste=racks");
+    render(<RacksPage />);
+    await site();
+    expect(screen.getByText("5 Räume, 0 Racks")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Alle · 5" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tabelle" })).toBeNull();
+  });
+
+  it("nimmt „Platz für“ aus der Adresse, Unsinn passt nirgends", async () => {
+    window.history.replaceState(null, "", "/?liste=raeume&platz=5");
+    const { unmount } = render(<RacksPage />);
+    await site();
+    expect(screen.getByLabelText("Platz für")).toHaveDisplayValue("5 HE am Stück");
+    expect(screen.getByText("3 von 5 Räumen, 3 Racks")).toBeInTheDocument();
+    unmount();
+    window.history.replaceState(null, "", "/?liste=raeume&platz=viel");
+    render(<RacksPage />);
+    expect(await screen.findByText("Nichts passt zu Suche und Filter.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Platz für")).toHaveDisplayValue("hier nichts");
+  });
+
+  it("findet mit „server“ Geräte, nicht jeden Serverraum", async () => {
+    data.racks = [full, rackIn({ ...near, kind: "serverraum" })];
+    render(<RacksPage />);
+    await site();
+    pick("Suchen", "server");
+    expect(screen.getByText("1 von 5 Räumen, 1 Rack")).toBeInTheDocument();
+    pick("Suchen", "serverraum");
+    expect(
+      screen.getByText(/^1 von 5 Räumen, 2 Racks$|^2 von 5 Räumen, 2 Racks$/),
+    ).toBeInTheDocument();
+  });
+
   it("findet Geräte im Rack und öffnet sie dort", async () => {
     render(<RacksPage />);
     await site();

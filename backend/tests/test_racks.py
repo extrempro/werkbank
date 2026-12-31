@@ -450,6 +450,8 @@ def test_list_shows_the_space(world: World) -> None:
         {"id": server, "name": "SRV-1", "unit": 3, "units": 1, "active": True},
     ]
     assert (empty["gap"], empty["slots"]) == (4, [])
+    head, *rows = sheet_rows(world.send("post", "/export", {"ids": None}))
+    assert {row[0]: row[head.index("Platz am Stück")] for row in rows} == {"A1": "4", "A2": "4"}
 
 
 @pytest.mark.db

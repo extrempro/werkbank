@@ -137,13 +137,10 @@ export function RacksOverview({
   const { near, hits, rooms, need, search, filtered, status } = filter;
   // Am Handy zuerst die Standorte, sonst rollt man durch alle Räume
   const [closed, setClosed] = useState<readonly number[]>(() => {
-    const sites = [...new Set(rooms.map((room) => room.site_id))];
-    return window.matchMedia?.(PHONE_QUERY).matches && sites.length > 1 ? sites : [];
+    const phone = window.matchMedia?.(PHONE_QUERY).matches;
+    return phone && options.length > 1 ? options.map(({ id }) => id) : [];
   });
-  const more = useShowMore(
-    STEP,
-    `${search.trim()}|${status}|${filter.site}|${filter.area}|${need}`,
-  );
+  const more = useShowMore(STEP, filter.key);
   const inRoom = new Map<number, ListedRack[]>();
   for (const rack of [...near].sort(byPlace)) {
     inRoom.set(rack.room.id, [...(inRoom.get(rack.room.id) ?? []), rack]);
