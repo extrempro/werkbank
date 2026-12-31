@@ -16,6 +16,7 @@ from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import Cell
 from werkbank.modules.inventory.models import InventorySection
 from werkbank.modules.network.responsible import Ref
+from werkbank.modules.network.sites import site_refs
 from werkbank.modules.racks.access_point_sites import site_names
 from werkbank.modules.racks.access_point_view import (
     AccessPointsOut,
@@ -58,6 +59,12 @@ class VlanState(BaseModel):
     reason: str
 
 
+class MarkedSite(Ref):
+    """Ein Standort mit der Farbe seiner Marke."""
+
+    color: str
+
+
 class ListRow(BaseModel):
     # Platz: seine Nummer. Gerät ohne Platz: seine Nummer mit Minus, damit sich beide nie gleichen
     id: int
@@ -67,7 +74,7 @@ class ListRow(BaseModel):
     floor: str
     site: str
     # Standort des Platzes; ohne Platz die, die seine Firewall versorgt (leer: nicht bekannt)
-    sites: list[Ref]
+    sites: list[MarkedSite]
     # Nur, wenn der Standort mehrere Abschnitte hat
     section: str
     room: Ref | None
@@ -210,6 +217,10 @@ def list_rows(db: Session, user: CurrentUser) -> list[ListRow]:
     ends = _ends(db, data)
     checked = _vlan_states(db, user, data, ends)
     sections, names = _sections(db, data.places), site_names(db)
+    marks = {
+        site.id: MarkedSite(id=site.id, name=names.get(site.id, site.name), color=site.color)
+        for site in site_refs(db)
+    }
     own = {area.id for area in data.own_areas if area.member}
     rows = []
     for place in data.places:
@@ -221,7 +232,7 @@ def list_rows(db: Session, user: CurrentUser) -> list[ListRow]:
                 floor_id=place.floor_id,
                 floor=place.floor,
                 site=place.site,
-                sites=[Ref(id=place.site_id, name=names.get(place.site_id, place.site))],
+                sites=[marks[place.site_id]] if place.site_id in marks else [],
                 section=sections.get(place.section_id, ""),
                 room=place.room,
                 area=place.area,
@@ -241,7 +252,7 @@ def list_rows(db: Session, user: CurrentUser) -> list[ListRow]:
             floor_id=None,
             floor="",
             site="",
-            sites=[Ref(id=site, name=names[site]) for site in device.site_ids if site in names],
+            sites=[marks[site] for site in device.site_ids if site in marks],
             section="",
             room=None,
             area=None,

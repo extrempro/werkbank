@@ -533,6 +533,11 @@ export const HELP = {
     text: "So wird die Höhe im Rack gezählt, 1 HE sind rund 4,5 cm, unten ist HE 1. Halbe gehen auch: 12,5 heißt ab der oberen Hälfte von HE 12.",
     topic: ["it-bestand", "racks"],
   },
+  "racks.platz": {
+    term: "Platz am Stück",
+    text: "Die größte Lücke im Rack, in der vorn und hinten nichts sitzt. Einzelne freie Höheneinheiten dazwischen zählen nicht zusammen.",
+    topic: ["it-bestand", "racks"],
+  },
   "racks.raumansicht": {
     term: "Ansicht der Racks",
     text: "Zum Umsetzen ein Gerät ziehen, auch in ein anderes Rack hier im Raum. HE heißt Höheneinheit: 1 HE sind rund 4,5 cm, unten ist HE 1.",

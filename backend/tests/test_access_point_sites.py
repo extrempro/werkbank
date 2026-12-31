@@ -84,7 +84,11 @@ def test_rack_tells_the_site(world: World, fg: int) -> None:
     assert listing(world)[1]["FP1"]["site_ids"] == [here]
     assert world.send("get", AP)["gate_sites"] == [here]
     row = everywhere(world)["AP-1"]
-    assert (row["site"], [site["id"] for site in row["sites"]]) == ("", [here])
+    color = world.db.get_one(InventorySite, here).color
+    assert (row["site"], [(site["id"], site["color"]) for site in row["sites"]]) == (
+        "",
+        [(here, color)],
+    )
     found = state(world, fg)
     assert (found["chosen"], found["detected"], found["open"]) == ([], [here], 2)
 

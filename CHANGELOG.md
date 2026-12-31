@@ -15,6 +15,33 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Arbeitsplätze nach Standort gruppiert:** Gleichnamige Standorte aus verschiedenen Städten stehen in getrennten Gruppen.
 
+## [0.463.0] – 2026-12-31
+
+### Geändert
+
+- **Liste der Access Points neu gestaltet:** Vor dem Namen steht das Zeichen vom Grundriss mit dem Stand, darunter der Stand als Text; Standort als Marke, Firmware beim Modell. Der Kopf jeder Gruppe zeigt mit Balken und Zahlen, wie viele online und offline sind. Nach Status und Firmware sortiert man über „Sortieren“; die Spalte „Firewall“ entfällt, solange danach gruppiert ist.
+- **„N Access Points zu klären“ über der Liste:** offline oder fehlend, fehlendes VLAN, ohne Anschluss und nicht eingezeichnet, je mit Knopf zum Filtern (`TodoGroups`). Ersetzt den Kasten „noch einzuzeichnen“; „Standorte der Firewalls“ steht jetzt oben rechts.
+- `GET /api/racks/access-points/liste` nennt zu jedem Standort die Farbe der Marke.
+
+## [0.462.0] – 2026-12-31
+
+### Neu
+
+- **Seite „Racks“, Übersicht mit gezeichneten Racks:** je Technikraum seine Racks maßstäblich mit freien Höheneinheiten (`RacksOverview.tsx`), Räume ohne Rack in einer Zeile je Standort. Ersetzt die Karten der Räume.
+- **„Platz für“:** zeigt Racks mit einer Lücke von so vielen Höheneinheiten am Stück, in der Übersicht grün. `GET /api/racks` liefert dafür je Rack `gap` und `slots`.
+- **Suche nach Geräten auf der Seite „Racks“:** Der Treffer ist in der Zeichnung hervorgehoben, ein Klick öffnet ihn.
+
+### Geändert
+
+- **Suche und Filter gelten für beide Ansichten**, „Übersicht“ und „Tabelle“ (bisher „Räume“ und „Alle Racks“). Den Standort wählt die Leiste darüber, wie bei den Netz-Listen.
+- **Tabelle und Excel-Export:** neu „Platz am Stück“. Wonach gruppiert ist, steht nicht mehr in jeder Zeile.
+
+## [0.461.0] – 2026-12-31
+
+### Geändert
+
+- **DNS-Abgleich als Reiter der DNS-Zonen:** Der Menüpunkt entfällt. „DNS-Zonen“ hat die Reiter „Zonen“ und „Abgleich“ (alle Zonen, mit Zahl der offenen Einträge), jede Zone mit Prüfung die Reiter „Einträge“ und „Abgleich“ (`?reiter=abgleich`, nur diese Zone). Vom abweichenden Eintrag und aus „Punkte zu klären“ geht es direkt zur Entscheidung in der Zone. `/bestand/netz/abgleich` und die Schnittstelle bleiben.
+
 ## [0.460.0] – 2026-12-31
 
 ### Neu

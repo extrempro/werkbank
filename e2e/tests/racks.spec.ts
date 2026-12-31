@@ -1451,16 +1451,31 @@ test("Viele Räume: auf der Seite „Racks“ finden, über den Titel wechseln, 
     count: 24,
   });
 
-  // Die Seite beginnt mit den Räumen; „Alle Racks“ ist die zweite Ansicht
+  // Die Seite beginnt mit den Räumen und ihren Racks; „Tabelle“ ist die zweite Ansicht
   await loginAs(page, ["Racks.Reader"], "Lea Liest");
   await page.goto("/bestand/racks");
   await page.getByLabel("Suchen").fill(tag);
-  const cards = page.locator(".room-card");
+  const cards = page.locator(".room-tile");
   await expect(cards).toHaveCount(2);
-  await expect(cards.first()).toContainText("1 Rack · 1 feste Leitung");
+  await expect(cards.first().locator(".mini-rack")).toHaveCount(1);
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
-  await cards.filter({ hasText: rooms[0] }).click();
+  // Suche und „Platz für“ gelten auch in der Tabelle
+  if (phone) await page.getByRole("button", { name: /Filter/ }).click();
+  await page.getByLabel("Platz für").selectOption("2");
+  if (phone) await page.keyboard.press("Escape");
+  await expect(cards.first()).toContainText(/bis \d+(,5)? HE/);
+  await expectNoA11yViolations(page);
+  await page.getByRole("button", { name: "Tabelle" }).click();
+  await expect(page.getByText(/^2 von \d+ Racks$/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.getByRole("button", { name: "Übersicht" }).click();
+  await cards
+    .filter({ hasText: rooms[0] })
+    .getByRole("link", { name: rooms[0] })
+    .first()
+    .click();
 
   // Der Titel öffnet die Auswahl, verbundene Räume stehen oben
   const title = (name: string) =>

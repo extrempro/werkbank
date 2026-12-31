@@ -227,7 +227,7 @@ describe("Gerät bearbeiten", () => {
       <DeviceForm
         detail={detail}
         catalog={catalog}
-        racks={{ ...rights, racks: [], rooms: [] }}
+        racks={{ ...rights, racks: [], rooms: [], sites: [] }}
         onSaved={() => undefined}
         onCancel={() => undefined}
         onDelete={() => undefined}

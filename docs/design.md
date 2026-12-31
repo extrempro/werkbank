@@ -190,7 +190,7 @@ Für Listen, in denen Einträge einzeln geprüft und entschieden werden: Abweich
 
 ### Standorte anzeigen
 
-Ein Standort steht in Listen und Angaben zu Netz, Hardware, Arbeitsplätzen und Rack-Geräten immer als Marke (`components/SiteTag.tsx`, `SiteTag`): Gebäude-Symbol, Name und Farbe (`palette.ts`, unter „Standorte“ einstellbar). Die Farbe ist nur Zusatz und wiederholt sich ab dem neunten Standort, darum fehlt der Name nie. Der Name steht ohne Stadt, solange es ihn nur einmal gibt (`short`, vom Server). Ohne Standort ist die Marke gestrichelt und sagt, was gilt („ohne Standort“, „überall“). Neben anderem in einer Zeile steht sie kleiner (`small`). Farbe und Kurzname liefert der Server einmal in der Liste der Standorte, `siteMark` sucht sie zum Verweis heraus.
+Ein Standort steht in Listen und Angaben zu Netz, Racks, Rack-Geräten, Hardware und Arbeitsplätzen immer als Marke (`components/SiteTag.tsx`, `SiteTag`): Gebäude-Symbol, Name und Farbe (`palette.ts`, unter „Standorte“ einstellbar). Die Farbe ist nur Zusatz und wiederholt sich ab dem neunten Standort, darum fehlt der Name nie. Der Name steht ohne Stadt, solange es ihn nur einmal gibt (`short`, vom Server). Ohne Standort ist die Marke gestrichelt und sagt, was gilt („ohne Standort“, „überall“). Neben anderem in einer Zeile steht sie kleiner (`small`). Farbe und Kurzname liefert der Server einmal in der Liste der Standorte, `siteMark` sucht sie zum Verweis heraus.
 
 Über der Liste steht die Leiste der Standorte (`SiteBar`) statt eines Filters „Standort“ in der Filterleiste: je Standort Name und Anzahl, dazu „Alle“ und „Ohne Standort“. Ein zweiter Klick hebt die Wahl auf. Am Handy und bei mehr als sechs Möglichkeiten wird sie zur Auswahl. Die Wahl steht in der Adresse (`?standort=`), „Filter aufheben“ setzt sie zurück. Zählt etwas an mehreren Standorten mit, sagt das ein Hinweis daneben.
 
@@ -211,7 +211,7 @@ Gibt es in einer Liste Abweichungen oder Hinweise, steht über Suche und Filter 
 - Der Filter dazu heißt „Zu klären“. Bewusst so Gelassenes zählt nicht mit.
 - Wo sich genauer sagen lässt, was nicht stimmt, ersetzt `title` die Überschrift (z. B. „An 2 Anschlüssen ist der Switch anders eingestellt als eingetragen“).
 - Liefert der Server nur die ersten Punkte, nennt der Titel trotzdem alle (`total`).
-- Können es viele gleiche Fälle werden (Hardware, Arbeitsplätze, Stellen), fasst `TodoGroups` (`components/TodoGroups.tsx`) sie nach Grund in einer Zeile zusammen. „29 zeigen“ filtert die Liste darunter und setzt andere Filter zurück; der Grund steht in der Adresse (`?grund=`), über der Liste nennt ihn `ReasonNote`. Bei nur einem Fall führt „Ansehen“ gleich dorthin. Gezählt wird auf dem Server über den ganzen Bestand.
+- Können es viele gleiche Fälle werden (Hardware, Arbeitsplätze, Stellen, Access Points), fasst `TodoGroups` (`components/TodoGroups.tsx`) sie nach Grund in einer Zeile zusammen. „29 zeigen“ filtert die Liste darunter und setzt andere Filter zurück; der Grund steht in der Adresse (`?grund=`), über der Liste nennt ihn `ReasonNote`. Bei nur einem Fall führt „Ansehen“ gleich dorthin. Gezählt wird über den ganzen Bestand, auf dem Server oder, wo die Seite ohnehin alles lädt (Access Points), in der Oberfläche; dort sind die Gründe zugleich Status-Filter (`?ansicht=`).
 
 ### Detailseiten im IT-Bestand
 

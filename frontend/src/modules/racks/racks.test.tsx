@@ -125,9 +125,14 @@ const rights = {
   can_create: true,
   can_manage: false,
 };
+const listed = { ...rack, gap: 6, slots: [] };
 const racksData: RacksData = {
   ...rights,
-  racks: [rack, { ...rack, id: 12, name: "B2", can_edit: false, area: null, responsible: null }],
+  racks: [
+    listed,
+    { ...listed, id: 12, name: "B2", can_edit: false, area: null, responsible: null },
+  ],
+  sites: [{ id: 7, name: "Standort A, Beispielstadt", short: "Standort A", color: "blau" }],
   rooms: [room, closet],
 };
 const roomData: RoomData = {
@@ -1347,7 +1352,7 @@ describe("Pflicht zum Bereich", () => {
       { ...area, member: true, department_id: 3 },
       { ...other, member: true, department_id: 4 },
     ],
-    racks: [rack, { ...rack, id: 12, name: "B2", area: other }],
+    racks: [listed, { ...listed, id: 12, name: "B2", area: other }],
   };
 
   it("schlägt für ein neues Gerät den Bereich seines Racks vor, bis man selbst wählt", async () => {

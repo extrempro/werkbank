@@ -1,8 +1,8 @@
+import type { SiteOption } from "../../components/SiteTag";
 import type { PaletteColor } from "../../palette";
 import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { ComboItem, ComboResult } from "../../components/ComboField";
-import type { SiteOption } from "../../components/SiteTag";
 import {
   RACK_CABLES_PATH,
   RACK_DEVICES_PATH,
@@ -84,6 +84,23 @@ export interface Rack extends Entry {
   note: string;
 }
 
+/** Belegter Platz für die kleine Zeichnung und die Suche der Übersicht */
+export interface Slot {
+  id: number;
+  name: string;
+  /** unterste Höheneinheit; null: senkrecht an der Seite */
+  unit: number | null;
+  units: number;
+  active: boolean;
+}
+
+/** Rack in der Übersicht */
+export interface ListedRack extends Rack {
+  /** Größter freier Platz am Stück, vorn und hinten frei */
+  gap: number;
+  slots: Slot[];
+}
+
 /** Bereiche, in die ich etwas legen darf, und was ich sonst darf */
 export interface Rights {
   areas: Ref[];
@@ -96,8 +113,10 @@ export interface Rights {
 }
 
 export interface RacksData extends Rights {
-  racks: Rack[];
+  racks: ListedRack[];
   rooms: TechRoom[];
+  /** Kurzname und Farbe je Standort */
+  sites: SiteOption[];
 }
 
 /** Rolle mit ihrer Farbe (Schlüssel aus palette.ts) */

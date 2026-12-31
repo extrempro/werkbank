@@ -358,7 +358,11 @@ test("Access Points: neue aus der FortiGate wählen und mit einem Tipp einzeichn
       floor_id: null,
       floor: "",
       site: "",
-      sites: device.site_ids.map((id) => ({ id, name: siteName })),
+      sites: device.site_ids.map((id) => ({
+        id,
+        name: siteName,
+        color: "blau",
+      })),
       section: "",
       room: null,
       area: null,
@@ -393,11 +397,18 @@ test("Access Points: neue aus der FortiGate wählen und mit einem Tipp einzeichn
   // Aus der Liste über die Etage zum Grundriss
   const main = page.getByRole("main");
   await page.goto("/bestand/racks/access-points");
-  const still = page.getByRole("region", { name: "30 noch einzuzeichnen" });
-  await expect(still.getByText("ohne Standort: 10")).toBeVisible();
+  const todo = main.getByRole("region", { name: /Access Points zu klären$/ });
+  // Am Handy stehen nur die ersten Gründe da, je nach Bestand der Testumgebung
+  await expect(todo).toBeVisible();
+  const every = todo.getByRole("button", { name: /Gründe zeigen$/ });
+  if (await every.isVisible()) await every.click();
+  await expect(todo.getByText("ohne Standort 10")).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
-  await still.getByRole("button", { name: "Standorte der Firewalls" }).click();
+  await todo.getByRole("button", { name: /^30 zeigen, / }).click();
+  await expect(main.getByText(/^30 von \d+ Access Points$/)).toBeVisible();
+  await todo.getByRole("button", { name: /^Wieder alle zeigen, / }).click();
+  await main.getByRole("button", { name: "Standorte der Firewalls" }).click();
   const gates = page.getByRole("dialog", { name: "Standorte der Firewalls" });
   await expect(
     gates.getByRole("button", { name: /^fw-b noch kein Standort/ }),

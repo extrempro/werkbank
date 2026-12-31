@@ -6,6 +6,7 @@ import { FilterBar } from "../../components/FilterBar";
 import { LineChart } from "../../components/LineChart";
 import { Link } from "../../components/Link";
 import { Loading } from "../../components/Loading";
+import { PageTabs } from "../../components/PageTabs";
 import { useReviewSelection } from "../../components/ReviewSheet";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
 import {
@@ -19,7 +20,7 @@ import {
   type GroupOption,
   type SortOption,
 } from "../../components/SortGroup";
-import { ADMIN_CONNECTIONS_PATH, NETZ_DNS_PATH } from "../../navigation";
+import { ADMIN_CONNECTIONS_PATH, NETZ_CHECK_PATH } from "../../navigation";
 import { setLeaveGuard, useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
@@ -72,6 +73,7 @@ const GROUPS: GroupOption<Group>[] = [
   { key: "typ", label: "nach Typ" },
   { key: "keine", label: "nicht gruppieren" },
 ];
+const ZONE_GROUPS = GROUPS.filter((group) => group.key !== "zone");
 
 /** Nach dem Übernehmen und „Jetzt prüfen“: so oft und in diesem Abstand nach dem neuen Lauf sehen. */
 const POLL_MS = 5000;
@@ -294,12 +296,60 @@ function ExcludedPanel({ run }: { run: DnsRun }) {
   );
 }
 
-/** IT-Bestand › Netz › DNS-Abgleich: was zu klären ist, nach Zone, und die Entscheidung dazu.
+/** Zone mit den Schlüsseln ihrer geprüften Einträge */
+export interface CheckZone {
+  name: string;
+  keys: ReadonlySet<string>;
+}
+
+/** Gehört die Zeile zur Zone? Steht ein Name in zwei Zonen, prüft der Abgleich ihn nur in der
+    genaueren; der Eintrag der anderen zeigt denselben Stand und gehört darum dazu. */
+export const inZone = (row: DnsRow, zone: CheckZone) =>
+  row.zone === zone.name || zone.keys.has(row.key);
+
+interface CheckViewProps {
+  canEdit: boolean;
+  isAdmin: boolean;
+  /** Nur diese Zone, sonst alle */
+  zone?: CheckZone;
+  /** Bei jedem neuen Stand, für Zahlen außerhalb der Liste; muss stabil bleiben */
+  onLoaded?: (data: DnsOverview) => void;
+}
+
+/** IT-Bestand › Netz › DNS-Zonen, Reiter „Abgleich“ über alle Zonen */
+export function CheckPage({ canEdit, isAdmin }: Pick<CheckViewProps, "canEdit" | "isAdmin">) {
+  const [data, setData] = useState<DnsOverview | null>(null);
+  return (
+    <div className="page page-wide">
+      <header className="page-head">
+        <p className="module-label">IT-Bestand · Netz</p>
+        <h1>DNS-Zonen</h1>
+        <p className="page-sub">
+          Alle {data?.interval_hours ?? 4} Stunden prüft die Werkbank, ob das DNS die Einträge aus
+          den Zonen genau so ausliefert.
+        </p>
+      </header>
+      <PageTabs
+        label="DNS-Zonen"
+        counts={{ [NETZ_CHECK_PATH]: (data?.rows ?? []).filter(isOpen).length }}
+      />
+      <CheckView canEdit={canEdit} isAdmin={isAdmin} onLoaded={setData} />
+    </div>
+  );
+}
+
+/** Was im DNS-Abgleich zu klären ist, über alle Zonen oder für eine, und die Entscheidung dazu.
     Bleibt über 80 Zeilen: Liste, Auswahl und Fenster teilen sich einen Stand. */
-export function CheckPage({ canEdit, isAdmin }: { canEdit: boolean; isAdmin: boolean }) {
+export function CheckView({ canEdit, isAdmin, zone, onLoaded }: CheckViewProps) {
   const { data, failed, waiting, late, refresh, awaitRun } = useOverview();
+  useEffect(() => {
+    if (data) {
+      onLoaded?.(data);
+    }
+  }, [data, onLoaded]);
   const view = viewFrom(useSearchParam("ansicht"));
-  const [query, setQuery] = useKept("suche");
+  // Eigener Name: In der Zone teilen sich die Reiter einen Eintrag im Verlauf
+  const [query, setQuery] = useKept(zone ? "suche-abgleich" : "suche");
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [busy, setBusy] = useState(false);
   const [bulk, setBulk] = useState<"adopt" | "keep" | null>(null);
@@ -311,15 +361,15 @@ export function CheckPage({ canEdit, isAdmin }: { canEdit: boolean; isAdmin: boo
   const [queue, setQueue] = useState<string[] | null>(null);
 
   const sortGroup = useSortGroup<Sort, Group>({
-    storageKey: "werkbank-dns-ansicht",
+    storageKey: zone ? "werkbank-dns-zone-ansicht" : "werkbank-dns-ansicht",
     sorts: SORTS,
-    groups: GROUPS,
+    groups: zone ? ZONE_GROUPS : GROUPS,
     sort: { key: "name", up: true },
-    group: "zone",
+    group: zone ? "keine" : "zone",
   });
   const groupsOpen = useClosedGroups(sortGroup.group);
 
-  const all = data?.rows ?? [];
+  const all = (data?.rows ?? []).filter((row) => !zone || inZone(row, zone));
   const byKey = new Map(all.map((row) => [row.key, row]));
   const matching = searchRows(all, query);
   const sorted = sortedBy(
@@ -454,15 +504,7 @@ export function CheckPage({ canEdit, isAdmin }: { canEdit: boolean; isAdmin: boo
   const run = data?.result_run ?? null;
 
   return (
-    <div className="page page-wide">
-      <header className="page-head">
-        <p className="module-label">IT-Bestand · Netz</p>
-        <h1>DNS-Abgleich</h1>
-        <p className="page-sub">
-          Alle {data?.interval_hours ?? 4} Stunden prüft die Werkbank, ob das DNS die Einträge aus
-          den <Link to={NETZ_DNS_PATH}>DNS-Zonen</Link> genau so ausliefert.
-        </p>
-      </header>
+    <>
       {failed && (
         <p role="alert" className="hint-box hint-bad">
           {failed}
@@ -476,6 +518,12 @@ export function CheckPage({ canEdit, isAdmin }: { canEdit: boolean; isAdmin: boo
           <div className="list-head">
             <p className="small" role="status">
               <StandText data={data} waiting={waiting} late={late} />
+              {zone && (
+                <>
+                  {" "}
+                  <Link to={NETZ_CHECK_PATH}>Abgleich aller Zonen</Link>
+                </>
+              )}
             </p>
             {canEdit && data.enabled && (
               <button
@@ -484,12 +532,12 @@ export function CheckPage({ canEdit, isAdmin }: { canEdit: boolean; isAdmin: boo
                 disabled={busy || (waiting && !late)}
                 onClick={onRunNow}
               >
-                Jetzt prüfen
+                {zone ? "Alle Zonen jetzt prüfen" : "Jetzt prüfen"}
               </button>
             )}
           </div>
           <CheckDecided
-            items={data.decided ?? []}
+            items={(data.decided ?? []).filter((item) => !zone || byKey.has(item.key))}
             canEdit={canEdit}
             busy={busy}
             onReopen={onReopen}
@@ -501,7 +549,7 @@ export function CheckPage({ canEdit, isAdmin }: { canEdit: boolean; isAdmin: boo
           <FilterBar<DnsView>
             search={{
               label: "Suchen",
-              placeholder: "Name, Zone, Typ oder Wert",
+              placeholder: zone ? "Name, Typ oder Wert" : "Name, Zone, Typ oder Wert",
               value: query,
               onChange: setQuery,
             }}
@@ -680,8 +728,12 @@ export function CheckPage({ canEdit, isAdmin }: { canEdit: boolean; isAdmin: boo
               Auswahl exportieren
             </button>
           </SelectionBar>
-          <HistoryPanel data={data} />
-          <ExcludedPanel run={run} />
+          {!zone && (
+            <>
+              <HistoryPanel data={data} />
+              <ExcludedPanel run={run} />
+            </>
+          )}
         </>
       )}
       {current && (
@@ -717,6 +769,6 @@ export function CheckPage({ canEdit, isAdmin }: { canEdit: boolean; isAdmin: boo
           onRun={(reason) => runBulk(acceptMany(picked, reason), "bewusst so gelassen")}
         />
       )}
-    </div>
+    </>
   );
 }

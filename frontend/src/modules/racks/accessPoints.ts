@@ -77,6 +77,11 @@ export interface AccessPointDetail extends AccessPoint {
   updated_by_oid: string | null;
 }
 
+/** Standort mit der Farbe seiner Marke */
+export interface MarkedSite extends Ref {
+  color: string;
+}
+
 /** Zeile der Liste über alle Standorte */
 export interface ListedPoint {
   /** Platz; ein Gerät ohne Platz trägt seine Nummer mit Minus */
@@ -87,7 +92,7 @@ export interface ListedPoint {
   floor: string;
   site: string;
   /** Standort des Platzes; ohne Platz die, die seine Firewall versorgt (leer: nicht bekannt) */
-  sites: Ref[];
+  sites: MarkedSite[];
   /** leer: Der Standort hat nur einen Abschnitt */
   section: string;
   room: Ref | null;

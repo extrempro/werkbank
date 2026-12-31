@@ -439,6 +439,34 @@ def test_mounting(world: World) -> None:
 
 
 @pytest.mark.db
+def test_list_shows_the_space(world: World) -> None:
+    """Belegte Plätze und der größte freie Platz am Stück, für Zeichnung und „Platz für“"""
+    world.login(EDITOR)
+    rack = world.rack(units=10)
+    world.rack("A2", units=4)
+    server = world.device("SRV-1", place={"rack_id": rack, "unit": 3})
+    # Nur hinten belegt: Ein Gerät ganzer Tiefe passt dort nicht
+    place = {"rack_id": rack, "unit": 8, "side": "hinten"}
+    panel = world.device("PF-1", "patchfeld", place=place)
+    world.device("SRV-2")
+    world.login(READER, "rack-leser")
+    data = world.send("get", "/api/racks")
+    full, empty = sorted(data["racks"], key=lambda row: str(row["name"]))
+    # Farbe und Kurzname stehen einmal je Standort, die Räume verweisen darauf
+    [site] = data["sites"]
+    assert site["short"] == "Standort A" and site["color"]
+    assert {room["site_id"] for room in data["rooms"]} == {site["id"]}
+    assert (full["gap"], full["used"]) == (4, 2)
+    assert sorted(full["slots"], key=lambda slot: str(slot["name"])) == [
+        {"id": panel, "name": "PF-1", "unit": 8, "units": 1, "active": False},
+        {"id": server, "name": "SRV-1", "unit": 3, "units": 1, "active": True},
+    ]
+    assert (empty["gap"], empty["slots"]) == (4, [])
+    head, *rows = sheet_rows(world.send("post", "/export", {"ids": None}))
+    assert {row[0]: row[head.index("Platz am Stück")] for row in rows} == {"A1": "4", "A2": "4"}
+
+
+@pytest.mark.db
 def test_panel_media(world: World) -> None:
     """Nur Patchfelder sagen, ob sie Kupfer, LWL oder beides führen, auch hinten"""
     world.login(EDITOR)
