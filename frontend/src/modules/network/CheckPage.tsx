@@ -5,6 +5,7 @@ import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar } from "../../components/FilterBar";
 import { LineChart } from "../../components/LineChart";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { PageTabs } from "../../components/PageTabs";
 import { useReviewSelection } from "../../components/ReviewSheet";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
@@ -509,7 +510,7 @@ export function CheckView({ canEdit, isAdmin, zone, onLoaded }: CheckViewProps) 
           {failed}
         </p>
       )}
-      {!data && !failed && <p role="status">Wird geladen …</p>}
+      {!data && !failed && <Loading page />}
       <Feedback message={message} onClose={() => setMessage(null)} />
       {data && (
         <>

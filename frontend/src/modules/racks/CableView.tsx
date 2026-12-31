@@ -4,6 +4,7 @@ import { errorText } from "../../api";
 import { DropButton } from "../../components/DropButton";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { useModal } from "../../components/nav/useModal";
 import { navigate } from "../../router";
 import {
@@ -402,7 +403,7 @@ export function CableView({
         {problem}
       </p>
     ) : (
-      <p role="status">Wird geladen …</p>
+      <Loading page />
     );
   }
 
@@ -471,13 +472,7 @@ export function CableView({
         aria-label="Kabel im Raum"
       >
         {solid ? (
-          <Suspense
-            fallback={
-              <p role="status" className="cable-stage cable-lost">
-                Wird geladen …
-              </p>
-            }
-          >
+          <Suspense fallback={<Loading page className="cable-stage" />}>
             <SceneStage {...stage} whole={whole} onFlat={onFlat} />
           </Suspense>
         ) : (

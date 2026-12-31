@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../components/Icon";
+import { Loading } from "../../components/Loading";
 import { useModal } from "../../components/nav/useModal";
 import {
   attachmentText,
@@ -227,7 +228,7 @@ function TextDialog({
         {failed ? (
           <p role="alert">Die Datei lässt sich nicht anzeigen. Lade sie herunter.</p>
         ) : data === null ? (
-          <p role="status">Wird geladen …</p>
+          <Loading />
         ) : (
           <>
             <pre className="ticket-text-preview" tabIndex={0} aria-label="Inhalt">

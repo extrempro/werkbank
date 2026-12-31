@@ -11,6 +11,7 @@ import { FilterBar, PHONE_QUERY, useMediaQuery } from "../../components/FilterBa
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { FixedChoice } from "../../components/ListChoice";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
@@ -344,7 +345,7 @@ export function SubnetPage({ id }: { id: number }) {
               : "Das Netz konnte nicht geladen werden."}
           </p>
         ) : (
-          <p role="status">Wird geladen …</p>
+          <Loading page />
         )}
       </div>
     );

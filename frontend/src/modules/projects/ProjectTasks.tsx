@@ -12,6 +12,7 @@ import {
   type TaskUpdate,
 } from "./api";
 import { Feedback } from "../../components/Feedback";
+import { Loading } from "../../components/Loading";
 
 function asUpdate(task: Task, done: boolean): TaskUpdate {
   return { text: task.text, owner: task.owner, due_on: task.due_on, done };
@@ -176,7 +177,7 @@ export function TasksTab({ projectId, canEdit }: { projectId: number; canEdit: b
             {failed}
           </p>
         )}
-        {!failed && !tasks && <p role="status">Wird geladen …</p>}
+        {!failed && !tasks && <Loading />}
         {tasks && shown.length === 0 && (
           <p className="small">
             {tasks.length === 0 ? "Noch keine Aufgaben." : "Keine offenen Aufgaben."}

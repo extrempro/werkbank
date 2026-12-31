@@ -2,6 +2,7 @@ import { BackLink } from "../../../components/BackLink";
 import { IconButton } from "../../../components/IconButton";
 import { Field } from "../../../components/Field";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { Loading } from "../../../components/Loading";
 import { rowLink } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
 import { FilterBar } from "../../../components/FilterBar";
@@ -552,7 +553,7 @@ export function ZabbixOverviewPage() {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       {data && <DataStateBar state={data.state} />}
       {data && headline && data.state.configured && (
         <>
@@ -1020,7 +1021,7 @@ export function ZabbixHostsPage({
               />
             ) : (
               <>
-                {!data && !error && <p role="status">Wird geladen …</p>}
+                {!data && !error && <Loading page />}
                 {data && shown.length === 0 && (
                   <p className="empty zbx-empty">Kein Host passt zur Auswahl.</p>
                 )}
@@ -1177,7 +1178,7 @@ function UnmonitoredList({
     );
   }
   if (!state) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading page />;
   }
   const matches = (device: DeviceRef) =>
     !needle ||
@@ -1308,7 +1309,7 @@ function HostDetail({
     );
   }
   if (!data) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading />;
   }
   const state = hostState(data);
   return (
@@ -1536,7 +1537,7 @@ export function ZabbixMaintenancesPage() {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       {data &&
         groups.map((group) => (
           <section key={group.title} className="panel" aria-label={group.title}>
@@ -1570,7 +1571,7 @@ export function ZabbixConnectionPage() {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       {data && <ConnectionView data={data} onSaved={setData} />}
     </div>
   );

@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { errorText } from "../../api";
 import { problemFor, type Problem } from "../../components/Field";
 import { ListChoice } from "../../components/ListChoice";
+import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import {
   connectPorts,
@@ -258,7 +259,7 @@ function ConnectOne({
           {failed}
         </p>
       )}
-      {!free && !failed && <p role="status">Wird geladen …</p>}
+      {!free && !failed && <Loading />}
       {free && none && (
         <p className="field-wide">
           In {free.room} gibt es keinen freien Anschluss der Art {free.kind_text}, den du verbinden
@@ -286,7 +287,7 @@ function ConnectOne({
             value={device}
             onChange={pick}
           />
-          {chosen && !loaded && <p role="status">Anschlüsse werden geladen …</p>}
+          {chosen && !loaded && <Loading text="Anschlüsse werden geladen …" />}
           {chosen && loaded?.detail && (
             <TargetPorts
               detail={loaded.detail}
@@ -615,7 +616,7 @@ export function RunForm({
           {failed}
         </p>
       )}
-      {!panels && !failed && <p role="status">Wird geladen …</p>}
+      {!panels && !failed && <Loading />}
       {few && (
         <p className="hint-box field-wide">
           Für jedes Ende brauchst du ein eingebautes Patchfeld mit freien Anschlüssen. Leg es vorher

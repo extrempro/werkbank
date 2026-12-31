@@ -26,6 +26,7 @@ import {
   type MailSettingsOut,
   type Review,
 } from "./api";
+import { Loading } from "../../components/Loading";
 
 type OnMessage = (message: FeedbackMessage) => void;
 
@@ -143,7 +144,7 @@ export function MailSettingsSection({
     return <p className="hint-box hint-bad">{failed}</p>;
   }
   if (!data || !form) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading />;
   }
   const set = <K extends keyof MailSettings>(key: K, value: MailSettings[K]) =>
     setForm({ ...form, [key]: value });
@@ -535,7 +536,7 @@ export function ReviewSection({ areaId, onMessage }: { areaId: number; onMessage
         onMessage({ kind: "alert", text: errorText(problem, "Das hat nicht geklappt.") }),
       );
   if (!items) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading />;
   }
   if (items.length === 0) {
     return <p className="small">Keine Mails zu prüfen.</p>;
@@ -703,7 +704,7 @@ export function IntakeSection({ areaId }: { areaId: number }) {
     };
   }, [areaId]);
   if (!items) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading />;
   }
   if (items.length === 0) {
     return <p className="small">Noch keine Mails eingegangen.</p>;

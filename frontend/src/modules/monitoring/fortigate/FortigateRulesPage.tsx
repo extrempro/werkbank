@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { errorText, formatDateTime } from "../../../api";
 import { InfoTip } from "../../../components/InfoTip";
 import { Link } from "../../../components/Link";
+import { Loading } from "../../../components/Loading";
 import { PageTabs } from "../../../components/PageTabs";
 import {
   ADMIN_FORTIGATE_RULES_PATH,
@@ -72,7 +73,7 @@ export function FortigateRulesPage({ admin }: { admin: boolean }) {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       {data && !data.configured && <RulesNotConfigured admin={admin} />}
       {data?.configured && (
         <>

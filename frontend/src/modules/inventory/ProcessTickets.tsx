@@ -6,6 +6,7 @@ import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { ticketPath } from "../tickets/api";
 import {
@@ -208,7 +209,7 @@ export function ProcessTickets({
       <div className="detail-body">
         <Feedback message={message} onClose={() => setMessage(null)} />
         {failed && <p className="hint-box hint-bad">{failed}</p>}
-        {!data && !failed && <p role="status">Wird geladen …</p>}
+        {!data && !failed && <Loading />}
         {openTickets.map((ticket) => (
           <div key={ticket.number} className="hint-box hint-ok process-ticket-offer">
             <span>

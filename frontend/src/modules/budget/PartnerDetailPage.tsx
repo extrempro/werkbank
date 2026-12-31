@@ -5,6 +5,7 @@ import { ApiError, errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { BUDGET_CONTRACTS_PATH, BUDGET_PARTNERS_PATH, PROJECTS_PATH } from "../../navigation";
 import { navigate } from "../../router";
 import {
@@ -126,7 +127,7 @@ export function PartnerDetailPage({ roles, partnerId }: Props) {
           Der Partner konnte nicht geladen werden.
         </p>
       )}
-      {state === "laden" && <p role="status">Wird geladen …</p>}
+      {state === "laden" && <Loading page />}
       {state === "fehlt" && <p className="panel panel-empty">Diesen Partner gibt es nicht.</p>}
       {detail && partner && (
         <>

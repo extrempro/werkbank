@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Loading } from "../../../components/Loading";
 import { LinkRow } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
 import { Feedback, type FeedbackMessage } from "../../../components/Feedback";
@@ -234,7 +235,7 @@ export function NetbirdOverviewPage() {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       <NbAreaPicker choice={choice} />
       <NbDataBar data={data} />
       {data?.configured && data.data_at && (
@@ -728,7 +729,7 @@ export function NetbirdPeersPage() {
               {rows.length} von {data.total} Peers
             </p>
           )}
-          {!data && !error && <p role="status">Wird geladen …</p>}
+          {!data && !error && <Loading page />}
           <div className={detailLayout(Boolean(selected))}>
             <div className="fg-list" ref={listRef}>
               {data && rows.length === 0 && <p className="empty">Kein Peer passt zur Auswahl.</p>}
@@ -885,7 +886,7 @@ function PeerDetail({ id, dashboard }: { id: string; dashboard: string }) {
     );
   }
   if (!data) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading />;
   }
   const on = data.history.filter((day) => day.connected).length;
   return (

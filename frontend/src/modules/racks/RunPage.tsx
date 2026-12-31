@@ -4,6 +4,7 @@ import { BackLink } from "../../components/BackLink";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { leaveMessage } from "../../components/nextMessage";
 import { PersonName } from "../../components/PersonName";
 import { RACK_RUNS_PATH } from "../../navigation";
@@ -93,7 +94,7 @@ export function RunPage({ id }: { id: number }) {
               : "Die feste Leitung konnte nicht geladen werden."}
           </p>
         ) : (
-          <p role="status">Wird geladen …</p>
+          <Loading page />
         )}
       </div>
     );

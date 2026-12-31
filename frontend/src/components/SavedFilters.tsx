@@ -8,6 +8,7 @@ import { Field } from "./Field";
 import { FormDialog } from "./FormDialog";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
+import { Loading } from "./Loading";
 import type { SortGroup } from "./SortGroup";
 
 /*
@@ -187,11 +188,7 @@ function SavedPanel({
     );
   }
   if (!list) {
-    return (
-      <p role="status" className="saved-foot">
-        Wird geladen …
-      </p>
-    );
+    return <Loading className="loading-inset" />;
   }
   const sorted = [...list].sort((left, right) => left.name.localeCompare(right.name, "de"));
   return (

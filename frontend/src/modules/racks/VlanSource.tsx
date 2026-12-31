@@ -4,6 +4,7 @@ import { ChoiceCards, Field, problemFor, type Problem } from "../../components/F
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { ListChoice } from "../../components/ListChoice";
+import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import { NETZ_VLANS_CHECK_PATH } from "../../navigation";
 import type { DeviceDetail } from "./api";
@@ -123,7 +124,7 @@ export function SourceForm({
           {failed}
         </p>
       )}
-      {choice === "quelle" && !readings && !failed && <p role="status">Wird geladen …</p>}
+      {choice === "quelle" && !readings && !failed && <Loading />}
       {choice === "quelle" && readings && options.length === 0 && (
         <p className="small field-wide">Zurzeit ist keine Quelle frei.</p>
       )}

@@ -13,6 +13,7 @@ import {
 } from "./account";
 import { findTool } from "./index";
 import { Feedback } from "../components/Feedback";
+import { Loading } from "../components/Loading";
 
 /** IT-Tools › Verlauf: eigene Einstellungen der letzten 90 Tage, wieder öffnen oder löschen. */
 export function ToolsHistoryPage() {
@@ -96,7 +97,7 @@ export function ToolsHistoryPage() {
         </div>
       </section>
 
-      {!entries && <p role="status">Wird geladen …</p>}
+      {!entries && <Loading page />}
       {entries && entries.length === 0 && (
         <p className="panel panel-empty">
           Noch kein Verlauf. Sobald du in einem Tool Einstellungen änderst, erscheinen sie hier.

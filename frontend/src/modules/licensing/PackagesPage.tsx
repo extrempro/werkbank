@@ -14,6 +14,7 @@ import {
 } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { rowLink } from "../../components/rowLink";
 import { setLeaveGuard, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
@@ -453,7 +454,7 @@ export function PackagesPage() {
           Die Pakete konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !packages && <p role="status">Wird geladen …</p>}
+      {!failed && !packages && <Loading page />}
       <LicensingReadOnlyNote />
       {packages && packages.length === 0 && (
         <p className="panel panel-empty">

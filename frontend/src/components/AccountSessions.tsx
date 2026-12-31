@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { deleteJson, errorText, formatDateTime, getJson, postJson } from "../api";
 import { ConfirmButton } from "./ConfirmDialog";
 import { Feedback } from "./Feedback";
+import { Loading } from "./Loading";
 
 export interface AccountSession {
   id: string;
@@ -80,7 +81,7 @@ export function AccountSessions() {
       </div>
       <div className="detail-body">
         {failed && <p role="alert">Die Geräte konnten nicht geladen werden.</p>}
-        {!failed && sessions === null && <p role="status">Wird geladen …</p>}
+        {!failed && sessions === null && <Loading />}
         {sessions && (
           <ul className="rows account-sessions" aria-label="Angemeldete Geräte">
             {sessions.map((entry) => (

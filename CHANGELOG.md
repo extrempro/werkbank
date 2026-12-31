@@ -10,6 +10,22 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **DNS-Abgleich als Reiter der DNS-Zonen:** Der Menüpunkt entfällt. „DNS-Zonen“ hat die Reiter „Zonen“ und „Abgleich“ (alle Zonen, mit Zahl der offenen Einträge), jede Zone mit Prüfung die Reiter „Einträge“ und „Abgleich“ (`?reiter=abgleich`, nur diese Zone). Vom abweichenden Eintrag und aus „Punkte zu klären“ geht es direkt zur Entscheidung in der Zone. `/bestand/netz/abgleich` und die Schnittstelle bleiben.
 
+## [0.459.0] – 2026-12-31
+
+### Geändert
+
+- **Eine Ladeanzeige für die ganze Werkbank:** gemeinsamer Baustein `components/Loading.tsx` statt rund 250 einzelner Texte, groß für Seiten (Geräte fallen in ein Rack, nach acht Sekunden ein Hinweis), klein für Kästen und Fenster. Erscheint erst nach 0,4 Sekunden, steht bei „Bewegung reduzieren“ still; nur SVG und CSS, kein neues Paket. Ein Test verhindert neue Einzellösungen (`docs/design.md`, Abschnitt „Ladeanzeige“).
+
+### Behoben
+
+- **Doku-Verwaltung:** Nach einem Ladefehler steht dort „Konnte nicht geladen werden.“ statt weiter „Wird geladen …“.
+
+## [0.458.1] – 2026-12-31
+
+### Behoben
+
+- **DNS-Abgleich, Wildcard-Einträge:** Einträge wie `*.example.com` werden abgefragt und verglichen, öffentlich und intern, für alle Typen. Bisher standen sie immer als „Fehler“ im Ergebnis. Die DNS-Abfrage der IT-Tools nimmt sie ebenfalls an.
+
 ## [0.458.0] – 2026-12-31
 
 ### Neu

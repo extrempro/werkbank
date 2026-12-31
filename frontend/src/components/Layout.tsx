@@ -132,6 +132,7 @@ import {
 } from "../navigation";
 import { AccountPage } from "../pages/AccountPage";
 import { PersonPage } from "../pages/PersonPage";
+import { Loading } from "./Loading";
 import { PERSON_PATH } from "./PersonName";
 import { AdminPage } from "../pages/AdminPage";
 import { AuditPage } from "../pages/AuditPage";
@@ -1035,11 +1036,7 @@ export function Layout({ me }: LayoutProps) {
     ticketAccess === undefined &&
     (path === TICKETS_PATH || path.startsWith(`${TICKETS_PATH}/`))
   ) {
-    page = (
-      <p className="page-message" role="status">
-        Wird geladen …
-      </p>
-    );
+    page = <Loading page />;
   } else if (ticketRoute !== null && items.some((item) => item.path === TICKETS_PATH)) {
     page = <TicketPage key={ticketRoute} number={ticketRoute} />;
   } else if (path === TICKETS_PATH && current && ticketAccess) {
@@ -1054,13 +1051,13 @@ export function Layout({ me }: LayoutProps) {
     page = <AchievementsPage />;
   } else if (path === DOKU_PATH && current) {
     page = (
-      <Suspense fallback={<p role="status">Wird geladen …</p>}>
+      <Suspense fallback={<Loading page />}>
         <DokuStartPage />
       </Suspense>
     );
   } else if (dokuPage !== null && dokuAllowed) {
     page = (
-      <Suspense fallback={<p role="status">Wird geladen …</p>}>
+      <Suspense fallback={<Loading page />}>
         <DokuPageView key={dokuPage} pageId={dokuPage} />
       </Suspense>
     );

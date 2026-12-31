@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
+import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import { adaptDevices, fetchModelDevices, type ModelDevice, type ModelDevices } from "./api";
 import { EditDialog, useSave } from "./DeviceForms";
@@ -97,7 +98,7 @@ export function ModelDevicesDialog({
           {failed}
         </p>
       )}
-      {!data && !failed && <p role="status">Wird geladen …</p>}
+      {!data && !failed && <Loading />}
       {data && data.devices.length === 0 && (
         <p className="field-wide">Hier ist nichts mehr anzupassen.</p>
       )}

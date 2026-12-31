@@ -6,6 +6,7 @@ import type { FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { ListChoice } from "../../components/ListChoice";
+import { Loading } from "../../components/Loading";
 import { NameList } from "../../components/NameList";
 import { useDirty } from "../../components/useDirty";
 import { errorText } from "../../api";
@@ -327,7 +328,7 @@ function AddressLinkForm({
       }}
       onCancel={onCancel}
     >
-      {isNew && !subnets && <p role="status">Wird geladen …</p>}
+      {isNew && !subnets && <Loading />}
       {isNew && subnets && <RequiredNote />}
       {isNew && nets.length > 0 && (
         <Segmented

@@ -3,6 +3,7 @@ import { errorText } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { DetailSheet } from "../../components/DetailSheet";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { rowLink } from "../../components/rowLink";
 import {
   exportFrame,
@@ -354,7 +355,7 @@ export function CassettePanel({
   if (!frame) {
     return (
       <section className="panel rack-section" aria-label="Kassetten">
-        {failed ? <p role="alert">{failed}</p> : <p role="status">Wird geladen …</p>}
+        {failed ? <p role="alert">{failed}</p> : <Loading />}
       </section>
     );
   }

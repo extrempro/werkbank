@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { Field, problemFor, type Problem } from "../../components/Field";
 import { ListChoice } from "../../components/ListChoice";
+import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import {
   placementOf,
@@ -91,7 +92,7 @@ function SourceChoice({
     };
   }, [device]);
   if (!readings) {
-    return failed ? <p role="alert">{failed}</p> : <p role="status">Wird geladen …</p>;
+    return failed ? <p role="alert">{failed}</p> : <Loading />;
   }
   return (
     <ListChoice
@@ -499,7 +500,7 @@ export function VlanOfferDialog({
     };
   }, [device, wanted, fail]);
   if (!data) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading />;
   }
   return (
     <OfferForm
