@@ -120,7 +120,7 @@ const floor: Floor = {
       hardware: 1,
       workplaces: 1,
       workplaces_free: 0,
-      people: ["Ina Beispiel"],
+      people: [{ name: "Ina Beispiel", oid: "o-ina" }],
     },
     {
       id: 10,
@@ -151,6 +151,11 @@ const floor: Floor = {
     },
   ],
 };
+
+/** Öffnet „Anzeigen“ über dem Grundriss */
+function openSwitches() {
+  fireEvent.click(screen.getByRole("button", { name: /^Anzeigen/ }));
+}
 
 describe("Standorte: Hilfsfunktionen", () => {
   it("baut und liest die Pfade", () => {
@@ -379,7 +384,8 @@ describe("Standorte: Technik und Büro", () => {
     expect(within(side).getByText("Büro & übrige")).toBeTruthy();
     expect(within(side).getByText(/sieht nur, wer „IT-Bestand“ lesen darf/)).toBeTruthy();
     expect(within(side).queryByText(/Hardware|Lage:/)).toBeNull();
-    expect(screen.queryByLabelText("Arbeitsplätze zeigen")).toBeNull();
+    openSwitches();
+    expect(screen.queryByLabelText("Arbeitsplätze")).toBeNull();
     expect(screen.queryByRole("button", { name: "Räume bearbeiten" })).toBeNull();
     expect(screen.getByText(/ändert es die IT/)).toBeTruthy();
     expect(calls.every((call) => call.url.startsWith("/api/racks"))).toBe(true);
@@ -457,7 +463,8 @@ describe("Standorte: Technik und Büro", () => {
       "href",
       "/bestand/racks/raum/10?von=standorte",
     );
-    expect(screen.getByText("Serverraum · Zentrale Technik")).toBeTruthy();
+    const side = screen.getByRole("region", { name: "Raum Lager" });
+    expect(within(side).getByText("Serverraum · Zentrale Technik")).toBeTruthy();
   });
 
   it("zeigt nur Technik oder nur Büros und wählt einen Raum ab, der nicht passt", async () => {
@@ -474,7 +481,8 @@ describe("Standorte: Technik und Büro", () => {
     expect(vi.mocked(navigate)).toHaveBeenLastCalledWith("/bestand/standorte/etage/4");
     rerender(<LocationsPage floorId={4} roomId={null} roles={["Bestand.Reader"]} />);
     expect(within(plan).queryByRole("button", { name: "Büro 0.12" })).toBeNull();
-    expect(screen.queryByLabelText("Arbeitsplätze zeigen")).toBeNull();
+    openSwitches();
+    expect(screen.queryByLabelText("Arbeitsplätze")).toBeNull();
     const list = screen.getByRole("group", { name: "Räume dieser Etage" });
     expect(within(list).getByRole("region", { name: /Technik/ })).toBeTruthy();
     expect(within(list).queryByRole("region", { name: /Büro/ })).toBeNull();
@@ -507,12 +515,23 @@ describe("Standorte: Aufbau", () => {
       "href",
       "/bestand/arbeitsplaetze/2",
     );
-    // Pfad zum Anklicken statt Text; die Liste der Räume ist durch den Raum ersetzt
+    // Pfad zum Anklicken statt Text
     expect(screen.getByRole("link", { name: "Bauteil A" })).toHaveAttribute(
       "href",
       "/bestand/standorte/abschnitt/3",
     );
-    expect(screen.queryByRole("group", { name: "Räume dieser Etage" })).toBeNull();
+    // Die Liste bleibt unter dem Grundriss, der gewählte Raum ist markiert
+    const list = screen.getByRole("group", { name: "Räume dieser Etage" });
+    const chosen = within(list).getByRole("button", { name: /Büro 0\.12/ });
+    expect(chosen).toHaveAttribute("aria-current", "true");
+    // Zeigt man auf eine Zeile, hebt der Grundriss den Raum hervor
+    const plan = screen.getByRole("group", { name: "Grundriss Erdgeschoss" });
+    const other = within(list).getByRole("button", { name: /Lager/ });
+    expect(plan.querySelectorAll(".plan-room-on")).toHaveLength(1);
+    fireEvent.focus(other);
+    expect(plan.querySelectorAll(".plan-room-on")).toHaveLength(2);
+    fireEvent.click(other);
+    expect(vi.mocked(navigate)).toHaveBeenCalledWith("/bestand/standorte/etage/4/raum/10");
     fireEvent.click(screen.getByRole("button", { name: "Alle Räume" }));
     expect(vi.mocked(navigate)).toHaveBeenCalledWith("/bestand/standorte/etage/4");
   });

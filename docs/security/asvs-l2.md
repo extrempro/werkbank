@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 31.12.2026 | 0.465.0 | Standorte: Bedienung über dem Grundriss, Raumliste mit Personen und Objekt-ID | `backend/werkbank/modules/inventory/locations.py` (Antwort der Etage), Versionsdateien | unabhängiger Prüfer; `tests/test_inventory_staff.py`, `tests/test_racks.py`, `bestand.spec.ts` |
 | 31.12.2026 | 0.458.1 | DNS-Anfragen für Wildcard-Einträge | `backend/werkbank/modules/tools/net.py`, Versionsdateien | unabhängiger Prüfer; `tests/test_tools_net.py`, `tests/test_dns_authority.py` |
 | 31.12.2026 | 0.458.0 | Startseite: Stand der Systeme und Einträge einzeln | `backend/werkbank/main.py` (neue Schnittstelle), `backend/werkbank/modules/devices/tasks.py`, Versionsdateien | unabhängiger Prüfer; `tests/test_start_systems.py`, `tests/test_netbird_areas.py`, `tests/test_fortigate_rules.py`, `tests/test_entries.py`, `tests/test_devices_api.py`, `tests/test_doku_overview.py` |
 | 30.12.2026 | 0.456.0 | Statistik im IT-Bestand: Überblick, Planung, Filter nach Standort und Pflegebereich in den Listen | nur Versionsdateien | unabhängiger Prüfer (Rechte je Rolle, Eingaben, Zahlen gegen Listen); `tests/test_inventory_overview.py`, `statistik.spec.ts` |

@@ -490,6 +490,7 @@ def test_room_list_description_and_occupancy(db: Session) -> None:
     position = db.get(InventoryPosition, staffed["id"])
     assert position is not None
     position.person_name = "Ina Beispiel"
+    position.person_oid = "00000000-0000-0000-0000-00000000000a"
     db.commit()
     for ids in ([staffed["id"]], []):
         done = editor.post(
@@ -501,7 +502,14 @@ def test_room_list_description_and_occupancy(db: Session) -> None:
     shown = editor.get(f"{BASE}/floors/{floor['id']}").json()["rooms"][1]
     assert shown["name"] == "R. 102"
     assert shown["workplaces"] == 2 and shown["workplaces_free"] == 1
-    assert shown["people"] == ["Ina Beispiel"]
+    # Mit Objekt-ID für den Avatar; ohne Konto in Entra bleibt sie leer
+    assert shown["people"] == [
+        {"name": "Ina Beispiel", "oid": "00000000-0000-0000-0000-00000000000a"}
+    ]
+    position.person_oid = None
+    db.commit()
+    shown = editor.get(f"{BASE}/floors/{floor['id']}").json()["rooms"][1]
+    assert shown["people"] == [{"name": "Ina Beispiel", "oid": None}]
     # Im Standortbaum: freie Plätze je Etage
     briefs = [
         brief

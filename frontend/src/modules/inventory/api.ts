@@ -642,7 +642,7 @@ export interface Room {
   workplaces: number;
   workplaces_free: number;
   /** Personen der Stellen an den Arbeitsplätzen im Raum */
-  people: string[];
+  people: PersonRef[];
 }
 
 export type RoomCorner = readonly [number, number];
