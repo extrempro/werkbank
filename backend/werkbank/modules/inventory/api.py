@@ -296,6 +296,8 @@ class RetireIn(BaseModel):
 class HardwareSummary(BaseModel):
     id: int
     name: str
+    # Anzeigename: bei PCs und Notebooks der Hostname, sonst wie `name`
+    label: str
     kind_id: int
     kind: str
     maker: str | None
@@ -432,6 +434,7 @@ class LinkedDevice(BaseModel):
 
     id: int
     name: str
+    label: str
     hostname: str
     serial: str
     status: str
@@ -536,7 +539,7 @@ def _check_serial(db: Session, serial: str, own_id: int | None) -> None:
         query = query.where(InventoryHardware.id != own_id)
     other = db.scalars(query.limit(1)).first()
     if other is not None:
-        raise _conflict(f"Diese Seriennummer ist schon bei „{other.name}“ eingetragen.")
+        raise _conflict(f"Diese Seriennummer ist schon bei „{other.label}“ eingetragen.")
 
 
 def _check_inventory_no(db: Session, inventory_no: str | None, own_id: int | None) -> None:
@@ -547,7 +550,7 @@ def _check_inventory_no(db: Session, inventory_no: str | None, own_id: int | Non
         query = query.where(InventoryHardware.id != own_id)
     other = db.scalars(query.limit(1)).first()
     if other is not None:
-        raise _conflict(f"Diese Inventurnummer ist schon bei „{other.name}“ eingetragen.")
+        raise _conflict(f"Diese Inventurnummer ist schon bei „{other.label}“ eingetragen.")
 
 
 def _names(db: Session) -> tuple[dict[int, str], dict[int, tuple[str, str]]]:
@@ -588,7 +591,12 @@ def _linked(row: InventoryHardware | None) -> LinkedDevice | None:
     if row is None:
         return None
     return LinkedDevice(
-        id=row.id, name=row.name, hostname=row.hostname, serial=row.serial, status=row.status
+        id=row.id,
+        name=row.name,
+        label=row.label,
+        hostname=row.hostname,
+        serial=row.serial,
+        status=row.status,
     )
 
 
@@ -656,6 +664,7 @@ def _summary(
     return HardwareSummary(
         id=row.id,
         name=row.name,
+        label=row.label,
         kind_id=row.kind_id,
         kind=kinds.get(row.kind_id, ""),
         maker=maker,
@@ -844,7 +853,7 @@ def hardware_out(db: Session, row: InventoryHardware) -> HardwareOut:
                 for entry in db.scalars(
                     select(InventoryHardware)
                     .where(InventoryHardware.connected_to_id == row.id)
-                    .order_by(InventoryHardware.name, InventoryHardware.id)
+                    .order_by(InventoryHardware.label, InventoryHardware.id)
                 ).all()
             )
             if item is not None
@@ -995,7 +1004,7 @@ ReasonFilter = Literal["", "ueberfaellig", "weg", "rueckgabe"]
 
 # Sortieren und Gruppieren der Liste (Schlüssel wie in der Oberfläche)
 HARDWARE_SORTS: dict[str, Callable[[HardwareSummary], object]] = {
-    "geraet": lambda entry: entry.name,
+    "geraet": lambda entry: entry.label,
     "art": lambda entry: entry.kind,
     "modell": lambda entry: " ".join(part for part in (entry.maker, entry.model) if part),
     "seriennummer": lambda entry: entry.serial,
@@ -1019,7 +1028,7 @@ HARDWARE_GROUPS: dict[str, Callable[[HardwareSummary], str]] = {
 def arranged_hardware(
     summaries: list[HardwareSummary], sort: str, group: str
 ) -> tuple[list[HardwareSummary], list[GroupCount]]:
-    """Treffer sortiert (Vorgabe: Bezeichnung) und bei Gruppierung nach Gruppen zusammengelegt."""
+    """Treffer sortiert (Vorgabe: Anzeigename) und bei Gruppierung nach Gruppen zusammengelegt."""
     rows = ordered(summaries, sort, HARDWARE_SORTS, "geraet-auf", lambda entry: entry.id)
     return grouped(rows, group, HARDWARE_GROUPS)
 
@@ -1053,11 +1062,11 @@ def state_matches(entry: HardwareSummary, state: HardwareState) -> bool:
 
 
 def all_hardware(db: Session) -> list[HardwareSummary]:
-    """Der ganze Bestand mit Verwendung, sortiert nach Bezeichnung."""
+    """Der ganze Bestand mit Verwendung, sortiert nach Anzeigename."""
     rows = list(
         db.scalars(
             select(InventoryHardware).order_by(
-                func.lower(InventoryHardware.name), InventoryHardware.id
+                func.lower(InventoryHardware.label), InventoryHardware.id
             )
         )
     )
@@ -1265,7 +1274,7 @@ def _move(
         return None
     old_position = db.get(InventoryPosition, row.position_id) if row.position_id else None
     old_workplace = db.get(InventoryWorkplace, row.workplace_id) if row.workplace_id else None
-    label = ", ".join(part for part in (row.name, row.inventory_no or row.serial) if part)
+    label = ", ".join(part for part in (row.label, row.inventory_no or row.serial) if part)
     for text, owners in (
         (f"Gerät entfernt: {label}", (old_position, old_workplace)),
         (f"Gerät zugeordnet: {label}", (position, workplace)),

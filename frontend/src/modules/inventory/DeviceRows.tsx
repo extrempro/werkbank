@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
-import { hardwarePath, modelLabel, type HardwareSummary, type KindCount } from "./api";
+import { deviceSub, hardwarePath, type HardwareSummary, type KindCount } from "./api";
 import { kindSign, KindSign } from "./devices";
 import { Icon } from "../../components/Icon";
 import { WarrantyPill, warrantyState } from "./Warranty";
@@ -34,14 +34,13 @@ export function KindList({ kinds }: { kinds: readonly KindCount[] }) {
 
 function DeviceRow({ device, extra }: { device: HardwareSummary; extra?: ReactNode }) {
   const warranty = warrantyState(device.warranty_end, device.warranty_status);
-  const model = modelLabel(device);
   return (
     <li>
       <KindSign kind={device.kind} />
       <span className="asset-row-name">
-        <Link to={hardwarePath(device.id)}>{device.name}</Link>
+        <Link to={hardwarePath(device.id)}>{device.label}</Link>
         <span className="fg-sub">
-          {model === "–" ? device.kind : model}
+          {deviceSub(device) || device.kind}
           {extra && <> · {extra}</>}
         </span>
         {device.owner && (

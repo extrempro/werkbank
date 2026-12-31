@@ -493,7 +493,7 @@ def floor_spots(db: Session, rooms: list[InventoryRoom]) -> list[SpotOut]:
                 InventoryHardware.position_id.in_(list(position_ids) or [0]),
             ),
         )
-        .order_by(InventoryHardware.name, InventoryHardware.id)
+        .order_by(InventoryHardware.label, InventoryHardware.id)
     ).all()
     spots = []
     for row in places:
@@ -526,7 +526,7 @@ def floor_spots(db: Session, rooms: list[InventoryRoom]) -> list[SpotOut]:
                     for position in positions.get(row.id, [])
                 ],
                 hardware=[
-                    SpotDevice(name=device.name, kind=kinds.get(device.kind_id, ""))
+                    SpotDevice(name=device.label, kind=kinds.get(device.kind_id, ""))
                     for device in mine[:SPOT_DEVICES]
                 ],
                 hardware_more=max(0, len(mine) - SPOT_DEVICES),

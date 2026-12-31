@@ -169,14 +169,18 @@ test("IT-Bestand: Gerät vom Gerät aus zuordnen, Liste zeigt bei wem es ist", a
   const device = await post("hardware", {
     kind_id: kind.id,
     name: `Leihgerät ${stamp}`,
+    hostname: `NB-${stamp}`,
   });
 
-  // In der Liste unter „Frei“ zu finden
+  // In der Liste unter „Frei“ zu finden, mit dem Hostnamen als Namen
   await page.goto("/bestand/hardware");
   await chooseStatus(page, "Status", "Frei");
   await page.getByLabel(/^Suchen( \*)?$/).fill(stamp);
-  await page.getByRole("link", { name: `Leihgerät ${stamp}` }).click();
+  await page.getByRole("link", { name: `NB-${stamp}` }).click();
   await expect(page).toHaveURL(new RegExp(`/bestand/hardware/${device.id}$`));
+  await expect(
+    page.getByRole("heading", { level: 1, name: `NB-${stamp}` }),
+  ).toBeVisible();
 
   // Nur die Zuordnung ändern, ohne die ganze Maske
   const holder = page.getByRole("region", { name: "Bei wem" });

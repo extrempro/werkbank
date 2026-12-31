@@ -611,6 +611,22 @@ def test_inventory_gaps_and_actions(db: Session, tmp_path: Path) -> None:
     missing_ids = {row["id"] for row in data["missing"]}
     assert {missing.id, spare.id} <= missing_ids
     assert laptop.id not in missing_ids and matched_device.id not in missing_ids
+    # Den Hostnamen eines PCs nennt die Seite nur, wer auch den IT-Bestand sieht
+    pc = db.scalars(select(InventoryKind.id).where(InventoryKind.name == "PC")).one()
+    laptop.kind_id, laptop.hostname = pc, "PC-ZBX-1"
+    set_setting(db, ZABBIX_OPTIONS_KEY, {"certificate_tag": None, "kind_ids": [server, pc]}, None)
+    db.commit()
+
+    def laptop_name(*roles: str) -> str:
+        login_as(client, ["Monitoring.Reader", *roles], oid="zbx-nur-lesen")
+        rows = client.get("/api/monitoring/zabbix/unmonitored").json()["missing"]
+        return str(next(row["name"] for row in rows if row["id"] == laptop.id))
+
+    assert laptop_name("Bestand.Reader") == "PC-ZBX-1"
+    assert laptop_name() == "Notebook"
+    laptop.kind_id = notebook
+    set_setting(db, ZABBIX_OPTIONS_KEY, {"certificate_tag": None, "kind_ids": [server]}, None)
+    db.commit()
     todo = client.get("/api/monitoring/zabbix").json()["todo"]
     assert todo["no_serial"] == 2 and todo["unmonitored"] >= 2
     # Ohne Bestand.Editor kein Markieren und Zuordnen

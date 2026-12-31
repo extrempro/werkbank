@@ -52,6 +52,7 @@ const master: MasterData = {
 const free: HardwareSummary = {
   id: 1,
   name: "Notebook A",
+  label: "Notebook A",
   kind_id: 1,
   kind: "Notebook",
   maker: "Hersteller A",
@@ -74,6 +75,7 @@ const shared: HardwareSummary = {
   ...free,
   id: 2,
   name: "Monitor B",
+  label: "Monitor B",
   kind: "Monitor",
   use: "zugeordnet",
   holder: "AP-002 · Raum 1.12",
@@ -87,6 +89,7 @@ const late: HardwareSummary = {
   ...free,
   id: 3,
   name: "Notebook C",
+  label: "Notebook C",
   use: "verliehen",
   lent: {
     id: 5,
@@ -101,6 +104,7 @@ const vacant: HardwareSummary = {
   ...free,
   id: 4,
   name: "Telefon D",
+  label: "Telefon D",
   use: "zugeordnet",
   holder: "ST-007 Empfang",
 };

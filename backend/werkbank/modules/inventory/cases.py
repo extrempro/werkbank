@@ -156,6 +156,8 @@ class CaseSummary(BaseModel):
 class HardwareRef(BaseModel):
     id: int
     name: str
+    # Anzeigename: bei PCs und Notebooks der Hostname
+    label: str
     hostname: str
     serial: str
     status: str
@@ -270,6 +272,7 @@ def _ref(db: Session, hardware_id: int | None) -> HardwareRef | None:
     return HardwareRef(
         id=row.id,
         name=row.name,
+        label=row.label,
         hostname=row.hostname,
         serial=row.serial,
         status=row.status,
@@ -762,7 +765,7 @@ def decide_case(
             )
             row.hardware_id = target.id
             details["geraet"] = target.id
-            _close(db, user, row, "gleich", f"Entschieden: Ist dasselbe Gerät wie „{target.name}“")
+            _close(db, user, row, "gleich", f"Entschieden: Ist dasselbe Gerät wie „{target.label}“")
             from werkbank.modules.inventory.issues import found_again
 
             found_again(db, target.id, contact_of(facts))

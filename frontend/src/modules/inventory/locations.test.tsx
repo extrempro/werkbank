@@ -724,6 +724,7 @@ describe("Gerät: Standort", () => {
     const device: Hardware = {
       id: 7,
       name: "Notebook 14 Zoll",
+      label: "Notebook 14 Zoll",
       kind_id: 1,
       kind: "Notebook",
       maker: null,
