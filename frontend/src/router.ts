@@ -62,6 +62,8 @@ interface Entry {
   origin?: Origin;
   /** Eingaben einer Liste, z. B. der Suchtext (`useKept`) */
   kept?: Record<string, string>;
+  /** Wie weit die Seite beim Verlassen gescrollt war (`usePagePosition`) */
+  scroll?: number;
 }
 
 /** Seite, von der man über einen Link kam: Dorthin führt `BackLink` mit `toOrigin`. */
@@ -113,6 +115,56 @@ function shorten(entry: Entry | null, left: number): Entry | null {
     ? rest
     : { ...rest, origin: { ...origin, entry: shorten(origin.entry, left - 1) } };
 }
+
+/** Je Pfad die Stelle beim letzten Verlassen, für „Zurück“ ohne gemerkte Herkunft */
+const places = new Map<string, number>();
+
+function keepPlace(path: string): number {
+  const scroll = Math.round(window.scrollY);
+  // Neu ans Ende: Verdrängt wird, was am längsten nicht mehr offen war
+  places.delete(path);
+  places.set(path, scroll);
+  const [oldest] = places.keys();
+  if (places.size > ENTRIES_MAX && oldest !== undefined) {
+    places.delete(oldest);
+  }
+  return scroll;
+}
+
+/** Merkt sich vor dem Verlassen, wie weit die Seite gescrollt ist. */
+function keepPosition(): void {
+  const entry = { ...entryNow(), scroll: keepPlace(window.location.pathname) };
+  const key = keyNow();
+  if (key) {
+    keep(key, entry);
+    return;
+  }
+  window.history.replaceState(stateOf(entry), "");
+  currentEntry = window.history.state;
+}
+
+let returning = false;
+
+/** Führt `action` als „Zurück“ aus: Die Seite öffnet dort, wo man sie verlassen hat. */
+export function asReturn(action: () => void): void {
+  returning = true;
+  try {
+    action();
+  } finally {
+    returning = false;
+  }
+}
+
+/** Der Eintrag für die nächste Seite: Sie beginnt oben, außer bei „Zurück“ (`asReturn`) */
+function atStart(entry: Entry | null, path: string): Entry | null {
+  const rest = { ...entry };
+  delete rest.scroll;
+  const scroll = returning ? places.get(pathOf(path)) : undefined;
+  return scroll === undefined ? entry && rest : { ...rest, scroll };
+}
+
+/** Wie weit die gerade geöffnete Seite gescrollt war; null, wenn sie neu geöffnet ist */
+export const positionNow = (): number | null => entryNow()?.scroll ?? null;
 
 /** Name der Seite: `data-herkunft` im Kopf oder die Überschrift ohne Knöpfe */
 function pageName(): string {
@@ -170,12 +222,20 @@ function open(path: string, state: unknown): void {
 export function navigate(path: string): void {
   // Ein anderer Reiter oder ein Fenster auf derselben Seite ändert nichts an der Herkunft
   const same = pathOf(path) === window.location.pathname;
-  open(path, same ? window.history.state : recording ? stateOf(here()) : null);
+  if (!same) {
+    keepPosition();
+  }
+  open(
+    path,
+    same ? window.history.state : stateOf(atStart(recording && !returning ? here() : null, path)),
+  );
 }
 
 /** Zur Herkunft zurück, mit dem, was sie sich gemerkt hat; `url`: eine genauere Adresse von ihr */
 export function navigateBack(origin: Origin, url = origin.url): void {
-  open(url, stateOf(origin.entry));
+  keepPosition();
+  // Eine genauere Adresse zeigt selbst, worum es geht, z. B. das Gerät an seinem neuen Platz
+  open(url, stateOf(url === origin.url ? origin.entry : atStart(origin.entry, url)));
 }
 
 /** Abbrechen oder fertig: zurück, woher man kam, sonst zur Liste */
@@ -190,7 +250,8 @@ export function leaveTo(list: string): void {
 
 /** Zu einer gleichrangigen Seite (z. B. anderes Mitglied des Stacks): „Zurück“ bleibt dasselbe. */
 export function navigateBeside(path: string): void {
-  open(path, window.history.state);
+  keepPosition();
+  open(path, stateOf(atStart(entryNow(), path)));
 }
 
 /** Wie `useState`, nur steht der Wert nach „Zurück“ (Link oder Browser) wieder da. */
@@ -217,6 +278,14 @@ if (typeof window !== "undefined") {
   window.addEventListener("popstate", (event) => {
     const target = window.location.pathname + window.location.search;
     const entry: unknown = event.state;
+    // Die Adresse ist schon die neue, gescrollt ist noch die alte Seite
+    const left = (currentEntry as { key?: string } | null)?.key;
+    if (pathOf(currentUrl) !== window.location.pathname) {
+      const scroll = keepPlace(pathOf(currentUrl));
+      if (left) {
+        keep(left, { ...entries.get(left), scroll });
+      }
+    }
     if (!leaveGuard || target === currentUrl) {
       currentUrl = target;
       currentEntry = entry;

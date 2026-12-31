@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
-import { fromHere, navigate, navigateBeside } from "../router";
+import { asReturn, fromHere, navigate, navigateBeside } from "../router";
 
 interface LinkProps {
   to: string;
@@ -12,6 +12,8 @@ interface LinkProps {
   title?: string;
   /** Gleichrangige Seite, z. B. ein anderes Mitglied des Stacks: „Zurück“ bleibt dort dasselbe */
   beside?: boolean;
+  /** Führt zurück zur Liste (z. B. im Pfad über der Seite): Sie öffnet an der alten Stelle */
+  returns?: boolean;
 }
 
 /**
@@ -24,13 +26,15 @@ export function isPlainClick(event: MouseEvent<HTMLAnchorElement>): boolean {
 }
 
 /** Verweis innerhalb der Werkbank ohne Neuladen der Seite. */
-export function Link({ to, children, className, title, beside, ...aria }: LinkProps) {
+export function Link({ to, children, className, title, beside, returns, ...aria }: LinkProps) {
   const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!isPlainClick(event)) {
       return;
     }
     event.preventDefault();
-    if (beside) {
+    if (returns) {
+      asReturn(() => navigate(to));
+    } else if (beside) {
       navigateBeside(to);
     } else if (event.currentTarget.closest("main, dialog, [role='dialog']")) {
       fromHere(() => navigate(to));

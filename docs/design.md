@@ -320,6 +320,7 @@ Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detail
   - Der Name kommt aus der Überschrift der verlassenen Seite. Passt sie nicht (Zusätze, kurzer Name), trägt das Element mit dem passenden Text `data-herkunft`.
   - Kam man aus der Liste, die `to` nennt, behält der Link deren gewohnten Namen; Filter und Ansicht der Liste sind wieder da.
   - Gleichrangige Seiten (Mitglieder eines Stacks) wechseln mit `<Link beside>`: Die Herkunft bleibt.
+  - **Stelle auf der Seite** (`components/usePagePosition.ts`, seit 0.470.1): Eine andere Seite beginnt oben, „Zurück“ (Link und Browser) führt an die alte Stelle. Als dieselbe Seite gilt gleiche Komponente mit gleichem `key` im Layout; dort bleibt die Stelle bei Reitern und Auswahl. Ersetzt der Eintrag am Handy die Liste, beginnt auch er oben. Führt etwas anderes als der `BackLink` zurück zur Liste, bekommt es `<Link returns>` bzw. `asReturn`. Wer gezielt zu etwas springt, tut das nach dem Laden mit `scrollIntoView`.
   - Listen ohne eigenen Rücksprung, die man auch aus einem anderen Bereich öffnet (Verleih aus dem Ticket), zeigen ihn mit `OriginLink` nur dann.
   - `?von=` gibt es nur noch für Rack und Gerät (`modules/racks/rackReturn.ts`, seit 0.446), weil dort auch die Stelle im Rack mitkommt.
 - **Suchtext:** Listen merken sich den Suchtext auf demselben Weg mit `useKept("suche")`. Er ist nach „Zurück“ wieder da, steht aber weder in der Adresse noch im Verlauf, weil er Namen enthalten kann.
