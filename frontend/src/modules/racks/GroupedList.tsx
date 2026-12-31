@@ -44,7 +44,7 @@ export interface Column<T, S extends string> {
   /** Nebenspalte: verschwindet, wenn die Tabelle schmal ist */
   wide?: boolean;
   /** Entfällt bei dieser Gruppierung, weil der Kopf der Gruppe es schon sagt */
-  notBy?: string;
+  notBy?: string | readonly string[];
   cell: (row: T) => ReactNode;
 }
 
@@ -83,6 +83,21 @@ export interface PickDef<T> {
   label: string;
   options: readonly PickOption[];
   test: (row: T, value: string) => boolean;
+}
+
+/**
+ * Suche und Filter gehören der Seite, weil sie auch für eine andere Ansicht gelten. `rows` sind
+ * dann schon die Treffer; die eigene Suche und die eigenen Filter der Liste gelten nicht.
+ */
+export interface FrameDef {
+  /** Filterleiste, mit den Feldern der Liste zum Sortieren und Gruppieren */
+  bar: (list: { fields: ReactNode; changed: boolean; reset: () => void }) => ReactNode;
+  /** Über der Liste statt ihrer Trefferzahl, z. B. Umschalter und Zahl */
+  lead: ReactNode;
+  /** Ändert sich mit Suche und Filtern: Die Liste beginnt dann wieder beim ersten Schritt */
+  key: string;
+  /** Es fehlen Einträge: Der Export nennt dann, welche gemeint sind */
+  filtered: boolean;
 }
 
 /** Wohin eine Zeile führt: eigene Seite (`to`) oder Fenster (`open`); keins von beiden: nirgends */
@@ -227,8 +242,8 @@ export function GroupedList<
   storageKey,
   placeholder,
   search: shared,
-  searchIn,
-  filters,
+  searchIn = () => [],
+  filters = [],
   sorts,
   start,
   groups,
@@ -247,18 +262,19 @@ export function GroupedList<
   picks: pickDefs = [],
   split,
   sheet,
+  frame,
 }: {
   rows: readonly T[];
   /** Einzahl und Mehrzahl, z. B. „Rack“, „Racks“; dazu, wo sie sich beugt, die Mehrzahl nach
    *  „von 5 …“ und „Alle angezeigten …“ */
   noun: readonly [string, string, string?];
   storageKey: string;
-  placeholder: string;
+  placeholder?: string;
   /** Suche der Seite, wenn mehrere Listen sie teilen; ohne Angabe hat die Liste ihre eigene */
   search?: readonly [string, (value: string) => void];
-  searchIn: (row: T) => (string | null | undefined)[];
+  searchIn?: (row: T) => (string | null | undefined)[];
   /** Der erste zeigt alles. Mit `ifAny` steht er nur zur Wahl, solange er etwas findet */
-  filters: readonly {
+  filters?: readonly {
     value: string;
     label: string;
     test: (row: T) => boolean;
@@ -277,7 +293,7 @@ export function GroupedList<
   /** Kasten über der Filterleiste; `showOnly` zeigt genau die Einträge eines Filters */
   todo?: (filter: string, showOnly: (value: string) => void) => ReactNode;
   /** Zeilen unter dem Titel; `group` ist die gewählte Gruppierung */
-  sub: (row: T, inStack: boolean, group: string) => ReactNode;
+  sub: (row: T, inStack: boolean, group: G) => ReactNode;
   target: (row: T) => RowTarget;
   /** ohne Angabe gibt es keine Auswahl */
   canPick?: (row: T) => boolean;
@@ -297,9 +313,10 @@ export function GroupedList<
   split?: SplitDef<T>;
   /** Blatt neben der Liste; bekommt die Treffer in ihrer Reihenfolge, ohne zugeklappte Gruppen */
   sheet?: (rows: readonly T[]) => ReactNode;
+  frame?: FrameDef;
 }) {
   const own = useKept("suche", new URLSearchParams(window.location.search).get("q") ?? "");
-  const [search, setSearch] = shared ?? own;
+  const [search, setSearch] = frame ? (["", own[1]] as const) : (shared ?? own);
   const all = filters[0]?.value ?? "";
   const [filter, setFilter] = useState(() =>
     viewParam(
@@ -308,8 +325,8 @@ export function GroupedList<
     ),
   );
   const sortGroup = useSortGroup<S, G>({ storageKey, sorts, groups, ...start });
+  const columns = allColumns.filter(({ notBy = [] }) => ![notBy].flat().includes(sortGroup.group));
   const groupsOpen = useClosedGroups(sortGroup.group);
-  const columns = allColumns.filter(({ notBy }) => notBy !== sortGroup.group);
   const [picked, setPicked] = useState("");
   // Gibt es die gewählte Möglichkeit nicht mehr (z. B. trägt kein Gerät die Rolle), gilt „alle“
   const extra = moreFilter?.options.some(({ value }) => value === picked) ? picked : "";
@@ -363,7 +380,7 @@ export function GroupedList<
   }
   const more = useShowMore(
     STEP,
-    `${needle}|${filter}|${part}|${chosenKey}|${sortGroup.sort.key}|${sortGroup.group}`,
+    `${frame?.key ?? needle}|${filter}|${part}|${chosenKey}|${sortGroup.sort.key}|${sortGroup.group}`,
   );
   const groupKey = groupOf ?? (() => "");
   const totals = new Map<string, number>();
@@ -481,93 +498,107 @@ export function GroupedList<
     setFilter(value || all);
   };
 
+  const bar = (
+    <FilterBar<string>
+      search={{ label: "Suchen", value: search, placeholder, onChange: setSearch }}
+      status={
+        filters.length > 1
+          ? {
+              label: "Anzeigen",
+              value: filter,
+              onChange: setFilter,
+              options: filters
+                .map(({ value, label, test, ifAny }) => ({
+                  value,
+                  label,
+                  count: rows.filter(test).length,
+                  ifAny,
+                }))
+                // Der gewählte bleibt, auch wenn der letzte Treffer gerade erledigt ist:
+                // sonst stünde ohne Zutun wieder die ganze Liste da
+                .filter(({ value, count, ifAny }) => !ifAny || count > 0 || value === filter)
+                .map(({ value, label, count }) => ({ value, label, count })),
+            }
+          : undefined
+      }
+      onReset={
+        filtered || sortGroup.changed || (stacks && !together)
+          ? () => {
+              clearFilters();
+              sortGroup.reset();
+              if (!together) {
+                setTogether(true);
+              }
+            }
+          : undefined
+      }
+      extra={<SortGroupFields state={sortGroup} />}
+      moreActive={(extra === "" ? 0 : 1) + (part === "" ? 0 : 1) + active.length}
+      more={
+        split || chosen.length > 0 || (moreFilter && moreFilter.options.length > 0) ? (
+          <>
+            {split && (
+              <Segmented<string>
+                label={split.label}
+                info={split.info}
+                value={part}
+                options={[{ value: "", label: "Alle", test: () => true }, ...split.options].map(
+                  (option) => ({
+                    value: option.value,
+                    label: `${option.label} · ${rows.filter(option.test).length}`,
+                  }),
+                )}
+                onChange={setPart}
+              />
+            )}
+            {chosen.map(({ param, label, value, options }) => (
+              <PickField
+                key={param}
+                label={label}
+                value={value}
+                options={options}
+                onChange={(next) => replaceParams({ [param]: next })}
+              />
+            ))}
+            {moreFilter && moreFilter.options.length > 0 && (
+              <label className="filter-field">
+                {moreFilter.label}
+                <select value={extra} onChange={(event) => setPicked(event.target.value)}>
+                  <option value="">alle</option>
+                  {moreFilter.options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </>
+        ) : undefined
+      }
+    />
+  );
+
   return (
     <>
       {todo?.(filter, showOnly)}
-      <FilterBar<string>
-        search={{ label: "Suchen", value: search, placeholder, onChange: setSearch }}
-        status={
-          filters.length > 1
-            ? {
-                label: "Anzeigen",
-                value: filter,
-                onChange: setFilter,
-                options: filters
-                  .map(({ value, label, test, ifAny }) => ({
-                    value,
-                    label,
-                    count: rows.filter(test).length,
-                    ifAny,
-                  }))
-                  // Der gewählte bleibt, auch wenn der letzte Treffer gerade erledigt ist:
-                  // sonst stünde ohne Zutun wieder die ganze Liste da
-                  .filter(({ value, count, ifAny }) => !ifAny || count > 0 || value === filter)
-                  .map(({ value, label, count }) => ({ value, label, count })),
-              }
-            : undefined
-        }
-        onReset={
-          filtered || sortGroup.changed || (stacks && !together)
-            ? () => {
-                clearFilters();
-                sortGroup.reset();
-                if (!together) {
-                  setTogether(true);
-                }
-              }
-            : undefined
-        }
-        extra={<SortGroupFields state={sortGroup} />}
-        moreActive={(extra === "" ? 0 : 1) + (part === "" ? 0 : 1) + active.length}
-        more={
-          split || chosen.length > 0 || (moreFilter && moreFilter.options.length > 0) ? (
-            <>
-              {split && (
-                <Segmented<string>
-                  label={split.label}
-                  info={split.info}
-                  value={part}
-                  options={[{ value: "", label: "Alle", test: () => true }, ...split.options].map(
-                    (option) => ({
-                      value: option.value,
-                      label: `${option.label} · ${rows.filter(option.test).length}`,
-                    }),
-                  )}
-                  onChange={setPart}
-                />
-              )}
-              {chosen.map(({ param, label, value, options }) => (
-                <PickField
-                  key={param}
-                  label={label}
-                  value={value}
-                  options={options}
-                  onChange={(next) => replaceParams({ [param]: next })}
-                />
-              ))}
-              {moreFilter && moreFilter.options.length > 0 && (
-                <label className="filter-field">
-                  {moreFilter.label}
-                  <select value={extra} onChange={(event) => setPicked(event.target.value)}>
-                    <option value="">alle</option>
-                    {moreFilter.options.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </>
-          ) : undefined
-        }
-      />
+      {frame
+        ? frame.bar({
+            fields: <SortGroupFields state={sortGroup} />,
+            changed: sortGroup.changed,
+            reset: sortGroup.reset,
+          })
+        : bar}
       <div className="list-head" id={`${storageKey}-kopf`}>
-        <p role="status" className="small budget-muted">
-          {filtered
-            ? `${hits.length} von ${rows.length} ${ofMany}`
-            : `${rows.length} ${rows.length === 1 ? one : many}`}
-        </p>
+        {frame ? (
+          frame.lead
+        ) : (
+          <p role="status" className="small budget-muted">
+            {filtered
+              ? `${hits.length} von ${rows.length} ${ofMany}`
+              : `${rows.length} ${rows.length === 1 ? one : many}`}
+          </p>
+        )}
         {stacks && rows.some((row) => stacks.of(row) !== null) && (
           <label className="check-label">
             <input
@@ -593,7 +624,9 @@ export function GroupedList<
             <button
               type="button"
               className="button button-secondary"
-              onClick={() => onExport(filtered ? hits.map((row) => row.id) : null)}
+              onClick={() =>
+                onExport(filtered || frame?.filtered ? hits.map((row) => row.id) : null)
+              }
             >
               Excel-Export
             </button>

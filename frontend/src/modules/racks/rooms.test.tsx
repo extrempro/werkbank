@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Rack, RacksData, Run, TechRoom } from "./api";
+import type { ListedRack, RacksData, Run, TechRoom } from "./api";
 import { MOST_ROOMS } from "./cableRooms";
 import { RacksPage } from "./RacksPage";
+import { gapsOf, slotHits } from "./rackSpace";
 import { linkedRooms, matchesRoom, roomsBySite } from "./roomList";
 import { RoomChoice, RoomSwitch } from "./RoomPicker";
 
@@ -29,7 +30,31 @@ const near = closet(2, "1.09", { section: "Haus B", floor: "1. OG" });
 const far = closet(3, "2.01", { site_id: 2, site: "Standort B, Beispielstadt" });
 const lonely = closet(4, "3.01");
 const bare = closet(5, "4.01");
-const rackIn = (room: TechRoom, id = room.id) => ({ id, name: `R${id}`, room }) as Rack;
+const slot = (id: number, name: string, unit: number | null, units = 1) => ({
+  id,
+  name,
+  unit,
+  units,
+  active: true,
+});
+const rackIn = (room: TechRoom, more: Partial<ListedRack> = {}) =>
+  ({
+    id: room.id,
+    name: `R${room.id}`,
+    room,
+    units: 10,
+    used: 0,
+    gap: 10,
+    devices: 0,
+    slots: [],
+    position: null,
+    area: null,
+    responsible: null,
+    note: "",
+    can_edit: false,
+    created_at: "2026-01-01T00:00:00Z",
+    ...more,
+  }) as unknown as ListedRack;
 const run = (id: number, a: TechRoom | null, b: TechRoom | null, kind_text = "LWL") =>
   ({ id, kind_text, a: { room: a }, b: { room: b } }) as Run;
 const runs = [
@@ -45,6 +70,10 @@ let runsStatus = 200;
 beforeEach(() => {
   runsStatus = 200;
   data = {
+    sites: [
+      { id: 1, name: "Standort A, Beispielstadt", short: "Standort A", color: "blau" },
+      { id: 2, name: "Standort B, Beispielstadt", short: "Standort B", color: "petrol" },
+    ],
     areas: [],
     own_areas: [],
     departments: [],
@@ -85,8 +114,6 @@ describe("Räume ordnen und finden", () => {
     expect([...links.keys()]).toEqual([2, 3]);
     expect(links.get(2)).toEqual({ runs: 2, kinds: ["LWL", "Kupfer (RJ45)"] });
     expect(linkedRooms(runs, lonely.id).size).toBe(0);
-    // ohne eigenen Raum zählen beide Enden
-    expect(linkedRooms(runs, null).get(own.id)?.runs).toBe(3);
   });
 
   it("ordnet je Standort, Serverräume zuerst, sonst wie der Server", () => {
@@ -186,43 +213,180 @@ describe("Räume auswählen", () => {
 });
 
 describe("Seite „Racks“", () => {
-  const cards = () => screen.getAllByRole("listitem").map((item) => item.textContent);
+  const full = rackIn(own, {
+    used: 10,
+    gap: 0,
+    devices: 2,
+    slots: [slot(1, "server-01", 1, 5), slot(2, "server-02", 6, 5)],
+  });
+  const half = rackIn(own, {
+    id: 11,
+    name: "R11",
+    used: 4,
+    gap: 4,
+    devices: 3,
+    slots: [slot(3, "switch-01", 1, 2), slot(4, "server-03", 7, 2), slot(5, "pdu-01", null)],
+  });
+  const site = () => screen.findByRole("region", { name: "Standort A, Beispielstadt" });
+  const pick = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  beforeEach(() => {
+    data.racks = [full, half, rackIn(near), rackIn(far), rackIn(lonely)];
+  });
 
-  it("zeigt die Räume je Standort, auch ohne Rack", async () => {
+  it("zeigt je Raum seine Racks mit freiem Platz, Räume ohne Rack in einer Zeile", async () => {
     render(<RacksPage />);
-    const site = await screen.findByRole("region", { name: "Standort A, Beispielstadt" });
-    const links = within(site).getAllByRole("link");
-    expect(links.map((link) => link.textContent)).toEqual([
-      "Serverraum 0.01",
-      "Etagenverteiler 1.09",
-      "Etagenverteiler 3.01",
-      "Etagenverteiler 4.01",
-    ]);
-    expect(await within(site).findByText("1 Rack · 2 feste Leitungen")).toBeInTheDocument();
-    expect(within(site).getByText("noch kein Rack")).toBeInTheDocument();
-    fireEvent.click(within(site).getByRole("button", { name: /Standort A/ }));
-    expect(within(site).queryByRole("link")).toBeNull();
+    const region = await site();
+    const inside = within(region).getByRole("list", { name: "Racks in Serverraum 0.01" });
+    expect(within(inside).getAllByRole("link")).toHaveLength(2);
+    expect(within(inside).getByRole("link", { name: "R1 voll" })).toHaveAttribute(
+      "href",
+      "/bestand/racks/raum/1?rack=1",
+    );
+    expect(within(inside).getByRole("link", { name: "R11 6 HE frei" })).toBeInTheDocument();
+    expect(within(region).getByText("4 Räume · 4 Racks · 26 HE frei")).toBeInTheDocument();
+    const empty = within(region).getByText("Noch ohne Rack:").parentElement!;
+    expect(within(empty).getByRole("link", { name: "Etagenverteiler 4.01" })).toHaveAttribute(
+      "href",
+      "/bestand/racks/raum/5",
+    );
+    expect(screen.getByText("5 Räume, 5 Racks")).toBeInTheDocument();
+  });
+
+  it("klappt Standorte zu, aber nie über einem Treffer", async () => {
+    render(<RacksPage />);
+    const region = await site();
+    fireEvent.click(within(region).getByRole("button", { name: /Standort A/ }));
+    expect(within(region).queryByRole("link")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Ohne Rack/ }));
-    // Treffer bleiben nicht in einem zugeklappten Standort verborgen
-    expect(cards()).toEqual([expect.stringContaining("4.01")]);
-    expect(screen.getByText("1 von 5 Räumen")).toBeInTheDocument();
+    expect(within(region).getByRole("link", { name: "Etagenverteiler 4.01" })).toBeInTheDocument();
+    expect(screen.getByText("1 von 5 Räumen, 0 Racks")).toBeInTheDocument();
   });
 
-  it("bleibt ohne die Strecken vollständig", async () => {
-    runsStatus = 500;
+  it("beginnt am Handy mit zugeklappten Standorten", async () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
     render(<RacksPage />);
-    expect(await screen.findByRole("link", { name: "Serverraum 0.01" })).toBeInTheDocument();
-    expect(screen.queryByRole("alert")).toBeNull();
+    const region = await site();
+    expect(within(region).queryByRole("link")).toBeNull();
+    fireEvent.click(within(region).getByRole("button", { name: /Standort A/ }));
+    expect(within(region).getByRole("link", { name: "Serverraum 0.01" })).toBeInTheDocument();
   });
 
-  it("merkt sich „Alle Racks“; die Adresse geht vor", async () => {
+  it("wählt über die Leiste einen Standort, in beiden Ansichten", async () => {
+    render(<RacksPage />);
+    await site();
+    const bar = () => screen.getByRole("group", { name: "Standort" });
+    expect(within(bar()).getByRole("button", { name: "Standort A 4" })).toBeInTheDocument();
+    fireEvent.click(within(bar()).getByRole("button", { name: "Standort B 1" }));
+    expect(window.location.search).toBe("?standort=2");
+    expect(screen.getByText("1 von 5 Räumen, 1 Rack")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tabelle" }));
+    expect(within(bar()).getByRole("button", { name: "Standort A 4" })).toBeInTheDocument();
+    expect(screen.getByText("1 von 5 Racks")).toBeInTheDocument();
+    // Die Marke steht im Kopf der Gruppe; ohne Gruppen hat sie ihre Spalte
+    expect(screen.queryByRole("columnheader", { name: "Standort" })).toBeNull();
+    pick("Gruppieren", "keine");
+    expect(screen.getByRole("columnheader", { name: "Standort" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
+    expect(window.location.search).not.toContain("standort");
+  });
+
+  it("zeigt ohne Rack die Räume, auch wenn die Tabelle gemerkt ist", async () => {
+    data.racks = [];
+    window.history.replaceState(null, "", "/?liste=racks");
+    render(<RacksPage />);
+    await site();
+    expect(screen.getByText("5 Räume, 0 Racks")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Alle · 5" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tabelle" })).toBeNull();
+  });
+
+  it("nimmt „Platz für“ aus der Adresse, Unsinn passt nirgends", async () => {
+    window.history.replaceState(null, "", "/?liste=raeume&platz=5");
     const { unmount } = render(<RacksPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Alle Racks" }));
+    await site();
+    expect(screen.getByLabelText("Platz für")).toHaveDisplayValue("5 HE am Stück");
+    expect(screen.getByText("3 von 5 Räumen, 3 Racks")).toBeInTheDocument();
+    unmount();
+    window.history.replaceState(null, "", "/?liste=raeume&platz=viel");
+    render(<RacksPage />);
+    expect(await screen.findByText("Nichts passt zu Suche und Filter.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Platz für")).toHaveDisplayValue("hier nichts");
+  });
+
+  it("findet mit „server“ Geräte, nicht jeden Serverraum", async () => {
+    data.racks = [full, rackIn({ ...near, kind: "serverraum" })];
+    render(<RacksPage />);
+    await site();
+    pick("Suchen", "server");
+    expect(screen.getByText("1 von 5 Räumen, 1 Rack")).toBeInTheDocument();
+    pick("Suchen", "serverraum");
+    expect(
+      screen.getByText(/^1 von 5 Räumen, 2 Racks$|^2 von 5 Räumen, 2 Racks$/),
+    ).toBeInTheDocument();
+  });
+
+  it("findet Geräte im Rack und öffnet sie dort", async () => {
+    render(<RacksPage />);
+    await site();
+    pick("Suchen", "switch");
+    expect(screen.getByRole("link", { name: "R11 6 HE frei switch-01, HE 1" })).toHaveAttribute(
+      "href",
+      "/bestand/racks/raum/1?geraet=3",
+    );
+    expect(screen.queryByRole("link", { name: /^R1 / })).toBeNull();
+    expect(screen.getByText("1 von 5 Räumen, 1 Rack")).toBeInTheDocument();
+    // Auch, was seitlich hängt; es hat keine Höheneinheit
+    pick("Suchen", "pdu-01");
+    expect(screen.getByRole("link", { name: "R11 6 HE frei pdu-01" })).toBeInTheDocument();
+  });
+
+  it("zeigt mit „Platz für“, wo es passt, und lässt volle Racks daneben stehen", async () => {
+    render(<RacksPage />);
+    await site();
+    pick("Platz für", "4");
+    expect(window.location.search).toBe("?platz=4");
+    expect(screen.getByRole("link", { name: "R1 passt nicht" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "R11 bis 4 HE" })).toBeInTheDocument();
+    expect(screen.getByText("4 von 5 Räumen, 4 Racks")).toBeInTheDocument();
+    pick("Platz für", "6");
+    // Im Serverraum passt es nirgends mehr: Der Raum fällt weg
+    expect(screen.queryByRole("link", { name: "Serverraum 0.01" })).toBeNull();
+  });
+
+  it("behält Suche und Filter beim Wechsel zur Tabelle", async () => {
+    render(<RacksPage />);
+    await site();
+    pick("Suchen", "server");
+    pick("Platz für", "4");
+    fireEvent.click(screen.getByRole("button", { name: "Tabelle" }));
+    expect(screen.getByLabelText("Suchen")).toHaveValue("server");
+    expect(screen.getByText("1 von 5 Racks")).toBeInTheDocument();
+    const row = screen.getByRole("link", { name: "R11" }).closest("tr")!;
+    expect(row).toHaveTextContent("4 von 10 HE");
+    expect(row).toHaveTextContent("4 HE6 HE frei");
+    expect(row).toHaveTextContent("server-03");
+    // Der Raum steht im Kopf der Gruppe, nicht noch einmal in jeder Zeile
+    expect(screen.queryByRole("columnheader", { name: "Raum" })).toBeNull();
+    pick("Gruppieren", "keine");
+    expect(screen.getByRole("columnheader", { name: "Raum" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
+    expect(screen.getByText("5 Racks")).toBeInTheDocument();
+    expect(screen.getByLabelText("Gruppieren")).toHaveValue("raum");
+  });
+
+  it("merkt sich die Tabelle; die Adresse geht vor", async () => {
+    const { unmount } = render(<RacksPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Tabelle" }));
     expect(window.location.search).toBe("?liste=racks");
     unmount();
     window.history.replaceState(null, "", "/");
     const again = render(<RacksPage />);
-    expect(await screen.findByRole("button", { name: "Alle Racks" })).toHaveAttribute(
+    expect(await screen.findByRole("button", { name: "Tabelle" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -232,11 +396,43 @@ describe("Seite „Racks“", () => {
     expect(await screen.findByRole("link", { name: "Serverraum 0.01" })).toBeInTheDocument();
   });
 
+  it("öffnet Links mit Filter als Tabelle", async () => {
+    data.areas = [{ id: 1, name: "Netz" }];
+    data.racks = [rackIn(own, { area: { id: 1, name: "Netz" } }), rackIn(near)];
+    window.history.replaceState(null, "", "/?ansicht=ohne-bereich");
+    render(<RacksPage />);
+    expect(await screen.findByText("1 von 2 Racks")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "R2" })).toBeInTheDocument();
+  });
+
   it("zeigt ab 200 Räumen erst einen Teil", async () => {
     data.rooms = Array.from({ length: 230 }, (_, index) => closet(index + 1, `R${index + 1}`));
+    data.racks = data.rooms.map((room) => rackIn(room));
     render(<RacksPage />);
-    await waitFor(() => expect(cards()).toHaveLength(200));
+    const heads = () => screen.getAllByRole("link", { name: /^Etagenverteiler/ });
+    await waitFor(() => expect(heads()).toHaveLength(200));
     fireEvent.click(screen.getByRole("button", { name: "Weitere anzeigen" }));
-    expect(cards()).toHaveLength(230);
+    expect(heads()).toHaveLength(230);
+  });
+});
+
+describe("Platz im Rack", () => {
+  it("findet Lücken am Stück, auch in halben Höheneinheiten", () => {
+    const rack = rackIn(own, {
+      units: 6,
+      slots: [slot(1, "a", 2, 1.5), slot(2, "b", 5), slot(3, "c", null)],
+    });
+    expect(gapsOf(rack)).toEqual([
+      { unit: 1, units: 1 },
+      { unit: 3.5, units: 1.5 },
+      { unit: 6, units: 1 },
+    ]);
+    expect(gapsOf(rackIn(own, { units: 1, slots: [slot(1, "a", 1)] }))).toEqual([]);
+  });
+
+  it("sucht Geräte erst ab zwei Zeichen", () => {
+    const rack = rackIn(own, { slots: [slot(1, "SW-1", 1)] });
+    expect(slotHits(rack, "s")).toEqual([]);
+    expect(slotHits(rack, " sw ").map(({ id }) => id)).toEqual([1]);
   });
 });

@@ -18,6 +18,8 @@ export interface NavItem {
    * `pages` (siehe `components/PageTabs`).
    */
   tab?: string;
+  /** Kürzerer Name am Reiter; Schnellsuche und Anheften nutzen `label`. */
+  tabLabel?: string;
   /** Als Reiter nur zeigen, solange etwas offen ist (oder die Seite selbst offen ist). */
   whenOpen?: boolean;
 }
@@ -376,8 +378,20 @@ function inventoryArea(roles: readonly string[], personItems: NavItem[]): NavAre
     groups.push({
       title: "Netz",
       items: [
-        { path: NETZ_DNS_PATH, label: "DNS-Zonen", icon: "netzwerk" },
-        { path: NETZ_CHECK_PATH, label: "DNS-Abgleich", icon: "aenderungen" },
+        {
+          path: NETZ_DNS_PATH,
+          label: "DNS-Zonen",
+          icon: "netzwerk",
+          tab: "Zonen",
+          pages: [
+            {
+              path: NETZ_CHECK_PATH,
+              label: "DNS-Abgleich",
+              tabLabel: "Abgleich",
+              icon: "aenderungen",
+            },
+          ],
+        },
         { path: NETZ_SUBNETS_PATH, label: "IP-Adressen", icon: "netzwerk" },
         { path: NETZ_VLANS_PATH, label: "VLANs", icon: "netzwerk" },
         { path: NETZ_IPS_PATH, label: "Öffentliche IPs", icon: "netzwerk" },

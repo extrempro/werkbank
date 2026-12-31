@@ -74,6 +74,69 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.462.0",
+    date: "2026-12-31",
+    summary:
+      "Die Seite „Racks“ zeigt auf einen Blick, wie voll die Racks sind und wo noch Platz ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Die „Übersicht“ zeichnet in jedem Raum seine Racks und nennt die freien Höheneinheiten. Ein Klick öffnet das Rack.",
+          "„Platz für“ zeigt, wo ein Gerät noch hinpasst: Wähl, wie viele Höheneinheiten es braucht. Passende Lücken sind grün.",
+          "Die Suche findet jetzt auch Geräte und hebt sie im Rack hervor.",
+          "„Alle Racks“ heißt jetzt „Tabelle“ und nennt den größten freien Platz am Stück, auch im Excel-Export. Suche und Filter bleiben beim Umschalten erhalten.",
+          "Den Standort wählst du mit einem Klick über der Liste.",
+        ],
+        images: [
+          {
+            file: "0.462.0-racks-vorher.webp",
+            label: "Vorher",
+            alt: "Seite „Racks“ mit Karten der Räume, auf denen nur Name, Ort und Zahl der Racks stehen.",
+          },
+          {
+            file: "0.462.0-racks-nachher.webp",
+            label: "Nachher",
+            alt: "Seite „Racks“ mit gezeichneten Racks je Raum und ihren freien Höheneinheiten, darüber Knöpfe je Standort.",
+          },
+          {
+            file: "0.462.0-racks-platz.webp",
+            alt: "„Platz für 10 HE am Stück“: passende Lücken sind grün, zu volle Racks stehen blass daneben.",
+            caption: "„Platz für“",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.461.0",
+    date: "2026-12-31",
+    summary: "Der DNS-Abgleich steht jetzt direkt bei den DNS-Zonen.",
+    sections: [
+      {
+        area: "IT-Bestand › Netz",
+        entries: [
+          "„DNS-Abgleich“ ist kein eigener Menüpunkt mehr, sondern ein Reiter unter „DNS-Zonen“. Die Zahl am Reiter sagt dir, wie viele Abweichungen offen sind.",
+          "Jede Zone, die geprüft wird, hat jetzt auch einen Reiter „Abgleich“ nur mit ihren eigenen Abweichungen.",
+          "Weicht ein Eintrag ab, kommst du mit „Vergleichen und entscheiden“ direkt zur Entscheidung und bleibst in der Zone.",
+          "Lesezeichen und Links auf den DNS-Abgleich funktionieren weiter.",
+        ],
+        images: [
+          {
+            file: "0.461.0-dns-abgleich-vorher.webp",
+            label: "Vorher",
+            alt: "Eigene Seite „DNS-Abgleich“ mit eigenem Punkt im Menü neben „DNS-Zonen“.",
+          },
+          {
+            file: "0.461.0-dns-abgleich-nachher.webp",
+            label: "Nachher",
+            alt: "Eine Zone mit den Reitern „Einträge“ und „Abgleich“, darunter nur die Abweichungen dieser Zone. Im Menü steht nur noch „DNS-Zonen“.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.460.0",
     date: "2026-12-31",
     summary: "Bei IP-Adressen, VLANs und Öffentlichen IPs siehst du auf einen Blick den Standort.",

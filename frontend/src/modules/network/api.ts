@@ -131,6 +131,12 @@ export function zonePath(id: number): string {
   return `${NETZ_DNS_PATH}/${id}`;
 }
 
+/** Reiter „Abgleich“ einer Zone, auf Wunsch mit geöffnetem Eintrag (Schlüssel aus dem Abgleich) */
+export function zoneCheckPath(id: number, key?: string): string {
+  const row = key === undefined ? "" : `&auswahl=${encodeURIComponent(key)}`;
+  return `${zonePath(id)}?reiter=abgleich${row}`;
+}
+
 /** Kennung der Zone aus der Adresse (/bestand/netz/dns/12), sonst null. */
 export function parseZonePath(path: string): number | null {
   const match = /^\/bestand\/netz\/dns\/(\d{1,9})$/.exec(path);
