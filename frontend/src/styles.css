@@ -13177,9 +13177,8 @@ td > .budget-row-actions {
   gap: var(--abstand-1);
 }
 
-/* Firewalls im Fenster „Standorte der Firewalls“ und was je Standort noch offen ist */
-.ap-gates,
-.ap-open-box {
+/* Firewalls im Fenster „Standorte der Firewalls“ */
+.ap-gates {
   display: grid;
   gap: var(--abstand-3);
 }
@@ -13188,33 +13187,154 @@ td > .budget-row-actions {
   padding: 0 var(--abstand-3) var(--abstand-2);
 }
 
-.ap-open-box {
-  justify-items: start;
-}
-
-.ap-open-box h2,
-.ap-open-box p,
 .ap-gate-sites p {
   margin: 0;
 }
 
-.ap-open-box h2 {
-  font-size: 1rem;
+/* Neben dem langen Einleitungssatz bleibt Platz für den Knopf, erst am Handy rückt er darunter */
+.ap-head > div {
+  flex: 1 1 24rem;
 }
 
+/* Was je Standort noch einzuzeichnen ist, im Kasten „Zu klären“ */
 .ap-open-sites {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--abstand-1) var(--abstand-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
-.ap-unplaced {
+/* Liste der Access Points (racks/AccessPointsPage.tsx, AccessPointState.tsx) */
+.row-lead {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+  min-width: 0;
+}
+
+.row-lead > div {
+  display: grid;
+  justify-items: start;
+  gap: var(--abstand-0);
+  min-width: 0;
+}
+
+.ap-sign {
+  position: relative;
+  width: 38px;
+  height: 38px;
+}
+
+.ap-sign .icon {
+  width: 21px;
+  height: 21px;
+}
+
+.ap-sign .ap-badge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+}
+
+.ap-stand {
+  color: var(--farbe-text-leise);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.ap-stand[data-ton="ok"] {
+  color: var(--farbe-ok-text);
+}
+
+.ap-stand:is([data-ton="bad"], [data-ton="warn"]) {
+  padding: 1px var(--abstand-2);
+  border-radius: 999px;
+  background: var(--farbe-bad-flaeche);
+  color: var(--farbe-bad-text);
+  font-weight: 600;
+}
+
+.ap-stand[data-ton="warn"] {
+  background: var(--farbe-todo-flaeche);
+  color: var(--farbe-todo-text);
+}
+
+.ap-cell {
   display: grid;
   justify-items: start;
   gap: var(--abstand-1);
+  min-width: 0;
+}
+
+.ap-line,
+.ap-near,
+.ap-group,
+.ap-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+  min-width: 0;
+}
+
+.ap-cell > .ap-line {
+  flex-wrap: nowrap;
+  margin: 0;
+}
+
+.ap-line > .icon {
+  flex: none;
+  color: var(--farbe-text-leise);
+}
+
+.ap-near {
+  color: var(--farbe-text-leise);
+  font-size: 0.875rem;
+}
+
+.ap-firmware {
+  padding: 1px var(--abstand-2);
+  border-radius: 6px;
+  background: var(--farbe-neutral-flaeche);
+  color: var(--farbe-text-mittel);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ap-sum {
+  column-gap: var(--abstand-3);
+  font-size: 0.875rem;
+}
+
+.ap-sum > :is([data-ton="bad"], [data-ton="warn"]) {
+  font-weight: 700;
+}
+
+.ap-bar {
+  display: flex;
+  gap: var(--abstand-0);
+  width: 110px;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.ap-bar > span {
+  min-width: 5px;
+  background: var(--farbe-text-leise);
+}
+
+.ap-bar > [data-ton="ok"] {
+  background: var(--farbe-ok-streifen);
+}
+
+.ap-bar > [data-ton="bad"] {
+  background: var(--farbe-bad-streifen);
+}
+
+.ap-bar > [data-ton="warn"] {
+  background: var(--farbe-warn-streifen);
 }
 
 .ap-draw-toggle {

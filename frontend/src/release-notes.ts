@@ -40,6 +40,40 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.463.0",
+    date: "2026-12-31",
+    summary: "Die Liste der Access Points zeigt auf einen Blick, was läuft und was zu klären ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Vor jedem Access Point steht dasselbe Zeichen wie auf dem Grundriss, mit seinem Stand. Den Standort erkennst du an der farbigen Marke.",
+          "Der Kopf jeder Gruppe zeigt mit einem Balken und Zahlen, wie viele Access Points online oder offline sind.",
+          "Über der Liste steht, was zu klären ist: offline, fehlendes VLAN, ohne Anschluss oder noch nicht eingezeichnet. Der Knopf daneben zeigt genau diese.",
+          "Die Firmware steht jetzt neben dem Modell. Nach Status und Firmware sortierst du über „Sortieren“.",
+          "„Standorte der Firewalls“ findest du oben rechts.",
+        ],
+        images: [
+          {
+            file: "0.463.0-access-points-vorher.webp",
+            label: "Vorher",
+            alt: "Liste der Access Points mit einzelnen Spalten für Firmware, Status und Firewall, der Ort nur als Text.",
+          },
+          {
+            file: "0.463.0-access-points-nachher.webp",
+            label: "Nachher",
+            alt: "Liste der Access Points mit rundem Zeichen und Stand vor jedem Namen, farbigen Standort-Marken und einem Balken mit Zahlen im Kopf der Gruppe.",
+          },
+          {
+            file: "0.463.0-access-points-klaeren.webp",
+            alt: "Kasten „6 Access Points zu klären“ mit vier Gründen, je mit einem Knopf, der die passenden zeigt.",
+            caption: "Was zu klären ist",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.462.0",
     date: "2026-12-31",
     summary:

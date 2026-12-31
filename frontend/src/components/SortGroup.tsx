@@ -313,6 +313,7 @@ export function GroupHead({
   colSpan,
   title,
   meta,
+  sum,
   open,
   onToggle,
   action,
@@ -321,6 +322,8 @@ export function GroupHead({
   title: ReactNode;
   /** z. B. „3 Rechnungen · 10.690,90 €“ */
   meta: string;
+  /** Zusammenfassung hinter der Zahl, z. B. „9 online, 2 offline“ */
+  sum?: ReactNode;
   open: boolean;
   onToggle: () => void;
   /** Leiser Knopf rechts, z. B. „Alle 12 wählen“ */
@@ -330,6 +333,7 @@ export function GroupHead({
     <button type="button" className="group-toggle" aria-expanded={open} onClick={onToggle}>
       <span className="group-toggle-name">{title}</span>
       <span className="small">{meta}</span>
+      {sum}
     </button>
   );
   return (

@@ -57,6 +57,8 @@ export interface GroupDef<T, G extends string> extends GroupOption<G> {
   of?: (row: T) => string;
   /** Kopf der Gruppe statt des Namens, mit einem ihrer Einträge */
   head?: (row: T) => ReactNode;
+  /** Zusammenfassung im Kopf der Gruppe, aus allen ihren Treffern */
+  sum?: (rows: readonly T[]) => ReactNode;
 }
 
 /** Stacks als Block zusammen zeigen, statt ihre Mitglieder einzeln einzusortieren */
@@ -130,6 +132,8 @@ function ListRow<T extends { id: number; name: string }, S extends string>({
   columns,
   pick,
   member,
+  lead,
+  marked = false,
   children,
 }: {
   row: T;
@@ -138,6 +142,8 @@ function ListRow<T extends { id: number; name: string }, S extends string>({
   /** ohne Angabe hat die Liste keine Auswahl; `can`: diese Zeile lässt sich wählen */
   pick?: { can: boolean; on: boolean; set: (on: boolean) => void };
   member?: { stack: StackRef; first: boolean; last: boolean };
+  lead?: ReactNode;
+  marked?: boolean;
   children: ReactNode;
 }) {
   const { to, open, current = false } = target;
@@ -148,9 +154,38 @@ function ListRow<T extends { id: number; name: string }, S extends string>({
     member.first && "stack-member-first",
     member.last && "stack-member-last",
   ];
+  const heading = (
+    <>
+      {member && (
+        <span className={`stack-place${member.stack.master ? " stack-place-master" : ""}`}>
+          <span className="visually-hidden">Nummer im Stack: </span>
+          {member.stack.number}
+        </span>
+      )}
+      {open ? (
+        <button
+          type="button"
+          className="button-link link-title row-title dns-wrap"
+          aria-current={current ? "true" : undefined}
+          onClick={open}
+        >
+          {row.name}
+        </button>
+      ) : to ? (
+        <Link to={to} className="dns-wrap">
+          {row.name}
+        </Link>
+      ) : (
+        <span className="dns-wrap">{row.name}</span>
+      )}
+      {member?.stack.master && <span className="pill stack-master">Master</span>}
+      {children}
+    </>
+  );
   return (
     <tr
       {...link}
+      data-klaeren={marked ? "" : undefined}
       className={
         ["className" in link && link.className, current && "is-selected", ...(place ?? [])]
           .filter(Boolean)
@@ -171,30 +206,14 @@ function ListRow<T extends { id: number; name: string }, S extends string>({
         </td>
       )}
       <th scope="row">
-        {member && (
-          <span className={`stack-place${member.stack.master ? " stack-place-master" : ""}`}>
-            <span className="visually-hidden">Nummer im Stack: </span>
-            {member.stack.number}
-          </span>
-        )}
-        {open ? (
-          <button
-            type="button"
-            className="button-link link-title row-title dns-wrap"
-            aria-current={current ? "true" : undefined}
-            onClick={open}
-          >
-            {row.name}
-          </button>
-        ) : to ? (
-          <Link to={to} className="dns-wrap">
-            {row.name}
-          </Link>
+        {lead ? (
+          <div className="row-lead">
+            {lead}
+            <div>{heading}</div>
+          </div>
         ) : (
-          <span className="dns-wrap">{row.name}</span>
+          heading
         )}
-        {member?.stack.master && <span className="pill stack-master">Master</span>}
-        {children}
       </th>
       {columns.map((column) => (
         <td
@@ -230,6 +249,9 @@ export function GroupedList<
   groups,
   columns: allColumns,
   title,
+  lead,
+  marked,
+  todo,
   sub,
   target,
   canPick,
@@ -264,7 +286,13 @@ export function GroupedList<
   columns: readonly Column<T, S>[];
   /** Kopf der ersten Spalte mit ihrer Sortierung */
   title: { label: string; sort: S };
-  /** Zeilen unter dem Titel */
+  /** Zeichen vor dem Titel */
+  lead?: (row: T) => ReactNode;
+  /** Zeile gehört zu „Zu klären“ */
+  marked?: (row: T) => boolean;
+  /** Kasten über der Filterleiste; `showOnly` zeigt genau die Einträge eines Filters */
+  todo?: (filter: string, showOnly: (value: string) => void) => ReactNode;
+  /** Zeilen unter dem Titel; `group` ist die gewählte Gruppierung */
   sub: (row: T, inStack: boolean, group: G) => ReactNode;
   target: (row: T) => RowTarget;
   /** ohne Angabe gibt es keine Auswahl */
@@ -323,8 +351,11 @@ export function GroupedList<
   const byName = (left: T, right: T) =>
     left.name.localeCompare(right.name, "de", { numeric: true }) || left.id - right.id;
   const compare = sorts.find((entry) => entry.key === sortGroup.sort.key)?.compare ?? byName;
-  const { of: groupOf, head: groupHead } =
-    groups.find((entry) => entry.key === sortGroup.group) ?? {};
+  const {
+    of: groupOf,
+    head: groupHead,
+    sum: groupSum,
+  } = groups.find((entry) => entry.key === sortGroup.group) ?? {};
   const byStack = stacks !== undefined && together && sortGroup.group === stacks.group;
   const hits = rows.filter(
     (row) =>
@@ -391,6 +422,8 @@ export function GroupedList<
           : undefined
       }
       member={member}
+      lead={lead?.(row)}
+      marked={marked?.(row)}
     >
       {sub(row, member !== undefined, sortGroup.group)}
     </ListRow>
@@ -450,6 +483,21 @@ export function GroupedList<
     );
   };
 
+  const clearFilters = () => {
+    setSearch("");
+    setFilter(all);
+    setPicked("");
+    setPart("");
+    if (active.length > 0) {
+      replaceParams(Object.fromEntries(active.map(({ param }) => [param, ""])));
+    }
+  };
+  // Der Kasten zählt über alle Einträge; andere Filter würden Treffer verstecken
+  const showOnly = (value: string) => {
+    clearFilters();
+    setFilter(value || all);
+  };
+
   const bar = (
     <FilterBar<string>
       search={{ label: "Suchen", value: search, placeholder, onChange: setSearch }}
@@ -476,13 +524,7 @@ export function GroupedList<
       onReset={
         filtered || sortGroup.changed || (stacks && !together)
           ? () => {
-              setSearch("");
-              setFilter(all);
-              setPicked("");
-              setPart("");
-              if (active.length > 0) {
-                replaceParams(Object.fromEntries(active.map(({ param }) => [param, ""])));
-              }
+              clearFilters();
               sortGroup.reset();
               if (!together) {
                 setTogether(true);
@@ -539,6 +581,7 @@ export function GroupedList<
 
   return (
     <>
+      {todo?.(filter, showOnly)}
       {frame
         ? frame.bar({
             fields: <SortGroupFields state={sortGroup} />,
@@ -546,7 +589,7 @@ export function GroupedList<
             reset: sortGroup.reset,
           })
         : bar}
-      <div className="list-head">
+      <div className="list-head" id={`${storageKey}-kopf`}>
         {frame ? (
           frame.lead
         ) : (
@@ -650,6 +693,7 @@ export function GroupedList<
                   colSpan={span}
                   title={(sample && groupHead?.(sample)) ?? key}
                   meta={`${count} ${count === 1 ? one : many}`}
+                  sum={groupSum?.(shown.filter((row) => groupKey(row) === key))}
                   open={open}
                   onToggle={() => groupsOpen.toggle(key)}
                 />
