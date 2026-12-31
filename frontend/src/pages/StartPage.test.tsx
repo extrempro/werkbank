@@ -1,9 +1,9 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Me } from "../api";
 import { resetNavPrefs } from "../navPrefs";
 import { configTile } from "./ModuleTiles";
-import { StartPage } from "./StartPage";
+import { leadText, StartPage } from "./StartPage";
 
 afterEach(() => {
   cleanup();
@@ -78,8 +78,8 @@ describe("StartPage", () => {
     expect(link.closest("li")).toHaveTextContent("3 Einträge");
     expect(
       screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
-    ).toEqual(["Mit Frist", "Für dich", "Zum Abarbeiten"]);
-    const frist = screen.getByRole("heading", { level: 3, name: "Mit Frist" }).parentElement!;
+    ).toEqual(["Mit Frist 2", "Für dich 1", "Zum Abarbeiten 3"]);
+    const frist = screen.getByRole("heading", { level: 3, name: /^Mit Frist/ }).parentElement!;
     expect(within(frist).getByRole("link", { name: "Kündigungstermin naht" })).toBeVisible();
     expect(screen.queryByText("Keine offenen Aufgaben.")).toBeNull();
   });
@@ -94,84 +94,93 @@ describe("StartPage", () => {
     );
     expect(
       screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
-    ).toEqual(["Zum Abarbeiten"]);
+    ).toEqual(["Zum Abarbeiten 1"]);
   });
 
-  it("fasst im Überblick Bereiche, Fristen und Neuigkeiten zusammen", async () => {
-    mockApi({
-      "/api/catchup/summary": {
-        since: "2026-11-13T16:42:00Z",
-        total: 5,
-        needs_you: 0,
-        important: 0,
-        modules: [],
-      },
+  it("sagt in einem Satz, was ansteht, das Dringende zuerst", () => {
+    const task = (group: "frist" | "dich" | "stapel", count: number) => ({
+      module: "Tickets",
+      title: "A",
+      subtitle: null,
+      link: "/tickets",
+      count,
+      group,
     });
-    const tasks = [
+    expect(leadText([])).toBe("Für dich ist nichts offen.");
+    expect(leadText([task("frist", 1), task("dich", 1)])).toBe(
+      "1 Frist steht an. 1 Eintrag wartet auf dich.",
+    );
+    expect(leadText([task("frist", 2), task("dich", 1), task("dich", 3), task("stapel", 9)])).toBe(
+      "2 Fristen stehen an. 4 Einträge warten auf dich.",
+    );
+    expect(leadText([task("stapel", 9)])).toBe("Nichts Dringendes, 9 zum Abarbeiten.");
+  });
+
+  const summary = {
+    since: "2026-11-13T16:42:00Z",
+    total: 5,
+    needs_you: 2,
+    important: 1,
+    modules: [],
+    highlights: [
       {
-        module: "IT-Budget",
-        title: "A",
-        subtitle: null,
-        link: "/b",
-        count: 2,
-        group: "frist" as const,
-      },
-      {
+        level: "braucht_dich",
         module: "Tickets",
-        title: "B",
-        subtitle: null,
-        link: "/t",
-        count: 4,
-        group: "dich" as const,
+        label: "Neue Antwort",
+        title: "Antwort im Ticket 1042",
+        link: "/tickets/1042",
+        at: "2026-11-14T06:10:00Z",
       },
-      { module: "Tickets", title: "C", subtitle: null, link: "/t", count: 1 },
-    ];
-    render(<StartPage me={me} tasks={tasks} now={new Date(2026, 10, 14, 8, 30)} />);
-    const overview = screen.getByRole("region", { name: "Überblick" });
-    expect(overview).toHaveTextContent("Braucht dich2 Bereiche");
-    expect(overview).toHaveTextContent("Mit Frist2 bald fällig");
-    expect(await within(overview).findByText(/^Neu seit gestern, /)).toBeVisible();
-    expect(overview).toHaveTextContent("5 Neuigkeiten");
-  });
+      {
+        level: "wichtig",
+        module: "M365-Tenant",
+        label: "Störung",
+        title: "Störung bei Exchange Online",
+        link: "//boese.example.com",
+        at: "2026-11-14T06:00:00Z",
+      },
+    ],
+    info_modules: ["Dokumentation", "IT-Budget"],
+  };
 
-  it("zeigt, was seit dem letzten Besuch passiert ist, je Bereich", async () => {
-    mockApi({
-      "/api/catchup/summary": {
-        since: "2026-11-13T16:42:00Z",
-        total: 5,
-        needs_you: 2,
-        important: 1,
-        modules: [
-          { module: "IT-Budget", total: 3, needs_you: 2, important: 0 },
-          { module: "Tickets", total: 2, needs_you: 0, important: 1 },
-        ],
-      },
-    });
+  it("zeigt Neues seit dem letzten Besuch im Klartext, den Rest als Zahl", async () => {
+    mockApi({ "/api/catchup/summary": summary });
     render(<StartPage me={me} tasks={[]} now={new Date(2026, 10, 14, 8, 30)} />);
-    const panel = screen.getByRole("region", { name: /Seit deinem letzten Besuch/ });
-    const budget = await within(panel).findByRole("link", { name: /IT-Budget/ });
-    expect(budget).toHaveAttribute("href", "/was-ist-passiert?bereich=IT-Budget");
-    expect(budget).toHaveTextContent("2 für dich");
-    expect(within(panel).getByRole("link", { name: /Tickets/ })).toHaveTextContent("1 wichtig");
-    expect(panel).toHaveTextContent("· gestern");
-    expect(within(panel).getByRole("link", { name: "Was ist passiert?" })).toHaveAttribute(
+    const panel = await screen.findByRole("region", { name: /^Neu seit gestern, / });
+    const ticket = within(panel).getByRole("link", { name: "Antwort im Ticket 1042" });
+    expect(ticket).toHaveAttribute("href", "/tickets/1042");
+    expect(ticket.closest("li")).toHaveTextContent("für dich");
+    const outage = within(panel).getByRole("link", { name: "Störung bei Exchange Online" });
+    // Fremde Ziele führen nie aus der Werkbank heraus
+    expect(outage).toHaveAttribute("href", "/benachrichtigungen");
+    expect(outage.closest("li")).toHaveTextContent("wichtig");
+    expect(panel).toHaveTextContent("1 weiterer EintragFür dich oder wichtig");
+    expect(panel).toHaveTextContent("2 Einträge zur InfoDokumentation, IT-Budget");
+    expect(within(panel).getByRole("link", { name: "Alle 5 ansehen" })).toHaveAttribute(
       "href",
       "/was-ist-passiert",
     );
   });
 
-  it("sagt, wenn seit dem letzten Besuch nichts passiert ist", async () => {
-    mockApi({
-      "/api/catchup/summary": {
-        since: "2026-11-14T07:10:00Z",
-        total: 0,
-        needs_you: 0,
-        important: 0,
-        modules: [],
-      },
-    });
-    render(<StartPage me={me} tasks={[]} now={new Date(2026, 10, 14, 12, 0)} />);
-    expect(await screen.findByText(/Nichts Neues seit heute/)).toBeVisible();
+  it("leert die Neuigkeiten nach „Alles gesehen“ und meldet einen Fehler", async () => {
+    mockApi({ "/api/catchup/summary": summary });
+    render(<StartPage me={me} tasks={[]} now={new Date(2026, 10, 14, 8, 30)} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Alles gesehen" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Konnte nicht gespeichert werden.");
+    expect(screen.getByRole("link", { name: "Antwort im Ticket 1042" })).toBeVisible();
+
+    mockApi({ "/api/catchup/seen": { since: "2026-11-14T07:30:00Z" } });
+    fireEvent.click(screen.getByRole("button", { name: "Alles gesehen" }));
+    expect(await screen.findByText("Nichts Neues.")).toBeVisible();
+    expect(screen.getByText("Alles gesehen. Neues zählt ab jetzt.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Alles gesehen" })).toBeNull();
+    expect(screen.getByRole("heading", { name: /^Neu seit/ })).toHaveFocus();
+  });
+
+  it("sagt, wenn die Neuigkeiten nicht abrufbar sind", async () => {
+    mockApi({});
+    render(<StartPage me={me} tasks={[]} />);
+    expect(await screen.findByText("Konnte nicht geladen werden.")).toBeVisible();
   });
 
   it("zeigt den leeren Zustand und den Ladezustand", () => {
@@ -217,10 +226,6 @@ describe("StartPage", () => {
     expect(row).toHaveTextContent("3 offen");
     expect(row).toHaveTextContent("Überwachte Einstellungen: 42");
     expect(within(watch).queryByRole("link", { name: "M365-Neuerungen" })).toBeNull();
-    // Im Überblick erscheint der offene Stand ebenfalls
-    expect(screen.getByRole("region", { name: "Überblick" })).toHaveTextContent(
-      "M365-Konfiguration3 offen",
-    );
   });
 
   it("zählt bei den M365-Neuerungen neue und offene Einträge", async () => {
@@ -258,15 +263,5 @@ describe("StartPage", () => {
       last_snapshot: { finished_at: "2026-12-01T08:00:00Z" },
     } as unknown as Parameters<typeof configTile>[0]);
     expect(done).toMatchObject({ status: "alles geprüft", neutral: false });
-  });
-
-  it("sagt im Überblick „Nichts offen“ und „Keine“ statt „0 keine“", () => {
-    mockApi({});
-    render(<StartPage me={me} tasks={[]} now={new Date(2026, 10, 14, 8, 30)} />);
-    const overview = screen.getByRole("region", { name: "Überblick" });
-    expect(overview).toHaveTextContent("Braucht dichNichts offen");
-    expect(overview).toHaveTextContent("Mit FristKeine");
-    // „Was ist passiert?“ steht nur noch einmal, im Kasten „Seit deinem letzten Besuch“
-    expect(screen.getAllByRole("link", { name: "Was ist passiert?" })).toHaveLength(1);
   });
 });

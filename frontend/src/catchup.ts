@@ -54,12 +54,27 @@ export interface Catchup {
   modules: ModuleCount[];
 }
 
+/** Ein Eintrag im Klartext für die Startseite */
+export interface CatchupHighlight {
+  level: CatchupLevel;
+  module: string;
+  label: string;
+  title: string;
+  /** Pfad in der Werkbank */
+  link: string;
+  at: string;
+}
+
 export interface CatchupSummary {
   since: string;
   total: number;
   needs_you: number;
   important: number;
   modules: ModuleCount[];
+  /** Höchstens fünf: erst „Braucht dich“, dann „Wichtig“ */
+  highlights: CatchupHighlight[];
+  /** Bereiche mit Einträgen „Zur Info“ */
+  info_modules: string[];
 }
 
 export function fetchCatchup(period: CatchupPeriod | null, area: string): Promise<Catchup> {
