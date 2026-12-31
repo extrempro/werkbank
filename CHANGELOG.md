@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.472.2] – 2026-12-31
+
+### Behoben
+
+- **Fotos schmaler Geräte am Rack-Modell:** Der Zuschnitt findet auch Fronten, die schmaler als 19 Zoll sind, und hält kein Teilstück mehr für das Gerät (`photo/front.ts`). Bei unsicherem Fund eines Teils beginnt der Rahmen um das ganze Gerät. Schmale Fronten werden nicht mehr in die Breite gezogen; sicher sind sie nur, wenn die Größe der Anschlüsse dazu passt (`fitsPorts` in `photo/search.ts`).
+- **Kupfer statt LWL:** Netzwerkbuchsen, von denen im Schatten nur der untere Teil dunkel genug ist, gelten nicht mehr als LWL (`photo/holes.ts`).
+
 ## [0.472.0] – 2026-12-31
 
 ### Neu

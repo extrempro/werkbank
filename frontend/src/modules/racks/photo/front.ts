@@ -8,6 +8,12 @@ export interface Found {
   score: number;
 }
 
+/** Breite zu Höhe je Höheneinheit beim schmalsten Gerät, das als Front zählt, etwa ein Switch mit
+ * fünf Anschlüssen */
+const SLIM = 3;
+/** So viel der Breite des ganzen Geräts muss eine Front haben, sonst ist es nur ein Teil davon.
+ * Schatten und Verläufe machen das Gerät breiter, darum nicht mehr */
+const PART = 0.6;
 /** So groß wird das Bild zum Suchen höchstens */
 const WORK = 1000;
 /** Abstand zur Farbe des Hintergrunds, ab dem ein Bildpunkt zum Gerät zählt */
@@ -96,6 +102,23 @@ function outline(far: Float32Array, w: number, h: number, level: number) {
   }
   return { left: top, right };
 }
+type Shape = NonNullable<ReturnType<typeof outline>>;
+
+/** Rahmen um die ganze Fläche */
+function frameOf({ left, right }: Shape): Corners {
+  const rows = [...right.keys()].filter((y) => right[y]! >= 0);
+  const x0 = Math.min(...rows.map((y) => left[y]!)),
+    x1 = Math.max(...rows.map((y) => right[y]!)) + 1,
+    y0 = rows[0]!,
+    y1 = rows.at(-1)! + 1;
+  return [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+}
+const widthOf = ([a, b]: Corners) => b[0] - a[0];
 
 /** Wie deutlich verläuft hier eine Kante, 0 bis 1 */
 function edge({ lum, w, h }: Work, x0: number, y0: number, x1: number, y1: number) {
@@ -155,11 +178,16 @@ export function findFront(src: Pixels, units: number): Found | null {
     { w, h, step } = work,
     { far, calm } = background(work);
   const low = NARROW / units,
+    slim = SLIM / Math.max(1, units),
     high = WIDE / units;
+  // Das ganze Gerät: die breiteste Fläche. Anschlüsse und Schilder heben sich stärker ab
+  let whole: Corners | null = null;
   let best: { corners: Corners; score: number; sure: boolean } | null = null;
   for (const level of LEVELS) {
     const shape = outline(far, w, h, level);
     if (!shape) continue;
+    const frame = frameOf(shape);
+    if (!whole || widthOf(frame) > widthOf(whole)) whole = frame;
     for (const tolerance of [0.003, 0.01, 0.025]) {
       const left = sideEnds(shape.left, 1, tolerance * w),
         right = sideEnds(shape.right, -1, tolerance * w);
@@ -172,8 +200,11 @@ export function findFront(src: Pixels, units: number): Found | null {
         bottom = snap(work, left[1], [xr, right[1][1]], reach);
       const corners: Corners = [top.a, top.b, bottom.b, bottom.a];
       const ratio = ratioOf(corners);
-      const off = ratio < low ? low / ratio - 1 : ratio > high ? ratio / high - 1 : 0;
+      const off = ratio < slim ? slim / ratio - 1 : ratio > high ? ratio / high - 1 : 0;
       const score =
+        (xr - left[0][0]) / w -
+        // Im Zweifel die übliche Breite: Schmaler wirkt auch eine Front samt Oberseite
+        Math.min(0.3, Math.max(0, low / ratio - 1) * 4) +
         Math.min(top.force, 0.5) +
         Math.min(bottom.force, 0.5) -
         off * 4 -
@@ -192,10 +223,12 @@ export function findFront(src: Pixels, units: number): Found | null {
         };
     }
   }
-  if (!best) return null;
+  if (!best || !whole) return null;
+  const part = widthOf(best.corners) < widthOf(whole) * PART;
   return {
-    ...best,
-    corners: best.corners.map(([x, y]) => [
+    score: best.score,
+    sure: best.sure && !part,
+    corners: (part ? whole : best.corners).map(([x, y]) => [
       Math.min(src.width, x * step),
       Math.min(src.height, y * step),
     ]) as Corners,

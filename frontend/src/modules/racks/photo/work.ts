@@ -6,7 +6,7 @@ import { findFront } from "./front";
 import type { HoleGroup } from "./holes";
 import { cut, encodePixels, isFront, readPixels, shrink, startCorners } from "./image";
 import { PIXELS_MAX, wholeOf, type Corners, type Pixels } from "./pixels";
-import { blockWith, searchPorts, type Block } from "./search";
+import { blockWith, fitsPorts, searchPorts, type Block } from "./search";
 
 export const TYPES = ["image/png", "image/jpeg", "image/webp"];
 const FILE_MAX = 20 * 1024 * 1024;
@@ -73,8 +73,11 @@ export async function readWork(
   const tight = isFront(pixels, units);
   const found = tight || upright ? null : findFront(pixels, units);
   const corners = tight ? wholeOf(pixels) : (found?.corners ?? startCorners(pixels, units));
-  const sure = tight || upright || (found?.sure ?? false);
   const front = frontOf({ pixels, corners, whole: upright, units });
+  const blocks =
+    !upright && (tight || found?.sure) ? searchPorts(front, units, side, deviceKind) : [];
+  const sure =
+    tight || upright || (found !== null && found.sure && fitsPorts(corners, units, blocks));
   return {
     file: file.name,
     pixels,
@@ -87,7 +90,7 @@ export async function readWork(
     look: "foto",
     units,
     name,
-    blocks: sure && !upright ? searchPorts(front, units, side, deviceKind) : [],
+    blocks: sure ? blocks : [],
   };
 }
 

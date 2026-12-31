@@ -3,7 +3,7 @@ import type { Side } from "../api";
 import type { PortForm } from "../plugs";
 import { findPorts, inOrder, type Hole, type HoleGroup } from "./holes";
 import { findInlets } from "./inlets";
-import type { Pixels, Point } from "./pixels";
+import { middle, NARROW, ratioOf, type Corners, type Pixels, type Point } from "./pixels";
 
 /** Bei diesen Arten nach Netzwerkanschlüssen suchen: Gitter und Laufwerke sehen ihnen zu ähnlich */
 const WITH_PORTS = ["switch", "router", "firewall", "patchfeld"];
@@ -46,6 +46,21 @@ export function pairsOf(holes: readonly Hole[]): Hole[] | null {
         return index % 2 === 0 && next ? [{ ...hole, w: next.x + next.w - hole.x }] : [];
       })
     : null;
+}
+
+/** Passt die Front zur Größe ihrer Anschlüsse? Bei schmalen Geräten sagt die Form allein zu wenig:
+ * Ein Feld mit Anschlüssen oder die Front samt Oberseite sieht ebenso aus. Eine Netzwerkbuchse und
+ * ein Schacht für LWL sind etwa 14 mm breit, eine Höheneinheit gut dreimal so viel. */
+export function fitsPorts(corners: Corners, units: number, blocks: readonly HoleGroup[]) {
+  const ratio = ratioOf(corners) * units;
+  if (ratio >= NARROW * 0.96) {
+    return true;
+  }
+  const holes = blocks
+    .filter(({ kind }) => kind === "kupfer" || kind === "lwl")
+    .flatMap((block) => block.holes);
+  const share = 1 / (ratio * middle(holes.map((hole) => hole.w)));
+  return holes.length >= 4 && share > 2.4 && share < 4;
 }
 
 /** Stromeingänge nur hinten: Vorn hält die Suche zu leicht anderes dafür. Welche Art eine Öffnung

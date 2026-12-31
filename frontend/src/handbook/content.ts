@@ -5652,8 +5652,8 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Foto: Wähl ein Bild, am besten ein Produktbild des Herstellers, gerade von vorn. Die Werkbank sucht das Gerät darin, schneidet es zu und zieht es gerade. Ist sie sich sicher, geht es gleich zu den Anschlüssen.",
-                  "Zuschnitt: Zieh die vier Ecken auf die Ecken des Geräts oder nimm die Pfeiltasten. „Ganzes Bild nehmen“ lässt das Bild, wie es ist.",
+                  "Foto: Wähl ein Bild, am besten ein Produktbild des Herstellers, gerade von vorn. Die Werkbank sucht das Gerät darin, auch ein schmales wie einen kleinen Switch, schneidet es zu und zieht es gerade. Ist sie sich sicher, geht es gleich zu den Anschlüssen.",
+                  "Zuschnitt: Zieh die vier Ecken auf die Ecken der Front, ohne die Oberseite, oder nimm die Pfeiltasten. „Ganzes Bild nehmen“ lässt das Bild, wie es ist.",
                   "Anschlüsse: Prüf, was die Werkbank gefunden hat. Unten steht, was am Modell eingetragen wird.",
                   "„Übernehmen“ trägt die Anschlüsse in die Zeilen unter „Anschlüsse“ ein. Gespeichert ist alles erst mit dem Modell.",
                 ],
