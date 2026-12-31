@@ -10,6 +10,7 @@ import {
   type Problem,
 } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
+import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import { PALETTE_OPTIONS, paletteColor, type PaletteColor } from "../../palette";
 import { setLeaveGuard } from "../../router";
@@ -399,7 +400,7 @@ export function FoundVlans({
       />
       <section className="field-wide" aria-labelledby="fw-vlans">
         <h3 id="fw-vlans">VLANs</h3>
-        {!found && !failed && <p role="status">Wird geladen …</p>}
+        {!found && !failed && <Loading />}
         {found && open.length === 0 && (
           <p className="small">{found.length === 0 ? ORIGINS[origin].none : ORIGINS[origin].all}</p>
         )}

@@ -5,6 +5,7 @@ import { BulkDialog } from "../../../components/BulkDialog";
 import { Feedback, type FeedbackMessage } from "../../../components/Feedback";
 import { ChoiceCards, Field } from "../../../components/Field";
 import { FilterBar } from "../../../components/FilterBar";
+import { Loading } from "../../../components/Loading";
 import { PersonName } from "../../../components/PersonName";
 import { useReviewSelection } from "../../../components/ReviewSheet";
 import { rowLink } from "../../../components/rowLink";
@@ -260,7 +261,7 @@ export function FortigateRuleEntriesPage({ admin }: { admin: boolean }) {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       {data && !data.configured && <RulesNotConfigured admin={admin} />}
       {data?.configured && (
         <>

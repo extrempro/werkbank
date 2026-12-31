@@ -31,6 +31,7 @@ import {
   type FgRules,
   type FgSettingsUpdate,
 } from "./api";
+import { Loading } from "../../../components/Loading";
 
 /* Verwaltung › FortiGate: Geräte, Zugang, FortiAnalyzer, Abruf und Aufbewahrung. */
 
@@ -80,7 +81,7 @@ export function FortigateAdminPage() {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       {data && (
         <>
           <Devices data={data} onChanged={setData} onMessage={setMessage} />

@@ -6,6 +6,7 @@ import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { INVENTORY_HARDWARE_PATH } from "../../navigation";
 import { HistoryList } from "../network/HistoryList";
 import {
@@ -117,7 +118,7 @@ export function WayToSwitch({ portId, round }: { portId: number; round: number }
     return <p role="alert">Der Weg konnte nicht geladen werden.</p>;
   }
   if (!way) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading />;
   }
   return (
     <>

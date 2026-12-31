@@ -1,4 +1,5 @@
 import { EmojiPicker } from "../../components/EmojiPicker";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Field, Segmented } from "../../components/Field";
@@ -180,12 +181,14 @@ function SpaceForm({
 
 function SpacesTab({ notify }: { notify: Notify }) {
   const [spaces, setSpaces] = useState<AdminSpace[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [editing, setEditing] = useState<AdminSpace | "neu" | null>(null);
   const [ask, dialog] = useConfirm();
   const load = useCallback(() => {
-    fetchAdminSpaces().then(setSpaces, (problem: unknown) =>
-      notify({ kind: "alert", text: errorText(problem, "Konnte nicht geladen werden.") }),
-    );
+    fetchAdminSpaces().then(setSpaces, (problem: unknown) => {
+      setLoadFailed(true);
+      notify({ kind: "alert", text: errorText(problem, "Konnte nicht geladen werden.") });
+    });
   }, [notify]);
   useEffect(load, [load]);
   const [query, setQuery] = useState("");
@@ -230,7 +233,7 @@ function SpacesTab({ notify }: { notify: Notify }) {
           }}
         />
       )}
-      {spaces === null && <p role="status">Wird geladen …</p>}
+      {spaces === null && <LoadingOrFailed failed={loadFailed} />}
       {spaces?.length === 0 && <p>Noch keine Arbeitsbereiche.</p>}
       {spaces && spaces.length > 0 && (
         <FilterBar
@@ -351,11 +354,13 @@ function SpacesTab({ notify }: { notify: Notify }) {
 
 function RightsTab({ notify }: { notify: Notify }) {
   const [pages, setPages] = useState<OwnRightsPage[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [ask, dialog] = useConfirm();
   const load = useCallback(() => {
-    fetchOwnRights().then(setPages, (problem: unknown) =>
-      notify({ kind: "alert", text: errorText(problem, "Konnte nicht geladen werden.") }),
-    );
+    fetchOwnRights().then(setPages, (problem: unknown) => {
+      setLoadFailed(true);
+      notify({ kind: "alert", text: errorText(problem, "Konnte nicht geladen werden.") });
+    });
   }, [notify]);
   useEffect(load, [load]);
   const [query, setQuery] = useState("");
@@ -383,7 +388,7 @@ function RightsTab({ notify }: { notify: Notify }) {
       <p className="page-sub">
         Alle Seiten, deren Rechte vom Arbeitsbereich abweichen, und was genau anders ist.
       </p>
-      {pages === null && <p role="status">Wird geladen …</p>}
+      {pages === null && <LoadingOrFailed failed={loadFailed} />}
       {pages?.length === 0 && <p>Keine Seite hat eigene Rechte.</p>}
       {pages && pages.length > 0 && (
         <FilterBar
@@ -502,15 +507,22 @@ function RightsTab({ notify }: { notify: Notify }) {
   );
 }
 
+/** Bis die Daten da sind; nach einem Fehler steht dort nicht länger, dass noch geladen wird. */
+function LoadingOrFailed({ failed }: { failed: boolean }) {
+  return failed ? <p className="panel-empty">Konnte nicht geladen werden.</p> : <Loading page />;
+}
+
 function VersionsTab({ notify }: { notify: Notify }) {
   const [settings, setSettings] = useState<DokuSettings | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   useEffect(() => {
-    fetchDokuSettings().then(setSettings, (problem: unknown) =>
-      notify({ kind: "alert", text: errorText(problem, "Konnte nicht geladen werden.") }),
-    );
+    fetchDokuSettings().then(setSettings, (problem: unknown) => {
+      setLoadFailed(true);
+      notify({ kind: "alert", text: errorText(problem, "Konnte nicht geladen werden.") });
+    });
   }, [notify]);
   if (!settings) {
-    return <p role="status">Wird geladen …</p>;
+    return <LoadingOrFailed failed={loadFailed} />;
   }
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -578,11 +590,13 @@ function VersionsTab({ notify }: { notify: Notify }) {
 
 function TrashTab({ notify }: { notify: Notify }) {
   const [items, setItems] = useState<TrashItem[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [ask, dialog] = useConfirm();
   const load = useCallback(() => {
-    fetchTrash().then(setItems, (problem: unknown) =>
-      notify({ kind: "alert", text: errorText(problem, "Konnte nicht geladen werden.") }),
-    );
+    fetchTrash().then(setItems, (problem: unknown) => {
+      setLoadFailed(true);
+      notify({ kind: "alert", text: errorText(problem, "Konnte nicht geladen werden.") });
+    });
   }, [notify]);
   useEffect(load, [load]);
   const [query, setQuery] = useState("");
@@ -618,7 +632,7 @@ function TrashTab({ notify }: { notify: Notify }) {
       <p className="page-sub">
         Gelöschte Seiten bleiben 30 Tage hier, danach werden sie endgültig gelöscht.
       </p>
-      {items === null && <p role="status">Wird geladen …</p>}
+      {items === null && <LoadingOrFailed failed={loadFailed} />}
       {items?.length === 0 && <p>Der Papierkorb ist leer.</p>}
       {items && items.length > 0 && (
         <FilterBar

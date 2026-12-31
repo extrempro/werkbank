@@ -6,6 +6,7 @@ import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback } from "../../components/Feedback";
 import { Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
+import { Loading } from "../../components/Loading";
 import {
   AREA_PARAM,
   areaPicks,
@@ -612,7 +613,7 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
           Die VLANs konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && hasAreas && !data.can_manage && (
         <p className="small">
           {data.own_areas.length > 0

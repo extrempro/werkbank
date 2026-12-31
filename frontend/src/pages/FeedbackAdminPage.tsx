@@ -1,5 +1,6 @@
 import { BackLink } from "../components/BackLink";
 import { useEffect, useState, type FormEvent } from "react";
+import { Loading } from "../components/Loading";
 import { PersonName } from "../components/PersonName";
 import { errorText } from "../api";
 import { Feedback } from "../components/Feedback";
@@ -70,7 +71,7 @@ function FeedbackDetail({ id, onChanged }: { id: number; onChanged: () => void }
     );
   }
   if (!entry || entry.id !== id) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading />;
   }
 
   const done = (next: FeedbackEntry, text: string) => {
@@ -354,7 +355,7 @@ export function FeedbackAdminPage({ id }: { id: number | null }) {
             />
           </div>
           <div className="case-scroll">
-            {!list && !failed && <p role="status">Wird geladen …</p>}
+            {!list && !failed && <Loading page />}
             {list && list.entries.length === 0 && (
               <p className="empty">Keine Rückmeldungen in dieser Liste.</p>
             )}

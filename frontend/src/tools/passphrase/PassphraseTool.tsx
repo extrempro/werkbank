@@ -1,6 +1,7 @@
 import { Field } from "../../components/Field";
 import { FixedChoice } from "../../components/ListChoice";
 import { useEffect, useState } from "react";
+import { Loading } from "../../components/Loading";
 import { clampInt, useToolParams } from "../params";
 import { strengthLabel } from "../password/password";
 import { CopyButton, ErrorBox } from "../ui";
@@ -157,7 +158,7 @@ export default function PassphraseTool() {
       </div>
 
       {error && <ErrorBox>{error}</ErrorBox>}
-      {!list && !error && <p role="status">Die Wortliste wird geladen …</p>}
+      {!list && !error && <Loading text="Die Wortliste wird geladen …" />}
 
       <ul className="rows tool-passwords" aria-label="Erzeugte Passphrasen">
         {phrases.map((phrase, index) => (

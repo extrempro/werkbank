@@ -1,5 +1,6 @@
 import { BackLink, OriginLink } from "../../components/BackLink";
 import { useEffect, useState, type FormEvent } from "react";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
@@ -290,7 +291,7 @@ function NewIssueForm({ onCreated }: { onCreated: (issue: Issue) => void }) {
               />
             )}
           </Field>
-          {!devices && !error && <p role="status">Geräte werden geladen …</p>}
+          {!devices && !error && <Loading text="Geräte werden geladen …" />}
           {devices && devices.length === 0 && <p className="empty">Kein Gerät frei.</p>}
           {devices && devices.length > 0 && (
             <ul className="link-list issue-devices">
@@ -500,7 +501,7 @@ function IssueDetail({
     return <ErrorText text={failed} />;
   }
   if (!issue || issue.id !== issueId) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading />;
   }
 
   const update = (next: Issue, text?: string) => {
@@ -1117,7 +1118,7 @@ export function IssuesPage({
             />
           )}
           <div className="case-scroll">
-            {!issues && !paged.error && <p role="status">Wird geladen …</p>}
+            {!issues && !paged.error && <Loading page />}
             {issues && issues.length === 0 && (
               <p className="empty">
                 {query.trim()

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
+import { Loading } from "../../components/Loading";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
 import { Field } from "../../components/Field";
@@ -344,7 +345,7 @@ export function ZonePage({
         <BackLink toOrigin to={NETZ_DNS_PATH}>
           DNS-Zonen
         </BackLink>
-        <p role="status">Wird geladen …</p>
+        <Loading page />
       </div>
     );
   }

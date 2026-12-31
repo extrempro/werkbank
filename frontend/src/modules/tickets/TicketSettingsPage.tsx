@@ -9,6 +9,7 @@ import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { ListChoice } from "../../components/ListChoice";
+import { Loading } from "../../components/Loading";
 import type { HelpKey } from "../../help/terms";
 import { TICKETS_SETTINGS_PATH } from "../../navigation";
 import {
@@ -571,7 +572,7 @@ export function TicketSettingsPage({ tab }: { tab: SettingsTab }) {
           {failed}
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
 
       {data && perArea && data.areas.length === 0 && (
         <p className="panel panel-empty">

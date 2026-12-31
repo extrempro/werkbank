@@ -9,6 +9,7 @@ import {
 } from "../../components/Field";
 import { CreateActions, CreatedNote } from "../../components/CreateActions";
 import { FormDialog } from "../../components/FormDialog";
+import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import { errorText } from "../../api";
 import { DetailSheet } from "../../components/DetailSheet";
@@ -410,7 +411,7 @@ export function AccountsPage({ roles }: { roles: readonly string[] }) {
           Die Konten konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !accounts && <p role="status">Wird geladen …</p>}
+      {!failed && !accounts && <Loading page />}
       {accounts && accounts.length === 0 && (
         <p className="panel panel-empty">Es sind noch keine Konten angelegt.</p>
       )}

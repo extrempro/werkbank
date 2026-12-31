@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../api";
 import { Feedback as Notice } from "../components/Feedback";
 import { Field } from "../components/Field";
+import { Loading } from "../components/Loading";
 import {
   FEEDBACK_KIND_LABELS,
   FEEDBACK_STATUS,
@@ -135,7 +136,7 @@ export function MyFeedbackPage({ onNew }: { onNew: () => void }) {
           {failed}
         </p>
       )}
-      {!entries && !failed && <p role="status">Wird geladen …</p>}
+      {!entries && !failed && <Loading page />}
       {entries && entries.length === 0 && (
         <p className="panel panel-empty">
           Du hast noch keine Rückmeldung gegeben. Den Knopf dafür findest du oben rechts.

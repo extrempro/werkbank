@@ -26,6 +26,7 @@ import {
   type About,
   type Work,
 } from "./work";
+import { Loading } from "../../../components/Loading";
 
 const STEPS = ["Foto", "Zuschnitt", "Anschlüsse"];
 type Step = 0 | 1 | 2;
@@ -368,7 +369,7 @@ function ChooseStep({
         Produktbild des Herstellers. Aufnahmen aus dem Serverraum nimm besser nicht, darauf sind oft
         Schilder, Adressen oder Namen zu lesen.
       </p>
-      <p role="status">{busy && "Bild wird vorbereitet …"}</p>
+      {busy && <Loading text="Bild wird vorbereitet …" />}
       {work && (
         <figure className="photo-current">
           <figcaption>Bisher: {work.file ?? "das gespeicherte Foto"}</figcaption>

@@ -13,6 +13,7 @@ import { Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { ReviewDialog, WindowActions, type ReviewChoice } from "../../components/ReviewDialog";
 import { useReviewSelection, type ReviewSelection } from "../../components/ReviewSheet";
@@ -297,7 +298,7 @@ export function MergeReviewPage({
       />
       <Feedback message={message} onClose={() => setMessage(null)} />
       {failed && <p className="hint-box hint-bad">Die Vorgänge ließen sich nicht laden.</p>}
-      {!data && !failed && <p role="status">Wird geladen …</p>}
+      {!data && !failed && <Loading page />}
       {data && items.length === 0 && (
         <p className="empty">
           {status === "offen"

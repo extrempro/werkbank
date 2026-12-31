@@ -4,6 +4,7 @@ import { EmojiPicker } from "../../components/EmojiPicker";
 import { Field } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
+import { Loading } from "../../components/Loading";
 import { navigate } from "../../router";
 import { NewPageDialog } from "./NewPageDialog";
 import {
@@ -490,7 +491,7 @@ export function DokuMenuContent({ pageId, adminOpen, onNavigate, onCreated }: Me
                 />
               </div>
             )}
-            {spaces === null && !failed && <p className="small">Wird geladen …</p>}
+            {spaces === null && !failed && <Loading />}
             <div ref={tree} className="doku-tree">
               {spaces?.map((space) => {
                 const key = `s${space.id}`;

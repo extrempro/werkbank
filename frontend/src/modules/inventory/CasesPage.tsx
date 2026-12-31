@@ -1,5 +1,6 @@
 import { ErrorSummary, Field } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import { errorText } from "../../api";
@@ -468,14 +469,14 @@ function CaseSheet({
         label="Vorgang"
         title="Vorgang"
         {...nav}
-        decide={canEdit && !failed ? <p role="status">Wird geladen …</p> : undefined}
+        decide={canEdit && !failed ? <Loading /> : undefined}
       >
         {failed ? (
           <p role="alert" className="hint-box hint-bad">
             {failed}
           </p>
         ) : (
-          !canEdit && <p role="status">Wird geladen …</p>
+          !canEdit && <Loading />
         )}
       </ReviewDialog>
     );
@@ -927,7 +928,7 @@ export function CasesPage({ caseId, roles }: { caseId: number | null; roles: rea
             </div>
           )}
           <div className="case-scroll">
-            {!cases && !failed && <p role="status">Wird geladen …</p>}
+            {!cases && !failed && <Loading page />}
             {cases && cases.length === 0 && (
               <p className="empty">
                 {query.trim()

@@ -4,6 +4,7 @@ import { BackLink } from "../../components/BackLink";
 import { SelectionBar } from "../../components/Bulk";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { RACK_DEVICES_PATH } from "../../navigation";
 import { formatDay } from "../inventory/api";
 import { devicePath } from "./api";
@@ -116,7 +117,7 @@ export function FoundDevicesPage() {
           {failed}
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && rows.length === 0 && (
         <p className="panel panel-empty">
           Hier fehlt nichts: Alles, was das IT-Monitoring gelesen hat, ist schon eingetragen.

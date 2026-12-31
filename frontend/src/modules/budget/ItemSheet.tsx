@@ -4,6 +4,7 @@ import { CopyButton } from "../../components/CopyButton";
 import { DetailSheet, type SheetPaging } from "../../components/DetailSheet";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { projectPath } from "../projects/api";
 import {
   deleteItem,
@@ -277,9 +278,7 @@ export function ItemSheet({
             )}
           </div>
           {invoices === null ? (
-            <p role="status" className="small">
-              Wird geladen …
-            </p>
+            <Loading />
           ) : lines.length === 0 ? (
             <p className="small budget-muted">Für {period} gibt es noch keine Rechnung.</p>
           ) : (

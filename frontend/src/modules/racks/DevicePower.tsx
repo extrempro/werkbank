@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { devicePath, fetchPower, type DeviceDetail, type Power } from "./api";
+import { Loading } from "../../components/Loading";
 
 const names = new Intl.ListFormat("de", { type: "conjunction" });
 
@@ -170,7 +171,7 @@ export function DevicePower({
           Stromversorgung <InfoTip term="racks.stromweg" />
         </h2>
       </div>
-      {power === null && <p role="status">Wird geladen …</p>}
+      {power === null && <Loading />}
       {power === "fehler" && <p role="alert">Die Stromversorgung konnte nicht geladen werden.</p>}
       {power !== null && power !== "fehler" && (
         <>

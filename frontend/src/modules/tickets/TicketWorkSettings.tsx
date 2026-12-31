@@ -43,6 +43,7 @@ import {
   type WorkSettings,
   type WorkSettingsOut,
 } from "./api";
+import { Loading } from "../../components/Loading";
 
 type OnMessage = (message: FeedbackMessage) => void;
 
@@ -465,7 +466,7 @@ export function WorkSection({ areaId, onMessage }: { areaId: number; onMessage: 
   }, [areaId]);
 
   if (!form || !data) {
-    return <p className="small">Wird geladen …</p>;
+    return <Loading />;
   }
   const set = (next: Partial<WorkSettings>) => setForm({ ...form, ...next });
   const setSla = (priority: Priority, key: "response_minutes" | "solution_minutes", v: string) =>
@@ -1052,7 +1053,7 @@ export function RetentionSection({ areaId, onMessage }: { areaId: number; onMess
   }, [areaId]);
 
   if (!data || !form) {
-    return <p className="small">Wird geladen …</p>;
+    return <Loading />;
   }
 
   const store = () =>

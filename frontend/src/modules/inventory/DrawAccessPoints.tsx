@@ -4,6 +4,7 @@ import { FormDialog } from "../../components/FormDialog";
 import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { SearchField } from "../../components/SearchField";
 import {
   FROM_LIST,
@@ -184,7 +185,7 @@ export function FloorDialog({
       onClose={onClose}
     >
       {failed && <p role="alert">Die Standorte konnten nicht geladen werden.</p>}
-      {!tree && !failed && <p role="status">Wird geladen …</p>}
+      {!tree && !failed && <Loading />}
       {total > MANY_FLOORS && (
         <SearchField
           noPanel
