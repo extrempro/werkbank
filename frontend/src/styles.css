@@ -31168,6 +31168,47 @@ path.wn-warn-stroke {
   outline-offset: -3px;
 }
 
+/* Befehle zum Umstellen eines Switches (racks/VlanCommands.tsx) */
+.vlan-commands {
+  width: 820px;
+}
+
+.vlan-commands :is(p, h3, ul) {
+  margin: 0;
+}
+
+.vlan-commands-steps {
+  display: grid;
+  gap: var(--abstand-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: schritt;
+}
+
+.vlan-commands-steps > li {
+  display: grid;
+  gap: var(--abstand-3);
+  min-width: 0;
+  counter-increment: schritt;
+}
+
+.vlan-commands-steps h3 {
+  font-size: 1rem;
+}
+
+.vlan-commands-steps h3::before {
+  content: counter(schritt) ". ";
+}
+
+.vlan-commands details > :not(summary) {
+  margin-top: var(--abstand-3);
+}
+
+.hint-box .vlan-commands-offer {
+  margin: var(--abstand-3) 0 0;
+}
+
 /* Fortschritt eines Assistenten (components/WizardSteps.tsx) */
 .wizard-steps {
   display: flex;
