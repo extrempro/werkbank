@@ -1,7 +1,7 @@
 """Listen des Bereichs „Racks & Kabel“: Modelle, Racks und Geräte."""
 
 import re
-from collections.abc import Callable, Collection, Hashable
+from collections.abc import Callable, Collection, Hashable, Iterable
 from typing import Any, cast
 
 from sqlalchemy import select
@@ -38,6 +38,7 @@ from werkbank.modules.racks.activity import CHOICE
 from werkbank.modules.racks.common import (
     RACK_ROLES,
     RoomRef,
+    all_rooms,
     he_text,
     rack_access,
     room_refs,
@@ -88,6 +89,14 @@ def access_for(ctx: Context) -> NetAccess:
 # --- Räume ------------------------------------------------------------------------------------
 
 
+def _every_room(ctx: Context) -> dict[int, RoomRef]:
+    """Auch die übrigen Räume, in denen Geräte ohne Rack stehen können; von ihnen nur die Nummer"""
+    found = ctx.cache.get("alle raeume")
+    if found is None:
+        found = ctx.cache["alle raeume"] = all_rooms(ctx.db)
+    return cast("dict[int, RoomRef]", found)
+
+
 def _rooms(ctx: Context) -> dict[int, RoomRef]:
     found = ctx.cache.get("raeume")
     if found is None:
@@ -99,20 +108,25 @@ def room_path(room: RoomRef) -> str:
     return ROOM_SEPARATOR.join((room.site, room.section, room.floor, room.name))
 
 
-def find_room(ctx: Context, text: str) -> RoomRef:
-    """Technikraum nach seinem Pfad; es reicht das Ende davon, wenn es eindeutig ist."""
+def _matching(rooms: Iterable[RoomRef], text: str) -> list[RoomRef]:
+    """Räume nach ihrem Pfad; es reicht das Ende davon."""
     wanted = [
         part.strip().casefold() for part in text.replace("\u203a", ">").split(">") if part.strip()
     ]
-    found = [
+    return [
         room
-        for room in _rooms(ctx).values()
+        for room in rooms
         if wanted
         and [part.casefold() for part in (room.site, room.section, room.floor, room.name)][
             -len(wanted) :
         ]
         == wanted
     ]
+
+
+def find_room(ctx: Context, text: str) -> RoomRef:
+    """Technikraum nach seinem Pfad, wenn er eindeutig ist"""
+    found = _matching(_rooms(ctx).values(), text)
     if not found:
         raise RowError(
             f"Den Technikraum „{text[:120]}“ gibt es nicht. Lege ihn zuerst unter „Standorte“ an."
@@ -120,6 +134,23 @@ def find_room(ctx: Context, text: str) -> RoomRef:
     if len(found) > 1:
         raise RowError(f"Den Technikraum „{text[:120]}“ gibt es mehrmals. Gib auch die Etage an.")
     return found[0]
+
+
+def _device_room(ctx: Context, text: str, *, sure: bool = True) -> str:
+    """Pfad eines Raums, in dem ein Gerät steht. Zwei Räume derselben Etage können hier gleich
+    heißen, weil nur ihre Nummer zu sehen ist; das stört erst, wenn das Gerät dorthin soll.
+    `sure=False`: Ist nur unter den Technikräumen klar, welcher gemeint ist, bleibt der Text
+    stehen, bis feststeht, ob das Gerät in ein Rack kommt."""
+    rooms = _every_room(ctx).values()
+    found = _matching(rooms, text) or _matching(rooms, re.sub(r"(^|>)\s*Raum\s+", r"\1", text))
+    if not found:
+        raise RowError(f"Den Raum „{text[:120]}“ gibt es unter „Standorte“ nicht.")
+    paths = {room_path(room) for room in found}
+    if len(paths) > 1:
+        if not sure and len(_matching(_rooms(ctx).values(), text)) == 1:
+            return text
+        raise RowError(f"Den Raum „{text[:120]}“ gibt es mehrmals. Gib auch die Etage an.")
+    return paths.pop()
 
 
 # --- Modelle ----------------------------------------------------------------------------------
@@ -432,7 +463,8 @@ RACKS = Racks()
 # --- Geräte -----------------------------------------------------------------------------------
 
 EDGE = "Seitlich"
-PLACE = ("Rack", "Raum", "Unterste HE", "Seite", EDGE)
+SPOT = "Wo im Raum"
+PLACE = ("Rack", "Raum", "Unterste HE", "Seite", EDGE, SPOT)
 SIZE = ("Art", PASSIVE, "Höhe (HE)", "Halbe Tiefe")
 ROLE = "Rolle"
 STACK = "Stack"
@@ -483,8 +515,13 @@ class Devices(RackTable):
         PASSIVE_COLUMN,
         Column("Höhe (HE)", "z. B. 1 oder 1,5", keep_empty=True),
         Column("Halbe Tiefe", "ja oder nein", keep_empty=True),
-        Column("Rack", "Name; leer: nicht eingebaut"),
-        Column("Raum", "Nur nötig, wenn es den Namen des Racks mehrmals gibt", keep_empty=True),
+        Column("Rack", "Name; leer: in keinem Rack"),
+        Column(
+            "Raum",
+            "Ohne Rack: Raum, in dem das Gerät steht, z. B. Gebäude A > EG > 0.01. Mit Rack nur "
+            "nötig, wenn es dessen Namen mehrmals gibt",
+            keep_empty=True,
+        ),
         Column("Unterste HE", "von unten gezählt", keep_empty=True),
         Column("Seite", "vorn oder hinten", keep_empty=True),
         Column(
@@ -501,10 +538,11 @@ class Devices(RackTable):
         Column(STACK_MASTER, "ja oder nein, höchstens einer je Stack", keep_empty=True),
         AREA,
         NOTE,
+        Column(SPOT, "Nur ohne Rack, z. B. Regal links; bitte keine Namen von Personen"),
     )
 
     def load(self, ctx: Context, ids: Collection[int] | None) -> dict[int, Values]:
-        rooms = _rooms(ctx)
+        rooms = _every_room(ctx)
         areas = access_for(ctx).areas
         found = {row.id: row for row in ctx.db.scalars(select(Rack))}
         stack_names = _stacks(ctx)
@@ -513,7 +551,7 @@ class Devices(RackTable):
         query = select(RackDevice).order_by(RackDevice.name, RackDevice.id)
         for row in ctx.db.scalars(_where(query, RackDevice.id, ids)):
             rack = found.get(row.rack_id or 0)
-            room = rooms.get(rack.room_id) if rack else None
+            room = rooms.get((rack.room_id if rack else row.room_id) or 0)
             out[row.id] = {
                 "Gerät": row.name,
                 "Modell": row.model,
@@ -535,6 +573,7 @@ class Devices(RackTable):
                 STACK_MASTER: ("ja" if row.stack_master else "nein") if row.stack_id else "",
                 "Bereich": areas.get(row.area_id or 0, ""),
                 "Notiz": row.note,
+                SPOT: row.spot,
             }
         return out
 
@@ -542,11 +581,12 @@ class Devices(RackTable):
         if scope.all:
             return None
         inside = RACKS.in_scope(ctx, Scope(site_id=scope.site_id))
+        rooms = {key for key, room in _every_room(ctx).items() if room.site_id == scope.site_id}
         return {
             row.id
             for row in ctx.db.scalars(select(RackDevice))
             if (scope.area_id is None or row.area_id == scope.area_id)
-            and (inside is None or row.rack_id in inside)
+            and (inside is None or row.rack_id in inside or row.room_id in rooms)
         }
 
     def key_of(self, values: Values) -> Hashable:
@@ -568,7 +608,7 @@ class Devices(RackTable):
         if column in ("Halbe Tiefe", PASSIVE):
             return yes_no(text, column)
         if column == "Raum":
-            return room_path(find_room(ctx, text))
+            return _device_room(ctx, text, sure=False)
         if column == "Seite":
             return choice(text, SIDES, column)
         if column == EDGE:
@@ -592,7 +632,7 @@ class Devices(RackTable):
             # Ein zusammengelegtes Modell heißt in älteren Dateien und in NetBox noch wie früher
             name = line(text, 120, column)
             return current_model(ctx, name)
-        return line(text, {"Rack": 40}.get(column, 80), column)
+        return line(text, 40 if column == "Rack" else 80, column)
 
     def _rack(self, ctx: Context, item: Item) -> int | None:
         """Das Rack der Zeile; ergänzt den Raum, damit die Vorschau ihn zeigt"""
@@ -600,6 +640,8 @@ class Devices(RackTable):
         if not name:
             return None
         given = item.values.get("Raum", "")
+        if given and len(technical := _matching(_rooms(ctx).values(), given)) == 1:
+            given = room_path(technical[0])
         rooms = [given] if given else [room_path(room) for room in _rooms(ctx).values()]
         if not given and item.before and item.before["Rack"].lower() == name.lower():
             # Derselbe Name: Das Gerät bleibt, wo es ist, auch wenn es ihn mehrmals gibt
@@ -642,15 +684,31 @@ class Devices(RackTable):
         if not values.get("Unterste HE") and not values.get(EDGE):
             raise RowError("Beim Rack fehlt die unterste Höheneinheit.")
 
+    @staticmethod
+    def _prepare_room(ctx: Context, item: Item) -> None:
+        """Ohne Rack: im angegebenen Raum, sonst da, wo es schon ohne Rack steht"""
+        before = item.before or {}
+        stays = before.get("Raum", "") if not before.get("Rack") else ""
+        given = item.values.get("Raum")
+        room = _device_room(ctx, given) if given else stays
+        if not room and item.values.get(SPOT):
+            raise RowError(f"Zu „{SPOT}“ fehlt der Raum.")
+        item.values["Raum"] = room
+        item.values["Unterste HE"] = item.values[EDGE] = ""
+        if room != stays:
+            # Die Angabe galt für den alten Raum
+            item.values.setdefault(SPOT, "")
+        elif not room:
+            item.values[SPOT] = ""
+
     def prepare(self, ctx: Context, item: Item) -> None:
         if item.id is None:
             default_choices(ctx, access_for(ctx), item)
         self._prepare_stack(item)
         if self._rack(ctx, item) is None:
-            if item.values.get("Raum") and "Rack" in item.values:
-                raise RowError("Zum Raum fehlt das Rack.")
-            item.values["Raum"] = item.values["Unterste HE"] = item.values[EDGE] = ""
+            self._prepare_room(ctx, item)
         else:
+            item.values[SPOT] = ""
             self._prepare_seat(item)
         if item.id is not None:
             _prepare_passive(item)
@@ -674,12 +732,25 @@ class Devices(RackTable):
             item.values.setdefault(column, model[column])
         _prepare_passive(item)
 
-    def _place(self, ctx: Context, item: Item, values: Values) -> devices.PlaceIn | None:
-        rack_id = (
-            ctx.find(RACKS, (values["Raum"], values["Rack"].lower()))
-            if values.get("Rack")
-            else None
-        )
+    def _room_place(self, ctx: Context, item: Item, values: Values) -> devices.RoomPlaceIn | None:
+        if not values.get("Raum"):
+            return None
+        found = [key for key, room in _every_room(ctx).items() if room_path(room) == values["Raum"]]
+        current = ctx.db.get(RackDevice, item.id) if item.id is not None else None
+        if current is not None and current.room_id in found:
+            found = [current.room_id]
+        if len(found) != 1:
+            raise RowError(
+                f"Den Raum „{values['Raum'][:120]}“ gibt es mehrmals. Wähl ihn am Gerät aus."
+                if found
+                else f"Den Raum „{values['Raum'][:120]}“ gibt es nicht mehr."
+            )
+        return devices.RoomPlaceIn(room_id=found[0], spot=values.get(SPOT, ""))
+
+    def _place(self, ctx: Context, item: Item, values: Values) -> devices.AnyPlaceIn | None:
+        if not values.get("Rack"):
+            return self._room_place(ctx, item, values)
+        rack_id = ctx.find(RACKS, (values["Raum"], values["Rack"].lower()))
         if rack_id is None:
             return None
         side: Side = "hinten" if values.get("Seite") == "hinten" else "vorn"

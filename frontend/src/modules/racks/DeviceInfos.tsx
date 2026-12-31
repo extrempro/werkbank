@@ -25,7 +25,8 @@ const day = (value: string | null) => (value ? formatDay(value) : null);
 /** Gerät › Geräteinfos: was zum Gerät eingetragen ist, samt den Angaben aus dem IT-Bestand. */
 export function DeviceInfos({ detail, onEdit }: { detail: DeviceDetail; onEdit: () => void }) {
   const { device, hardware } = detail;
-  const { place } = device;
+  const { place, standing } = device;
+  const room = (place ?? standing)?.room;
   return (
     <section className="panel rack-section" aria-labelledby="geraet-infos">
       <div className="rack-head">
@@ -37,9 +38,8 @@ export function DeviceInfos({ detail, onEdit }: { detail: DeviceDetail; onEdit: 
         )}
       </div>
       <dl className="facts facts-dense">
-        <Fact label="Raum">
-          {place ? `${roomLabel(place.room)}, ${roomPlace(place.room)}` : "–"}
-        </Fact>
+        <Fact label="Raum">{room ? `${roomLabel(room)}, ${roomPlace(room)}` : "–"}</Fact>
+        {standing?.spot && <Fact label="Wo im Raum">{standing.spot}</Fact>}
         <Fact label="Rolle" info={<InfoTip term="racks.rolle" />}>
           {device.role ? <RoleTag role={device.role} /> : "–"}
         </Fact>

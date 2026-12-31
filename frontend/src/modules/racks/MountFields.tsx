@@ -127,7 +127,6 @@ export function MountFields({
   racks,
   free,
   problems,
-  optional = false,
   sight,
   size,
   own,
@@ -143,8 +142,6 @@ export function MountFields({
   racks: readonly Rack[];
   free: number[] | null;
   problems: Problem[];
-  /** „noch nicht einbauen“ anbieten */
-  optional?: boolean;
   /** aus `useRackView` */
   sight: RackSight;
   size: Size | null;
@@ -167,9 +164,8 @@ export function MountFields({
         {!fixed && (
           <ListChoice
             id="platz-rack"
-            label={optional ? "Rack (freiwillig)" : "Rack"}
-            required={!optional}
-            none={optional ? "noch nicht einbauen" : undefined}
+            label="Rack"
+            required
             error={problemFor(problems, "platz-rack")}
             unit="Racks"
             placeholder="Rack, Raum oder Standort …"

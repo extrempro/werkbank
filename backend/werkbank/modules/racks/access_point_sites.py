@@ -19,7 +19,7 @@ from werkbank.modules.inventory.models import (
     InventorySite,
 )
 from werkbank.modules.racks.found_devices import firewall_devices
-from werkbank.modules.racks.models import Rack, RackDevice
+from werkbank.modules.racks.models import Rack, RackDevice, device_room
 from werkbank.modules.racks.plan_models import PlanDevice, PlanGateSite, PlanPlace
 
 
@@ -32,7 +32,7 @@ def chosen_sites(db: Session) -> dict[int, list[PlanGateSite]]:
 
 
 def detected_sites(db: Session) -> dict[int, set[int]]:
-    """FortiGate → Standorte ihres Racks und ihrer schon eingezeichneten Access Points"""
+    """FortiGate → Standorte ihres Raums und ihrer schon eingezeichneten Access Points"""
     out: dict[int, set[int]] = defaultdict(set)
     placed = (
         select(PlanDevice.fortigate_id, InventorySection.site_id)
@@ -47,8 +47,8 @@ def detected_sites(db: Session) -> dict[int, set[int]]:
     racked = firewall_devices(db)
     mounted = (
         select(RackDevice.id, InventorySection.site_id)
-        .join(Rack, Rack.id == RackDevice.rack_id)
-        .join(InventoryRoom, InventoryRoom.id == Rack.room_id)
+        .outerjoin(Rack, Rack.id == RackDevice.rack_id)
+        .join(InventoryRoom, InventoryRoom.id == device_room)
         .join(InventoryFloor, InventoryFloor.id == InventoryRoom.floor_id)
         .join(InventorySection, InventorySection.id == InventoryFloor.section_id)
         .where(RackDevice.id.in_({key for ids in racked.values() for key in ids}))

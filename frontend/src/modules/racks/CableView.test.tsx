@@ -34,6 +34,7 @@ const mounted = (id: number, name: string, unit: number): Mounted => ({
 });
 const dataOf = (at: TechRoom, rack: number, devices: Mounted[]): RoomData => ({
   room: at,
+  loose: [],
   racks: [
     {
       rack: {
@@ -92,6 +93,7 @@ const stop = (id: number, device: number, name: string, at: TechRoom): WayStop =
 });
 const line = { run_id: 9, run: "S1", no: 1, a: 21, b: 41, room_id: 6, room: "1.02" };
 const wiring: Wiring = {
+  outside: [],
   ports: [
     port(11, 1),
     port(12, 1),
@@ -125,6 +127,7 @@ const way = (id: number, list: WayStop[]): Way => ({
   can_connect: false,
   cut: false,
   poe_hint: "",
+  line: null,
   supply: null,
 });
 const answers: Record<string, unknown> = {
@@ -145,6 +148,7 @@ const answers: Record<string, unknown> = {
     ports: [port(41, 4)],
     cables: [],
     frames: [],
+    outside: [],
     lines: [{ ...line, a: 41, b: 21, room_id: 5, room: "0.01" }],
   },
   "/api/racks/anschluesse/11": way(11, stops),

@@ -33,6 +33,8 @@ const device = {
   units: 2,
   half_depth: false,
   place,
+  standing: null,
+  uplink: "",
   maintenance_until: null,
   linked: false,
   serial: "",
@@ -53,6 +55,8 @@ const port = (id: number, connected: string, access_point = "") => ({
   connected,
   run: null,
   access_point,
+  line: "",
+  lined: false,
   vlan: null,
   tagged: [],
   vlan_all: false,
@@ -159,6 +163,7 @@ function serve(detail: DeviceDetail, blocked: { back?: boolean; out?: boolean } 
       if (path === "/api/racks/raum/5") {
         return answer({
           room,
+          loose: [],
           racks: [{ rack, devices: sits ? [mounted] : [], upright: [] }],
           has_plan: false,
           can_create: true,
@@ -199,7 +204,8 @@ const show = (address: string) => {
   render(<App />);
 };
 const removeButton = async () => {
-  fireEvent.click(await screen.findByRole("button", { name: "Umsetzen" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Platz ändern" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Noch offen" }));
   return await screen.findByRole("button", { name: "Ausbauen" });
 };
 
@@ -273,8 +279,9 @@ describe("Ausbauen", () => {
     fireEvent.click(await removeButton());
     expect(await screen.findByText(/hat inzwischen jemand umgesetzt/)).toBeVisible();
     expect(window.location.pathname).toBe("/bestand/racks/geraete/21");
-    const loads = vi.mocked(fetch).mock.calls.filter(([path]) => path === "/api/racks/geraete/21");
-    expect(loads.length).toBeGreaterThan(1);
+    const loads = () =>
+      vi.mocked(fetch).mock.calls.filter(([path]) => path === "/api/racks/geraete/21");
+    await waitFor(() => expect(loads().length).toBeGreaterThan(1));
   });
 
   it("zählt ein Kabel zwischen zwei eigenen Anschlüssen einmal", async () => {

@@ -4,8 +4,9 @@ import { Link } from "../../components/Link";
 import { SiteTag } from "../../components/SiteTag";
 import { convertPath } from "../../navigation";
 import { Responsible } from "../network/Responsible";
-import type { DeviceDetail } from "./api";
+import { anyRoomPath, type DeviceDetail } from "./api";
 import { besidePath } from "./DeviceStack";
+import { roomLabel } from "./parts";
 import { mainPorts, portCount } from "./portVlans";
 import { RoleTag } from "./RoleTag";
 import { STATE_NAMES, type SwitchVlansDetail } from "./vlanCheckApi";
@@ -68,6 +69,23 @@ export function DeviceHead({
           <dd>
             <SiteTag site={detail.site_ref} />
           </dd>
+        </div>
+      )}
+      {device.standing && (
+        <div>
+          <dt>Steht in</dt>
+          <dd>
+            <span>
+              <Link to={anyRoomPath(device.standing.room)}>{roomLabel(device.standing.room)}</Link>
+              {`, ${device.standing.room.floor}`}
+            </span>
+          </dd>
+        </div>
+      )}
+      {device.standing?.spot && (
+        <div>
+          <dt>Wo im Raum</dt>
+          <dd className="dns-wrap">{device.standing.spot}</dd>
         </div>
       )}
       {device.role && (

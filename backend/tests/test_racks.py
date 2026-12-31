@@ -52,7 +52,7 @@ from werkbank.modules.racks.models import (
 )
 from werkbank.modules.racks.places import in_the_way, top_units, used_units
 from werkbank.modules.racks.plan_models import PlanDevice, PlanPlace, PlanPlaceHistory
-from werkbank.modules.racks.plans import NO_NUMBER, open_name
+from werkbank.modules.racks.room_names import NO_NUMBER, open_name
 
 READER = ["Racks.Reader"]
 EDITOR = ["Racks.Reader", "Racks.Editor"]

@@ -27,10 +27,10 @@ from werkbank.modules.racks.common import (
     RoomRef,
     area_ids,
     audit,
+    device_rooms,
     rack_access,
     refs,
     request_ip,
-    room_refs,
 )
 from werkbank.modules.racks.models import RackCable, RackPort, RackRun
 from werkbank.modules.racks.ports import kind_text
@@ -71,8 +71,9 @@ class CableRow(BaseModel):
     label: str
     kind: str
     kind_text: str
-    # Ein Kabel bleibt immer in einem Raum
+    # Raum des Endes im Rack; bei einem Gerät ohne Rack kann das andere woanders sein
     room_id: int | None
+    other_room_id: int | None
     # Bereiche der beiden Geräte
     areas: list[int]
     # Geht es nur an einem Ende weiter, ist es `b`
@@ -110,12 +111,16 @@ class _Net:
 
     cables: dict[int, list[PortRef]] = field(default_factory=dict)
     runs: dict[tuple[int, int], list[PortRef]] = field(default_factory=dict)
+    # Anschluss am Patchfeld → Gerät ohne Rack, dessen Leitung dort hinten aufliegt
+    lines: dict[int, PortRef] = field(default_factory=dict)
     names: dict[int, str] = field(default_factory=dict)
 
     def beyond(self, start: PortRef) -> tuple[PortRef, list[str]] | None:
         """Ab der Rückseite von `start` bis zum letzten Anschluss des Wegs"""
         ref, front, seen, passed = start, False, {start.id}, list[str]()
         while len(seen) < MAX_STOPS:
+            if not front and (loose := self.lines.get(ref.id)) is not None:
+                return loose, passed
             ends = (
                 self.cables.get(ref.cable_id or 0, [])
                 if front
@@ -136,12 +141,18 @@ def _net(db: Session) -> _Net:
     net = _Net(
         names={run_id: name for run_id, name in db.execute(select(RackRun.id, RackRun.name))}
     )
-    linked = or_(RackPort.cable_id.is_not(None), RackPort.run_id.is_not(None))
+    linked = or_(
+        RackPort.cable_id.is_not(None),
+        RackPort.run_id.is_not(None),
+        RackPort.panel_port_id.is_not(None),
+    )
     for ref in port_refs(db, linked):
         if ref.cable_id is not None:
             net.cables.setdefault(ref.cable_id, []).append(ref)
         if ref.run_id is not None:
             net.runs.setdefault((ref.run_id, ref.run_no or 0), []).append(ref)
+        if ref.panel_port_id is not None:
+            net.lines[ref.panel_port_id] = ref
     return net
 
 
@@ -170,12 +181,13 @@ def _next(net: _Net, ref: PortRef) -> CableNext | None:
         room_id=last.room_id,
         runs=list(dict.fromkeys(runs)),
         access_point=last.plan_place or "",
-        plugged=last.cable_id is not None,
+        plugged=last.taken,
     )
 
 
 def _onward(ref: PortRef) -> tuple[bool, bool]:
-    return ref.device_kind == PATCH, ref.run_id is not None or ref.plan_place is not None
+    onward = (ref.run_id, ref.plan_place, ref.line_port_id)
+    return ref.device_kind == PATCH, any(value is not None for value in onward)
 
 
 def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) -> CablesOut:
@@ -206,7 +218,10 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
                 label=cable.label,
                 kind=a.kind,
                 kind_text=kind_text(a.kind),
-                room_id=a.room_id,
+                room_id=(home := b if a.loose else a).room_id,
+                other_room_id=far
+                if (far := (b if home is a else a).room_id) != home.room_id
+                else None,
                 areas=area_ids(ends),
                 a=_end(a),
                 b=_end(b),
@@ -221,11 +236,11 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
                 created_by_oid=oid_of(oids, cable.created_by_id),
             )
         )
-    used = {row.room_id for row in rows}
+    used = {room_id for row in rows for room_id in (row.room_id, row.other_room_id)}
     used |= {far.room_id for row in rows for far in (row.next, row.back) if far}
     return CablesOut(
         cables=rows,
-        rooms=[room for room_id, room in room_refs(db).items() if room_id in used],
+        rooms=[room for room_id, room in device_rooms(db).items() if room_id in used],
         areas=areas,
         own_areas=own,
     )

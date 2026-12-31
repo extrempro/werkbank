@@ -11,6 +11,7 @@ from typing import Any
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    ColumnElement,
     Date,
     DateTime,
     ForeignKey,
@@ -52,6 +53,8 @@ PORT_KINDS: dict[str, str] = {
     "stacking": "Stacking",
     "strom": "Strom",
 }
+# Ergeben nur in einem Rack Sinn; alles andere kann auch ohne Rack in einem Raum stehen
+RACK_ONLY = ("blende", "kabelfuehrung", "fachboden", "kassettenrahmen")
 SIDES: dict[str, str] = {"vorn": "vorn", "hinten": "hinten"}
 # Seitlich neben den Höheneinheiten; so gemeint, wie man es sieht, wenn man vor der Seite des Racks
 # steht, an der die Leiste hängt. Leer: Das Gerät sitzt in Höheneinheiten
@@ -248,7 +251,7 @@ class Rack(Base):
 
 
 class RackDevice(Base):
-    """Ein Gerät, eingebaut in einem Rack oder (noch) ohne Platz."""
+    """Ein Gerät: eingebaut in einem Rack, ohne Rack in einem Raum oder (noch) ohne Platz."""
 
     __tablename__ = "rack_devices"
     __table_args__ = (
@@ -257,6 +260,10 @@ class RackDevice(Base):
             "CASE WHEN rack_id IS NULL THEN unit IS NULL AND edge = ''"
             " ELSE (unit IS NULL) = (edge <> '') END",
             name="place_complete",
+        ),
+        CheckConstraint(
+            "CASE WHEN room_id IS NULL THEN spot = '' ELSE rack_id IS NULL END",
+            name="room_alone",
         ),
         CheckConstraint("edge IN ('', 'links', 'rechts')", name="edge_known"),
         CheckConstraint(f"units BETWEEN 0.5 AND {UNITS_MAX}", name="units_range"),
@@ -302,6 +309,12 @@ class RackDevice(Base):
     rack_id: Mapped[int | None] = mapped_column(
         ForeignKey("racks.id", ondelete="RESTRICT"), index=True
     )
+    # Raum, in dem es ohne Rack steht; im Rack gilt dessen Raum (device_room)
+    room_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_rooms.id", ondelete="RESTRICT"), index=True
+    )
+    # Wo im Raum, z. B. „Regal links“; nur mit `room_id`
+    spot: Mapped[str] = mapped_column(String(80), default="", server_default="")
     # Unterste Höheneinheit; 12,5 heißt: ab der oberen Hälfte von HE 12
     unit: Mapped[float | None] = mapped_column(Half)
     # Seite des Racks, an der das Gerät sitzt
@@ -362,6 +375,10 @@ class RackDevice(Base):
     updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
+
+
+# Raum eines Geräts, für Abfragen mit `outerjoin` auf sein Rack
+device_room: ColumnElement[Any] = func.coalesce(Rack.room_id, RackDevice.room_id)
 
 
 class RackStack(Base):
@@ -503,6 +520,9 @@ class RackPort(Base):
     __table_args__ = (
         UniqueConstraint("group_id", "number", name="uq_rack_ports_group_number"),
         CheckConstraint("(run_id IS NULL) = (run_no IS NULL)", name="run_complete"),
+        CheckConstraint(
+            "panel_port_id IS NULL OR (cable_id IS NULL AND run_id IS NULL)", name="panel_alone"
+        ),
         CheckConstraint("poe IN ('', 'liefert', 'braucht')", name="poe_role"),
         CheckConstraint(
             "poe_standard IN ('', 'af', 'at', 'bt') AND (poe <> '' OR poe_standard = '')",
@@ -528,6 +548,11 @@ class RackPort(Base):
     # Hinten fest aufgelegt (nur Patchfelder): feste Leitung und Nummer darin, ab 1
     run_id: Mapped[int | None] = mapped_column(ForeignKey("rack_runs.id", ondelete="RESTRICT"))
     run_no: Mapped[int | None] = mapped_column(Integer)
+    # Nur an Geräten ohne Rack: Anschluss am Patchfeld, an dem die Leitung aus dem Raum hinten
+    # aufgelegt ist (room_lines.py); je Anschluss dort höchstens eine
+    panel_port_id: Mapped[int | None] = mapped_column(
+        ForeignKey("rack_ports.id", ondelete="SET NULL"), unique=True
+    )
     # VLANs, nur an Switches (port_vlans.py): das eine ohne Kennzeichnung (untagged) und ob der
     # Anschluss alle weitergibt; einzelne tagged stehen in `rack_port_vlans`
     vlan_id: Mapped[int | None] = mapped_column(

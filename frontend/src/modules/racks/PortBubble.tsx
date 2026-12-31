@@ -3,7 +3,7 @@ import { ApiError, errorText } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { fetchWay, type Port, type Way } from "./api";
 import { AnchorBubble } from "./AnchorBubble";
-import { askDisconnect } from "./askDisconnect";
+import { askDisconnect, askRemoveLine } from "./askDisconnect";
 import { ConnectForm } from "./CableForms";
 import { cableText } from "./cassettes";
 import { portTitle } from "./parts";
@@ -104,6 +104,8 @@ export function PortBubble({
   const start = way?.stops.find((stop) => stop.port_id === way.port_id);
   const mounted = start?.room != null;
   const cable = way?.cable;
+  // Hinter einer Leitung geht es am Gerät selbst nicht noch einmal los
+  const free = way !== null && !cable && !port.lined && way.can_connect && mounted;
   const seen = offer && !port.connected ? { ...offer, far: farEnd(offer, port.id) } : null;
   const take = () => {
     if (!seen) {
@@ -139,6 +141,7 @@ export function PortBubble({
               <p>
                 <strong>{port.connected}</strong>
               </p>
+              {port.lined && <p className="small">Leitung aus dem Raum zum Patchfeld</p>}
               {cable && (cable.label || cable.cassette) && (
                 <p className="small">{cableText(cable.label, cable.cassette)}</p>
               )}
@@ -146,7 +149,7 @@ export function PortBubble({
           ) : (
             <p>
               {way && !mounted
-                ? "Das Gerät ist nicht eingebaut. Bau es zuerst in ein Rack ein, dann lässt es sich verbinden."
+                ? "Das Gerät hat noch keinen Platz. Gib ihm zuerst ein Rack oder einen Raum, dann lässt es sich verbinden."
                 : seen
                   ? "Noch kein Kabel eingetragen."
                   : "Frei, hier steckt kein Kabel."}
@@ -163,6 +166,7 @@ export function PortBubble({
               Von {portTitle(first.device, first.port)} bis {portTitle(last.device, last.port)}
             </p>
           )}
+          {port.line && <p className="small">Hinten Leitung in den Raum: {port.line}</p>}
           {port.run && <p className="small">Hinten feste Leitung {port.run.name}</p>}
           {port.access_point && <p className="small">Access Point {port.access_point}</p>}
         </div>
@@ -176,7 +180,7 @@ export function PortBubble({
         {!way && !failed && <Loading />}
         {way && (
           <div className="actions">
-            {!cable && way.can_connect && mounted && seen?.state === "geht" && (
+            {free && seen?.state === "geht" && (
               <button
                 type="button"
                 className="button button-primary"
@@ -186,7 +190,7 @@ export function PortBubble({
                 Kabel eintragen
               </button>
             )}
-            {!cable && way.can_connect && mounted && (
+            {free && (
               <button
                 type="button"
                 className={
@@ -214,6 +218,19 @@ export function PortBubble({
             {way.can_label && (
               <button type="button" className="button button-secondary" onClick={onLabel}>
                 Beschriften
+              </button>
+            )}
+            {way.line?.can_edit && (
+              <button
+                type="button"
+                className="button button-secondary button-danger"
+                onClick={() =>
+                  askRemoveLine(ask, name, way.line!, onChanged, (problem) =>
+                    onError(errorText(problem, "Die Leitung ließ sich nicht lösen.")),
+                  )
+                }
+              >
+                Leitung lösen
               </button>
             )}
             {cable?.can_edit && (

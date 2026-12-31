@@ -55,6 +55,7 @@ const free = (id: number, name: string, unit: number): FreeDevice => ({
   name,
   kind_text: "Switch",
   place: `Rack A1, HE ${unit}`,
+  room: "",
   rack_id: 1,
   unit,
   ports: [2, 3].map((number) => ({

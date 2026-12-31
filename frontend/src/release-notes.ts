@@ -40,6 +40,35 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.472.0",
+    date: "2026-12-31",
+    summary: "Kleine Switches im Büro brauchen kein Rack mehr: Gib ihnen einfach einen Raum.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Rack-Geräte dürfen jetzt ohne Rack in einem Raum sein, zum Beispiel ein kleiner Switch im Büro. Wähl beim Anlegen oder unter „Platz ändern“ „Im Raum, ohne Rack“ und den Raum. Auf Wunsch schreibst du dazu, wo im Raum es zu finden ist.",
+          "Der Uplink geht über ein Patchfeld im Technikraum oder direkt an ein anderes Gerät am selben Standort. Im Büro brauchst du dafür kein Patchfeld.",
+          "Fehlt an so einem Switch der Uplink oder vorn am Patchfeld noch ein Kabel, sagt das ein Hinweis auf seiner Seite. In der Liste findest du beides mit dem Filter „Uplink fehlt“.",
+          "Im Netzplan steht das Gerät in seinem Raum. Räume ohne Rack haben einen gestrichelten Rahmen.",
+          "„Umsetzen“ heißt jetzt „Platz ändern“. Zum Ausbauen wählst du dort „Noch offen“ und dann „Ausbauen“.",
+        ],
+        images: [
+          {
+            file: "0.472.0-platz-vorher.webp",
+            label: "Vorher",
+            alt: "Fenster „Umsetzen“: Ein Gerät ließ sich nur in ein Rack setzen.",
+          },
+          {
+            file: "0.472.0-platz-nachher.webp",
+            label: "Nachher",
+            alt: "Fenster „Platz ändern“ mit „Im Raum, ohne Rack“: Raum, Stelle im Raum und Uplink über ein Patchfeld.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.471.0",
     date: "2026-12-31",
     summary: "Die Werkbank sagt dir, wenn ein Switch in Wirklichkeit ein Stack ist.",

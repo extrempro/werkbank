@@ -45,6 +45,8 @@ export interface FoundInput {
   area_id: number | null;
   department_id: number | null;
   rack_id: number | null;
+  /** Ohne Rack in diesem Raum; nur ohne `rack_id` */
+  room_id: number | null;
   side: Side;
   types: {
     kind: string;

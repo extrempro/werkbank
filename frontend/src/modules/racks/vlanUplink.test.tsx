@@ -19,6 +19,8 @@ const port = (number: number, more: Partial<Port> = {}): Port => ({
   connected: "",
   run: null,
   access_point: "",
+  line: "",
+  lined: false,
   vlan: 1,
   tagged: [],
   vlan_all: false,

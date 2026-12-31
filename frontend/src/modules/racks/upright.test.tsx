@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LiveRack } from "../doku/LiveRacks";
 import type { Mounted, Rack, RackView, TechRoom, Upright, WiredPort } from "./api";
 import { croppedTo, deviceAt, planOf, routeOf, type Section, type Wire } from "./cableLayout";
-import { placeText } from "./DevicesPage";
+import { placeText } from "./placeText";
 import { edgeFrom, freeUnits, seatText, seenFrom } from "./layout";
 import { spaceOf } from "./scene/space";
 import { MountFields, mountFor, mountInput, mountProblems, type Mount } from "./MountFields";

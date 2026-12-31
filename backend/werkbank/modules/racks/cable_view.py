@@ -7,9 +7,11 @@ lesen darf, wie beim Weg eines einzelnen Anschlusses.
 from typing import NamedTuple
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from werkbank.modules.inventory.models import InventoryRoom
+from werkbank.modules.racks.cables import port_refs
 from werkbank.modules.racks.cassette_link import FrameOut, frames_in
 from werkbank.modules.racks.models import (
     Rack,
@@ -20,6 +22,7 @@ from werkbank.modules.racks.models import (
     RackRun,
 )
 from werkbank.modules.racks.ports import port_name
+from werkbank.modules.racks.room_names import room_title, shown_name
 
 
 class WiredPort(BaseModel):
@@ -56,10 +59,25 @@ class WiredLine(BaseModel):
     room: str
 
 
+class WiredOutside(BaseModel):
+    """Kabel oder Leitung zu einem Gerät, das ohne Rack in diesem oder einem anderen Raum steht;
+    im Rack ist es nicht zu zeichnen."""
+
+    # None: Leitung, hinten am Patchfeld aufgelegt
+    cable_id: int | None
+    label: str
+    a: int
+    b: int
+    device: str
+    port: str
+    room: str
+
+
 class WiringOut(BaseModel):
     ports: list[WiredPort]
     cables: list[WiredCable]
     lines: list[WiredLine]
+    outside: list[WiredOutside]
     # Rahmen mit Kassetten; das Kabel läuft durch seine Kassette
     frames: list[FrameOut] = []
 
@@ -114,7 +132,7 @@ def _cables(db: Session, ports: list[_Port]) -> list[WiredCable]:
     labels = {
         row.id: row.label for row in db.scalars(select(RackCable).where(RackCable.id.in_(ends)))
     }
-    # Beide Enden stecken im selben Raum; ein halbes Kabel entsteht nur zwischen zwei Abfragen
+    # Fehlt ein Ende, steht das Gerät dort in keinem Rack dieses Raums (_outside)
     return [
         WiredCable(id=cable_id, label=labels[cable_id], a=pair[0], b=pair[1])
         for cable_id, pair in sorted(ends.items())
@@ -128,18 +146,28 @@ def _lines(db: Session, ports: list[_Port], room_id: int, rooms: dict[int, str])
     if not run_ids:
         return []
     names = {run.id: run.name for run in db.scalars(select(RackRun).where(RackRun.id.in_(run_ids)))}
-    ends: dict[tuple[int | None, int | None], list[tuple[int, int | None]]] = {}
-    for port_id, run_id, run_no, port_room in db.execute(
-        select(RackPort.id, RackPort.run_id, RackPort.run_no, Rack.room_id)
+    ends: dict[tuple[int | None, int | None], list[tuple[int, int | None, str]]] = {}
+    for port_id, run_id, run_no, port_room, room_name, room_kind in db.execute(
+        select(
+            RackPort.id,
+            RackPort.run_id,
+            RackPort.run_no,
+            Rack.room_id,
+            InventoryRoom.name,
+            InventoryRoom.kind,
+        )
         .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
         .join(RackDevice, RackDevice.id == RackPortGroup.device_id)
         .outerjoin(Rack, Rack.id == RackDevice.rack_id)
+        # Nur ohne Rack: Dieses Ende ist nicht zu zeichnen, der Raum steht als Text dabei
+        .outerjoin(InventoryRoom, InventoryRoom.id == RackDevice.room_id)
         .where(RackPort.run_id.in_(run_ids))
     ).all():
-        ends.setdefault((run_id, run_no), []).append((port_id, port_room))
+        loose = room_title(shown_name(room_name, room_kind)) if room_name is not None else ""
+        ends.setdefault((run_id, run_no), []).append((port_id, port_room, loose))
     out = []
     for port, run in here:
-        for other, end_room in ends.get((run, port.run_no), []):
+        for other, end_room, loose in ends.get((run, port.run_no), []):
             inside = end_room == room_id
             # Liegt beides hier, genügt die Leitung einmal
             if other == port.id or (inside and other < port.id) or run not in names:
@@ -152,14 +180,51 @@ def _lines(db: Session, ports: list[_Port], room_id: int, rooms: dict[int, str])
                     a=port.id,
                     b=other,
                     room_id=None if inside else end_room,
-                    room="" if inside else rooms.get(end_room or 0, "ohne Raum"),
+                    room="" if inside else loose or rooms.get(end_room or 0, "ohne Raum"),
                 )
             )
     return out
 
 
+def _outside(db: Session, ports: list[_Port], cables: list[WiredCable]) -> list[WiredOutside]:
+    own = {port.id for port in ports}
+    whole = {cable.id for cable in cables}
+    half = {
+        port.cable_id: port.id
+        for port in ports
+        if port.cable_id is not None and port.cable_id not in whole
+    }
+    far = port_refs(
+        db,
+        or_(RackPort.cable_id.in_(half), RackPort.panel_port_id.in_(own)),
+        RackPort.id.not_in(own),
+    )
+    labels = {
+        row.id: row.label for row in db.scalars(select(RackCable).where(RackCable.id.in_(half)))
+    }
+    out = []
+    for ref in far:
+        ends = [(ref.cable_id, half.get(ref.cable_id or 0))]
+        ends.append((None, ref.panel_port_id if ref.panel_port_id in own else None))
+        out += [
+            WiredOutside(
+                cable_id=cable_id,
+                label=labels.get(cable_id or 0, ""),
+                a=port_id,
+                b=ref.id,
+                device=ref.device,
+                port=ref.name,
+                room=ref.room_text,
+            )
+            for cable_id, port_id in ends
+            if port_id is not None
+        ]
+    return out
+
+
 def wiring_of(db: Session, room_id: int, rooms: dict[int, str]) -> WiringOut:
     ports = _ports(db, room_id)
+    cables = _cables(db, ports)
     return WiringOut(
         ports=[
             WiredPort(
@@ -176,7 +241,8 @@ def wiring_of(db: Session, room_id: int, rooms: dict[int, str]) -> WiringOut:
             )
             for port in ports
         ],
-        cables=_cables(db, ports),
+        cables=cables,
         lines=_lines(db, ports, room_id, rooms),
+        outside=_outside(db, ports, cables),
         frames=frames_in(db, room_id),
     )

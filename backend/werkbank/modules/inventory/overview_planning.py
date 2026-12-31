@@ -20,8 +20,8 @@ from werkbank.modules.network.models import NetHost, NetIpHistory, NetSubnet
 from werkbank.modules.network.subnets import Dhcp, NetIndex, free_count
 from werkbank.modules.racks import supply
 from werkbank.modules.racks.access_point_view import access_points_out
-from werkbank.modules.racks.common import RoomRef, room_refs
-from werkbank.modules.racks.models import Rack, RackDevice
+from werkbank.modules.racks.common import RoomRef, device_rooms, room_refs
+from werkbank.modules.racks.models import Rack, RackDevice, device_room
 from werkbank.modules.racks.places import largest_gap
 from werkbank.modules.racks.port_use import SWITCH, port_use
 from werkbank.modules.racks.way_ends import uplinks
@@ -206,12 +206,12 @@ def _top(rows: list[OutageRow]) -> list[OutageRow]:
 
 def _by_ups(db: Session, scope: Scope) -> tuple[bool, list[OutageRow]]:
     """Was laut den Kabeln nur an dieser USV hängt."""
-    rooms = room_refs(db)
+    rooms = device_rooms(db)
     found = [
         (device, room_id)
         for device, room_id in db.execute(
-            select(RackDevice, Rack.room_id)
-            .join(Rack, Rack.id == RackDevice.rack_id)
+            select(RackDevice, device_room)
+            .outerjoin(Rack, Rack.id == RackDevice.rack_id)
             .where(RackDevice.kind == supply.UPS)
         ).all()
         if room_id in rooms and scope.fits(rooms[room_id].site_id, device.area_id)
@@ -236,7 +236,7 @@ def _by_ups(db: Session, scope: Scope) -> tuple[bool, list[OutageRow]]:
 def _by_switch(db: Session, user: CurrentUser, scope: Scope) -> list[OutageRow]:
     places = [row for row in access_points_out(db, user).places if row.port]
     ends = uplinks(db, {row.port.id for row in places if row.port})
-    rooms = room_refs(db)
+    rooms = device_rooms(db)
     found: defaultdict[int, list[str]] = defaultdict(list)
     switches = {}
     for row in places:

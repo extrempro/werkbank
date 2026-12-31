@@ -41,7 +41,8 @@ import { DeviceHistory } from "./DeviceHistory";
 import { DeviceInfos } from "./DeviceInfos";
 import { DevicePower } from "./DevicePower";
 import { DeviceStack } from "./DeviceStack";
-import { placeText } from "./DevicesPage";
+import { whereText } from "./placeText";
+import { UplinkTodo } from "./UplinkTodo";
 import { vlans as vlanCount } from "../network/VlanForms";
 import { columnsOf, edgeText, unitText } from "./layout";
 import { SIDE_NAMES } from "./ModelPhotos";
@@ -526,7 +527,12 @@ export function DevicePage({ id }: { id: number }) {
         ),
     );
   /** Zurück zum Rack: Dort steht die Meldung mit „Wieder einbauen“ */
-  const removed = (from: NonNullable<Device["place"]>, lost: string) => {
+  const removed = ({ place: from }: Device, lost: string) => {
+    if (!from) {
+      // Stand ohne Rack: Es gibt kein Rack, zu dem es zurückgeht
+      saved(`${device.name} hat keinen Platz mehr.${lost && ` Getrennt: ${lost}.`}`)();
+      return;
+    }
     close();
     const { rack_id, unit, side, edge } = from;
     const seat = unit === null ? edgeText(from) : unitText(unit, device.units);
@@ -734,9 +740,7 @@ export function DevicePage({ id }: { id: number }) {
           </p>
           <h1 className="dns-wrap">{device.name}</h1>
           <p className="page-sub">
-            {[device.model, place ? placeText(place) : "nicht eingebaut"]
-              .filter(Boolean)
-              .join(" · ")}
+            {[device.model, whereText(device)].filter(Boolean).join(" · ")}
           </p>
         </div>
         <div className="actions">
@@ -755,7 +759,7 @@ export function DevicePage({ id }: { id: number }) {
                 className="button button-secondary"
                 onClick={() => open("platz")}
               >
-                {place ? "Umsetzen" : "Einbauen"}
+                {(place ?? device.standing) ? "Platz ändern" : "Einbauen"}
               </button>
               <button
                 type="button"
@@ -770,6 +774,12 @@ export function DevicePage({ id }: { id: number }) {
       </header>
       <DeviationPanel rows={openDeviations} onDecide={decide} />
       <Hints hints={device.hints} />
+      <UplinkTodo
+        detail={detail}
+        onPlace={() => open("platz")}
+        onChanged={refresh}
+        onError={fail}
+      />
       {read && auto && (
         <OriginTodos
           read={read}

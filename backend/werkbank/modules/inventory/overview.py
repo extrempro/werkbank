@@ -76,7 +76,7 @@ from werkbank.modules.network.models import (
 from werkbank.modules.network.subnets import Dhcp, free_count
 from werkbank.modules.racks.access_point_view import AccessPointsOut, access_points_out
 from werkbank.modules.racks.activity import passive_ids
-from werkbank.modules.racks.common import RoomRef, room_refs
+from werkbank.modules.racks.common import RoomRef, device_rooms
 from werkbank.modules.racks.models import Rack, RackDevice, RackPort, RackPortGroup, RackRun
 from werkbank.modules.racks.places import used_units
 from werkbank.modules.racks.port_use import port_use
@@ -446,7 +446,7 @@ class Hall:
 
     def room_of(self, device: RackDevice) -> RoomRef | None:
         rack = self.racks.get(device.rack_id or 0)
-        return self.rooms.get(rack.room_id) if rack else None
+        return self.rooms.get((rack.room_id if rack else device.room_id) or 0)
 
     def site_of(self, device: RackDevice) -> int | None:
         room = self.room_of(device)
@@ -454,7 +454,7 @@ class Hall:
 
 
 def hall_of(db: Session) -> Hall:
-    rooms = room_refs(db)
+    rooms = device_rooms(db)
     return Hall(
         rooms=rooms,
         racks={row.id: row for row in db.scalars(select(Rack)) if row.room_id in rooms},

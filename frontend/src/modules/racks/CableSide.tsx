@@ -100,7 +100,9 @@ function DevicePorts({
                   <span key={wire.key} className="small">
                     {other
                       ? portTitle(other.device, other.port)
-                      : `${wire.name} nach ${wire.room?.name ?? "unbekannt"}`}
+                      : wire.to
+                        ? `${wire.name}: ${wire.to}`
+                        : `${wire.name} nach ${wire.room?.name ?? "unbekannt"}`}
                   </span>
                 );
               })}
@@ -255,7 +257,7 @@ export function CableSide({
           portId={port}
           round={round}
           stopPath={(stop) =>
-            stop.room
+            stop.room?.kind
               ? roomPath(stop.room.id, { from, solid, cables: { port: stop.port_id } })
               : devicePath(stop.device_id, stop.port_id)
           }

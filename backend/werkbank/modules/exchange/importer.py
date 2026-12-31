@@ -458,13 +458,13 @@ class Run:
         return item
 
     def _seat_only(self, table: Table, row: Row, item: Item, before: Values) -> None:
-        """Steht das Gerät hier in keinem Rack, füllt der Platz aus NetBox nur eine Lücke und ist
+        """Hat das Gerät hier noch keinen Platz, füllt der Platz aus NetBox nur eine Lücke und ist
         vorausgewählt. Was sonst abweicht, würde mit derselben Zeile überschrieben: Es wartet.
         Der gewählte Bereich gilt wie bei jeder Änderung, wenn es noch keinen hat."""
         if (
             table.key != "geraete"
             or not row.netbox
-            or before["Rack"]
+            or before["Raum"]
             or not item.values.get("Rack")
             or self._other_number(row, item)
         ):

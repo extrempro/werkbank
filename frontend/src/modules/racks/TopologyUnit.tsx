@@ -552,14 +552,14 @@ function DeviceFacts({
                         >
                           {one.name}
                         </button>
-                        <div className="cell-sub">{one.room?.name ?? "in keinem Rack"}</div>
+                        <div className="cell-sub">{one.room?.name ?? "ohne Raum"}</div>
                       </div>
                     ))}
                   </dd>
                 </>
               )}
               <dt>Ort</dt>
-              <dd>{unit.room ? `${placeText(unit.room)}, ${unit.room.name}` : "in keinem Rack"}</dd>
+              <dd>{unit.room ? `${placeText(unit.room)}, ${unit.room.name}` : "ohne Raum"}</dd>
               <dt>Modell</dt>
               <dd>{ready?.device.model || unit.model || "–"}</dd>
               <dt>Adresse</dt>
@@ -573,6 +573,12 @@ function DeviceFacts({
                     {ready.device.place.rack}
                     {ready.device.place.unit !== null && `, HE ${ready.device.place.unit}`}
                   </dd>
+                </>
+              )}
+              {ready?.device.standing?.spot && (
+                <>
+                  <dt>Wo im Raum</dt>
+                  <dd>{ready.device.standing.spot}</dd>
                 </>
               )}
               {ready && (
@@ -725,7 +731,7 @@ export function UnitCard({
       <header>
         <div>
           <p className="small unit-kind">
-            {[kindText(unit), unit.room?.name ?? "in keinem Rack"].join(", ")}
+            {[kindText(unit), unit.room?.name ?? "ohne Raum"].join(", ")}
           </p>
           <h2 ref={heading} tabIndex={-1} className="dns-wrap">
             {unit.name}

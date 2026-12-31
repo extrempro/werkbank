@@ -11,7 +11,8 @@ from werkbank.modules.inventory.models import InventoryRoom
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.network.models import NetHost
 from werkbank.modules.racks.common import audit
-from werkbank.modules.racks.models import Rack, RackDevice, RackStack
+from werkbank.modules.racks.models import Rack, RackDevice, RackStack, device_room
+from werkbank.modules.racks.room_names import shown_name
 
 # Nur diese Art bildet einen Stack
 STACKABLE = "switch"
@@ -85,9 +86,9 @@ def stack_of(
     if stack is None:
         return None
     rows = db.execute(
-        select(RackDevice, Rack.name, InventoryRoom.id, InventoryRoom.name, NetHost.address)
+        select(RackDevice, Rack.name, InventoryRoom, NetHost.address)
         .outerjoin(Rack, Rack.id == RackDevice.rack_id)
-        .outerjoin(InventoryRoom, InventoryRoom.id == Rack.room_id)
+        .outerjoin(InventoryRoom, InventoryRoom.id == device_room)
         .outerjoin(NetHost, NetHost.id == RackDevice.host_id)
         .where(RackDevice.stack_id == stack.id)
         .order_by(RackDevice.stack_no)
@@ -104,12 +105,12 @@ def stack_of(
                 rack=rack or "",
                 unit=row.unit,
                 side=row.side,
-                room_id=room_id,
-                room=room or "",
+                room_id=room.id if room else None,
+                room=shown_name(room.name, room.kind) if room else "",
                 address=(address or "") if addresses else "",
                 can_edit=access.may_edit(row.area_id),
             )
-            for row, rack, room_id, room, address in rows
+            for row, rack, room, address in rows
         ],
     )
 

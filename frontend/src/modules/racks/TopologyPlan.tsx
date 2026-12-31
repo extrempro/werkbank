@@ -44,6 +44,7 @@ import {
   shortName,
   tunnelWay,
   wayOf,
+  LOOSE,
   NODE,
   type Box,
   type NetDrawing,
@@ -460,6 +461,11 @@ function Legend({ net, drawing }: { net: Net; drawing: NetDrawing }) {
           <i data-stand="anders" /> anders als eingetragen
         </li>
       )}
+      {net.data.units.some((unit) => unit.room?.kind === "") && (
+        <li>
+          <i data-stand="ohne-rack" /> Raum ohne Rack
+        </li>
+      )}
     </ul>
   );
 }
@@ -665,10 +671,10 @@ export function TopologyPlan({
               onClick={onClick}
             >
               <g aria-hidden="true">
-                {drawing.frames.map(({ x, y, w, h, title, below, inner, building }) => (
+                {drawing.frames.map(({ x, y, w, h, title, below, inner, building, loose }) => (
                   <g key={`${x}-${y}-${w}-${h}`}>
                     <rect
-                      className={`topo-frame ${building ? "topo-house" : inner ? "topo-home" : ""}`}
+                      className={`topo-frame ${building ? "topo-house" : inner ? "topo-home" : ""} ${loose ? "topo-loose" : ""}`}
                       x={x}
                       y={y}
                       width={w}
@@ -692,12 +698,22 @@ export function TopologyPlan({
                   </g>
                 ))}
                 {/* Mit der Tastatur geht es über die Suche und die Karte eines Geräts */}
-                {drawing.labels.map(({ x, y, text, room: id, small: under }) => (
+                {drawing.labels.map(({ x, y, text, room: id, small: under, loose }) => (
                   <g
                     key={`${x}-${y}`}
                     data-raum={id}
                     data-ton={id !== undefined && id === room?.id ? "wahl" : undefined}
                   >
+                    {loose && (
+                      <rect
+                        className="topo-frame topo-loose"
+                        x={x - LOOSE}
+                        y={y - 24}
+                        width={loose.w}
+                        height={loose.h}
+                        rx={10}
+                      />
+                    )}
                     {id !== undefined && (
                       <rect className="topo-hit" x={x - 6} y={y - 19} width={NODE.w} height={25}>
                         <title>{text}: Ausfall des Raums zeigen</title>

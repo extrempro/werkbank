@@ -13,7 +13,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -33,6 +33,7 @@ from werkbank.modules.inventory.models import (
     InventoryLoanItem,
     InventoryMaker,
     InventoryModel,
+    InventoryRoom,
     InventoryWarranty,
 )
 from werkbank.modules.inventory.rack_roles import NAME_MAX, clean_role_name
@@ -94,6 +95,7 @@ from werkbank.modules.racks.common import (
     audit_values,
     check_area,
     conflict,
+    device_rooms,
     forbidden,
     he_number,
     he_text,
@@ -106,7 +108,6 @@ from werkbank.modules.racks.common import (
     rack_access,
     refs,
     request_ip,
-    room_refs,
     touch,
 )
 from werkbank.modules.racks.found_devices import may_see_found, open_count
@@ -125,6 +126,7 @@ from werkbank.modules.racks.model_change import (
 from werkbank.modules.racks.model_names import change_model, former_inventory
 from werkbank.modules.racks.models import (
     KINDS,
+    RACK_ONLY,
     Rack,
     RackDevice,
     RackField,
@@ -134,6 +136,8 @@ from werkbank.modules.racks.models import (
 )
 from werkbank.modules.racks.photo_view import PhotosOut, photos_of_device
 from werkbank.modules.racks.places import (
+    STANDS_FREE,
+    built_in,
     check_edge,
     check_place,
     free_hardware,
@@ -174,6 +178,15 @@ from werkbank.modules.racks.roles import (
     role_name,
     role_refs,
 )
+from werkbank.modules.racks.room_lines import (
+    LinkIn,
+    Uplink,
+    cut_device_lines,
+    cut_far_lines,
+    cut_port_lines,
+    link_device,
+    uplink_states,
+)
 from werkbank.modules.racks.stack_view import (
     STACKABLE,
     StackOut,
@@ -186,6 +199,7 @@ from werkbank.modules.racks.stack_view import (
 
 router = APIRouter(prefix="/api/racks")
 ROOM_DIFFERS = "Raum weicht vom Rack ab: Im IT-Bestand steht ein anderer oder keiner."
+STANDS_ELSEWHERE = "Raum weicht ab: Im IT-Bestand steht ein anderer oder keiner."
 # Seitlicher Platz (models.EDGES); leer: in Höheneinheiten
 Edge = Literal["", "links", "rechts"]
 NAME_TAKEN = "Ein Gerät mit diesem Namen gibt es schon."
@@ -205,6 +219,14 @@ class PlaceOut(BaseModel):
     room: RoomRef
 
 
+class StandingOut(BaseModel):
+    """Platz ohne Rack in einem Raum"""
+
+    room: RoomRef
+    # Wo im Raum, z. B. „Regal links“
+    spot: str
+
+
 class DeviceOut(BaseModel):
     id: int
     name: str
@@ -217,7 +239,12 @@ class DeviceOut(BaseModel):
     role: RoleRef | None
     units: float
     half_depth: bool
+    # Im Rack; None: siehe `standing`
     place: PlaceOut | None
+    # Ohne Rack in einem Raum; auch None: nicht eingebaut
+    standing: StandingOut | None
+    # Nur ohne Rack: Es hängt laut Werkbank noch nicht am Netz (room_lines.py)
+    uplink: Uplink
     area: Ref | None
     responsible: ResponsibleOut | None
     # Bei passiven leer, auch wenn von früher noch etwas eingetragen ist
@@ -294,7 +321,7 @@ class HardwareView:
         if self.taken(row):
             return ["Im IT-Bestand inzwischen vergeben."]
         if room_id is not None and row.room_id != room_id:
-            return [ROOM_DIFFERS]
+            return [ROOM_DIFFERS if device.room_id is None else STANDS_ELSEWHERE]
         return []
 
 
@@ -333,13 +360,14 @@ def _devices_out(
     db: Session, rows: list[RackDevice], labels: Labels, oids: dict[uuid.UUID, str]
 ) -> list[DeviceOut]:
     racks = {row.id: row for row in db.scalars(select(Rack))}
-    rooms = room_refs(db)
+    rooms = device_rooms(db)
     view = _hardware_view(db, {row.hardware_id for row in rows if row.hardware_id})
     counts = _poe_counts(db, [row.id for row in rows])
     stacks = stack_refs(db, rows)
     switches = port_use(db)
     roles = role_refs(db)
     passive = passive_ids(db, [row.id for row in rows])
+    uplinks = uplink_states(db, rows)
     out = []
     for row in rows:
         rack = racks.get(row.rack_id or 0)
@@ -355,6 +383,7 @@ def _devices_out(
             if rack and rack.room_id in rooms
             else None
         )
+        standing = rooms.get(row.room_id or 0)
         use = switches.get(row.id)
         out.append(
             DeviceOut(
@@ -368,12 +397,14 @@ def _devices_out(
                 units=row.units,
                 half_depth=row.half_depth,
                 place=place,
+                standing=StandingOut(room=standing, spot=row.spot) if standing else None,
+                uplink=uplinks.get(row.id, ""),
                 area=labels.area(row.area_id),
                 responsible=labels.responsible(row),
                 maintenance_until=None if row.id in passive else row.maintenance_until,
                 linked=row.hardware_id is not None,
                 serial=view.serial(row, labels.inventory),
-                hints=view.hints(row, rack.room_id if rack else None),
+                hints=view.hints(row, rack.room_id if rack else row.room_id),
                 poe_gives=counts.get((row.id, power.GIVES), 0),
                 poe_needs=counts.get((row.id, power.NEEDS), 0),
                 free_ports=use.free if use and use.kept else None,
@@ -542,7 +573,9 @@ def read_device(device_id: DbId, user: Reader, db: DbDep) -> DeviceDetailOut:
     device = _devices_out(db, [row], labels, user_oids(db, [row.updated_by_id]))[0]
     return DeviceDetailOut(
         device=device,
-        site_ref=site_ref(db, device.place.room.site_id) if device.place else None,
+        site_ref=site_ref(db, seat.room.site_id)
+        if (seat := device.place or device.standing)
+        else None,
         active=active,
         serial=row.serial,
         hardware=_hardware_out(db, row.hardware_id, labels.inventory),
@@ -599,7 +632,7 @@ def of_hardware(hardware_id: DbId, user: Reader, db: DbDep) -> LinkedOut | None:
     if row is None:
         return None
     rack = db.get(Rack, row.rack_id) if row.rack_id is not None else None
-    hints = _hardware_view(db, {hardware_id}).hints(row, rack.room_id if rack else None)
+    hints = _hardware_view(db, {hardware_id}).hints(row, rack.room_id if rack else row.room_id)
     return LinkedOut(device_id=row.id, name=row.name, place=place_text(db, row), hints=hints)
 
 
@@ -786,6 +819,9 @@ def own_device(db: Session, user: CurrentUser, device_id: int) -> tuple[RackDevi
 class PlaceIn(BaseModel):
     """Entweder in Höheneinheiten (`unit`) oder seitlich (`edge`)"""
 
+    # Zusammen mit einem Raum wäre offen, was gilt
+    model_config = ConfigDict(extra="forbid")
+
     rack_id: DbId
     # Unterste Höheneinheit
     unit: Annotated[HalfUnits, Field(ge=1)] | None = None
@@ -797,6 +833,24 @@ class PlaceIn(BaseModel):
         if (self.unit is None) == (self.edge == ""):
             raise ValueError("Bitte eine Höheneinheit oder einen seitlichen Platz angeben.")
         return self
+
+
+class RoomPlaceIn(BaseModel):
+    """Ohne Rack in einem Raum der Standorte"""
+
+    # Zusammen mit einem Rack wäre offen, was gilt
+    model_config = ConfigDict(extra="forbid")
+
+    room_id: DbId
+    spot: str = Field(default="", max_length=80)
+
+    @field_validator("spot")
+    @classmethod
+    def clean_spot(cls, value: str) -> str:
+        return plain_text(value, 80)
+
+
+type AnyPlaceIn = PlaceIn | RoomPlaceIn
 
 
 class DeviceBase(DepartmentIn):
@@ -845,7 +899,9 @@ class DeviceCreate(DeviceBase):
     model_id: DbId | None = None
     new_model: ModelIn | None = None
     inventory: InventoryNew | None = None
-    place: PlaceIn | None = None
+    place: AnyPlaceIn | None = None
+    # Nur ohne Rack in einem Raum: gleich verbinden
+    link: LinkIn | None = None
 
     @model_validator(mode="after")
     def one_source(self) -> Self:
@@ -877,18 +933,30 @@ def _seat(db: Session, rack: Rack, row: RackDevice, place: PlaceIn) -> None:
 
 
 def _put(
-    db: Session, user: CurrentUser, ip: str | None, row: RackDevice, place: PlaceIn | None
+    db: Session, user: CurrentUser, ip: str | None, row: RackDevice, place: AnyPlaceIn | None
 ) -> None:
-    """An seinen Platz setzen (oder ausbauen). In fremde Racks darf jedes eigene Gerät."""
+    """An seinen Platz setzen (oder ausbauen). In fremde Racks und in jeden Raum der Standorte
+    darf jedes eigene Gerät."""
     if place is None:
         take_out(row)
+        return
+    if isinstance(place, RoomPlaceIn):
+        if row.kind in RACK_ONLY:
+            raise conflict(f"{KINDS[row.kind]} gibt es nur im Rack.")
+        # Festhalten, damit ihn niemand gleichzeitig löscht (Gegenstück: locations.py)
+        room = db.get(InventoryRoom, place.room_id, with_for_update={"read": True})
+        if room is None:
+            raise conflict("Diesen Raum gibt es nicht mehr.")
+        take_out(row)
+        row.room_id, row.spot = room.id, place.spot
+        sync_hardware_room(db, user, ip, row, room.id, STANDS_FREE)
         return
     rack = db.get(Rack, place.rack_id)
     if rack is None:
         raise conflict("Dieses Rack gibt es nicht mehr.")
     _seat(db, rack, row, place)
-    row.rack_id = rack.id
-    sync_hardware_room(db, user, ip, row, rack)
+    row.rack_id, row.room_id, row.spot = rack.id, None, ""
+    sync_hardware_room(db, user, ip, row, rack.room_id, built_in(rack))
 
 
 def device_of(
@@ -915,7 +983,7 @@ def add_device(
     ip: str | None,
     row: RackDevice,
     model: RackModel,
-    place: PlaceIn | None,
+    place: AnyPlaceIn | None,
 ) -> None:
     """Einbauen und eintragen, mit Anschlüssen, Verlauf und Audit, ohne Commit. Rechte prüft und
     `lock_racks` hält der Aufrufer."""
@@ -969,6 +1037,8 @@ def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep)
     else:
         link_hardware(db, row, body.hardware_id, body.serial)
     add_device(db, user, request_ip(request), row, model, body.place)
+    if body.link is not None:
+        link_device(db, request, user, row, body.link)
     db.commit()
     return {"id": row.id}
 
@@ -1029,6 +1099,7 @@ def replace_ports(
     def cut(port_ids: list[int]) -> None:
         reason = f"Anschlüsse von {row.name} geändert"
         cut_ports(db, user, request_ip(request), port_ids, reason)
+        cut_port_lines(db, user, request_ip(request), port_ids, reason)
         release_ports(db, user, request_ip(request), port_ids, reason)
 
     with links_logged(db, user, [row.id]):
@@ -1095,7 +1166,10 @@ def change_device(
             else:
                 check_place(db, rack, row.unit, row, row.side)
             if row.hardware_id != linked:
-                sync_hardware_room(db, user, request_ip(request), row, rack)
+                ip = request_ip(request)
+                sync_hardware_room(db, user, ip, row, rack.room_id, built_in(rack))
+        elif row.room_id is not None and row.hardware_id != linked:
+            sync_hardware_room(db, user, request_ip(request), row, row.room_id, STANDS_FREE)
     if groups is not None:
         _flush(db)
         replace_ports(db, request, user, row, groups)
@@ -1104,14 +1178,18 @@ def change_device(
 
 class MoveIn(BaseModel):
     # None: ausbauen
-    place: PlaceIn | None
+    place: AnyPlaceIn | None
     # Platz, von dem aus umgesetzt wird (Ziehen, „Rückgängig“): Hat inzwischen jemand anderes das
     # Gerät umgesetzt, bleibt dessen Stand. Ausdrücklich None: Es war nicht eingebaut
-    before: PlaceIn | None = None
+    before: AnyPlaceIn | None = None
+    # Nur ohne Rack in einem Raum: gleich verbinden. Fehlt es, bleibt, was dort noch hinreicht
+    link: LinkIn | None = None
 
 
-def _sits(row: RackDevice, place: PlaceIn | None) -> bool:
-    """Ob das Gerät noch genau dort sitzt; None: in keinem Rack."""
+def _sits(row: RackDevice, place: AnyPlaceIn | None) -> bool:
+    """Ob das Gerät noch genau dort ist; None: weder in einem Rack noch in einem Raum."""
+    if isinstance(place, RoomPlaceIn) or row.room_id is not None:
+        return isinstance(place, RoomPlaceIn) and row.room_id == place.room_id
     if place is None or row.rack_id is None:
         return place is None and row.rack_id is None
     return (place.rack_id, place.unit, place.side, place.edge) == (
@@ -1133,11 +1211,15 @@ def move_device(
     if body.place is None:
         check_no_run(db, row.id)
         cut_devices(db, user, request_ip(request), [row.id], f"{row.name} ausgebaut")
+        cut_device_lines(db, user, request_ip(request), [row.id], f"{row.name} ausgebaut")
         release_devices(db, user, request_ip(request), [row.id], f"{row.name} ausgebaut")
     with db.no_autoflush:
         _put(db, user, request_ip(request), row, body.place)
     _flush(db)
     cut_other_rooms(db, user, request_ip(request), row.id, f"{row.name} umgesetzt")
+    cut_far_lines(db, user, request_ip(request), row.id, f"{row.name} umgesetzt")
+    if body.link is not None:
+        link_device(db, request, user, row, body.link)
     return save_device(db, request, user, row, before, "umgebaut" if body.place else "ausgebaut")
 
 
@@ -1345,6 +1427,7 @@ def delete_device(request: Request, device_id: DbId, user: Reader, db: DbDep) ->
     row, _ = own_device(db, user, device_id)
     check_no_run(db, row.id)
     cut_devices(db, user, request_ip(request), [row.id], f"{row.name} gelöscht")
+    cut_device_lines(db, user, request_ip(request), [row.id], f"{row.name} gelöscht")
     release_devices(db, user, request_ip(request), [row.id], f"{row.name} gelöscht")
     values = audit_values(device_values(db, row))
     audit(db, user, request_ip(request), "rack_geraet.geloescht", "rack_geraet", row.id, values)
@@ -1385,6 +1468,7 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
             "HE",
             "Seite",
             "Seitlich",
+            "Wo im Raum",
             "Höhe in HE",
             "Anschlüsse mit PoE (liefert)",
             "Anschlüsse mit PoE (braucht)",
@@ -1407,6 +1491,8 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
         if hardware and not labels.inventory and view.taken(hardware):
             hardware = None
         place = item.place
+        seat = item.place or item.standing
+        room = seat.room if seat else None
         rows.append(
             [
                 item.name,
@@ -1414,13 +1500,14 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
                 ACTIVITY_TEXT[item.active],
                 item.role.name if item.role else None,
                 item.model or None,
-                place.room.site if place else None,
-                place.room.name if place else None,
-                ROOM_KINDS.get(place.room.kind) if place else None,
+                room.site if room else None,
+                room.name if room else None,
+                ROOM_KINDS.get(room.kind) if room else None,
                 place.rack if place else None,
                 he_number(place.unit) if place and place.unit is not None else None,
                 place.side if place else None,
                 (place.edge or None) if place else None,
+                (item.standing.spot or None) if item.standing else None,
                 he_number(item.units),
                 item.poe_gives or None,
                 item.poe_needs or None,

@@ -90,7 +90,7 @@ def _ports_of(db: Session, ids: Collection[int]) -> dict[int, tuple[str, str, in
             RackPortGroup.flow,
             RackPortGroup.plug,
             func.count(RackPort.id),
-            func.count(RackPort.cable_id),
+            func.count(func.coalesce(RackPort.cable_id, RackPort.panel_port_id)),
         )
         .join(RackPort, RackPort.group_id == RackPortGroup.id)
         .where(RackPortGroup.device_id.in_(ids))

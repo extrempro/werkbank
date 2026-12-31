@@ -201,7 +201,7 @@ const MODES = [
 
 /** Netze, in denen ich vergeben darf, die am Standort des Geräts zuerst */
 export function netsFor(subnets: readonly Subnet[], detail: DeviceDetail) {
-  const site = detail.device.place?.room.site_id;
+  const site = (detail.device.place ?? detail.device.standing)?.room.site_id;
   const here = (net: Subnet) => site !== undefined && net.site?.id === site;
   const nets = subnets
     .filter((net) => net.can_edit)

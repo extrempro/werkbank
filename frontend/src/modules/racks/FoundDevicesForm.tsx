@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
-import { ErrorSummary, problemFor, RequiredNote, type Problem } from "../../components/Field";
+import {
+  ErrorSummary,
+  problemFor,
+  RequiredNote,
+  Segmented,
+  type Problem,
+} from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { FormStep } from "../../components/FormStep";
 import { InfoTip } from "../../components/InfoTip";
@@ -30,6 +36,8 @@ import {
 import { heText } from "./layout";
 import { HEIGHT_ERROR } from "./ModelFields";
 import { SIDE_OPTIONS } from "./MountFields";
+import { useRoomChoices, type SeatWay } from "./seat";
+import { RoomField, WAYS } from "./SeatFields";
 import {
   geraete,
   heOf,
@@ -160,7 +168,11 @@ function LoadedForm({ devices, types, racks: data, models, onSaved, onCancel }: 
   const [rows, setRows] = useState<Record<string, Row>>(() =>
     Object.fromEntries(devices.map(({ serial, name }) => [serial, { name, unit: null }])),
   );
-  const [rack, setRack] = useState("");
+  const [way, setWay] = useState<SeatWay>(data.racks.length > 0 ? "rack" : "offen");
+  const [chosenRack, setRack] = useState("");
+  const rack = way === "rack" ? chosenRack : "";
+  const [room, setRoom] = useState("");
+  const { rooms, failed: roomsFailed } = useRoomChoices(way === "raum");
   const [side, setSide] = useState<Side>("vorn");
   const [owner, setOwner] = useState(() => ownerOf(null, data));
   // Bis jemand den Bereich selbst wählt, folgt er dem Rack
@@ -173,7 +185,7 @@ function LoadedForm({ devices, types, racks: data, models, onSaved, onCancel }: 
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const dirty = useDirty([JSON.stringify([choices, rows, rack, side, owner])]);
+  const dirty = useDirty([JSON.stringify([choices, rows, way, rack, room, side, owner])]);
 
   const view = useRackView(data.racks, rack);
   const seekers: Seeker[] = devices.map((device) => {
@@ -236,6 +248,12 @@ function LoadedForm({ devices, types, racks: data, models, onSaved, onCancel }: 
         found.push({ id: `fund-he-${index}`, label: `Höheneinheit von ${name}`, text });
       }
     });
+    if (way === "rack" && !rack) {
+      found.push({ id: "fund-rack", label: "Rack", text: "Wähl ein Rack." });
+    }
+    if (way === "raum" && !room) {
+      found.push({ id: "platz-raum", label: "Raum", text: "Wähl einen Raum." });
+    }
     return [...found, ...ownerProblems(placed, data)];
   };
 
@@ -250,6 +268,7 @@ function LoadedForm({ devices, types, racks: data, models, onSaved, onCancel }: 
     createFound({
       ...ownerInput(placed),
       rack_id: rack ? Number(rack) : null,
+      room_id: way === "raum" ? Number(room) : null,
       side,
       types: used.map((type) => {
         const choice = choices[keyOf(type)]!;
@@ -316,11 +335,35 @@ function LoadedForm({ devices, types, racks: data, models, onSaved, onCancel }: 
           onChange={(values) => setChoice(keyOf(type), values)}
         />
       ))}
-      {data.racks.length > 0 && (
+      <Segmented<SeatWay>
+        label="Platz"
+        wide
+        info={<InfoTip term="racks.ohneRack" />}
+        hint={several ? "Gilt für alle gewählten Geräte." : undefined}
+        value={way}
+        options={WAYS.filter(({ value }) => value !== "rack" || data.racks.length > 0)}
+        onChange={setWay}
+      />
+      {way === "raum" && (
+        <>
+          <RoomField
+            rooms={rooms}
+            failed={roomsFailed}
+            problems={problems}
+            value={room}
+            onChange={setRoom}
+          />
+          <p className="small field-wide">
+            Den Uplink trägst du danach am Gerät unter „Platz ändern“ ein.
+          </p>
+        </>
+      )}
+      {way === "rack" && (
         <ListChoice
           id="fund-rack"
-          label="Rack (freiwillig)"
-          none="noch nicht einbauen"
+          label="Rack"
+          required
+          error={problemFor(problems, "fund-rack")}
           hint={several ? "Alle gewählten Geräte kommen in dieses Rack." : undefined}
           unit="Racks"
           placeholder="Rack, Raum oder Standort …"
@@ -340,7 +383,7 @@ function LoadedForm({ devices, types, racks: data, models, onSaved, onCancel }: 
           }}
         />
       )}
-      {!rack && (
+      {way === "offen" && (
         <p className="hint-box field-wide">
           Fehlt der Raum oder das Rack noch, leg die Geräte trotzdem an: Sie stehen dann schon in
           der Topologie, einbauen kannst du sie später auf ihrer Seite. Räume entstehen unter{" "}

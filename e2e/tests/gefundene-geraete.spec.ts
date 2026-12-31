@@ -109,7 +109,14 @@ test("Gefundene Geräte: Switches und FortiGate gesammelt anlegen", async ({
   let dialog = await open();
   await freshModel(dialog, `Modell 48 ${tag} ${Date.now()}`);
   await expect(dialog.getByLabel(/^Davon LWL-Anschlüsse/)).toHaveValue("4");
+  const place = (name: string) =>
+    dialog
+      .getByRole("group", { name: "Platz" })
+      .getByRole("button", { name, exact: true })
+      .click();
+  await place("Noch offen");
   await expect(dialog.getByText(/leg die Geräte trotzdem an/)).toBeVisible();
+  await place("Im Rack");
   const card = dialog.getByRole("radio", {
     name: new RegExp(`^Rack R ${tag}`),
   });
@@ -141,6 +148,7 @@ test("Gefundene Geräte: Switches und FortiGate gesammelt anlegen", async ({
   dialog = await open();
   await freshModel(dialog, `Modell FW ${tag} ${Date.now()}`);
   await dialog.getByLabel("Name von fw-standort-b").fill(`fw ${tag}`);
+  await place("Noch offen");
   await chooseDepartment(dialog, department);
   await dialog.getByRole("button", { name: "Gerät anlegen" }).click();
   await expect(page.getByText("1 Gerät ist angelegt.")).toBeVisible();

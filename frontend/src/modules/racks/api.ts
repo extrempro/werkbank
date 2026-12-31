@@ -4,6 +4,7 @@ import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { ComboItem, ComboResult } from "../../components/ComboField";
 import {
+  INVENTORY_LOCATIONS_PATH,
   RACK_CABLES_PATH,
   RACK_DEVICES_PATH,
   RACK_ROOMS_PATH,
@@ -51,9 +52,11 @@ export const GROUPS_MAX = 12;
 
 export interface TechRoom {
   id: number;
+  /** Bei Büros nur die Nummer oder „Raum ohne Nummer“; fertiger Text: `roomLabel` */
   name: string;
   description: string;
-  kind: RoomKind;
+  /** leer: kein Technikraum, dort gibt es keine Racks */
+  kind: RoomKind | "";
   floor_id: number;
   floor: string;
   section: string;
@@ -204,9 +207,19 @@ export interface RackView {
   upright: Upright[];
 }
 
+/** Gerät, das ohne Rack im Raum steht */
+export interface LooseDevice {
+  id: number;
+  name: string;
+  kind_text: string;
+  model: string;
+  spot: string;
+}
+
 export interface RoomData {
   room: TechRoom;
   racks: RackView[];
+  loose: LooseDevice[];
   has_plan: boolean;
   can_create: boolean;
   /** Pflegt alle Racks im Raum und darf sie ordnen */
@@ -246,6 +259,17 @@ export interface Wiring {
   }[];
   /** Kassettenrahmen; das Kabel läuft durch seine Kassette */
   frames: Frame[];
+  /** Kabel und Leitungen zu Geräten ohne Rack; `a` und `b` sind Anschlüsse */
+  outside: {
+    /** null: Leitung, hinten am Patchfeld aufgelegt */
+    cable_id: number | null;
+    label: string;
+    a: number;
+    b: number;
+    device: string;
+    port: string;
+    room: string;
+  }[];
 }
 
 /** Kassette, aus der ein Patchkabel kommt */
@@ -360,6 +384,12 @@ interface OpenFloor {
   }[];
 }
 
+export interface Standing {
+  room: TechRoom;
+  /** Wo im Raum, freiwillig */
+  spot: string;
+}
+
 export interface Device extends Entry {
   kind: string;
   kind_text: string;
@@ -379,6 +409,10 @@ export interface Device extends Entry {
     edge: Edge | "";
     room: TechRoom;
   } | null;
+  /** Ohne Rack in einem Raum; auch das null: nicht eingebaut */
+  standing: Standing | null;
+  /** Nur ohne Rack: Es hängt laut Werkbank noch nicht am Netz; „patchfeld“: endet dort */
+  uplink: "" | "fehlt" | "patchfeld";
   maintenance_until: string | null;
   linked: boolean;
   /** Leer ohne Angabe oder ohne Recht, sie zu sehen */
@@ -446,6 +480,10 @@ export interface Port {
   connected: string;
   /** Feste Leitung, die hinten aufgelegt ist */
   run: { id: number; name: string; no: number } | null;
+  /** Nur am Patchfeld: Gerät im Raum, dessen Leitung hinten aufgelegt ist; leer: keins */
+  line: string;
+  /** Am Gerät ohne Rack: `connected` ist eine Leitung zum Patchfeld, kein Kabel */
+  lined: boolean;
   /** Access Point, der hier angeschlossen ist; leer: keiner */
   access_point: string;
   /** Kennung des VLANs ohne Kennzeichnung (untagged) */
@@ -477,9 +515,10 @@ export interface PortVlansInput {
   everything: boolean;
 }
 
-/** Verbindung zur Station davor: gestecktes Kabel oder Nummer einer festen Leitung */
+/** Verbindung zur Station davor: gestecktes Kabel, Nummer einer festen Leitung oder Leitung aus
+ *  einem Raum, die hinten am Patchfeld aufgelegt ist */
 export interface WayVia {
-  type: "kabel" | "strecke";
+  type: "kabel" | "strecke" | "leitung";
   id: number;
   name: string;
   no: number | null;
@@ -524,6 +563,8 @@ export interface Way {
     /** null: loses Patchkabel */
     cassette: CassetteRef | null;
   } | null;
+  /** Leitung in den Raum; `port_id` ist der Anschluss am Gerät dort */
+  line: { port_id: number; other: string; can_edit: boolean } | null;
   stops: WayStop[];
   open_ends: number[];
   can_connect: boolean;
@@ -580,6 +621,8 @@ export interface FreeDevice {
   name: string;
   kind_text: string;
   place: string;
+  /** Nur in einem anderen Raum, z. B. „Raum 2.02“ */
+  room: string;
   rack_id: number | null;
   /** null: sitzt seitlich */
   unit: number | null;
@@ -598,6 +641,22 @@ export interface FreePorts {
   unit: number | null;
   /** Rahmen im Raum, in denen eine passende Kassette frei ist */
   frames: Frame[];
+}
+
+/** Womit sich ein Gerät ohne Rack in einem Raum verbinden ließe */
+export interface RoomTargets {
+  room: string;
+  panels: {
+    id: number;
+    name: string;
+    place: string;
+    room: string;
+    /** Das bisherige Kabel ließe sich hierhin umstecken */
+    takes_cable: boolean;
+    /** `onward`: wohin es vorn weitergeht; leer: Dort steckt noch nichts */
+    ports: { id: number; name: string; label: string; onward: string }[];
+  }[];
+  devices: FreeDevice[];
 }
 
 /** Vorgabe, wie neue Kabel heißen, je Art */
@@ -922,6 +981,20 @@ export interface PlaceInput {
   edge?: Edge | "";
 }
 
+/** Ohne Rack in einem Raum der Standorte */
+export interface RoomPlaceInput {
+  room_id: number;
+  spot: string;
+}
+export type AnyPlaceInput = PlaceInput | RoomPlaceInput;
+
+/** Womit ein Gerät ohne Rack am Netz hängt. Beim Anlegen hat sein Anschluss noch keine Kennung. */
+export type LinkInput = {
+  way: "patchfeld" | "direkt";
+  /** Anschluss am Patchfeld oder am anderen Gerät */
+  target_id: number;
+} & ({ port_id: number } | { prefix: string; number: number });
+
 export interface ModelInput {
   name: string;
   kind: string;
@@ -947,7 +1020,9 @@ export interface DeviceCreate extends DeviceBase {
   model_id: number | null;
   new_model: ModelInput | null;
   inventory: { kind_id: number } | null;
-  place: PlaceInput | null;
+  place: AnyPlaceInput | null;
+  /** Nur ohne Rack in einem Raum: gleich verbinden */
+  link?: LinkInput | null;
 }
 
 export interface DeviceInput extends DeviceBase {
@@ -1037,6 +1112,12 @@ export function roomPath(
     .join("&");
   return `${RACK_ROOMS_PATH}/${id}${query ? `?${query}` : ""}`;
 }
+
+/** Raum: Technikräume bei den Racks, alle anderen bei den Standorten */
+export const anyRoomPath = (room: TechRoom, focus?: Parameters<typeof roomPath>[1]) =>
+  room.kind
+    ? roomPath(room.id, focus)
+    : `${INVENTORY_LOCATIONS_PATH}/etage/${room.floor_id}/raum/${room.id}`;
 
 /** Gerät; mit Anschluss zeigt die Seite gleich dessen Weg. */
 export function devicePath(id: number, port?: number): string {
@@ -1134,12 +1215,23 @@ export const updateDevice = (id: number, input: DeviceInput): Saved =>
   putJson(`${DEVICES}/${id}`, input);
 export const previewModel = (id: number, model: number) =>
   getJson<ModelChange>(`${DEVICES}/${id}/modell/${model}`);
-/** Mit `before` lehnt der Server ab, wenn das Gerät dort nicht mehr sitzt; null: nirgends. */
+/** Mit `before` lehnt der Server ab, wenn das Gerät dort nicht mehr sitzt; null: nirgends.
+ *  Ohne `link` bleiben die Kabel, die vom neuen Platz aus noch hinreichen. */
 export const moveDevice = (
   id: number,
-  place: PlaceInput | null,
-  before?: PlaceInput | null,
-): Saved => putJson(`${DEVICES}/${id}/platz`, { place, before });
+  place: AnyPlaceInput | null,
+  before?: AnyPlaceInput | null,
+  link?: LinkInput | null,
+): Saved => putJson(`${DEVICES}/${id}/platz`, { place, before, link });
+/** `port`: Anschluss des Geräts, das in den Raum umzieht */
+export const fetchTargets = (room: number, kind: string, port: number | null) =>
+  getJson<RoomTargets>(
+    `${BASE}/raum/${room}/ziele?kind=${encodeURIComponent(kind)}${port === null ? "" : `&port_id=${port}`}`,
+  );
+/** Leitung vom Gerät im Raum zum Patchfeld; `port` ist der Anschluss am Gerät */
+export const layLine = (port: number, panel: number): Saved =>
+  postJson(`${BASE}/leitung`, { port_id: port, panel_port_id: panel });
+export const removeLine = (port: number): Deleted => deleteJson(`${BASE}/leitung/${port}`);
 export const updateInfo = (id: number, input: InfoInput): Saved =>
   putJson(`${DEVICES}/${id}/infos`, input);
 export const updatePorts = (id: number, groups: PortGroupInput[]): Saved =>

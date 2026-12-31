@@ -499,7 +499,7 @@ def first_ends(cassette_id: DbId, user: Reader, db: DbDep) -> list[FreeDevice]:
         RackPortGroup.kind == row.kind,
     )
     own = [ref for ref in refs if access.may_edit(ref.area_id)]
-    return free_devices(db, own, room_refs(db))
+    return free_devices(db, own, room_refs(db), rack.room_id)
 
 
 # --- Export -----------------------------------------------------------------------------------

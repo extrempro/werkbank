@@ -39,8 +39,12 @@ def port_use(db: Session) -> dict[int, PortUse]:
         select(
             RackDevice.id,
             func.count(),
-            func.count(RackPort.cable_id),
-            func.count().filter(RackPort.cable_id.is_(None), RackPort.poe == GIVES),
+            func.count(func.coalesce(RackPort.cable_id, RackPort.panel_port_id)),
+            func.count().filter(
+                RackPort.cable_id.is_(None),
+                RackPort.panel_port_id.is_(None),
+                RackPort.poe == GIVES,
+            ),
         )
         .join(RackPortGroup, RackPortGroup.device_id == RackDevice.id)
         .join(RackPort, RackPort.group_id == RackPortGroup.id)

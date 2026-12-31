@@ -96,8 +96,9 @@ test("Ausbauen: zurück zum Rack, freier Platz hervorgehoben, wieder einbauen", 
 
   // Mit Kabel fragt „Ausbauen“ nach
   await inRack.click();
-  await page.getByRole("button", { name: "Umsetzen" }).click();
-  const form = page.getByRole("dialog", { name: `${name} umsetzen` });
+  await page.getByRole("button", { name: "Platz ändern" }).click();
+  const form = page.getByRole("dialog", { name: `${name}: Platz ändern` });
+  await form.getByRole("button", { name: "Noch offen" }).click();
   await form.getByRole("button", { name: "Ausbauen" }).click();
   await expect(
     page.getByRole("alertdialog").getByText(/hängt noch 1 Kabel/),
@@ -130,7 +131,8 @@ test("Ausbauen: zurück zum Rack, freier Platz hervorgehoben, wieder einbauen", 
 
   // Ohne Kabel sofort; „Gerät öffnen“ führt zum ausgebauten Gerät
   await inRack.click();
-  await page.getByRole("button", { name: "Umsetzen" }).click();
+  await page.getByRole("button", { name: "Platz ändern" }).click();
+  await form.getByRole("button", { name: "Noch offen" }).click();
   await form.getByRole("button", { name: "Ausbauen" }).click();
   await toast.getByRole("link", { name: "Gerät öffnen" }).click();
   await expect(page.getByText("nicht eingebaut")).toBeVisible();

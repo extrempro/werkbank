@@ -6,6 +6,7 @@ import {
   EdgesGeometry,
   Group,
   LineBasicMaterial,
+  LineDashedMaterial,
   LineSegments,
   Mesh,
   MeshBasicMaterial,
@@ -423,7 +424,19 @@ export class NetScene extends BaseScene {
         { hit: { room: room.key }, zone: room.zone.key, site: room.zone.site, level: room.level },
         String(room.units.length),
       );
-      return { ...this.pane([room.w, room.h, ROOM_DEPTH], at, fill, tone.edge), room };
+      const pane = this.pane([room.w, room.h, ROOM_DEPTH], at, fill, tone.edge);
+      if (room.loose) {
+        // Wie im Netzplan: Ein Raum ohne Rack hat einen gestrichelten Rand
+        pane.edge.material.dispose();
+        const dashes = { dashSize: 0.4, gapSize: 0.26 };
+        pane.edge.material = new LineDashedMaterial({
+          color: tone.edge,
+          transparent: true,
+          ...dashes,
+        });
+        pane.edge.computeLineDistances();
+      }
+      return { ...pane, room };
     });
 
     this.units = [...space.units.values()].map((spot) => {

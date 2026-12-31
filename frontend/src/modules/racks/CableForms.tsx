@@ -27,7 +27,7 @@ import { CassetteChoice } from "./CassetteChoice";
 import { numberIn, suggested, type Seat } from "./cassettes";
 import { EditDialog, useSave } from "./DeviceForms";
 import { firstFree, freeRuns, lineOf, type PanelPort } from "./layout";
-import { countOf, portTitle, TextField } from "./parts";
+import { countOf, portTitle, seatText, TextField } from "./parts";
 import { POE_WAY_OUT } from "./poe";
 import { TargetPorts } from "./TargetPorts";
 import { usePoeHint } from "./usePoeHint";
@@ -53,10 +53,13 @@ export function nextPort(
  *  auf beiden Seiten ist der nächste freie Anschluss gewählt. */
 export function ConnectForm({
   port,
+  single = false,
   onSaved,
   onCancel,
 }: {
   port: WayStop;
+  /** Es geht um genau dieses Kabel: kein „Verbinden und nächstes“ */
+  single?: boolean;
   /** mit der Rückmeldung, darin der Name des Kabels */
   onSaved: (message: string) => void;
   onCancel: () => void;
@@ -85,7 +88,7 @@ export function ConnectForm({
       key={start.port_id}
       port={start}
       last={last ?? null}
-      next={(to) => nextPort(own, start.port_id, [...used, to])}
+      next={(to) => (single ? undefined : nextPort(own, start.port_id, [...used, to]))}
       onSaved={(connected, next) => {
         const list = [...done, connected];
         if (!next) {
@@ -179,10 +182,12 @@ function ConnectOne({
 
   const kind = free?.kind ?? "";
   const ends: Seat[] = free && chosen ? [free, chosen] : [];
+  // Kabel aus einer Kassette gibt es nur im selben Raum
+  const frames = free && !chosen?.room ? free.frames : [];
   const cassette =
     picked !== undefined || !free || !chosen
       ? (picked ?? null)
-      : suggested(free.frames, kind, numberIn(port.port), ends);
+      : suggested(frames, kind, numberIn(port.port), ends);
   const pick = (id: string) => {
     setDevice(id);
     // Für ein anderes Gerät passt vielleicht eine andere Kassette
@@ -269,8 +274,10 @@ function ConnectOne({
       {free && !none && (
         <>
           <p className="small field-wide">
-            Zur Wahl stehen freie Anschlüsse der Art {free.kind_text} im selben Raum. In andere
-            Räume geht es über ein Patchfeld.
+            Zur Wahl stehen freie Anschlüsse der Art {free.kind_text} im selben Raum
+            {free.devices.some((entry) => entry.room)
+              ? " und, weil ein Gerät ohne Rack dabei ist, in anderen Räumen am Standort."
+              : ". In andere Räume geht es über ein Patchfeld."}
           </p>
           <ListChoice
             id="kabel-geraet"
@@ -282,7 +289,9 @@ function ConnectOne({
             options={free.devices.map((entry) => ({
               id: entry.id,
               label: entry.name,
-              detail: `${entry.kind_text}, ${entry.place}, ${entry.ports.length} frei`,
+              detail: [entry.kind_text, seatText(entry), `${entry.ports.length} frei`]
+                .filter(Boolean)
+                .join(", "),
             }))}
             value={device}
             onChange={pick}
@@ -322,9 +331,9 @@ function ConnectOne({
               {power} {POE_WAY_OUT}
             </p>
           )}
-          {chosen && other && free.frames.length > 0 && (
+          {chosen && other && frames.length > 0 && (
             <CassetteChoice
-              frames={free.frames}
+              frames={frames}
               kind={kind}
               ends={ends}
               value={cassette}
@@ -619,8 +628,8 @@ export function RunForm({
       {!panels && !failed && <Loading />}
       {few && (
         <p className="hint-box field-wide">
-          Für jedes Ende brauchst du ein eingebautes Patchfeld mit freien Anschlüssen. Leg es vorher
-          unter „Rack-Geräte“ an.
+          Für jedes Ende brauchst du ein Patchfeld in einem Rack oder Raum mit freien Anschlüssen.
+          Leg es vorher unter „Rack-Geräte“ an.
         </p>
       )}
       {panels && !few && (

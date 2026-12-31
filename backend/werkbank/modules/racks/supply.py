@@ -13,7 +13,7 @@ from typing import Literal, NamedTuple
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from werkbank.modules.racks.models import Rack, RackDevice, RackPort, RackPortGroup
+from werkbank.modules.racks.models import Rack, RackDevice, RackPort, RackPortGroup, device_room
 
 Flow = Literal["", "eingang", "ausgang"]
 POWER = "strom"
@@ -291,8 +291,8 @@ def net_of_room(db: Session, room_id: int) -> Net:
         )
         .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
         .join(RackDevice, RackDevice.id == RackPortGroup.device_id)
-        .join(Rack, Rack.id == RackDevice.rack_id)
-        .where(Rack.room_id == room_id, RackPortGroup.kind == POWER)
+        .outerjoin(Rack, Rack.id == RackDevice.rack_id)
+        .where(device_room == room_id, RackPortGroup.kind == POWER)
         .order_by(RackPortGroup.sort, RackPortGroup.id, RackPort.number)
     )
     return Net(Port._make(row) for row in rows)

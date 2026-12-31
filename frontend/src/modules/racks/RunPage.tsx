@@ -10,10 +10,10 @@ import { PersonName } from "../../components/PersonName";
 import { RACK_RUNS_PATH } from "../../navigation";
 import { navigate } from "../../router";
 import {
+  anyRoomPath,
   deleteRun,
   devicePath,
   fetchRun,
-  roomPath,
   type RunDetail,
   type RunEnd,
   type RunPort,
@@ -29,7 +29,7 @@ function EndFact({ label, end }: { label: string; end: RunEnd }) {
         <Link to={devicePath(end.device_id)}>{end.device}</Link>, {end.place}
         {end.room && (
           <div className="cell-sub">
-            <Link to={roomPath(end.room.id, { device: end.device_id })}>{roomLabel(end.room)}</Link>
+            <Link to={anyRoomPath(end.room, { device: end.device_id })}>{roomLabel(end.room)}</Link>
             , {roomPlace(end.room)}
           </div>
         )}

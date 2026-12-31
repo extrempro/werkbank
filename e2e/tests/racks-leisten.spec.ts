@@ -125,7 +125,7 @@ test("Senkrechte Steckdosenleiste: einbauen, ansehen, Stromweg bis zur USV", asy
   // Einbauen: seitlich statt in einer Höheneinheit
   await page.goto(`/bestand/racks/geraete/${a.id}`);
   await page.getByRole("button", { name: "Einbauen" }).click();
-  const form = page.getByRole("dialog", { name: `pdu-a ${tag} einbauen` });
+  const form = page.getByRole("dialog", { name: `pdu-a ${tag}: Platz ändern` });
   const search = form.getByRole("combobox");
   const option = form.getByRole("radio", { name: new RegExp(`R ${tag}`) });
   await expect(option.or(search).first()).toBeVisible();
@@ -141,7 +141,7 @@ test("Senkrechte Steckdosenleiste: einbauen, ansehen, Stromweg bis zur USV", asy
   await form.getByRole("button", { name: "hinten" }).click();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
-  await form.getByRole("button", { name: "Einbauen" }).click();
+  await form.getByRole("button", { name: "Speichern" }).click();
   await expect(form).toHaveCount(0);
   await expect(
     page.getByText(/seitlich hinten links \(von hinten gesehen\)/).first(),

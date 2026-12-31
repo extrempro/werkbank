@@ -13,7 +13,15 @@ from werkbank.modules.network.device_links import has_addresses
 from werkbank.modules.racks.activity import CHOICE, device_active, has_network, is_active
 from werkbank.modules.racks.cables import patch_problem
 from werkbank.modules.racks.cassette_link import has_cassettes
-from werkbank.modules.racks.models import FRAME, UPRIGHT, RackDevice, RackPort, RackPortGroup
+from werkbank.modules.racks.models import (
+    FRAME,
+    KINDS,
+    RACK_ONLY,
+    UPRIGHT,
+    RackDevice,
+    RackPort,
+    RackPortGroup,
+)
 from werkbank.modules.racks.port_vlans import WITH_VLANS, clear_vlans, vlan_details
 from werkbank.modules.racks.ports import PATCH, drop_supply
 from werkbank.modules.racks.vlan_models import RackVlanPort, RackVlanSource
@@ -73,6 +81,11 @@ def kind_problem(
             )
         if problem := _frame_problem(db, row, kind):
             return problem
+        if row.room_id is not None and kind in RACK_ONLY:
+            return Problem(
+                f"{KINDS[kind]} gibt es nur im Rack. Bau das Gerät zuerst ein.",
+                "steht ohne Rack im Raum, das geht mit dieser Art nicht",
+            )
         if found := patch_problem(db, row.id):
             return Problem(*found)
         if row.edge and kind != UPRIGHT:

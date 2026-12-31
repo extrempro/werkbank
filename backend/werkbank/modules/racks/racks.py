@@ -52,6 +52,7 @@ from werkbank.modules.racks.common import (
     audit_values,
     check_area,
     conflict,
+    device_rooms,
     forbidden,
     he_number,
     history,
@@ -71,6 +72,7 @@ from werkbank.modules.racks.models import KINDS, UNITS_MAX, Rack, RackDevice
 from werkbank.modules.racks.names import RACK_RANGES, next_rack_number, rack_prefix
 from werkbank.modules.racks.photo_view import PhotosOut, photos_of_devices
 from werkbank.modules.racks.places import (
+    built_in,
     largest_gap,
     place_text,
     sorted_upright,
@@ -79,6 +81,7 @@ from werkbank.modules.racks.places import (
     used_units,
 )
 from werkbank.modules.racks.plans import LOCATION_ROLES, FloorOut, TreeOut, floor_out, tree_out
+from werkbank.modules.racks.room_lines import lines_leaving
 from werkbank.modules.racks.runs import RunOut, list_of
 from werkbank.modules.racks.stack_view import StackRef, stack_refs
 
@@ -276,9 +279,20 @@ class RackView(BaseModel):
     upright: list[UprightOut]
 
 
+class LooseOut(BaseModel):
+    """Gerät, das ohne Rack im Raum steht"""
+
+    id: int
+    name: str
+    kind_text: str
+    model: str
+    spot: str
+
+
 class RoomViewOut(BaseModel):
     room: RoomRef
     racks: list[RackView]
+    loose: list[LooseOut]
     # Hat die Etage einen Grundriss?
     has_plan: bool
     can_create: bool
@@ -353,6 +367,20 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
             )
             for rack in _racks_out(db, rows, rooms, labels, devices)
         ],
+        loose=[
+            LooseOut(
+                id=device.id,
+                name=device.name,
+                kind_text=KINDS.get(device.kind, device.kind),
+                model=device.model,
+                spot=device.spot,
+            )
+            for device in db.scalars(
+                select(RackDevice)
+                .where(RackDevice.room_id == room_id)
+                .order_by(func.lower(RackDevice.name))
+            )
+        ],
         has_plan=db.scalar(
             select(func.count())
             .select_from(InventoryFloorPlan)
@@ -378,9 +406,9 @@ def far_name(own: RoomRef, room: RoomRef) -> str:
 
 @router.get("/raum/{room_id}/kabel")
 def read_wiring(room_id: DbId, user: Reader, db: DbDep) -> WiringOut:
-    rooms = room_refs(db)
+    rooms = device_rooms(db)
     own = rooms.get(room_id)
-    if own is None:
+    if own is None or not own.kind:
         raise HTTPException(status_code=404, detail="Diesen Technikraum gibt es nicht.")
     return wiring_of(db, room_id, {key: far_name(own, room) for key, room in rooms.items()})
 
@@ -544,10 +572,17 @@ def change_rack(
     devices = _devices(db, [row.id]).get(row.id, [])
     if body.units < top_units(devices):
         raise conflict(f"In Höheneinheit {ceil(top_units(devices))} sitzt noch ein Gerät.")
-    if moved and (count := cables_leaving(db, [device.id for device in devices])):
+    ids = [device.id for device in devices]
+    if moved and (count := lines_leaving(db, ids, body.room_id)):
+        raise conflict(
+            f"An Patchfeldern in diesem Rack {'endet' if count == 1 else 'enden'} noch {count} "
+            f"{'Leitung' if count == 1 else 'Leitungen'} aus Räumen am bisherigen Standort. Lös "
+            f"{'sie' if count == 1 else 'diese'} zuerst."
+        )
+    if moved and (count := cables_leaving(db, ids, body.room_id)):
         raise conflict(
             f"Von Geräten in diesem Rack {'führt' if count == 1 else 'führen'} noch {count} Kabel "
-            "zu anderen Racks im Raum. Trenn sie zuerst."
+            "zu anderen Geräten. Trenn sie zuerst."
         )
     before = rack_values(db, row)
     places = {device.id: place_text(db, device) for device in devices}
@@ -556,7 +591,8 @@ def change_rack(
     if moved:
         # Geräte ziehen mit um, auch fremde: Das steht in ihrem Verlauf
         for device in devices:
-            sync_hardware_room(db, user, request_ip(request), device, row)
+            ip = request_ip(request)
+            sync_hardware_room(db, user, ip, device, row.room_id, built_in(row))
             old, new = {"Platz": places[device.id]}, {"Platz": place_text(db, device)}
             log(db, user, device, old, new)
     after = rack_values(db, row)

@@ -46,6 +46,8 @@ export interface Frame {
   inner?: boolean;
   /** Gebäude um alle seine Abschnitte */
   building?: boolean;
+  /** Raum ohne Rack, gestrichelt */
+  loose?: boolean;
 }
 /** Ränder eines Standorts, an denen fremde Leitungen vorbeilaufen */
 export interface Alley {
@@ -92,6 +94,8 @@ export interface Label {
   room?: number;
   /** kleiner darunter: Abschnitt oder Standort */
   small?: boolean;
+  /** Raum ohne Rack: so breit und hoch ist sein gestrichelter Rahmen */
+  loose?: { w: number; h: number };
 }
 export interface NetDrawing {
   width: number;
@@ -174,6 +178,8 @@ const outside = (unit: NetUnit) => unit.kind !== "switch";
 interface Room {
   id: number;
   name: string;
+  /** Raum ohne Rack */
+  loose: boolean;
   units: NetUnit[];
 }
 interface Section {
@@ -198,18 +204,23 @@ function chained(units: readonly NetUnit[], parent: ReadonlyMap<number, number>)
   return out;
 }
 
+/** Rand des gestrichelten Rahmens neben den Geräten */
+export const LOOSE = 8;
+/** Büros: Racks gibt es nur in Technikräumen */
+const noRacks = (room: NetUnit["room"]) => room !== null && room.kind === "";
+
 /** Räume auf Spalten verteilen; ein großer Raum bekommt mehrere */
 function columnsOf(rooms: readonly Room[], rows: number): Room[][] {
   const columns: Room[][] = [];
   let used = Infinity;
-  for (const { id, name, units } of rooms) {
+  for (const { id, name, loose, units } of rooms) {
     for (let at = 0; at < units.length; at += rows) {
       const part = units.slice(at, at + rows);
       if (used + part.length > rows) {
         columns.push([]);
         used = 0;
       }
-      columns.at(-1)?.push({ id, name: at === 0 ? name : `${name}, weiter`, units: part });
+      columns.at(-1)?.push({ id, name: at === 0 ? name : `${name}, weiter`, loose, units: part });
       // Die Verteilung rechnet mit einer halben Zeile je Name, der Abstand darüber zählt nicht
       used += part.length + 0.56;
     }
@@ -230,6 +241,7 @@ function sectionsOf(
     const room = rooms.get(unit.room?.id ?? 0) ?? {
       id: unit.room?.id ?? 0,
       name: unit.room?.name ?? "Ohne Raum",
+      loose: noRacks(unit.room),
       units: [],
     };
     room.units.push(unit);
@@ -694,6 +706,7 @@ function homeFrame(
     h: bottom - top,
     title: "",
     below: false,
+    loose: noRacks(room),
   };
   const y = ups ? top + 22 : far + 21;
   const names: Label[] = [
@@ -1160,6 +1173,12 @@ function blockOf(
             y: cy + HEADING * ROW - 6,
             text: room.name,
             room: room.id || undefined,
+            ...(room.loose && {
+              loose: {
+                w: NODE.w + 2 * LOOSE,
+                h: HEADING * ROW + room.units.reduce((sum, unit) => sum + heightIn(unit), 0) - 4,
+              },
+            }),
           });
           cy += HEADING * ROW;
           for (const unit of room.units) {

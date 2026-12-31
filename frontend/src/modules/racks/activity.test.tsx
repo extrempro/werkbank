@@ -33,6 +33,8 @@ const device = (id: number, name: string, more: Partial<Device> = {}): Device =>
   units: 1,
   half_depth: false,
   place: null,
+  standing: null,
+  uplink: "",
   maintenance_until: null,
   linked: false,
   serial: "",

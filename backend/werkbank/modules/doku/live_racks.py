@@ -21,6 +21,7 @@ from werkbank.modules.racks.common import RACK_ROLES, RoomRef, room_refs
 from werkbank.modules.racks.devices import read_device
 from werkbank.modules.racks.models import KINDS, Rack, RackDevice
 from werkbank.modules.racks.places import sorted_upright, used_units
+from werkbank.modules.racks.room_names import room_title
 from werkbank.modules.racks.stack_view import stack_refs
 
 RACK_KINDS = ("geraet", "rack")
@@ -51,7 +52,7 @@ def live_device(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
     # Dieselbe Prüfung wie auf der Geräteseite: Adressen nur mit „Netz“, Angaben aus dem
     # IT-Bestand nur, soweit die Person sie dort sehen darf
     detail = read_device(device_id, rights.user, rights.db)
-    device, place = detail.device, detail.device.place
+    device, place, standing = detail.device, detail.device.place, detail.device.standing
     stack = detail.stack
     own = next((m for m in stack.members if m.device_id == device_id), None) if stack else None
     return LiveOut(
@@ -70,6 +71,14 @@ def live_device(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
                 "href": f"/bestand/racks/raum/{place.room.id}?geraet={device_id}",
             }
             if place
+            else None,
+            # Ohne Rack in einem Raum
+            "standing": {
+                "room": room_title(standing.room.name),
+                "path": _room_path(standing.room),
+                "spot": standing.spot,
+            }
+            if standing
             else None,
             "address": next((a.address for a in detail.addresses if a.management), ""),
             "stack": {

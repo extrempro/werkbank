@@ -92,6 +92,7 @@ const way: Way = {
   can_connect: true,
   cut: false,
   poe_hint: "",
+  line: null,
   supply: null,
 };
 const free: FreePorts = {
@@ -108,6 +109,7 @@ const free: FreePorts = {
       name: "SW-2",
       kind_text: "Switch",
       place: "Rack B1, HE 3",
+      room: "",
       rack_id: 12,
       unit: 3,
       ports: [
@@ -120,6 +122,7 @@ const free: FreePorts = {
       name: "PF-3",
       kind_text: "Patchfeld",
       place: "Rack B1, HE 9",
+      room: "",
       rack_id: 12,
       unit: 9,
       ports: [{ id: 73, name: "1", label: "", leads_to: "0.01 (S2)", poe: "" }],
@@ -161,6 +164,8 @@ const group = (ids: number[], used: number[] = [], kind = "LWL"): PortGroup => (
     connected: "",
     run: used.includes(id) ? { id: 1, name: "S9", no: 1 } : null,
     access_point: "",
+    line: "",
+    lined: false,
     vlan: null,
     tagged: [],
     vlan_all: false,
@@ -431,6 +436,7 @@ describe("Weg eines Anschlusses", () => {
       "GET /api/racks/anschluesse/1": {
         ...way,
         poe_hint: hint,
+        line: null,
         supply: null,
         stops: [stop(1, "SW-1", { poe: "liefert", poe_standard: "af" }), ...stops.slice(1)],
       },

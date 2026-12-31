@@ -51,6 +51,8 @@ const device = (id: number, own: Device["stack"]): Device => ({
   units: 1,
   half_depth: false,
   place: { rack_id: 11, rack: "A1", unit: 38, side: "vorn", edge: "", room },
+  standing: null,
+  uplink: "",
   maintenance_until: null,
   linked: false,
   serial: "",

@@ -438,7 +438,7 @@ function OfferForm({
                 <span className="small budget-muted">
                   {" "}
                   {[
-                    row.place && `Rack ${row.place}`,
+                    row.place,
                     row.ports > 0 ? portCount(row.ports) : "nichts zu übernehmen",
                     !row.can_edit && "pflegt ein anderer Bereich",
                   ]

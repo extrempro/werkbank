@@ -23,7 +23,7 @@ export interface Targets {
   incomplete: boolean;
 }
 
-/** Räume am Weg, die noch nicht zu sehen sind, die nächsten zuerst */
+/** Technikräume am Weg, die noch nicht zu sehen sind, die nächsten zuerst; Büros haben keine Racks */
 export function otherRooms(
   stops: readonly WayStop[],
   port: number,
@@ -31,7 +31,10 @@ export function otherRooms(
 ): number[] {
   const start = stops.findIndex((stop) => stop.port_id === port);
   const far = stops
-    .map((stop, index) => ({ id: stop.room?.id ?? null, steps: Math.abs(index - start) }))
+    .map((stop, index) => ({
+      id: stop.room?.kind ? stop.room.id : null,
+      steps: Math.abs(index - start),
+    }))
     .sort((one, two) => one.steps - two.steps);
   return [...new Set(far.flatMap(({ id }) => (id === null || shown.includes(id) ? [] : [id])))];
 }

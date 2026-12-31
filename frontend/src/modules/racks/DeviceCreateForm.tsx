@@ -36,17 +36,12 @@ import {
   roleInput,
   roleProblems,
 } from "./ModelFields";
-import {
-  MountFields,
-  mountFor,
-  mountInput,
-  mountProblems,
-  freeIn,
-  useRackView,
-  type Mount,
-} from "./MountFields";
+import { mountFor } from "./MountFields";
 import { heOf, OwnerFields, ownerIn, ownerInput, ownerOf, ownerProblems, TextField } from "./parts";
 import { heText } from "./layout";
+import { portInput } from "./PortRows";
+import { modelPorts, useSeat, type Seat } from "./seat";
+import { SeatFields } from "./SeatFields";
 
 /** Vorgewählter Platz aus der Rackansicht */
 export interface Preset {
@@ -123,19 +118,35 @@ function LoadedForm({
   const [kind, setKind] = useState("");
   const [serial, setSerial] = useState("");
   const [role, setRole] = useState(() => roleDraft(null, catalog.roles));
-  const [wanted, setMount] = useState<Mount>({
-    rack: preset ? String(preset.rack) : "",
-    unit: preset?.unit ? heText(preset.unit) : null,
-    side: preset?.side ?? "vorn",
-    edge: "",
+  const [wanted, setSeat] = useState<Seat>({
+    way: data.racks.length > 0 ? "rack" : "offen",
+    mount: {
+      rack: preset ? String(preset.rack) : "",
+      unit: preset?.unit ? heText(preset.unit) : null,
+      side: preset?.side ?? "vorn",
+      edge: "",
+    },
+    room: "",
+    spot: "",
+    link: "patchfeld",
+    own: null,
+    target: "",
   });
   const [owner, setOwner] = useState(() => ownerOf(null, data));
   const chosen = catalog.models.find((entry) => String(entry.id) === model);
   const deviceKind = fresh ? draft.kind : (chosen?.kind ?? "");
-  const mount = mountFor(wanted, deviceKind);
+  const seat = { ...wanted, mount: mountFor(wanted.mount, deviceKind) };
+  const height = heOf(draft.units, 0.5);
+  const size = fresh
+    ? height === undefined
+      ? null
+      : { units: height, half_depth: draft.half }
+    : (chosen ?? null);
+  const ports = modelPorts(fresh ? portInput(draft.ports, draft.kind) : (chosen?.ports ?? []));
+  const view = useSeat(seat, { kind: deviceKind, size, ports }, data.racks);
   // Bis jemand den Bereich selbst wählt, folgt er dem Rack
   const [ownArea, setOwnArea] = useState(false);
-  const rackArea = data.racks.find((entry) => String(entry.id) === mount.rack)?.area?.id;
+  const rackArea = data.racks.find((entry) => String(entry.id) === view.mount.rack)?.area?.id;
   const proposed = data.own_areas.some((area) => area.id === rackArea)
     ? String(rackArea)
     : ownerOf(null, data).area;
@@ -156,14 +167,6 @@ function LoadedForm({
     JSON.stringify(wanted),
     JSON.stringify(owner),
   ]);
-  const height = heOf(draft.units, 0.5);
-  const size = fresh
-    ? height === undefined
-      ? null
-      : { units: height, half_depth: draft.half }
-    : (chosen ?? null);
-  const sight = useRackView(mount, data.racks);
-  const free = freeIn(sight, mount, size);
 
   const pickHardware = (item: HardwareItem | null) => {
     setHardware(item);
@@ -192,7 +195,7 @@ function LoadedForm({
       found.push({ id: "geraet-name", label: "Name", text: "Gib dem Gerät einen Namen." });
     }
     found.push(...roleProblems(role, catalog.roles));
-    found.push(...mountProblems(mount, free), ...ownerProblems(placed, data));
+    found.push(...view.problems, ...ownerProblems(placed, data));
     setProblems(found);
     if (found.length > 0) {
       return;
@@ -208,7 +211,8 @@ function LoadedForm({
       inventory: source === "neu" ? { kind_id: Number(kind) } : null,
       ...roleInput(role),
       serial: source === "vorhanden" ? "" : serial.trim(),
-      place: mountInput(mount, free),
+      place: view.place,
+      link: view.linkInput,
       ...ownerInput(placed),
     }).then(
       ({ id }) => {
@@ -355,20 +359,17 @@ function LoadedForm({
         )}
       </div>
       <RoleField value={role} catalog={catalog} problems={problems} onChange={setRole} />
-      {data.racks.length > 0 && (
-        <MountFields
-          optional
-          mount={mount}
-          kind={deviceKind}
-          racks={data.racks}
-          free={free}
-          sight={sight}
-          size={size}
-          name={name.trim() || "Neues Gerät"}
-          problems={problems}
-          onChange={setMount}
-        />
-      )}
+      <SeatFields
+        seat={seat}
+        view={view}
+        kind={deviceKind}
+        racks={data.racks}
+        size={size}
+        ports={ports}
+        name={name.trim() || "Neues Gerät"}
+        problems={problems}
+        onChange={setSeat}
+      />
       <OwnerFields
         owner={placed}
         rights={data}

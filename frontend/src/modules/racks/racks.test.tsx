@@ -136,6 +136,7 @@ const racksData: RacksData = {
   rooms: [room, closet],
 };
 const roomData: RoomData = {
+  loose: [],
   room,
   racks: [{ rack, devices: [panel, server], upright: [] }],
   has_plan: false,
@@ -155,6 +156,8 @@ const device: Device = {
   units: 2,
   half_depth: false,
   place: { rack_id: 11, rack: "A1", unit: 2, side: "vorn", edge: "", room },
+  standing: null,
+  uplink: "",
   maintenance_until: "2027-02-01",
   linked: true,
   serial: "",
@@ -223,6 +226,8 @@ const detail: DeviceDetail = {
           connected: "SW-1, SFP 1",
           run: null,
           access_point: "",
+          line: "",
+          lined: false,
           vlan: null,
           tagged: [],
           vlan_all: false,
@@ -239,6 +244,8 @@ const detail: DeviceDetail = {
           connected: "",
           run: null,
           access_point: "",
+          line: "",
+          lined: false,
           vlan: null,
           tagged: [],
           vlan_all: false,
@@ -286,6 +293,7 @@ const way: Way = {
   can_connect: true,
   cut: false,
   poe_hint: "",
+  line: null,
   supply: null,
 };
 const catalog: Catalog = {
@@ -448,6 +456,8 @@ describe("Plätze im Rack", () => {
       connected: "",
       run: null,
       access_point: "",
+      line: "",
+      lined: false,
       vlan: null,
       tagged: [],
       vlan_all: false,
@@ -1381,7 +1391,8 @@ describe("Pflicht zum Bereich", () => {
     expect(pick("Haustechnik").checked && pick(first).checked).toBe(true);
     fireEvent.click(pick(second));
     fireEvent.click(pick("IT"));
-    fireEvent.click(pick(/noch nicht einbauen/));
+    fireEvent.click(screen.getByRole("button", { name: "Noch offen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Im Rack" }));
     fireEvent.click(pick(/Rack A1/));
     expect(pick("IT").checked && pick(second).checked).toBe(true);
   });

@@ -82,7 +82,7 @@ function wireText(wire: Wire, plan: Plan): string {
     const spot = plan.ports.get(id);
     return spot ? portTitle(spot.device.name, spot.port.name) : "";
   };
-  return `${wire.name}: ${end(wire.a)} – ${end(wire.b) || wire.room?.name || ""}`;
+  return `${wire.name}: ${end(wire.a)} – ${end(wire.b) || wire.to || wire.room?.name || ""}`;
 }
 
 /** Mehrere Kabel an derselben Stelle: welches ist gemeint? */

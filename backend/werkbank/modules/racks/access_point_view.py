@@ -38,9 +38,9 @@ from werkbank.modules.racks.common import (
     HISTORY_ROWS,
     RACK_ROLES,
     RoomRef,
+    device_rooms,
     rack_access,
     refs,
-    room_refs,
 )
 from werkbank.modules.racks.models import RackDevice, RackPort
 from werkbank.modules.racks.names import access_point_prefix, next_number_of
@@ -439,13 +439,14 @@ class SocketPanel(BaseModel):
 
 
 def fits(ref: PortRef) -> bool:
-    """Am Patchfeld, für Netzwerkkabel, und hinten liegt keine feste Leitung."""
-    return ref.device_kind == PATCH and can_have(ref.kind) and ref.run_id is None
+    """Am Patchfeld, für Netzwerkkabel, und hinten liegt keine Leitung."""
+    behind = ref.run_id is not None or ref.line_port_id is not None
+    return ref.device_kind == PATCH and can_have(ref.kind) and not behind
 
 
 def sockets_out(db: Session, floor_id: int) -> list[SocketPanel]:
     """Patchfelder mit ihren Anschlüssen, die nächsten zuerst: Etage, Gebäude, Standort, übrige."""
-    rooms = room_refs(db)
+    rooms = device_rooms(db)
     own = db.execute(
         select(InventorySection.name, InventorySection.site_id)
         .join(InventoryFloor, InventoryFloor.section_id == InventorySection.id)

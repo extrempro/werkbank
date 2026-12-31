@@ -1,7 +1,7 @@
 import type { DeviceDetail, FreePorts, Port, PortGroup } from "./api";
 import { columnsOf } from "./layout";
 import { SIDE_NAMES } from "./ModelPhotos";
-import { portTitle } from "./parts";
+import { portTitle, seatText } from "./parts";
 
 /**
  * Das Gerät am anderen Ende mit seinen Anschlüssen, wie es im Rack aussieht: freie zum Anklicken,
@@ -43,7 +43,7 @@ export function TargetPorts({
     <div className="field-wide target-device" role="group" aria-label={`Anschluss an ${free.name}`}>
       <p className="target-head">
         <strong>{free.name}</strong>
-        <span className="small">{free.place}</span>
+        <span className="small">{seatText(free)}</span>
       </p>
       {detail.ports
         .filter((group) => group.kind !== "strom" || fits(group))

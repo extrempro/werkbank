@@ -5,6 +5,7 @@
 import type { Frame, Rack, RackView, Side, TechRoom, WiredPort, Wiring } from "./api";
 import { FRAME, SLOTS, seatName } from "./cassettes";
 import { edgeFrom, fittedIn, seenFrom, type Fitted } from "./layout";
+import { portTitle } from "./parts";
 
 export type Point = readonly [number, number];
 
@@ -40,6 +41,8 @@ export interface Wire {
   b: number;
   /** Raum am anderen Ende, wenn `b` nicht in diesem Raum liegt */
   room: { id: number | null; name: string } | null;
+  /** Gerät ohne Rack am anderen Ende, z. B. „bs-1, Anschluss 8 (Raum 2.14)“ */
+  to?: string;
   /** Kassette, aus der es kommt: durch sie läuft es in der Zeichnung */
   seat?: { frame: number; slot: number };
 }
@@ -78,7 +81,31 @@ export function wiresOf(wiring: Wiring): Wire[] {
       b: line.b,
       room: line.room ? { id: line.room_id, name: line.room } : null,
     })),
+    ...wiring.outside.map((entry) => ({
+      key: entry.cable_id === null ? `l${entry.b}` : `k${entry.cable_id}`,
+      kind: kinds.get(entry.a) ?? "",
+      cable: entry.cable_id,
+      name: entry.cable_id === null ? "Leitung in den Raum" : nameOf(entry.label, undefined),
+      a: entry.a,
+      b: entry.b,
+      room: { id: null, name: entry.room },
+      to: `${portTitle(entry.device, entry.port)} (${entry.room})`,
+    })),
   ];
+}
+
+/** Je Raum ein Schild; was ohne Rack steht, teilt sich eines */
+export function exitsOf(wires: readonly Wire[]): { id: number | null; name: string }[] {
+  const names = new Map<number | null, Set<string>>();
+  for (const { room } of wires) {
+    if (room) {
+      names.set(room.id, (names.get(room.id) ?? new Set()).add(room.name));
+    }
+  }
+  return [...names].map(([id, all]) => ({
+    id,
+    name: all.size === 1 ? [...all][0]! : "Räume ohne Rack",
+  }));
 }
 
 export interface Trace {
@@ -448,13 +475,9 @@ export function planOf(
       left += widthOf(view, side);
     }
     if (index === lastWhole) {
-      const rooms = new Map(
-        wires.flatMap((wire) => (wire.room ? [[wire.room.id, wire.room.name] as const] : [])),
-      );
-      if (rooms.size > 0) {
-        [...rooms].forEach(([id, name], row) =>
-          plan.exits.push({ id, name, x: left, y: top + 16 + row * 30 }),
-        );
+      const exits = exitsOf(wires);
+      if (exits.length > 0) {
+        exits.forEach((exit, row) => plan.exits.push({ ...exit, x: left, y: top + 16 + row * 30 }));
         left += EXIT;
       }
     }

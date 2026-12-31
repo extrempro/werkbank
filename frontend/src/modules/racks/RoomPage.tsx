@@ -635,6 +635,23 @@ export function RoomPage({ id }: { id: number }) {
           )}
         </div>
       )}
+      {data.loose.length > 0 && (
+        <section className="panel rack-section" aria-labelledby="raum-ohne-rack">
+          <h2 id="raum-ohne-rack">
+            Ohne Rack in diesem Raum <InfoTip term="racks.ohneRack" />
+          </h2>
+          <ul className="rack-room-list">
+            {data.loose.map((entry) => (
+              <li key={entry.id}>
+                <Link to={devicePath(entry.id)}>{entry.name}</Link>
+                <span className="small">
+                  {[entry.kind_text, entry.model, entry.spot].filter(Boolean).join(", ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {data.runs.length > 0 && (
         <section className="panel rack-section" aria-labelledby="raum-leitungen">
           <h2 id="raum-leitungen">Feste Leitungen ab hier</h2>
