@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 31.12.2026 | 0.471.0 | Switch-Stacks erkennen, Quelle für alle Mitglieder | Versionsdateien | unabhängiger Prüfer (Rechte je Rolle, Bereich und Mitglied, Folgen für Quellen und Zuordnungen, ungewöhnliche gelesene Namen, gleichzeitige Zugriffe); `tests/test_vlan_check.py`, `tests/test_vlan_commands.py`, `tests/test_vlan_commands_api.py` |
 | 31.12.2026 | 0.470.1 | Stelle auf der Seite beim Seitenwechsel | nur Versionsdateien | unabhängiger Prüfer (Seitenwechsel, Rückfrage beim Verlassen, was im Verlauf des Browsers steht); `usePagePosition.test.tsx`, `router.test.tsx`, `seitenanfang.spec.ts` |
 | 31.12.2026 | 0.470.0 | Befehle zum Umstellen am Switch, nur zum Anzeigen | `backend/werkbank/main.py`, Versionsdateien | unabhängiger Prüfer (Rechte je Rolle, Bereich und Stack, Inhalt der Antwort, ungewöhnliche gelesene Daten, Laufzeit); `tests/test_vlan_commands.py`, `tests/test_vlan_commands_api.py`, `vlan-abgleich.spec.ts` |
 | 31.12.2026 | 0.469.0 | VLAN 1 über den Uplink, Hinweis am Switch | `backend/migrations/versions/0217_vlan_ueber_uplink.py`, Versionsdateien | unabhängiger Prüfer (Rechte je Rolle und Bereich, Inhalt der neuen Antworten, automatische Einträge, Laufzeit bei vielen Kabeln); `tests/test_vlan_uplink.py`, `tests/test_migration_0217.py`, `vlan-abgleich.spec.ts` |

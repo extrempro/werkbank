@@ -194,3 +194,12 @@ def test_the_system_is_known_or_there_is_nothing(
     model: str, names: list[str], family: Family | None
 ) -> None:
     assert family_of([model], names) == family
+
+
+def test_a_stack_is_named_as_one() -> None:
+    both = [*switch("1/1/"), ReadPort("2/1/1", 1)]
+    out = made("aos-cx", both, "1/1/49")
+    assert out.stack and out.timer == "checkpoint auto"
+    assert not made("aos-cx", switch("1/1/"), "1/1/49").stack
+    alone = commands_for("aos-s", switch(), ["49"], 20, "Clients", False, stack=True)
+    assert alone.stack and alone.timer == "" and "no reload" not in alone.keep

@@ -40,6 +40,27 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.471.0",
+    date: "2026-12-31",
+    summary: "Die Werkbank sagt dir, wenn ein Switch in Wirklichkeit ein Stack ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Meldet ein Switch mehrere Mitglieder, steht in der Werkbank aber nur als ein Gerät, siehst du oben auf seiner Seite „Sieht nach einem Stack aus“. Mit „Stack zuordnen“ verbindest du ihn mit den anderen.",
+          "Legst du einen Stack an, gelten die gelesenen VLANs von selbst für alle seine Switches. Du musst die Quelle nicht mehr neu wählen.",
+          "Im Fenster mit den Befehlen zum Umstellen steht bei jedem Stack „Stack“ dabei. Bei AOS-S bietet es dort keinen geplanten Neustart mehr an, weil der die Änderung nicht zurücknimmt.",
+        ],
+        images: [
+          {
+            file: "0.471.0-stack-hinweis.webp",
+            alt: "Hinweis „Sieht nach einem Stack aus“ auf der Seite eines Switches mit dem Knopf „Stack zuordnen“.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.470.1",
     date: "2026-12-31",
     summary: "Seiten öffnen wieder immer oben.",

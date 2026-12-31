@@ -464,7 +464,12 @@ test("VLAN 1 über den Uplink: Hinweis am Switch, Kabel eintragen, Filter", asyn
       : { state: "unklar", reason: "kabel", number: null, vlan: "", ways: [] };
     await route.fulfill({
       response,
-      json: { ...body, can_edit: true, uplink: { ...uplink, ports } },
+      json: {
+        ...body,
+        can_edit: true,
+        stack_members: clear ? [1, 2] : [],
+        uplink: { ...uplink, ports },
+      },
     });
   });
   await page.route(list, (route) =>
@@ -492,6 +497,13 @@ test("VLAN 1 über den Uplink: Hinweis am Switch, Kabel eintragen, Filter", asyn
 
   await page.goto(`/bestand/racks/geraete/${device}`);
   await commandsDialog(page, name);
+
+  await expect(page.getByText(/Sieht nach einem Stack aus/)).toBeVisible();
+  await page.getByRole("button", { name: "Stack zuordnen" }).first().click();
+  const stack = page.getByRole("dialog", { name: `Stack für ${name}` });
+  await expect(stack.getByLabel("Name des Stacks")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(stack).toBeHidden();
 
   clear = false;
   await page.goto(`/bestand/racks/geraete/${device}`);
