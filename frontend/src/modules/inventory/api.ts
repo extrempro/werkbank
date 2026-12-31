@@ -1,6 +1,7 @@
 import type { DeviceChoice } from "./PersonDevices";
 import { contains } from "./planGeometry";
 import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
+import type { PaletteColor } from "../../palette";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import { addView, type GroupCount, type ListView } from "../../components/SortGroup";
 import {
@@ -563,6 +564,8 @@ export interface SectionNode {
 export interface SiteNode {
   id: number;
   name: string;
+  /** Schlüssel aus palette.ts; fehlt im Baum zum Lesen ohne Bestand */
+  color?: string;
   sections: SectionNode[];
 }
 
@@ -782,8 +785,14 @@ export function createLevel(
   return postJson(`${BASE}/${kind}`, body, { quiet: true });
 }
 
-export function renameLevel(kind: LevelKind, id: number, name: string): Promise<Locations> {
-  return putJson(`${BASE}/${kind}/${id}`, { name }, { quiet: true });
+/** Name ändern, am Standort auch die Farbe */
+export function renameLevel(
+  kind: LevelKind,
+  id: number,
+  name: string,
+  color?: PaletteColor,
+): Promise<Locations> {
+  return putJson(`${BASE}/${kind}/${id}`, color ? { name, color } : { name }, { quiet: true });
 }
 
 export function deleteLevel(kind: LevelKind | "floors", id: number): Promise<Locations> {

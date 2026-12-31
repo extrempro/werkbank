@@ -133,7 +133,16 @@ DNS_MAX_BYTES = 65_535
 def valid_name(name: str) -> str:
     """Name ohne Punkt am Ende, klein geschrieben; NetError, wenn er kein DNS-Name ist."""
     clean = name.strip().rstrip(".").lower()
-    if not NAME_PATTERN.match(clean):
+    if not NAME_PATTERN.fullmatch(clean):
+        raise NetError("Kein gültiger DNS-Name.")
+    return clean
+
+
+def valid_query_name(name: str) -> str:
+    """Wie `valid_name`, erlaubt aber einen Stern als ganzes erstes Label („*.example.com“). Nur für
+    DNS-Anfragen: Sie fragen damit den Wildcard-Eintrag selbst ab (RFC 4592)."""
+    clean = name.strip().rstrip(".").lower()
+    if len(clean) > 253 or not NAME_PATTERN.fullmatch(clean.removeprefix("*.")):
         raise NetError("Kein gültiger DNS-Name.")
     return clean
 
@@ -144,7 +153,7 @@ def build_query(name: str, qtype: str) -> bytes:
     if code is None:
         raise NetError(f"Unbekannter Typ {qtype}.")
     out = bytearray([0, 0, 0x01, 0x20, 0, 1, 0, 0, 0, 0, 0, 0])
-    for label in valid_name(name).split("."):
+    for label in valid_query_name(name).split("."):
         raw = label.encode("ascii")
         out.append(len(raw))
         out += raw

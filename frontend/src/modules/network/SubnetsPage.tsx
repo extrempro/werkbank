@@ -26,6 +26,7 @@ import { ListChoice } from "../../components/ListChoice";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
 import { TodoPanel, TodoPill, type TodoItem } from "../../components/TodoPanel";
+import { countedSites, SiteBar, siteMark, SiteTag, type SiteMark } from "../../components/SiteTag";
 import {
   compareStable,
   GroupHead,
@@ -206,6 +207,9 @@ function rowsOf(data: SubnetsData): Row[] {
   ];
 }
 
+const WITHOUT_SITE = "Ohne Standort";
+const siteOf = (row: Row) => (row.subnet ?? row.parent ?? row.block)?.site ?? null;
+
 const text = (value: string) => value.toLocaleLowerCase("de");
 /** Eingetragen, bevor es Bereiche gab */
 const createdAt = (row: Row) => (row.subnet ?? row.parent)?.created_at ?? "";
@@ -218,7 +222,13 @@ const netKey = (row: Row) => {
 };
 
 /** Adressen zur Suche: aus allen Netzen, nicht nur aus den gezeigten. */
-function AddressHits({ hits }: { hits: AddressHit[] }) {
+function AddressHits({
+  hits,
+  siteOf,
+}: {
+  hits: AddressHit[];
+  siteOf: (hit: AddressHit) => SiteMark | null;
+}) {
   return (
     <section className="panel net-hits" aria-labelledby="net-treffer">
       <h2 id="net-treffer">Adressen zur Suche</h2>
@@ -228,6 +238,7 @@ function AddressHits({ hits }: { hits: AddressHit[] }) {
             <Link to={hitPath(hit)} className="mono dns-wrap">
               {hit.address}
             </Link>
+            <SiteTag site={siteOf(hit)} small />
             <span className="dns-wrap">{hit.text}</span>
             <span className="small budget-muted mono dns-wrap">
               {hit.net}
@@ -347,11 +358,11 @@ export function SubnetsPage() {
     if (group === "art") {
       return row.subnet ? "Intern" : "Öffentlich";
     }
+    if (group === "standort") {
+      return siteOf(row)?.name ?? WITHOUT_SITE;
+    }
     if (!row.subnet) {
       return "Öffentliche Blöcke";
-    }
-    if (group === "standort") {
-      return row.subnet.site?.name ?? "Ohne Standort";
     }
     if (group === "bereich") {
       return row.subnet.area?.name ?? "Ohne Bereich";
@@ -382,7 +393,7 @@ export function SubnetsPage() {
         row.name,
         vlan ? `vlan ${vlan.number} ${vlan.name}` : "",
         entry?.note ?? "",
-        entry?.site?.name ?? "",
+        siteOf(row)?.name ?? "",
         entry?.area?.name ?? "",
         row.parent?.department?.name ?? "",
         ...responsibleWords(row.subnet?.responsible ?? null),
@@ -398,7 +409,7 @@ export function SubnetsPage() {
         matchesSearch(row) &&
         (row.subnet
           ? atSite(site, row.subnet.site?.id) && inArea(area, row.subnet.area, myAreas)
-          : site === "" && area === ""),
+          : atSite(site, row.block?.site?.id) && area === ""),
     )
     .sort(order);
   const tree = sortGroup.group === "uebergeordnet";
@@ -409,7 +420,7 @@ export function SubnetsPage() {
     const around = new Set(shown.flatMap((row) => row.subnet?.within.map((up) => up.id) ?? []));
     const own = parents.filter(
       (parent) =>
-        site === "" &&
+        atSite(site, parent.site?.id) &&
         inArea(area, parent.area, myAreas) &&
         parentMatches(parent, filter) &&
         matchesSearch(parentRow(parent)),
@@ -501,8 +512,24 @@ export function SubnetsPage() {
   };
   const [listPlace, setListPlace] = useState<ReturnType<typeof placeOf> | null>(null);
   const place = listPlace ?? placeOf(null, options);
-  const columns = canEdit ? 6 : 5;
+  const columns = canEdit ? 7 : 6;
   const nets = new Map((data?.subnets ?? []).map((net) => [net.id, net]));
+  const hitSite = (hit: AddressHit) =>
+    siteMark(
+      data?.sites,
+      hit.kind === "intern"
+        ? nets.get(hit.net_id)?.site
+        : data?.public.find((block) => block.id === hit.net_id)?.site,
+    );
+  /** Kopf einer Gruppe; nach Standort mit derselben Marke wie in den Zeilen */
+  const groupTitle = ({ key, rows }: { key: string; rows: Row[] }) => {
+    const [first] = rows;
+    return sortGroup.group === "standort" && first ? (
+      <SiteTag site={siteMark(data?.sites, siteOf(first))} />
+    ) : (
+      key
+    );
+  };
   const todo: TodoItem[] = (data?.todo ?? []).map((item) => {
     const net = nets.get(item.subnet_id);
     return {
@@ -589,6 +616,19 @@ export function SubnetsPage() {
         rest="Die übrigen stehen am jeweiligen Netz."
       />
       {data && all.length + parents.length > 0 && (
+        <SiteBar
+          value={site}
+          onChange={setSite}
+          total={all.length}
+          sites={countedSites(
+            data.sites,
+            site,
+            (id) => all.filter((row) => siteOf(row)?.id === id).length,
+          )}
+          none={all.filter((row) => !siteOf(row)).length}
+        />
+      )}
+      {data && all.length + parents.length > 0 && (
         <FilterBar<Filter>
           search={{
             label: "Suchen",
@@ -643,24 +683,16 @@ export function SubnetsPage() {
               : undefined
           }
           more={
-            <>
+            data.areas.length > 0 ? (
               <PickField
-                label="Standort"
-                value={site}
-                options={siteOptions(data.sites)}
-                onChange={setSite}
+                label="Bereich"
+                value={area}
+                options={areaPicks(data.areas, myAreas.length > 0)}
+                onChange={setArea}
               />
-              {data.areas.length > 0 && (
-                <PickField
-                  label="Bereich"
-                  value={area}
-                  options={areaPicks(data.areas, myAreas.length > 0)}
-                  onChange={setArea}
-                />
-              )}
-            </>
+            ) : undefined
           }
-          moreActive={(site ? 1 : 0) + (area ? 1 : 0)}
+          moreActive={area ? 1 : 0}
           extra={<SortGroupFields state={sortGroup} />}
           saved={
             <SavedFilters
@@ -708,7 +740,7 @@ export function SubnetsPage() {
           }
         />
       )}
-      {hits.length > 0 && <AddressHits hits={hits} />}
+      {hits.length > 0 && <AddressHits hits={hits} siteOf={hitSite} />}
       {all.length + parents.length > 0 && (
         <div className="list-head">
           <p role="status" className="small budget-muted">
@@ -783,6 +815,7 @@ export function SubnetsPage() {
                 <SortHeader state={sortGroup} sortKey="netz">
                   Netz
                 </SortHeader>
+                <th scope="col">Standort</th>
                 <SortHeader state={sortGroup} sortKey="vlan">
                   VLAN
                 </SortHeader>
@@ -791,7 +824,7 @@ export function SubnetsPage() {
                 </SortHeader>
                 <th scope="col">Nächste freie</th>
                 <th scope="col" className="col-wide">
-                  Standort und Zuständige
+                  Zuständig
                 </th>
               </tr>
             </thead>
@@ -802,7 +835,7 @@ export function SubnetsPage() {
                   {sortGroup.group !== "keine" && !tree && (
                     <GroupHead
                       colSpan={columns}
-                      title={bucket.key}
+                      title={groupTitle(bucket)}
                       meta={netze(totals.get(bucket.key) ?? bucket.rows.length)}
                       open={groupOpen}
                       onToggle={() => groupsOpen.toggle(bucket.key)}
@@ -870,13 +903,12 @@ export function SubnetsPage() {
                                   {row.name}
                                   {parent && ` · ${netze(parent.nets)}`}
                                 </div>
-                                {entry?.site && (
-                                  <div className="cell-sub when-narrow">
-                                    {[entry.site.name, who].filter(Boolean).join(" · ")}
-                                  </div>
-                                )}
+                                {entry && who && <div className="cell-sub when-narrow">{who}</div>}
                               </TreeCell>
                             </th>
+                            <td data-label="Standort">
+                              <SiteTag site={siteMark(data?.sites, siteOf(row))} />
+                            </td>
                             <td
                               data-label="VLAN"
                               className={subnet?.vlan_ref ? undefined : "net-no-card"}
@@ -928,13 +960,10 @@ export function SubnetsPage() {
                                 </span>
                               )}
                             </td>
-                            <td data-label="Standort und Zuständige" className="col-wide">
+                            <td data-label="Zuständig" className="col-wide">
                               {entry && (
                                 <>
-                                  {entry.site?.name ?? (
-                                    <span className="budget-muted">ohne Standort</span>
-                                  )}
-                                  <div className="cell-sub">
+                                  <div>
                                     {parent ? (
                                       (parent.department?.name ?? "Niemand zuständig")
                                     ) : subnet?.responsible ? (

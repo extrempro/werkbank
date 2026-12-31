@@ -1,6 +1,7 @@
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { ComboItem, ComboResult } from "../../components/ComboField";
+import type { SiteOption } from "../../components/SiteTag";
 import { NETZ_SUBNETS_PATH } from "../../navigation";
 import { ipPath, type IpDns } from "./ipsApi";
 import type { OwnArea } from "./ownArea";
@@ -65,6 +66,8 @@ export interface PublicBlock {
   cidr: string;
   label: string;
   provider: string;
+  /** null: keinem Standort zugeordnet */
+  site: Ref | null;
   usable: number;
   used: number;
 }
@@ -91,7 +94,7 @@ export interface SubnetsData {
   areas: Ref[];
   /** Bereiche, in die ich Netze legen darf */
   own_areas: OwnArea[];
-  sites: Ref[];
+  sites: SiteOption[];
   /** Zur Auswahl für „Zuständig“ */
   departments: Ref[];
   /** Zur Auswahl am Netz */

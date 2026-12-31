@@ -36749,6 +36749,116 @@ a.vlan-tag .vlan-number:last-child {
   text-decoration: underline;
 }
 
+/* Standort (design.md, „Standorte anzeigen“): Farbe aus palette.ts, der Name steht immer dabei */
+.site-tag {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  justify-self: start;
+  gap: var(--abstand-1);
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 10px 3px 8px;
+  border: 1px solid color-mix(in srgb, var(--bereich) 55%, var(--farbe-flaeche));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bereich) 14%, var(--farbe-flaeche));
+  color: var(--farbe-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  /* Nur ganze Wörter umbrechen; ein sehr langes Wort bleibt trotzdem in der Marke */
+  overflow-wrap: break-word;
+}
+
+.site-tag > span {
+  min-width: 0;
+}
+
+.site-tag .icon,
+.site-pick .icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--bereich);
+}
+
+.site-tag.is-none {
+  padding-inline: 10px;
+  border: 1px dashed var(--farbe-rand-kontrast);
+  background: none;
+  color: var(--farbe-text-leise);
+  font-weight: 400;
+}
+
+.site-tag.is-small {
+  padding: 1px 8px 1px 6px;
+  font-size: 0.75rem;
+}
+
+.site-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.site-bar-label {
+  margin-right: var(--abstand-1);
+  color: var(--farbe-text-mittel);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.site-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 10px;
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.site-pick:hover {
+  background: var(--farbe-hover);
+}
+
+.site-pick .site-count {
+  color: var(--farbe-text-leise);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.site-pick[aria-pressed="true"] {
+  border-color: var(--bereich, var(--farbe-primaer));
+  box-shadow: inset 0 0 0 1px var(--bereich, var(--farbe-primaer));
+  background: color-mix(in srgb, var(--bereich, var(--farbe-primaer)) 14%, var(--farbe-flaeche));
+}
+
+[role="tabpanel"] > .site-bar {
+  margin: var(--abstand-4) 0;
+}
+
+@media (max-width: 760px) {
+  .site-bar .filter-field {
+    width: 100%;
+  }
+}
+
+.ip-block-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-3);
+}
+
 .vlan-tags,
 .vlan-legend ul {
   display: flex;
@@ -38246,7 +38356,7 @@ tr[data-klaeren] > :first-child {
 .vlan-nets li {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 0 var(--abstand-2);
 }
 

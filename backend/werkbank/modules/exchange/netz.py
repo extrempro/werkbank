@@ -49,6 +49,7 @@ from werkbank.modules.network.models import (
     NetZone,
 )
 from werkbank.modules.network.service import relative_record_name, zone_kind_for, zone_name
+from werkbank.modules.network.sites import site_names
 from werkbank.modules.network.vlans import Numbers, same_place, vlan_text
 from werkbank.modules.network.zonefile import TTL_MAX
 from werkbank.modules.racks import addresses as device_addresses
@@ -323,7 +324,7 @@ class Vlans(AreaTable):
     )
 
     def load(self, ctx: Context, ids: Collection[int] | None) -> dict[int, Values]:
-        sites = subnets._site_names(ctx.db)
+        sites = site_names(ctx.db)
         areas = access_of(ctx.db, ctx.user).areas
         query = select(NetVlan).order_by(NetVlan.number, NetVlan.id)
         return {
@@ -396,7 +397,7 @@ class Parents(AreaTable):
     )
 
     def load(self, ctx: Context, ids: Collection[int] | None) -> dict[int, Values]:
-        sites = subnets._site_names(ctx.db)
+        sites = site_names(ctx.db)
         areas = access_of(ctx.db, ctx.user).areas
         rows = ctx.db.scalars(_where(select(NetParent), NetParent.id, ids)).all()
         return {
@@ -471,7 +472,7 @@ class Subnets(AreaTable):
     )
 
     def load(self, ctx: Context, ids: Collection[int] | None) -> dict[int, Values]:
-        sites = subnets._site_names(ctx.db)
+        sites = site_names(ctx.db)
         areas = access_of(ctx.db, ctx.user).areas
         vlans = {key: nr for key, nr in ctx.db.execute(select(NetVlan.id, NetVlan.number)).all()}
         rows = ctx.db.scalars(_where(select(NetSubnet), NetSubnet.id, ids)).all()
@@ -526,7 +527,7 @@ class Subnets(AreaTable):
         wanted, site = _int(values.get("VLAN", "")), values.get("Standort", "")
         if wanted is None or not {"VLAN", "Standort"} & item.values.keys():
             return
-        sites = subnets._site_names(ctx.db)
+        sites = site_names(ctx.db)
         for vlan_id, site_id in ctx.db.execute(
             select(NetVlan.id, NetVlan.site_id).where(NetVlan.number == wanted)
         ):
@@ -585,17 +586,17 @@ def access_for(ctx: Context) -> NetAccess:
 
 
 def _site_id(
-    ctx: Context, item: Item, current: NetSubnet | NetParent | NetVlan | None
+    ctx: Context, item: Item, current: NetSubnet | NetParent | NetVlan | NetIpBlock | None
 ) -> int | None:
     if "Standort" not in item.values:
         return current.site_id if current else None
     site = item.values["Standort"]
-    return unique(subnets._site_names(ctx.db).items(), site, "Den Standort") if site else None
+    return unique(site_names(ctx.db).items(), site, "Den Standort") if site else None
 
 
 def site_name(ctx: Context, text: str) -> str:
     """„Standort, Stadt“ oder nur der Standort, wenn es ihn einmal gibt"""
-    sites = subnets._site_names(ctx.db)
+    sites = site_names(ctx.db)
     clean = line(text, 300)
     full = [name for name in sites.values() if name.casefold() == clean.casefold()]
     if len(full) == 1:
@@ -771,16 +772,19 @@ class Blocks(Table):
         Column("Block", "mit Präfix, z. B. 192.0.2.0/28", required=True),
         Column("Bezeichnung"),
         Column("Anbieter"),
+        Column("Standort", "Name wie unter „Standorte“; leer: keiner"),
         NOTE,
     )
 
     def load(self, ctx: Context, ids: Collection[int] | None) -> dict[int, Values]:
         rows = ctx.db.scalars(_where(select(NetIpBlock), NetIpBlock.id, ids)).all()
+        sites = site_names(ctx.db)
         return {
             row.id: {
                 "Block": row.cidr,
                 "Bezeichnung": row.label,
                 "Anbieter": row.provider,
+                "Standort": sites.get(row.site_id or 0, ""),
                 "Notiz": row.note,
             }
             for row in sorted(rows, key=lambda row: ips._sort_key(row.cidr.split("/")[0]))
@@ -795,6 +799,8 @@ class Blocks(Table):
     def clean(self, ctx: Context, column: str, text: str) -> str:
         if column == "Block":
             return str(parse_block(text))
+        if column == "Standort":
+            return site_name(ctx, text) if text else ""
         return note(text, 2000) if column == "Notiz" else line(text, 120, column)
 
     def save_one(self, ctx: Context, item: Item) -> int:
@@ -805,6 +811,7 @@ class Blocks(Table):
             label=values.get("Bezeichnung", ""),
             provider=values.get("Anbieter", ""),
             contract_id=current.contract_id if current else None,
+            site_id=_site_id(ctx, item, current),
             note=values.get("Notiz", ""),
         )
         if item.id is None:

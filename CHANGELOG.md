@@ -4,6 +4,29 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.460.0] – 2026-12-31
+
+### Neu
+
+- **Standort-Marke bei IP-Adressen, VLANs und Öffentlichen IPs:** Name mit Symbol und Farbe (`components/SiteTag.tsx`); bei VLANs, die überall gelten, steht sie an jedem Netz. Farbe je Standort (Migration 0215), unter „Standorte“ änderbar.
+- **Leiste der Standorte über den drei Listen** mit der Anzahl je Standort. Sie ersetzt den Filter „Standort“ bei IP-Adressen und VLANs.
+- **Öffentliche Blöcke mit Standort:** freiwilliges Feld am Block, dazu Filter, Suche, Excel-Export und Import und Export als CSV.
+
+### Geändert
+
+- **IP-Adressen:** eigene Spalte „Standort“ gleich nach dem Netz, die letzte Spalte heißt „Zuständig“.
+- **Übernahme aus NetBox:** Die Vorschau sagt, wenn öffentliche Blöcke ohne Standort kommen.
+
+### Behoben
+
+- Wird ein Standort, eine Stadt oder ein Abschnitt geändert, während ihn jemand löscht, kommt eine klare Meldung.
+
+## [0.458.1] – 2026-12-31
+
+### Behoben
+
+- **DNS-Abgleich, Wildcard-Einträge:** Einträge wie `*.example.com` werden abgefragt und verglichen, öffentlich und intern, für alle Typen. Bisher standen sie immer als „Fehler“ im Ergebnis. Die DNS-Abfrage der IT-Tools nimmt sie ebenfalls an.
+
 ## [0.458.0] – 2026-12-31
 
 ### Neu
