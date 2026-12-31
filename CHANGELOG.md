@@ -4,6 +4,26 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.471.0] – 2026-12-31
+
+### Neu
+
+- **Hinweis auf nicht angelegte Stacks:** Meldet ein Switch mehrere Mitglieder, steht hier aber als ein Gerät, sagt das ein Hinweis an seiner Seite, mit „Stack zuordnen“ (`stack_members` in `GET /api/racks/vlan-abgleich/geraete/{id}`).
+
+### Geändert
+
+- **Quelle der gelesenen VLANs:** Kommt ein Switch in einen Stack und meldet seine Zabbix-Quelle den ganzen Stack, gilt sie von selbst für alle Mitglieder. Endet der Stack, bleibt eine von Hand gewählte Quelle an einem Mitglied, meist am Master.
+
+### Behoben
+
+- **Befehle zum Umstellen:** „Stack“ steht jetzt auch bei AOS-CX dabei. Bei AOS-S gibt es in jedem Stack keinen geplanten Neustart als Rücknahme mehr, auch wenn der Switch die Mitglieder nicht nennt.
+
+## [0.470.1] – 2026-12-31
+
+### Behoben
+
+- **Andere Seiten öffnen immer oben:** Der Browser übernahm beim Seitenwechsel die Scrollposition der vorigen Seite, ein Gerät aus einer langen Liste stand deshalb unten (`components/usePagePosition.ts`). „Zurück“ führt weiter an die alte Stelle, jetzt über eine gemerkte Position je Eintrag im Verlauf (`router.ts`). Reiter, Auswahl neben einer Liste und gezielte Sprünge bleiben unverändert.
+
 ## [0.470.0] – 2026-12-31
 
 ### Neu

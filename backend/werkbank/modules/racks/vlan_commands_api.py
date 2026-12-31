@@ -96,7 +96,7 @@ def _commands(db: Session, device: RackDevice, mates: list[RackDevice]) -> Comma
     # Alle, die derselbe Stand beschreibt: der Switch allein oder sein Stack
     whole = [row for row in states if row.reading is not None and row.reading.id == reading.id]
     reads = read_ports(reading.data or {})
-    _check_members(whole, reads)
+    _check_members(mates, whole, reads)
     models = _models(db, [row.device for row in whole])
     family = family_of([*models, _reported(db, reading)], [read.name for read in reads])
     if family is None:
@@ -114,6 +114,7 @@ def _commands(db: Session, device: RackDevice, mates: list[RackDevice]) -> Comma
         rows[0].name if len(rows) == 1 else "",
         # Ohne Liste der VLANs ist offen, ob es dort schon einen Namen hat
         known=number in state.on_switch or not state.on_switch,
+        stack=device.stack_id is not None,
     )
     more: dict[str, Any] = asdict(found) | {
         "model": device.model,
@@ -141,14 +142,23 @@ def _uplink_ports(state: SwitchState, whole: list[SwitchState]) -> dict[int, str
     return own
 
 
-def _check_members(whole: list[SwitchState], reads: list[ReadPort]) -> None:
+def _check_members(
+    mates: list[RackDevice], whole: list[SwitchState], reads: list[ReadPort]
+) -> None:
     """Meldet der Stack ein Mitglied, das hier fehlt, weiß niemand, wer es pflegt"""
     members = {member_of(read.name) for read in reads} - {None}
-    if len(members) > 1 and members - {row.device.stack_no for row in whole}:
+    if len(members) < 2 or members <= {row.device.stack_no for row in whole}:
+        return
+    if members <= {row.stack_no for row in mates}:
         raise NoCommandsError(
-            "Der Switch meldet Mitglieder eines Stacks, die in der Werkbank nicht dazugehören."
-            " Leg den Stack vollständig an."
+            "Der Switch meldet den ganzen Stack, die gelesenen VLANs gelten hier aber nicht für"
+            " alle Mitglieder. Öffne „Stack bearbeiten“ und speichere einmal. Hat ein Mitglied eine"
+            " eigene Quelle oder „Nichts lesen“, ändere das zuerst."
         )
+    raise NoCommandsError(
+        "Der Switch meldet Mitglieder eines Stacks, die in der Werkbank nicht dazugehören."
+        " Leg den Stack vollständig an."
+    )
 
 
 def _other_switches(db: Session, whole: list[SwitchState], ups: dict[int, str]) -> list[str]:

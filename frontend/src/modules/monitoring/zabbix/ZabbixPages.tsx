@@ -27,7 +27,7 @@ import {
   MONITORING_ZABBIX_MAINTENANCE_PATH,
   MONITORING_ZABBIX_SCOPE_PATH,
 } from "../../../navigation";
-import { navigate } from "../../../router";
+import { asReturn, navigate } from "../../../router";
 import { ConfirmButton } from "../../../components/ConfirmDialog";
 import { hardwarePath, type LookupItem } from "../../inventory/api";
 import { LookupPicker } from "../../inventory/LookupPicker";
@@ -898,7 +898,7 @@ export function ZabbixHostsPage({
         host.serial.toLowerCase().includes(needle) ||
         host.groups.some((group) => group.toLowerCase().includes(needle))),
   );
-  const backToList = () => navigate(MONITORING_ZABBIX_HOSTS_PATH);
+  const backToList = () => asReturn(() => navigate(MONITORING_ZABBIX_HOSTS_PATH));
   const sortGroup = useSortGroup<HostSort, HostGroup>({
     storageKey: "werkbank-zabbix-hosts-ansicht",
     sorts: HOST_SORTS,

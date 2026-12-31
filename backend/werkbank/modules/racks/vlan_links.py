@@ -5,12 +5,12 @@ Verwaltungsadresse oder Name, macht sie einen Vorschlag, den eine Person bestät
 gehört ein Host aus Zabbix zum ganzen Stack, ein Switch einer FortiGate immer zu einem Gerät.
 """
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session, defer
 
 from werkbank.core.audit import write_audit
@@ -25,6 +25,7 @@ from werkbank.modules.racks.common import MODULE
 from werkbank.modules.racks.models import RackDevice, RackPort, RackPortGroup, RackStack
 from werkbank.modules.racks.neighbor_models import RackNeighborReading
 from werkbank.modules.racks.port_vlans import WITH_VLANS
+from werkbank.modules.racks.vlan_match import member_of, read_ports
 from werkbank.modules.racks.vlan_models import (
     FORTIGATE,
     ZABBIX,
@@ -242,6 +243,91 @@ def link_by_serial(db: Session) -> int:
 def _said(target: Target, kind: str) -> str:
     """Fürs Audit-Log ohne Namen der Quelle"""
     return f"{target[0]} {target[1]}, {kind}"
+
+
+def names_slots(db: Session, device_id: int) -> bool:
+    """Tragen die Anschlüsse hier mehrere Nummern davor („1/“, „2/“), in der Bezeichnung oder der
+    Beschriftung? Dann sind es Einschübe des Switches und keine Mitglieder."""
+    rows = db.execute(
+        select(RackPortGroup.prefix, RackPort.number, RackPort.label)
+        .join(RackPort, RackPort.group_id == RackPortGroup.id)
+        .where(RackPortGroup.device_id == device_id)
+    ).all()
+    names = {name for prefix, number, label in rows for name in (f"{prefix}{number}", label or "")}
+    return len({member_of(name) for name in names} - {None}) > 1
+
+
+def stack_to_share(db: Session, stack_id: int) -> tuple[RackVlanSource, RackVlanReading] | None:
+    """Die Zabbix-Quelle eines Mitglieds, die den ganzen Stack meldet und deshalb für alle gelten
+    kann. Nicht, wenn mehrere Mitglieder eine eigene Wahl haben oder der Stack schon eine Quelle."""
+    numbers = {
+        row.id: row.stack_no
+        for row in db.scalars(select(RackDevice).where(RackDevice.stack_id == stack_id))
+    }
+    sources = list(
+        db.scalars(
+            select(RackVlanSource).where(
+                or_(RackVlanSource.stack_id == stack_id, RackVlanSource.device_id.in_(numbers))
+            )
+        )
+    )
+    if len(sources) != 1 or sources[0].device_id is None or sources[0].reading_id is None:
+        return None
+    source, reading = sources[0], db.get(RackVlanReading, sources[0].reading_id)
+    if reading is None or reading.kind != ZABBIX or names_slots(db, sources[0].device_id):
+        return None
+    reported = {member_of(read.name) for read in read_ports(reading.data or {})}
+    # Nennt sie nur einen von ihnen, überwacht Zabbix die Mitglieder einzeln
+    return (source, reading) if len(reported & set(numbers.values())) > 1 else None
+
+
+def hand_back(db: Session, stack_id: int, rows: list[RackDevice]) -> RackDevice | None:
+    """Vor dem Ende eines Stacks: Die von Hand gewählte Quelle bleibt an einem Mitglied, samt der
+    Zuordnungen seiner Anschlüsse. Was über die Seriennummer kam, findet der Abgleich selbst.
+    `rows`: die bisherigen Mitglieder. Es bekommt sie, wer am meisten daran hängen hat (von selbst
+    übernommene VLANs, dann Zuordnungen), sonst der Master."""
+    source = db.scalars(
+        select(RackVlanSource).where(
+            RackVlanSource.stack_id == stack_id,
+            RackVlanSource.reading_id.is_not(None),
+            RackVlanSource.auto.is_(False),
+        )
+    ).first()
+    ids = {row.id for row in rows}
+    own = set(db.scalars(select(RackVlanSource.device_id).where(RackVlanSource.device_id.in_(ids))))
+    free = [row for row in rows if row.id not in own]
+    if source is None or not free:
+        return None
+    links = Counter(
+        db.scalars(
+            select(RackPortGroup.device_id)
+            .join(RackPort, RackPort.group_id == RackPortGroup.id)
+            .join(RackVlanPortLink, RackVlanPortLink.port_id == RackPort.id)
+            .where(RackVlanPortLink.source_id == source.id)
+        )
+    )
+    keeper = min(
+        free,
+        key=lambda row: (
+            not row.vlans_auto,
+            -links[row.id],
+            not row.stack_master,
+            row.stack_no or 0,
+        ),
+    )
+    ports = (
+        select(RackPort.id)
+        .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
+        .where(RackPortGroup.device_id == keeper.id)
+    )
+    db.execute(
+        delete(RackVlanPortLink).where(
+            RackVlanPortLink.source_id == source.id, RackVlanPortLink.port_id.not_in(ports)
+        )
+    )
+    source.device_id, source.stack_id = keeper.id, None
+    db.flush()
+    return keeper
 
 
 # --- Vorschläge -------------------------------------------------------------------------------

@@ -65,6 +65,30 @@ export function VlanHint({ read, onOpen }: { read: SwitchVlansDetail; onOpen: ()
   );
 }
 
+/** Der Switch meldet mehrere Mitglieder, ist hier aber ein einzelnes Gerät. */
+export function StackHint({ read, onOpen }: { read: SwitchVlansDetail; onOpen: () => void }) {
+  const members = read.stack_members;
+  if (members.length === 0) {
+    return null;
+  }
+  return (
+    <div className="hint-box vlan-hint">
+      <p>
+        <strong>
+          Sieht nach einem Stack aus, gemeldet sind die Mitglieder{" "}
+          {new Intl.ListFormat("de").format(members.map(String))}.
+        </strong>{" "}
+        In der Werkbank ist jedes Mitglied ein eigenes Gerät. Leg die fehlenden an und verbinde sie
+        zu einem Stack, dann kann sie die gelesenen Anschlüsse zuordnen. Hat der Switch nur
+        Einschübe, ordne sie unter „Geräteinfos“ von Hand zu.
+      </p>
+      <button type="button" className="button button-secondary" onClick={onOpen}>
+        Stack zuordnen
+      </button>
+    </div>
+  );
+}
+
 const total = (group: OfferGroup, devices: ReadonlySet<number>) =>
   group.ports.reduce((sum, row) => sum + (devices.has(row.device_id) ? row.count : 0), 0);
 

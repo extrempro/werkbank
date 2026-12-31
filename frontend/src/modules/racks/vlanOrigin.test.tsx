@@ -125,6 +125,7 @@ const read = {
   can_create: true,
   can_edit: true,
   can_convert: false,
+  stack_members: [],
 } as unknown as SwitchVlansDetail;
 
 const history: NetHistory[] = [
