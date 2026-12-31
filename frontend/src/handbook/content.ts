@@ -158,7 +158,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Oben fasst der Überblick zusammen, wie viele Bereiche dich gerade brauchen, wie viele Dinge eine Frist haben und wie viel seit deinem letzten Besuch neu ist. Rechts zeigt „Bereiche im Blick“ den Stand der Bereiche, die du sehen darfst. Angeheftete und zuletzt besuchte Seiten findest du links im Menü unter Start.",
+                text: "Unter der Begrüßung steht in einem Satz, was ansteht. Vor jeder Zeile zeigt ein Symbol, zu welchem Bereich sie gehört, dasselbe wie links in der Leiste. „Bereiche im Blick“ zeigt den Stand der Bereiche, die du sehen darfst. Angeheftete und zuletzt besuchte Seiten findest du links im Menü unter Start.",
               },
               {
                 kind: "text",
@@ -166,7 +166,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Seit deinem letzten Besuch“ zeigt je Bereich, wie viel Neues es gibt und wie viel davon dich braucht oder wichtig ist. Ein Klick auf einen Bereich oder auf „Was ist passiert?“ öffnet die Einzelheiten.",
+                text: "„Neu seit …“ nennt die wichtigsten Neuigkeiten seit deinem letzten Besuch: zuerst, was dich braucht, dann, was wichtig ist. Alles andere steht als Zahl darunter. „Alle ansehen“ öffnet die Einzelheiten unter „Was ist passiert?“. Mit „Alles gesehen“ zählt Neues ab jetzt.",
               },
             ],
             links: [{ to: "/", label: "Zur Startseite" }],

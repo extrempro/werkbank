@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { expectNoA11yViolations, isPhone, loginAs } from "./helpers";
 
-test("Startseite: Braucht dich, seit dem letzten Besuch und „Was ist passiert?“", async ({
+test("Startseite: Braucht dich, Neuigkeiten und „Was ist passiert?“", async ({
   page,
 }, testInfo) => {
   // Eigene Person je Gerät und Versuch: Zeitraum und letzter Besuch gelten für das Konto
@@ -14,21 +14,16 @@ test("Startseite: Braucht dich, seit dem letzten Besuch und „Was ist passiert?
   await expect(
     page.getByRole("heading", { level: 2, name: /^Braucht dich/ }).first(),
   ).toBeVisible();
-  const since = page.getByRole("region", {
-    name: /Seit deinem letzten Besuch/,
+  const since = page.getByRole("region", { name: /^Neu seit/ });
+  await expect(since.getByText(/Nichts Neues\.|zur Info/)).toBeVisible();
+  // Der Weg zu „Was ist passiert?“ steht im Kasten; mit Einträgen nennt er ihre Zahl
+  const all = since.getByRole("link", {
+    name: /^(Was ist passiert\?|Alle \d+ ansehen)$/,
   });
-  await expect(since).toBeVisible();
-  await expect(since.getByText(/Nichts Neues seit|Neuigkeit/)).toBeVisible();
-  const overview = page.getByRole("region", { name: "Überblick" });
-  await expect(overview.getByText(/^Neu seit/)).toBeVisible();
-  await expect(overview).toContainText(/\d+ Neuigkeit/);
-  // Der Weg zu „Was ist passiert?“ steht im Kasten (nicht mehr doppelt im Kopf)
-  await expect(
-    since.getByRole("link", { name: "Was ist passiert?" }),
-  ).toHaveAttribute("href", "/was-ist-passiert");
+  await expect(all).toHaveAttribute("href", "/was-ist-passiert");
   await expectNoA11yViolations(page);
 
-  await since.getByRole("link", { name: "Was ist passiert?" }).click();
+  await all.click();
   await expect(page).toHaveURL(/\/was-ist-passiert$/);
   await expect(
     page.getByRole("heading", { level: 1, name: /Was ist passiert\?/ }),

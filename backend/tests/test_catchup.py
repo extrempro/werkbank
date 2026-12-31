@@ -234,3 +234,33 @@ def test_budget_managers_see_new_items_and_invoices_of_others(db: Session) -> No
     # Die IT (Bearbeiter) sieht das nicht
     other = editor.get(BASE, params={"period": "24h"}).json()
     assert "budget.posten_neu" not in str(other) and "budget.rechnung_neu" not in str(other)
+
+
+@pytest.mark.db
+def test_summary_shows_the_most_urgent_in_plain_text(db: Session) -> None:
+    client = client_for(["Budget.Manager"], "catchup-klartext")
+    db.expire_all()
+    me = user_row(db, "catchup-klartext")
+    for i in range(4):
+        note(db, me.id, "budget.rechnung_pruefen", f"Prüfen {i}", timedelta(hours=i + 2))
+    note(db, me.id, "budget.kuendigung", "Vertrag neu", timedelta(minutes=5))
+    note(db, me.id, "budget.kuendigung", "Vertrag alt", timedelta(hours=9))
+    note(db, me.id, "budget.rechnung_gebucht", "Gebucht", timedelta(minutes=1))
+    # Ohne passende Rolle in der Sitzung auch nicht im Klartext
+    note(db, me.id, "tenant.stoerung", "Störung", timedelta(minutes=1))
+    db.commit()
+
+    data = client.get(f"{BASE}/summary").json()
+    # Erst „Braucht dich“ (neuestes zuerst), dann „Wichtig“, höchstens fünf
+    assert [item["title"] for item in data["highlights"]] == [
+        "Prüfen 0",
+        "Prüfen 1",
+        "Prüfen 2",
+        "Prüfen 3",
+        "Vertrag neu",
+    ]
+    assert data["highlights"][0]["level"] == "braucht_dich"
+    assert data["highlights"][4]["level"] == "wichtig"
+    assert data["info_modules"] == ["IT-Budget"]
+    assert data["total"] == 7
+    assert "Störung" not in str(data)

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AreaIcon } from "../components/AreaIcon";
 import { Link } from "../components/Link";
 import { fetchEntries, type EntryList } from "../modules/evergreen/api";
 import { fetchOverview, type Overview } from "../modules/m365/api";
@@ -125,6 +126,7 @@ export function AreaWatch({ tiles }: { tiles: Tile[] }) {
       <ul className="start-watch-list">
         {tiles.map((tile) => (
           <li key={tile.title}>
+            <AreaIcon link={tile.link} />
             <span className="start-watch-text">
               <Link to={tile.link} className="start-watch-title">
                 {tile.title}
