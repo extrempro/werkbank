@@ -43,7 +43,7 @@ from werkbank.modules.racks.stack_view import (
     stack_of,
     stack_text,
 )
-from werkbank.modules.racks.vlan_links import follow_stack
+from werkbank.modules.racks.vlan_links import hand_back, stack_to_share, visible_for
 
 router = APIRouter(prefix="/api/racks")
 MEMBERS_MAX = 32
@@ -174,8 +174,14 @@ def _change(
         if not access.may_edit(row.area_id):
             raise forbidden(row.name)
     if not changed:
+        # Speichern ohne Änderung holt das für Stacks von früher nach
+        _share_source(db, user, ip, stack)
         return
     stack.name = name
+    if not wanted:
+        # Mit dem Stack ginge sonst auch seine Quelle
+        first = min(rows.values(), key=lambda row: (not row.stack_master, row.stack_no or 0))
+        hand_back(db, stack.id, first.id)
     # Erst alle lösen: Zwei Mitglieder dürfen ihre Nummern tauschen
     for row in changed:
         row.stack_id, row.stack_no, row.stack_master = None, None, False
@@ -197,14 +203,23 @@ def _change(
 
 
 def _share_source(db: Session, user: CurrentUser, ip: str | None, stack: RackStack) -> None:
-    """Die Quelle eines Stacks gilt für alle Mitglieder: Sie setzt nur, wer alle pflegt"""
+    """Meldet die Quelle eines Mitglieds den ganzen Stack, gilt sie ab jetzt für alle. Das darf,
+    wer sie auch von Hand so wählen dürfte: alle Mitglieder pflegen, Netz lesen, Quelle sehen."""
     access = rack_access(db, user)
-    areas = db.scalars(select(RackDevice.area_id).where(RackDevice.stack_id == stack.id))
-    if not all(access.may_edit(area_id) for area_id in areas):
+    rows = list(db.scalars(select(RackDevice).where(RackDevice.stack_id == stack.id)))
+    if not user.has_any_role(*NETZ_ROLES) or not all(access.may_edit(row.area_id) for row in rows):
         return
-    if follow_stack(db, stack.id) is not None:
-        details = {"wahl": "vom Mitglied übernommen", "stack": True}
-        audit(db, user, ip, "rack_vlans.quelle", "rack_stack", stack.id, details)
+    found = stack_to_share(db, stack.id)
+    if found is None or not visible_for(db, user).sees(found[1]):
+        return
+    source, origin = found[0], found[0].device_id
+    source.device_id, source.stack_id = None, stack.id
+    db.flush()
+    for row in rows:
+        if row.id != origin:
+            log(db, user, row, {"VLANs lesen aus": "noch keine"}, {"VLANs lesen aus": "Zabbix"})
+    details = {"wahl": "vom Mitglied übernommen", "geraet": origin, "stack": True}
+    audit(db, user, ip, "rack_vlans.quelle", "rack_stack", stack.id, details)
 
 
 def _new_stack(db: Session, name: str) -> RackStack:

@@ -4206,7 +4206,7 @@ export const AREAS: readonly Area[] = [
                   "Gelesen wird alle paar Stunden. Neue Abweichungen meldet die Glocke einmal je Switch, offene stehen in deinen Aufgaben. Beides nur für Switches, die du pflegst.",
                   "„Bewusst so lassen“ gilt, bis sich das Eingetragene oder das Gelesene ändert. Über den Filter findest du diese Fälle und öffnest sie wieder.",
                   "Bei einem Stack gilt eine Quelle für alle Mitglieder. Die Nummer im Stack führt zum richtigen Switch, sie muss in der Werkbank stimmen.",
-                  "Steht am Switch „Sieht nach einem Stack aus“, meldet er mehrere Mitglieder, ist hier aber nur ein Gerät. Leg die übrigen als eigene Geräte an und wähl „Stack zuordnen“. Die Quelle gilt danach von selbst für alle, wenn du alle Mitglieder pflegst.",
+                  "Steht am Switch „Sieht nach einem Stack aus“, meldet er mehrere Mitglieder, ist hier aber nur ein Gerät. Leg die übrigen als eigene Geräte an und wähl „Stack zuordnen“. Pflegst du alle Mitglieder und darfst die Quelle sehen, gilt sie danach von selbst für alle. Löst du den Stack auf, bleibt eine von Hand gewählte Quelle beim Master.",
                 ],
               },
               { kind: "heading", text: "Häufige Fragen" },

@@ -245,10 +245,16 @@ def _said(target: Target, kind: str) -> str:
     return f"{target[0]} {target[1]}, {kind}"
 
 
-def follow_stack(db: Session, stack_id: int) -> RackVlanSource | None:
-    """Meldet die Zabbix-Quelle eines Mitglieds den ganzen Stack, gilt sie ab jetzt für alle; was
-    von Hand zugeordnet ist, bleibt. Haben mehrere Mitglieder eine eigene Wahl getroffen oder
-    hat der Stack schon eine Quelle, ändert sich nichts. `lock_racks` hält der Aufrufer."""
+def names_slots(db: Session, device_id: int) -> bool:
+    """Tragen die Anschlüsse hier mehrere Nummern davor („1/“, „2/“)? Dann sind es Einschübe des
+    Switches und keine Mitglieder."""
+    prefixes = db.scalars(select(RackPortGroup.prefix).where(RackPortGroup.device_id == device_id))
+    return len({member_of(f"{prefix}1") for prefix in prefixes} - {None}) > 1
+
+
+def stack_to_share(db: Session, stack_id: int) -> tuple[RackVlanSource, RackVlanReading] | None:
+    """Die Zabbix-Quelle eines Mitglieds, die den ganzen Stack meldet und deshalb für alle gelten
+    kann. Nicht, wenn mehrere Mitglieder eine eigene Wahl haben oder der Stack schon eine Quelle."""
     numbers = {
         row.id: row.stack_no
         for row in db.scalars(select(RackDevice).where(RackDevice.stack_id == stack_id))
@@ -260,19 +266,41 @@ def follow_stack(db: Session, stack_id: int) -> RackVlanSource | None:
             )
         )
     )
-    if len(sources) != 1 or sources[0].stack_id is not None:
+    if len(sources) != 1 or sources[0].device_id is None or sources[0].reading_id is None:
         return None
-    source = sources[0]
-    reading = db.get(RackVlanReading, source.reading_id) if source.reading_id else None
-    if reading is None or reading.kind != ZABBIX:
+    source, reading = sources[0], db.get(RackVlanReading, sources[0].reading_id)
+    if reading is None or reading.kind != ZABBIX or names_slots(db, sources[0].device_id):
         return None
     reported = {member_of(read.name) for read in read_ports(reading.data or {})}
     # Nennt sie nur einen von ihnen, überwacht Zabbix die Mitglieder einzeln
-    if len(reported & set(numbers.values())) < 2:
-        return None
-    source.device_id, source.stack_id = None, stack_id
+    return (source, reading) if len(reported & set(numbers.values())) > 1 else None
+
+
+def hand_back(db: Session, stack_id: int, device_id: int) -> None:
+    """Vor dem Ende eines Stacks: Die von Hand gewählte Quelle bleibt an diesem Mitglied, samt der
+    Zuordnungen seiner Anschlüsse. Was über die Seriennummer kam, findet der Abgleich selbst."""
+    source = db.scalars(
+        select(RackVlanSource).where(
+            RackVlanSource.stack_id == stack_id,
+            RackVlanSource.reading_id.is_not(None),
+            RackVlanSource.auto.is_(False),
+        )
+    ).first()
+    own = db.scalar(select(RackVlanSource.id).where(RackVlanSource.device_id == device_id))
+    if source is None or own is not None:
+        return
+    ports = (
+        select(RackPort.id)
+        .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
+        .where(RackPortGroup.device_id == device_id)
+    )
+    db.execute(
+        delete(RackVlanPortLink).where(
+            RackVlanPortLink.source_id == source.id, RackVlanPortLink.port_id.not_in(ports)
+        )
+    )
+    source.device_id, source.stack_id = device_id, None
     db.flush()
-    return source
 
 
 # --- Vorschläge -------------------------------------------------------------------------------

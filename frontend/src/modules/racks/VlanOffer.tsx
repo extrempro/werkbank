@@ -79,7 +79,7 @@ export function StackHint({ read, onOpen }: { read: SwitchVlansDetail; onOpen: (
           {new Intl.ListFormat("de").format(members.map(String))}.
         </strong>{" "}
         In der Werkbank ist jedes Mitglied ein eigenes Gerät. Leg die fehlenden an und verbinde sie
-        zu einem Stack, dann werden die gelesenen Anschlüsse zugeordnet. Hat der Switch nur
+        zu einem Stack, dann kann sie die gelesenen Anschlüsse zuordnen. Hat der Switch nur
         Einschübe, ordne sie unter „Geräteinfos“ von Hand zu.
       </p>
       <button type="button" className="button button-secondary" onClick={onOpen}>

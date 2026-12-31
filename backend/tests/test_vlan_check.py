@@ -35,7 +35,7 @@ from werkbank.modules.monitoring.zabbix.client import (
 from werkbank.modules.monitoring.zabbix.collector import run_vlans
 from werkbank.modules.monitoring.zabbix.models import ZbxHost, ZbxStatus
 from werkbank.modules.racks import vlan_check_api, vlan_sync
-from werkbank.modules.racks.models import RackDevice
+from werkbank.modules.racks.models import RackDevice, RackPortGroup
 from werkbank.modules.racks.vlan_match import OwnPort, ReadPort, match_ports
 from werkbank.modules.racks.vlan_models import (
     RackVlanDecision,
@@ -1260,6 +1260,61 @@ def test_a_new_stack_takes_over_the_source(net: World) -> None:
     assert [row.object_type for row in _log(net, "rack_vlans.quelle")].count("rack_stack") == 1
     sync(net)
     assert net.send("get", f"{CHECK}/geraete/{second}")["source"]["stack"]
+
+
+@pytest.mark.db
+def test_the_source_survives_the_end_of_the_stack(net: World) -> None:
+    (first, second), ports, reading = _pair(net, ("1/1", "1/49", "2/1", "2/49"))
+    for number in (1, 2, 3):
+        stack = _join(net, [first, second])
+        if number == 1:
+            for key, name, own in ((first, "1/49", ports[0]), (second, "2/49", ports[1])):
+                link = {"read_port": name, "port_id": own[4]}
+                net.send("put", f"{CHECK}/geraete/{key}/zuordnung", link)
+        net.send("delete", f"/stack/{stack}")
+        sync(net)
+        seen = net.send("get", f"{CHECK}/geraete/{first}")
+        assert seen["source"]["id"] == reading and not seen["source"]["stack"]
+        assert seen["by_hand"] == {"1/49": ports[0][4]}
+        assert net.send("get", f"{CHECK}/geraete/{second}")["source"] is None
+
+
+@pytest.mark.db
+def test_slots_are_no_members(net: World) -> None:
+    (first, second), _, _ = _pair(net, ("1/1", "2/1", "3/1"))
+    group = net.db.scalars(select(RackPortGroup).where(RackPortGroup.device_id == first)).first()
+    assert group is not None
+    group.prefix = "1/"
+    net.db.add(RackPortGroup(device_id=first, kind="kupfer", prefix="2/", side="vorn", rows=1))
+    net.db.commit()
+    seen = net.send("get", f"{CHECK}/geraete/{first}")
+    assert seen["loose"] and seen["stack_members"] == []
+    _join(net, [first, second])
+    assert not net.send("get", f"{CHECK}/geraete/{first}")["source"]["stack"]
+
+
+@pytest.mark.db
+def test_without_seeing_the_source_nobody_shares_it(net: World) -> None:
+    mine, _ = net.areas()
+    net.login(ALL)
+    (first, second), _, reading = _pair(net, ("1/1", "2/1"), mine)
+    members = [
+        {"device_id": key, "number": number, "master": number == 1}
+        for number, key in enumerate((first, second), 1)
+    ]
+    # Ohne Netz und ohne Monitoring: Der Stack entsteht, die Quelle bleibt, auch beim Auflösen
+    net.login(READER, "rack-a")
+    stack = net.send("post", "/stack", {"name": "Stapel", "members": members})["id"]
+    net.login(ALL)
+    assert not net.send("get", f"{CHECK}/geraete/{first}")["source"]["stack"]
+    # Einmal speichern holt es nach
+    body = {"name": "Stapel", "members": members}
+    net.send("put", f"/stack/{stack}", {**body, "known": body})
+    assert net.send("get", f"{CHECK}/geraete/{second}")["source"]["stack"]
+    net.login(READER, "rack-a")
+    net.send("delete", f"/stack/{stack}")
+    net.login(ALL)
+    assert net.send("get", f"{CHECK}/geraete/{first}")["source"]["id"] == reading
 
 
 @pytest.mark.db

@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.471.0] – 2026-12-31
+
+### Neu
+
+- **Hinweis auf nicht angelegte Stacks:** Meldet ein Switch mehrere Mitglieder, steht hier aber als ein Gerät, sagt das ein Hinweis an seiner Seite, mit „Stack zuordnen“ (`stack_members` in `GET /api/racks/vlan-abgleich/geraete/{id}`).
+
+### Geändert
+
+- **Quelle der gelesenen VLANs:** Kommt ein Switch in einen Stack und meldet seine Zabbix-Quelle den ganzen Stack, gilt sie von selbst für alle Mitglieder. Endet der Stack, bleibt eine von Hand gewählte Quelle beim Master.
+
+### Behoben
+
+- **Befehle zum Umstellen:** „Stack“ steht jetzt auch bei AOS-CX dabei. Bei AOS-S gibt es in jedem Stack keinen geplanten Neustart als Rücknahme mehr, auch wenn der Switch die Mitglieder nicht nennt.
+
 ## [0.470.0] – 2026-12-31
 
 ### Neu

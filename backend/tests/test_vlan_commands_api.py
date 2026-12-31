@@ -153,6 +153,12 @@ def test_no_restart_as_a_way_back_in_a_stack(net: World) -> None:
     net.send("post", "/stack", {"name": "Stapel", "members": members})
     seen = commands(net, device)["commands"]
     assert seen["stack"] and seen["timer"] == "" and seen["keep"] == ["write memory"]
+    # Der Stack ist vollständig, die Quelle gilt aber nur für einen
+    net.send("put", f"{CHECK}/geraete/{mate}/quelle", {"choice": "keine"})
+    read(net, "9901", [port("1/1", 1), port("1/49", 1, "30"), port("2/1", 1)])
+    link = {"read_port": "1/49", "port_id": ports[4]}
+    net.send("put", f"{CHECK}/geraete/{device}/zuordnung", link)
+    assert "nicht für alle Mitglieder" in problem(net, device)
 
 
 def test_a_missing_member_and_a_second_way_up(net: World) -> None:

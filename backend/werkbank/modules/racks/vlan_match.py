@@ -107,10 +107,15 @@ def members_of(reads: Iterable[ReadPort]) -> int:
     return len({member for read in reads if (member := member_of(read.name)) is not None})
 
 
-def looks_like_stack(loose: Iterable[ReadPort]) -> list[int]:
-    """Nummern der Mitglieder, wenn die offenen Anschlüsse eines einzelnen Switches mehrere nennen.
-    Nur ein Hinweis: Ein Switch mit Einschüben, die hier anders heißen, sieht genauso aus."""
-    numbers = {number for read in loose if (number := member_of(read.name)) is not None}
+def looks_like_stack(reads: Iterable[ReadPort]) -> list[int]:
+    """Nummern der Mitglieder, wenn die Namen mehrere nennen; Bündel zählen nicht. Nur ein
+    Hinweis: Ein Switch mit Einschüben, die hier anders heißen, sieht genauso aus."""
+    numbers = {
+        number
+        for read in reads
+        if not norm(read.name).startswith(("lag", "trk"))
+        and (number := member_of(read.name)) is not None
+    }
     return sorted(numbers) if len(numbers) > 1 else []
 
 

@@ -78,11 +78,12 @@ from werkbank.modules.racks.vlan_links import (
     LINES_MAX,
     Visible,
     link_by_serial,
+    names_slots,
     suggestions,
     target_of,
     visible_for,
 )
-from werkbank.modules.racks.vlan_match import looks_like_stack, member_of
+from werkbank.modules.racks.vlan_match import looks_like_stack, member_of, read_ports
 from werkbank.modules.racks.vlan_models import (
     FORTIGATE,
     HELD,
@@ -538,10 +539,16 @@ def read_switch(device_id: DbId, user: BothReader, db: DbDep) -> SwitchDetailOut
         unclear=_open_numbers(states[0], vlans)[1],
         can_convert=switch.can_edit and states[0].usable and not states[0].auto,
         uplink=_uplink(states[0], Labels(vlans)),
-        stack_members=looks_like_stack(states[0].loose)
-        if switch.can_edit and states[0].device.stack_id is None
-        else [],
+        stack_members=_stack_members(db, states[0]) if switch.can_edit else [],
     )
+
+
+def _stack_members(db: Session, state: SwitchState) -> list[int]:
+    if state.device.stack_id is not None or state.reading is None or not state.loose:
+        return []
+    if names_slots(db, state.device.id):
+        return []
+    return looks_like_stack(read_ports(state.reading.data or {}))
 
 
 def _uplink(state: SwitchState, labels: Labels) -> DefaultVlanOut | None:
