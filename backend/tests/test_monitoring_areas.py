@@ -23,6 +23,7 @@ from werkbank.modules.monitoring.zabbix.models import (
     ZbxMaintenance,
     ZbxProblem,
 )
+from werkbank.modules.monitoring.zabbix.reports import local_day
 
 BASE = "/api/monitoring/zabbix"
 H = {"Origin": ORIGIN}
@@ -79,7 +80,8 @@ def db(migrated_db: None, db_session: Session) -> Iterator[Session]:
             groupids=[],
         )
     )
-    day = now.date() - timedelta(days=1)
+    # Heute, nicht gestern: Der Bericht zeigt das laufende Jahr, auch am 1. Januar
+    day = local_day(now)
     for hostid, name, group in (("1", "Server 1", "Server"), ("2", "USV A", "Gebäudetechnik")):
         db_session.add(
             ZbxDowntime(

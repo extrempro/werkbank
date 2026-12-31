@@ -128,7 +128,7 @@ function LoadedForm({
     },
     room: "",
     spot: "",
-    link: "patchfeld",
+    link: "",
     own: null,
     target: "",
   });

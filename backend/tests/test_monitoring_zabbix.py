@@ -775,27 +775,29 @@ def test_reports_downtime_and_rights(db: Session, tmp_path: Path) -> None:
 
     client = client_for(make_app(settings))
     login_as(client, ["Monitoring.Reader"], oid="zbx-bericht-leser")
-    data = client.get("/api/monitoring/zabbix/reports").json()
+    # Der Vortag kann im Vorjahr liegen; ohne Angabe käme am 1. Januar das neue, leere Jahr
+    year = f"year={day.year}"
+    data = client.get(f"/api/monitoring/zabbix/reports?{year}").json()
     assert data["detail"] is True and data["target"] == 99.5
     assert data["days"] == 1 and data["since"] == day.isoformat()
     names = {row["name"]: row for row in data["rows"]}
     assert names["Gebäude A (Beispielstadt)"]["downtime_s"] == 5400
     assert data["triggers"][0]["count"] >= 1
     assert data["outages"][0]["host"] == "Switch B"
-    by_group = client.get("/api/monitoring/zabbix/reports?split=gruppe").json()
+    by_group = client.get(f"/api/monitoring/zabbix/reports?{year}&split=gruppe").json()
     assert {row["name"] for row in by_group["rows"]} >= {"Standort A/Server"}
     assert client.get("/api/monitoring/zabbix/reports?split=host").status_code == 422
 
     # Nur Berichte: Summen, keine Hostnamen und Auslöser, keine anderen Seiten
     reporter = client_for(make_app(settings))
     login_as(reporter, ["Monitoring.Berichte"], oid="zbx-bericht-gf")
-    limited = reporter.get("/api/monitoring/zabbix/reports").json()
+    limited = reporter.get(f"/api/monitoring/zabbix/reports?{year}").json()
     assert limited["detail"] is False
     assert limited["triggers"] is None and limited["outages"] is None
     assert "Switch B" not in json.dumps(limited)
     assert reporter.get("/api/monitoring/zabbix/hosts").status_code == 403
     assert reporter.get("/api/monitoring/zabbix").status_code == 403
-    exported = reporter.get("/api/monitoring/zabbix/reports/export.xlsx")
+    exported = reporter.get(f"/api/monitoring/zabbix/reports/export.xlsx?{year}")
     assert exported.status_code == 200
     export_rows = sheet_rows(exported.content)
     assert export_rows[0][:3] == ["Standort", "Hosts", "Verfügbarkeit %"]

@@ -275,7 +275,13 @@ export function useSeat(
 export type SeatView = ReturnType<typeof useSeat>;
 
 /** Was nach dem Speichern gilt, in ganzen Sätzen; leer, solange kein Raum gewählt ist */
-export function effects(view: SeatView, kind: string, anyLink: boolean): string[] {
+export function effects(
+  view: SeatView,
+  kind: string,
+  anyLink: boolean,
+  /** Bisheriger Standort; leer: noch keiner */
+  site = "",
+): string[] {
   const { room, link, own, target } = view;
   if (view.way !== "raum" || !room) {
     return [];
@@ -301,7 +307,12 @@ export function effects(view: SeatView, kind: string, anyLink: boolean): string[
   if (target && before && !moves) {
     out.push(`Die bisherige Verbindung zu ${before} wird getrennt.`);
   }
-  if (view.uplink && !link && !anyLink && kind === "switch") {
+  // Kabel und Leitungen reichen nicht an einen anderen Standort
+  const cut = anyLink && !link && site !== "" && site !== room.site;
+  if (cut) {
+    out.push(`Was nach ${site} führt, wird getrennt.`);
+  }
+  if (view.uplink && !link && (cut || !anyLink) && kind === "switch") {
     out.push("Am Switch steht dann „Uplink fehlt“.");
   }
   return out;

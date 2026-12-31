@@ -128,6 +128,11 @@ test("Switch im Büro: ohne Rack anlegen, verbinden, finden, umziehen", async ({
   await choose(create, "Raum", `${no}.14`, new RegExp(`^Raum ${no}\\.14`));
   await expect(create.getByText("Lager")).toHaveCount(0);
   await create.getByLabel(/^Wo im Raum/).fill("Regal links neben der Tür");
+  // Ohne eigene Wahl bleibt der Uplink offen
+  await expect(
+    create.getByRole("button", { name: "Später eintragen" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await create.getByRole("button", { name: "Über ein Patchfeld" }).click();
   await choose(
     create,
     "Anschluss am Patchfeld",

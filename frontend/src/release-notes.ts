@@ -41,7 +41,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.472.2",
-    date: "2026-12-31",
+    date: "2027-01-01",
     summary: "Fotos kleiner Switches werden jetzt richtig zugeschnitten.",
     sections: [
       {
@@ -50,6 +50,20 @@ export const RELEASES: readonly Release[] = [
           "Am Modell erkennt die Werkbank jetzt auch Geräte, die schmaler als ein Rack sind, zum Beispiel einen Switch mit acht Anschlüssen. Bisher blieb davon manchmal nur ein kleines Stück übrig.",
           "Netzwerkanschlüsse im Schatten hält sie seltener für LWL.",
           "Ist sie sich beim Zuschnitt nicht sicher und hat nur ein Teil erkannt, beginnt der Rahmen jetzt um das ganze Gerät.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.472.1",
+    date: "2026-12-31",
+    summary: "Geräte im Raum lassen sich ohne Uplink speichern.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Stellst du ein Gerät ohne Rack in einen Raum, ist der Uplink jetzt freiwillig: „Später eintragen“ ist vorgewählt. Einen Anschluss brauchst du erst, wenn du „Über ein Patchfeld“ oder „Direkt an ein Gerät“ wählst.",
+          "„Uplink eintragen“ schlägt jetzt immer einen freien Anschluss vor, auch wenn am Switch schon etwas anderes steckt.",
         ],
       },
     ],

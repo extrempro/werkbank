@@ -63,6 +63,7 @@ function RoomFields({
   seat,
   view,
   kind,
+  site,
   ports,
   problems,
   onChange,
@@ -70,6 +71,7 @@ function RoomFields({
   seat: Seat;
   view: SeatView;
   kind: string;
+  site?: string;
   ports: readonly OwnPort[];
   problems: Problem[];
   onChange: (seat: Seat) => void;
@@ -80,7 +82,7 @@ function RoomFields({
   if (!rooms) {
     return <RoomField rooms={rooms} failed={view.roomsFailed} problems={problems} />;
   }
-  const effect = effects(view, kind, linked);
+  const effect = effects(view, kind, linked, site);
   return (
     <>
       <RoomField
@@ -108,14 +110,14 @@ function RoomFields({
               : link === "direkt"
                 ? "Im selben Raum, oder wenn das Kabel ohne Patchfeld dorthin geht."
                 : linked
-                  ? "Kabel, die bis in den neuen Raum reichen, bleiben."
+                  ? "Was bis in den Raum reicht, bleibt verbunden."
                   : "Das geht jederzeit am Gerät."
           }
           value={link}
           options={[
+            { value: "", label: linked ? "Bleibt, wie es ist" : "Später eintragen" },
             { value: "patchfeld", label: "Über ein Patchfeld" },
             { value: "direkt", label: "Direkt an ein Gerät" },
-            { value: "", label: linked ? "Bleibt, wie es ist" : "Später eintragen" },
           ]}
           onChange={(value) => onChange({ ...seat, link: value, target: "" })}
         />
@@ -147,6 +149,8 @@ function LinkFields({
 }) {
   const { link, room, own, targets } = view;
   const panel = link === "patchfeld";
+  const later = ports.some((port) => port.connected) ? "Bleibt, wie es ist" : "Später eintragen";
+  const without = `Mit „${later}“ kannst du trotzdem speichern.`;
   return (
     <>
       <ListChoice
@@ -167,7 +171,7 @@ function LinkFields({
       {!room && <p className="small field-wide">Wähl zuerst den Raum, dann das andere Ende.</p>}
       {room && view.targetsFailed && (
         <p role="alert" className="hint-box hint-bad field-wide">
-          Die freien Anschlüsse konnten nicht geladen werden.
+          Die freien Anschlüsse konnten nicht geladen werden. {without}
         </p>
       )}
       {room && !targets && !view.targetsFailed && <Loading text="Anschlüsse werden geladen …" />}
@@ -176,7 +180,7 @@ function LinkFields({
           {panel
             ? "An diesem Standort ist hinten an keinem Patchfeld ein passender Anschluss frei."
             : "An diesem Standort gibt es keinen freien Anschluss, der passt."}{" "}
-          Du kannst das Gerät trotzdem speichern und später verbinden.
+          {without}
         </p>
       )}
       {targets && targets.length > 0 && (
@@ -212,6 +216,7 @@ export function SeatFields({
   size,
   ports,
   own,
+  site,
   name,
   problems,
   open = true,
@@ -226,6 +231,8 @@ export function SeatFields({
   ports: readonly OwnPort[];
   /** Das Gerät selbst, wenn es schon eines gibt */
   own?: number;
+  /** Bisheriger Standort */
+  site?: string;
   name: string;
   problems: Problem[];
   /** „Noch offen“ anbieten; bei einem Gerät ohne Platz wäre das keine Änderung */
@@ -266,7 +273,9 @@ export function SeatFields({
           onChange={(mount) => onChange({ ...seat, mount })}
         />
       )}
-      {view.way === "raum" && <RoomFields {...{ seat, view, kind, ports, problems, onChange }} />}
+      {view.way === "raum" && (
+        <RoomFields {...{ seat, view, kind, site, ports, problems, onChange }} />
+      )}
       {view.way === "offen" && (
         <p className="small field-wide">
           Ohne Raum gibt es keinen Standort und kein Kabel. Das lässt sich später nachtragen.
