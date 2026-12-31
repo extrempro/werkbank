@@ -26,6 +26,7 @@ const DECISIONS: Record<VlanDecision["action"], string> = {
   uebernommen: "übernommen",
   gelassen: "bewusst so gelassen",
   geoeffnet: "wieder geöffnet",
+  geloest: "nicht mehr festgehalten",
 };
 
 export function Side({ side }: { side: VlanSide }) {
@@ -113,7 +114,9 @@ export function DeviationDialog({
   const take = (
     <>
       <p className="form-effect">
-        Das Gelesene ersetzt, was in der Werkbank eingetragen ist. Am Switch ändert sich nichts.
+        {row.held
+          ? "Der gelesene Stand wird festgehalten und steht im Verlauf. Am Switch ändert sich nichts."
+          : "Das Gelesene ersetzt, was in der Werkbank eingetragen ist. Am Switch ändert sich nichts."}
       </p>
       {row.problem && (
         <p className="hint-box hint-warn">
@@ -134,9 +137,17 @@ export function DeviationDialog({
             type="button"
             className="button button-primary"
             disabled={busy || row.problem !== ""}
-            onClick={() => decide("uebernehmen", "", `${name}: Das Gelesene ist übernommen.`)}
+            onClick={() =>
+              decide(
+                "uebernehmen",
+                "",
+                row.held
+                  ? `${name}: Der neue Stand ist festgehalten.`
+                  : `${name}: Das Gelesene ist übernommen.`,
+              )
+            }
           >
-            Übernehmen
+            {row.held ? "Neuen Stand festhalten" : "Übernehmen"}
           </button>
         )}
       </WindowActions>
@@ -160,6 +171,58 @@ export function DeviationDialog({
       </ul>
     </>
   );
+  const release = (
+    <>
+      <p className="form-effect">
+        Der Anschluss folgt ab jetzt dem Switch und bekommt gleich, was dort gelesen ist.
+      </p>
+      <WindowActions>
+        <button
+          type="button"
+          className="button button-primary"
+          disabled={busy}
+          onClick={() => decide("loslassen", "", `${name} folgt wieder dem Switch.`)}
+        >
+          Nicht mehr festhalten
+        </button>
+      </WindowActions>
+    </>
+  );
+  const choices = row.held
+    ? [
+        {
+          value: "switch",
+          label: "Der Switch ist falsch eingestellt",
+          hint: "Festgehalten ist richtig, der Switch muss umgestellt werden.",
+          body: change,
+        },
+        {
+          value: "uebernehmen",
+          label: "Die Änderung ist gewollt",
+          hint: "Der neue Stand wird festgehalten.",
+          body: take,
+        },
+        {
+          value: "loslassen",
+          label: "Muss nicht festgehalten werden",
+          hint: "Der Anschluss folgt dem Switch.",
+          body: release,
+        },
+      ]
+    : [
+        {
+          value: "uebernehmen",
+          label: "Das Gelesene",
+          hint: "Der Switch ist richtig eingestellt, die Werkbank wird angepasst.",
+          body: take,
+        },
+        {
+          value: "switch",
+          label: "Das Eingetragene",
+          hint: "Die Werkbank stimmt, der Switch muss umgestellt werden.",
+          body: change,
+        },
+      ];
   return (
     <ReviewDialog
       label={`Abweichung: ${name}`}
@@ -167,8 +230,8 @@ export function DeviationDialog({
       title={name}
       summary={
         <>
-          Der Switch meldet an diesem Anschluss andere VLANs, als eingetragen sind.{" "}
-          <InfoTip term="racks.vlan-abgleich" />
+          Der Switch meldet an diesem Anschluss andere VLANs, als{" "}
+          {row.held ? "festgehalten" : "eingetragen"} sind. <InfoTip term="racks.vlan-abgleich" />
         </>
       }
       position={review.position}
@@ -178,7 +241,10 @@ export function DeviationDialog({
       onClose={review.close}
       busy={busy}
       compare={{
-        left: { title: "Eingetragen", body: <Side side={row.entered} /> },
+        left: {
+          title: row.held ? "Festgehalten" : "Eingetragen",
+          body: <Side side={row.entered} />,
+        },
         right: { title: "Gelesen", body: <Side side={row.found} /> },
       }}
       facts={
@@ -209,24 +275,8 @@ export function DeviationDialog({
           )}
         </>
       }
-      choices={
-        open
-          ? [
-              {
-                value: "uebernehmen",
-                label: "Das Gelesene",
-                hint: "Der Switch ist richtig eingestellt, die Werkbank wird angepasst.",
-                body: take,
-              },
-              {
-                value: "switch",
-                label: "Das Eingetragene",
-                hint: "Die Werkbank stimmt, der Switch muss umgestellt werden.",
-                body: change,
-              },
-            ]
-          : []
-      }
+      question={row.held ? "Was stimmt?" : undefined}
+      choices={open ? choices : []}
       keep={{
         accepted: row.kept !== null,
         reason: row.kept?.reason ?? "",

@@ -168,6 +168,7 @@ from werkbank.modules.racks.search import racks_search
 from werkbank.modules.racks.stacks import router as racks_stacks_router
 from werkbank.modules.racks.topology_api import router as racks_topology_router
 from werkbank.modules.racks.topology_decide import router as racks_topology_decide_router
+from werkbank.modules.racks.vlan_auto_api import router as racks_vlan_auto_router
 from werkbank.modules.racks.vlan_check_api import router as racks_vlan_check_router
 from werkbank.modules.racks.vlan_sync import vlan_tasks
 from werkbank.modules.responsibilities.api import router as responsibilities_router
@@ -398,6 +399,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(network_parent_router)
     app.include_router(network_check_router)
     app.include_router(network_admin_router)
+    app.include_router(racks_vlan_auto_router)
     app.include_router(racks_vlan_check_router)
     app.include_router(racks_topology_router)
     app.include_router(racks_topology_decide_router)

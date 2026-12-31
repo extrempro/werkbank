@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel
 from sqlalchemy import delete, func, insert, or_, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from werkbank.core.sessions import CurrentUser
@@ -32,12 +33,15 @@ from werkbank.modules.racks.models import (
 from werkbank.modules.racks.poe import ports_text
 from werkbank.modules.racks.ports import PortGroupOut, PortOut, groups_of, port_name
 from werkbank.modules.racks.supply import POWER
+from werkbank.modules.racks.vlan_models import RackVlanPort
 
 # Nur diese Art hat VLANs an ihren Anschlüssen
 WITH_VLANS = "switch"
 ONLY_SWITCH = "VLANs an Anschlüssen gibt es nur bei Switches."
 # Anfang des Namens im Verlauf eines Geräts; sehen darf ihn nur, wer „Netz“ lesen darf
 HISTORY_PREFIX = "VLANs an "
+# Ebenso: woher die VLANs kommen (vlan_auto.py)
+HISTORY_ORIGIN = "Herkunft der VLANs"
 TAGGED_MAX = 1000
 # Einträge, die eine Anfrage schreiben darf; so lange sind Netze und Racks für andere gesperrt
 ROWS_MAX = 50_000
@@ -59,6 +63,9 @@ class PortVlans:
     untagged: int | None = None
     tagged: set[int] = field(default_factory=set)
     everything: bool = False
+    # Am Switch gelesen, aber noch ohne passendes VLAN: nur die Nummern (vlan_auto.py)
+    open_untagged: int | None = None
+    open_tagged: frozenset[int] = frozenset()
 
 
 def sites_of(db: Session, device_ids: Collection[int]) -> dict[int, int]:
@@ -92,6 +99,28 @@ def _tagged(db: Session, port_ids: Collection[int]) -> dict[int, list[int]]:
     return out
 
 
+def _open(db: Session, port_ids: Collection[int]) -> dict[int, tuple[int | None, frozenset[int]]]:
+    """Anschluss → gelesene Nummern, zu denen es noch kein VLAN gibt"""
+    return {
+        port_id: (missing.get("untagged"), numbers_of(missing.get("tagged") or ""))
+        for port_id, missing in db.execute(
+            select(RackVlanPort.port_id, RackVlanPort.missing).where(
+                RackVlanPort.port_id.in_(port_ids), RackVlanPort.missing.is_not(None)
+            )
+        ).all()
+        if missing
+    }
+
+
+def numbers_of(text: str) -> frozenset[int]:
+    """„30,40-42“ → 30, 40, 41, 42"""
+    out: set[int] = set()
+    for part in filter(None, text.replace(" ", "").split(",")):
+        first, _, last = part.partition("-")
+        out.update(range(int(first), int(last or first) + 1))
+    return frozenset(out)
+
+
 def mark_vlans(db: Session, device_id: int, groups: list[PortGroupOut]) -> list[VlanRef]:
     """Trägt die VLANs an den Anschlüssen ein und liefert alle, die dort vorkommen"""
     ports = {port.id: port for group in groups for port in group.ports}
@@ -101,6 +130,8 @@ def mark_vlans(db: Session, device_id: int, groups: list[PortGroupOut]) -> list[
         ports[port_id].vlan, ports[port_id].vlan_all = vlan_id, everything
     for port_id, vlan_ids in _tagged(db, ports).items():
         ports[port_id].tagged = vlan_ids
+    for port_id, (untagged, numbers) in _open(db, ports).items():
+        ports[port_id].open_vlan, ports[port_id].open_tagged = untagged, sorted(numbers)
     used = {port.vlan for port in ports.values() if port.vlan is not None}
     used.update(vlan_id for port in ports.values() for vlan_id in port.tagged)
     if not used:
@@ -140,17 +171,23 @@ def port_text(port: PortOut, numbers: dict[int, int], labels: dict[int, str]) ->
     parts = []
     if port.vlan is not None:
         parts.append(f"untagged {labels.get(port.vlan, numbers[port.vlan])}")
+    elif port.open_vlan is not None:
+        parts.append(f"untagged {port.open_vlan}")
     if port.vlan_all:
         parts.append("alle VLANs")
-    elif port.tagged:
-        plain = ports_text({numbers[key] for key in port.tagged if key not in labels})
+    elif port.tagged or port.open_tagged:
+        known = {numbers[key] for key in port.tagged if key not in labels}
+        plain = ports_text(known | set(port.open_tagged))
         named = [labels[key] for key in port.tagged if key in labels]
         parts.append(f"tagged {', '.join(filter(None, [plain, *named]))}")
     return ", ".join(parts)
 
 
-def vlan_details(db: Session, device_id: int) -> dict[str, str]:
-    """Für den Verlauf, je Gruppe: „untagged 20 an 1-24; untagged 30 an 25“"""
+def vlan_details(
+    db: Session, device_id: int, port_ids: Collection[int] | None = None
+) -> dict[str, str]:
+    """Für den Verlauf, je Gruppe: „untagged 20 an 1-24; untagged 30 an 25“. `port_ids`: nur
+    diese Anschlüsse; so bleibt der Text kurz genug, um ganz im Verlauf zu stehen."""
     groups = groups_of(db, device_id)
     vlans = mark_vlans(db, device_id, groups)
     numbers, labels = {row.id: row.number for row in vlans}, _labels(db, vlans)
@@ -158,6 +195,8 @@ def vlan_details(db: Session, device_id: int) -> dict[str, str]:
     for group in groups:
         by_text: dict[str, list[int]] = defaultdict(list)
         for port in group.ports:
+            if port_ids is not None and port.id not in port_ids:
+                continue
             if text := port_text(port, numbers, labels):
                 by_text[text].append(port.number)
         if by_text:
@@ -181,6 +220,9 @@ def stored(db: Session, port_ids: Collection[int]) -> dict[int, PortVlans]:
     }
     for port_id, vlan_ids in _tagged(db, port_ids).items():
         out[port_id].tagged = set(vlan_ids)
+    for port_id, (untagged, numbers) in _open(db, port_ids).items():
+        if port_id in out:
+            out[port_id].open_untagged, out[port_id].open_tagged = untagged, numbers
     return out
 
 
@@ -253,6 +295,33 @@ def write_vlans(db: Session, wanted: dict[int, PortVlans]) -> None:
         )
     if rows:
         db.execute(insert(RackPortVlan), rows)
+    _write_open(db, wanted)
+
+
+def _write_open(db: Session, wanted: dict[int, PortVlans]) -> None:
+    db.execute(
+        update(RackVlanPort)
+        .where(RackVlanPort.port_id.in_(wanted), RackVlanPort.missing.is_not(None))
+        .values(missing=None)
+    )
+    found = [
+        {
+            "port_id": port_id,
+            "missing": {
+                "untagged": item.open_untagged,
+                "tagged": ports_text(item.open_tagged).replace(" ", ""),
+            },
+        }
+        for port_id, item in wanted.items()
+        if item.open_untagged is not None or item.open_tagged
+    ]
+    if found:
+        query = pg_insert(RackVlanPort).values(found)
+        db.execute(
+            query.on_conflict_do_update(
+                index_elements=[RackVlanPort.port_id], set_={"missing": query.excluded.missing}
+            )
+        )
 
 
 def clear_vlans(db: Session, device_id: int, *, only_power: bool = False) -> None:
@@ -358,12 +427,38 @@ def release_vlans(db: Session, user: CurrentUser, vlan_ids: Collection[int]) -> 
         )
     )
     before = {device.id: vlan_details(db, device.id) for device in devices}
+    _keep_numbers(db, vlan_ids, {device.id for device in devices if device.vlans_auto})
     db.execute(update(RackPort).where(RackPort.vlan_id.in_(vlan_ids)).values(vlan_id=None))
     db.execute(delete(RackPortVlan).where(RackPortVlan.vlan_id.in_(vlan_ids)))
     for device in devices:
         touch(device, user)
         log(db, user, device, before[device.id], vlan_details(db, device.id))
     return len({port.port_id for port in ports})
+
+
+def _keep_numbers(db: Session, vlan_ids: Collection[int], device_ids: Collection[int]) -> None:
+    """Kommen die VLANs vom Switch, bleibt dort die Nummer stehen: Gelesen wird sie weiterhin"""
+    # Erst hier: vlan_auto.py braucht seinerseits dieses Modul
+    from werkbank.modules.racks.vlan_auto import fed_ports
+
+    ports = {port.port.id for port in fed_ports(db, device_ids)}
+    numbers = {
+        vlan_id: number
+        for vlan_id, number in db.execute(
+            select(NetVlan.id, NetVlan.number).where(NetVlan.id.in_(vlan_ids))
+        ).all()
+    }
+    changed: dict[int, PortVlans] = {}
+    for port_id, item in stored(db, ports).items():
+        gone = item.tagged & set(numbers)
+        if item.untagged not in numbers and not gone:
+            continue
+        if item.untagged is not None and item.untagged in numbers:
+            item.open_untagged, item.untagged = numbers[item.untagged], None
+        item.tagged -= gone
+        item.open_tagged |= {numbers[vlan_id] for vlan_id in gone}
+        changed[port_id] = item
+    write_vlans(db, changed)
 
 
 def far_port(db: Session, vlan_id: int, site_id: int | None) -> str:

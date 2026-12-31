@@ -35,6 +35,8 @@ export interface Deviation {
   /** Kennungen der eingetragenen VLANs, um die es geht */
   changed: number[];
   kept: { reason: string; by: string; by_oid: string | null; at: string } | null;
+  /** Der Anschluss ist festgehalten, die übrigen des Switches kommen vom Switch */
+  held: boolean;
   can_edit: boolean;
 }
 
@@ -75,8 +77,22 @@ export interface SwitchVlans {
   /** Gelten hier an Anschlüssen, sind am Standort aber nicht eingetragen */
   unknown: number[];
   open: number;
+  /** Gelesenes steht von selbst an den Anschlüssen */
+  auto: boolean;
+  /** So viele Anschlüsse sind davon ausgenommen, weil sie festgehalten sind */
+  held: number;
   can_edit: boolean;
   can_link: boolean;
+}
+
+/** Anschluss eines umgestellten Switches, der nicht einfach dem Switch folgt */
+export interface PortOrigin {
+  id: number;
+  mode: "fest" | "radius";
+  reason: string;
+  by: string;
+  by_oid: string | null;
+  at: string | null;
 }
 
 /** Ein Switch für seine eigene Seite */
@@ -91,6 +107,15 @@ export interface SwitchVlansDetail extends SwitchVlans {
   matching: number[];
   /** Darf VLANs anlegen */
   can_create: boolean;
+  origins: PortOrigin[];
+  /** Anschlüsse, deren VLANs vom Switch kommen; an den übrigen trägt man sie von Hand ein */
+  fed: number[];
+  /** Wechseln so oft, dass dort vielleicht RADIUS das VLAN vergibt */
+  asks_radius: number[];
+  /** Gelesene Nummern, die es an mehreren Standorten gibt, während der Switch keinen hat */
+  unclear: number[];
+  /** Lässt sich darauf umstellen, dass Gelesenes von selbst übernommen wird */
+  can_convert: boolean;
 }
 
 export interface VlanCheck {
@@ -116,7 +141,7 @@ export interface Reading {
 
 export interface VlanDecision {
   at: string;
-  action: "uebernommen" | "gelassen" | "geoeffnet";
+  action: "uebernommen" | "gelassen" | "geoeffnet" | "geloest";
   entered: string;
   found: string;
   reason: string;
@@ -124,7 +149,7 @@ export interface VlanDecision {
   by_oid: string | null;
 }
 
-export type DecideAction = "uebernehmen" | "lassen" | "oeffnen";
+export type DecideAction = "uebernehmen" | "lassen" | "oeffnen" | "loslassen";
 
 export interface DecideBulk {
   ids: number[];
@@ -240,3 +265,51 @@ export const savePortLink = (
 
 export const exportVlanCheck = (ids: number[] | null): Promise<void> =>
   downloadFile(`${BASE}/export`, { ids }, "vlan-abgleich.xlsx");
+
+// --- Gelesenes von selbst übernehmen ---------------------------------------------------------
+
+export interface PortRef {
+  id: number;
+  name: string;
+}
+
+/** Ein Switch in der Vorschau zum Umstellen */
+export interface ConvertSwitch {
+  id: number;
+  name: string;
+  place: string;
+  /** Leer ohne Quelle */
+  kind: SourceKind | "";
+  state: SourceState;
+  read_at: string | null;
+  ready: boolean;
+  /** Stand, den die Person gesehen hat */
+  value: string;
+  same: number;
+  /** Am Switch steht etwas, in der Werkbank noch nichts */
+  blank: number;
+  different: (PortRef & { entered: VlanSide; found: VlanSide; kept: string | null })[];
+  /** Verbindungen zu Switches, Routern und Firewalls */
+  uplinks: (PortRef & { to: string })[];
+  ports: PortRef[];
+  /** Von einer früheren Umstellung */
+  held: number[];
+  radius: number[];
+}
+
+export const fetchConvertPlan = (): Promise<ConvertSwitch[]> => getJson(`${BASE}/umstellen`);
+
+export const convertSwitches = (
+  switches: { id: number; value: string; held: number[]; radius: number[] }[],
+): Promise<{ switches: number; count: number }> => postJson(`${BASE}/umstellen`, { switches });
+
+/** „switch“: wieder vom Switch; „kein_radius“ beantwortet nur die Frage danach */
+export type OriginMode = "switch" | "fest" | "radius" | "kein_radius";
+
+export const savePortOrigin = (
+  device: number,
+  ports: readonly number[],
+  mode: OriginMode,
+  reason = "",
+): Promise<{ count: number }> =>
+  putJson(`${BASE}/geraete/${device}/herkunft`, { port_ids: ports, mode, reason });

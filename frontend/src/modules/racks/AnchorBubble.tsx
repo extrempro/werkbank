@@ -22,28 +22,51 @@ interface Place {
   /** Lage der Spitze, vom linken Rand der Blase */
   arrow: number;
   above: boolean;
+  /** Höhe des Inhalts, wenn die Blase sonst nirgends ganz ins Fenster passt; dann scrollt er */
+  limit: number | undefined;
 }
+
+/** Weniger Inhalt zeigt sie nie: Dann kommt sie beim Scrollen der Seite ins Bild */
+const BODY_MIN = 120;
 
 const dialogOpen = () => document.querySelector('[aria-modal="true"]') !== null;
 
-/** Lage neben `anchor`: darunter, sonst darüber. Passt sie in ein niedriges Fenster an
- *  keine der beiden Stellen, steht sie darunter und kommt beim Scrollen ins Bild */
-function placeAt(anchor: HTMLElement, box: HTMLElement): Place {
+/** Lage neben `anchor`: darunter, sonst darüber. Passt sie in ein niedriges Fenster an keine der
+ *  beiden Stellen, steht sie dort, wo mehr Platz ist, und ihr Inhalt scrollt */
+function placeAt(anchor: HTMLElement, box: HTMLElement, body: HTMLElement): Place {
   const own = anchor.getBoundingClientRect();
   // Unter dem ganzen Paar, damit der Nachbar unter der Kachel frei bleibt
   const pair = (anchor.closest(".port-column") ?? anchor).getBoundingClientRect();
   const width = box.offsetWidth;
-  const height = box.offsetHeight;
+  const frame = box.offsetHeight - (body.parentElement ?? body).offsetHeight;
+  const full = frame + body.offsetHeight;
   const center = own.left + own.width / 2;
   const left = Math.max(EDGE, Math.min(center - 40, window.innerWidth - width - EDGE));
   const head = document.querySelector(".app-header")?.getBoundingClientRect().bottom ?? 0;
-  const above =
-    pair.bottom + GAP + height + EDGE > window.innerHeight && pair.top - GAP - height >= head;
+  const room = {
+    below: window.innerHeight - pair.bottom - GAP - EDGE,
+    above: pair.top - GAP - head,
+  };
+  const above = full > room.below && (full <= room.above || room.above > room.below);
+  const space = Math.max(above ? room.above : room.below, 0) - frame;
+  // Nur gekürzt, wenn genug zum Lesen bleibt
+  const limit = full - frame > space && space >= BODY_MIN ? Math.floor(space) : undefined;
+  if (above && full > room.above && limit === undefined) {
+    return {
+      top: pair.bottom + GAP,
+      left,
+      arrow: Math.max(14, Math.min(center - left, width - 14)),
+      above: false,
+      limit,
+    };
+  }
+  const height = limit === undefined ? full : frame + limit;
   return {
     top: above ? pair.top - GAP - height : pair.bottom + GAP,
     left,
     arrow: Math.max(14, Math.min(center - left, width - 14)),
     above,
+    limit,
   };
 }
 
@@ -74,6 +97,7 @@ export function AnchorBubble({
 }) {
   const phone = useMediaQuery(PHONE_QUERY);
   const box = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [place, setPlace] = useState<Place | null>(null);
   useModal(box, phone, onClose, heading);
@@ -84,8 +108,8 @@ export function AnchorBubble({
     }
     const update = () => {
       const at = anchor();
-      if (at && box.current) {
-        setPlace(placeAt(at, box.current));
+      if (at && box.current && body.current) {
+        setPlace(placeAt(at, box.current, body.current));
       }
     };
     // Nur wer über einen Link kommt, hat die Kachel noch nicht im Bild
@@ -97,6 +121,10 @@ export function AnchorBubble({
     const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
     if (box.current) {
       watch?.observe(box.current);
+    }
+    // Ist die Höhe begrenzt, wächst nur noch der Inhalt
+    if (body.current) {
+      watch?.observe(body.current);
     }
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);
@@ -158,7 +186,13 @@ export function AnchorBubble({
         </h2>
         <IconButton icon="schliessen" label="Schließen" onClick={onClose} />
       </div>
-      {children}
+      <div
+        className="port-bubble-body"
+        data-scrollt={(!phone && place?.limit !== undefined) || undefined}
+        style={phone ? undefined : { maxHeight: place?.limit }}
+      >
+        <div ref={body}>{children}</div>
+      </div>
     </>
   );
   return phone ? (

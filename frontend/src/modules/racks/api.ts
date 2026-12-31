@@ -454,6 +454,9 @@ export interface Port {
   tagged: number[];
   /** Gibt alle VLANs weiter */
   vlan_all: boolean;
+  /** Am Switch gelesene Nummern, für die es hier noch kein VLAN gibt */
+  open_vlan: number | null;
+  open_tagged: number[];
 }
 
 /** VLAN an einem Anschluss oder zur Auswahl */

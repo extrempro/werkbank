@@ -294,15 +294,22 @@ def log(
 # Kabel und feste Leitungen im Verlauf eines Geräts: Einträge, die auch entstehen, wenn
 # jemand nur das andere Ende pflegt
 CABLES = "kabel"
+# Von selbst übernommene VLANs; auch sie verdrängen nichts anderes
+READ = "gelesen"
 HISTORY_ROWS = 200
 
 
 def history(db: Session, row: Rack | RackDevice) -> list[HistoryOut]:
-    """Die neuesten Einträge. Kabel zählen für sich, damit sie die übrigen nicht verdrängen."""
+    """Die neuesten Einträge. Kabel und Gelesenes zählen für sich, damit sie die übrigen nicht
+    verdrängen."""
     column = RackHistory.rack_id if isinstance(row, Rack) else RackHistory.device_id
     rows = [
         item
-        for kind in (RackHistory.action != CABLES, RackHistory.action == CABLES)
+        for kind in (
+            RackHistory.action.not_in((CABLES, READ)),
+            RackHistory.action == CABLES,
+            RackHistory.action == READ,
+        )
         for item in db.scalars(
             select(RackHistory)
             .where(column == row.id, kind)
@@ -319,6 +326,7 @@ def history(db: Session, row: Rack | RackDevice) -> list[HistoryOut]:
             changes=[HistoryChange(**change) for change in item.changes or []],
             by=item.by,
             by_oid=oid_of(oids, item.by_id),
+            read_from=item.read_from,
         )
         for item in rows
     ]

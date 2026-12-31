@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.467.0] – 2026-12-31
+
+### Neu
+
+- **Gelesene VLANs von selbst am Anschluss:** je Switch umstellbar, mit Vorschau unter `/bestand/netz/vlans/umstellen` (`GET|POST /api/racks/vlan-abgleich/umstellen`, Migration 0216). Danach entfällt das Übernehmen; Änderungen stehen als „vom Switch gelesen“ mit Zeitspanne im Verlauf. Unvollständige oder über einen Tag alte Stände ändern nichts.
+- **Herkunft je Anschluss** (`PUT …/geraete/{id}/herkunft`): vom Switch, festgehalten (meldet Unterschiede) oder „VLAN vergibt RADIUS“ (ohne Verlauf; Nachfrage ab drei Wechseln in 7 Tagen).
+- **VLANs ohne Eintrag** stehen an umgestellten Switches mit ihrer Nummer am Anschluss und bekommen den Namen, sobald sie angelegt sind.
+
+### Geändert
+
+- Die Blase am Anschluss nutzt die Seite mit mehr Platz und scrollt innen, wenn das Fenster zu niedrig ist.
+- CSV-Import „Anschlüsse“: VLANs lassen sich dort nicht ändern, wo sie vom Switch kommen.
+
 ## [0.466.0] – 2026-12-31
 
 ### Geändert

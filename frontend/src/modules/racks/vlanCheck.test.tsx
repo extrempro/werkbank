@@ -27,6 +27,7 @@ const deviation = (id: number, more: Partial<Deviation> = {}): Deviation => ({
   missing: [],
   changed: [],
   kept: null,
+  held: false,
   can_edit: true,
   ...more,
 });
@@ -47,6 +48,8 @@ const entry = (id: number, name: string, more: Partial<SwitchVlans> = {}): Switc
   missing: [],
   unknown: [],
   open: 0,
+  auto: false,
+  held: 0,
   can_edit: true,
   can_link: true,
   ...more,

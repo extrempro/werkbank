@@ -37416,6 +37416,100 @@ a.vlan-tag .vlan-number:last-child {
   color: var(--farbe-ok-text);
 }
 
+.port-tile-number .origin-r {
+  margin-inline-start: var(--abstand-1);
+}
+
+/* Woher die VLANs eines Anschlusses kommen (design.md, „VLANs anzeigen“) */
+.origin-r {
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  min-width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  background: var(--farbe-text);
+  color: var(--farbe-flaeche);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.origin-r::before {
+  content: "R";
+}
+
+.origin-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+td > .origin-mark {
+  white-space: nowrap;
+}
+
+.origin-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1) var(--abstand-5);
+}
+
+.origin-last {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2);
+  margin: 0 0 var(--abstand-3);
+}
+
+.origin-last p {
+  margin: 0;
+}
+
+/* Nummer ohne VLAN in der Werkbank */
+.vlan-number-open {
+  outline: 1px dashed var(--farbe-rand-kontrast);
+  outline-offset: -1px;
+  background: var(--farbe-flaeche);
+}
+
+.history-port {
+  align-items: center;
+}
+
+.convert-page {
+  display: grid;
+  gap: var(--abstand-5);
+}
+
+.convert-page > * {
+  min-width: 0;
+}
+
+.convert-page > :not(.back-link) {
+  margin: 0;
+}
+
+.convert-page tbody th {
+  background: none;
+  color: var(--farbe-text);
+  font-size: inherit;
+}
+
+.convert-page .panel:not(.panel-empty) {
+  padding: var(--abstand-4) var(--abstand-5);
+}
+
+.convert-page .panel > h2 {
+  margin: 0 0 var(--abstand-1);
+}
+
+.convert-page .panel > p {
+  max-width: 80ch;
+}
+
 .vlan-differs {
   display: flex;
   gap: var(--abstand-2);
@@ -37742,6 +37836,14 @@ button.port-tile:hover {
   box-shadow: var(--schatten-blase);
 }
 
+/* Die Höhe setzt AnchorBubble.tsx, wenn das Fenster zu niedrig ist */
+.port-bubble-body[data-scrollt] {
+  /* Nur seitlich Platz für den Fokusrahmen: Mehr Höhe verschöbe die Blase gleich wieder */
+  margin-inline: calc(-1 * var(--abstand-1));
+  padding-inline: var(--abstand-1);
+  overflow: hidden auto;
+}
+
 .port-bubble::before {
   content: "";
   position: absolute;
@@ -37813,6 +37915,10 @@ button.port-tile:hover {
 
 :is(.port-bubble, .port-sheet) .actions {
   margin: 0;
+}
+
+:is(.port-bubble, .port-sheet) .origin-actions {
+  margin: 0 0 var(--abstand-3);
 }
 
 /* Am Handy läge die Rückmeldung sonst auf den Knöpfen des Blatts */
@@ -38739,6 +38845,11 @@ body.doku-zieht * {
   border-radius: var(--radius);
   background: var(--farbe-warn-flaeche);
   color: var(--farbe-warn-text);
+}
+
+/* Zwei Kästen untereinander: nur der Abstand unten zählt (sonst käme „section + section“ dazu) */
+.todo-panel + .todo-panel {
+  margin-top: 0;
 }
 
 .todo-panel h2 {

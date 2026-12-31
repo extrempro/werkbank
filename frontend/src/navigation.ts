@@ -106,6 +106,9 @@ export const NETZ_SUBNETS_PATH = "/bestand/netz/netze";
 export const NETZ_VLANS_PATH = "/bestand/netz/vlans";
 /** Teil der Seite „VLANs“, ohne eigenen Punkt im Menü */
 export const NETZ_VLANS_CHECK_PATH = "/bestand/netz/vlans/abgleich";
+/** Vorschau: Switches darauf umstellen, dass Gelesenes von selbst am Anschluss steht */
+export const NETZ_VLANS_CONVERT_PATH = "/bestand/netz/vlans/umstellen";
+export const convertPath = (device: number) => `${NETZ_VLANS_CONVERT_PATH}?geraet=${device}`;
 export const NETZ_AREAS_PATH = "/bestand/netz/bereiche";
 export const RACKS_PATH = "/bestand/racks";
 export const RACK_TOPOLOGY_PATH = "/bestand/racks/topologie";

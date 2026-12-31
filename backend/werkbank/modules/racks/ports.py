@@ -172,6 +172,9 @@ class PortOut(BaseModel):
     vlan: int | None = None
     tagged: list[int] = []
     vlan_all: bool = False
+    # Am Switch gelesen, aber noch nicht angelegt: nur die Nummern
+    open_vlan: int | None = None
+    open_tagged: list[int] = []
 
 
 class PortGroupOut(BaseModel):

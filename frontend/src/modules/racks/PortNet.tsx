@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { formatDateTime } from "../../api";
 import { Icon } from "../../components/Icon";
 import { TodoCompare, TodoPanel } from "../../components/TodoPanel";
 import { paletteClass } from "../../palette";
-import { VlanMark, VlanTag, VlanTags } from "../network/VlanTag";
+import { OpenVlan, VlanMark, VlanTag, VlanTags } from "../network/VlanTag";
 import { vlanText } from "../network/vlansApi";
 import type { DeviceDetail, Port, PortVlan } from "./api";
 import {
   carries,
+  hasOpen,
   portCount,
   portSpan,
   readParts,
@@ -17,6 +18,8 @@ import {
   vlanPorts,
 } from "./portVlans";
 import type { Deviation, SwitchVlansDetail } from "./vlanCheckApi";
+import { originOf } from "./vlanOrigin";
+import { OriginMark } from "./VlanOrigin";
 import { sideText } from "./vlanSide";
 
 /** So viele VLANs stehen als Knöpfe da, der Rest klappt auf */
@@ -49,13 +52,17 @@ export function TileNet({
     );
   }
   const [main, more] = tileParts(port, vlans, highlight);
+  // Eine Nummer ohne VLAN steht gestrichelt da, wie alles, was hier noch fehlt
+  const open = highlight === null && hasOpen(port);
   const vlan =
     highlight === null
-      ? untaggedOf(port, vlans)
+      ? open
+        ? undefined
+        : untaggedOf(port, vlans)
       : vlans.find((entry) => entry.id === highlight && carries(port, highlight));
   return (
     <span
-      className={`port-tile-net ${vlan ? paletteClass(vlan.color) : ""}`}
+      className={`port-tile-net ${vlan ? paletteClass(vlan.color) : open ? "port-tile-read" : ""}`}
       data-alle={(highlight === null && port.vlan_all) || undefined}
     >
       {main}
@@ -143,16 +150,21 @@ export function DeviationPanel({
   rows: readonly Deviation[];
   onDecide: (row: Deviation) => void;
 }) {
+  const held = rows.some((row) => row.held);
   return (
     <TodoPanel
-      title={`An ${rows.length === 1 ? "1 Anschluss" : `${rows.length} Anschlüssen`} ist der Switch anders eingestellt als eingetragen`}
+      title={
+        held
+          ? `${rows.length === 1 ? "1 festgehaltener Anschluss ist" : `${rows.length} festgehaltene Anschlüsse sind`} am Switch anders eingestellt`
+          : `An ${rows.length === 1 ? "1 Anschluss" : `${rows.length} Anschlüssen`} ist der Switch anders eingestellt als eingetragen`
+      }
       items={rows.map((row) => ({
         key: String(row.id),
         what: `Anschluss ${row.port}`,
         text: (
           <TodoCompare
             sides={[
-              ["Eingetragen", sideText(row.entered)],
+              [held ? "Festgehalten" : "Eingetragen", sideText(row.entered)],
               ["Am Switch gelesen", sideText(row.found)],
             ]}
           />
@@ -172,6 +184,7 @@ export function PortNet({
   busy,
   onDecide,
   onTake,
+  children,
 }: {
   port: Port;
   vlans: readonly PortVlan[];
@@ -181,30 +194,55 @@ export function PortNet({
   onDecide: (row: Deviation) => void;
   /** Gelesenes an diesem Anschluss eintragen */
   onTake: (row: Deviation) => void;
+  /** Letzte Änderung und was sich an der Herkunft tun lässt */
+  children?: ReactNode;
 }) {
   const untagged = untaggedOf(port, vlans);
   const offer = read?.offers.find((row) => row.id === port.id);
   const deviation = read?.deviations.find((row) => row.id === port.id);
-  const readAt = read?.matching.includes(port.id) ? read.source?.read_at : null;
+  const origin = originOf(read, port.id);
+  const mark = origin ? read?.origins.find((row) => row.id === port.id) : undefined;
+  const sourceAt = read?.source?.read_at ?? null;
+  const follows = origin === "switch" || origin === "radius";
+  // Kommt es vom Switch, stimmt es von selbst überein
+  const readAt = !follows && read?.matching.includes(port.id) ? sourceAt : null;
   return (
     <>
       <dl className="port-net">
         <div>
           <dt>Untagged</dt>
-          <dd>{untagged ? <VlanTag vlan={untagged} /> : "keins"}</dd>
+          <dd>
+            {untagged ? (
+              <VlanTag vlan={untagged} />
+            ) : port.open_vlan !== null ? (
+              <OpenVlan number={port.open_vlan} />
+            ) : (
+              "keins"
+            )}
+          </dd>
         </div>
         <div>
           <dt>Tagged</dt>
           <dd>
             {port.vlan_all ? (
               "alle VLANs"
-            ) : port.tagged.length > 0 ? (
-              <VlanTags vlans={taggedOf(port, vlans)} />
+            ) : port.tagged.length + port.open_tagged.length > 0 ? (
+              <VlanTags vlans={taggedOf(port, vlans)} open={port.open_tagged} />
             ) : (
               "keins"
             )}
           </dd>
         </div>
+        {origin && (
+          <div>
+            <dt>Herkunft</dt>
+            <dd>
+              <OriginMark origin={origin} />
+              {sourceAt && read?.fed.includes(port.id) && `, gelesen ${formatDateTime(sourceAt)}`}
+              {mark?.reason && <div className="small dns-wrap">{mark.reason}</div>}
+            </dd>
+          </div>
+        )}
         {readAt && (
           <div>
             <dt>Am Switch gelesen</dt>
@@ -247,6 +285,7 @@ export function PortNet({
           </button>
         </div>
       )}
+      {children}
     </>
   );
 }

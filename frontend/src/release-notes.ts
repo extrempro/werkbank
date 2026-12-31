@@ -40,6 +40,47 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.467.0",
+    date: "2026-12-31",
+    summary:
+      "Gelesene VLANs stehen auf Wunsch von selbst am Anschluss, Änderungen findest du im Verlauf.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Du kannst jeden Switch darauf umstellen, dass seine gelesenen VLANs von selbst an den Anschlüssen stehen. Übernehmen musst du dort dann nichts mehr. Eine Vorschau zeigt vorher, was sich ändert.",
+          "Ändert sich ein VLAN am Switch, steht das im Verlauf des Geräts als „vom Switch gelesen“, mit altem und neuem Wert.",
+          "Wichtige Anschlüsse hältst du fest. Sie bleiben, wie sie sind, und du bekommst eine Meldung, wenn der Switch dort anders eingestellt ist.",
+          "Vergibt RADIUS an einem Anschluss das VLAN, trägst du das ein. Du siehst dann das zuletzt gelesene, und der Verlauf bleibt kurz.",
+          "Ein VLAN, das es in der Werkbank noch nicht gibt, steht mit seiner Nummer am Anschluss. Mit „Anlegen“ bekommt es einen Namen.",
+          "Zum Umstellen klickst du auf der Seite des Switches auf „Von selbst übernehmen“. Bis dahin bleibt alles, wie es ist.",
+        ],
+        images: [
+          {
+            file: "0.467.0-vlans-vorher.webp",
+            label: "Vorher",
+            alt: "Seite eines Switches mit einem Kasten, in dem vier abweichende Anschlüsse einzeln zu klären sind.",
+          },
+          {
+            file: "0.467.0-vlans-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Seite nach dem Umstellen: Nur ein festgehaltener Anschluss ist zu klären, die übrigen zeigen die gelesenen VLANs, vier davon mit einem R für RADIUS.",
+          },
+          {
+            file: "0.467.0-vlans-umstellen.webp",
+            label: "Vorschau",
+            alt: "Seite „VLANs vom Switch übernehmen“ mit der Auswahl der Switches und je Anschluss der Wahl zwischen „Vom Switch nehmen“ und „Festhalten“.",
+          },
+          {
+            file: "0.467.0-vlans-verlauf.webp",
+            label: "Verlauf",
+            alt: "Verlauf eines Switches mit Einträgen „vom Switch gelesen“, je Anschluss alter und neuer Wert und die Zeit der Änderung.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.466.0",
     date: "2026-12-31",
     summary:

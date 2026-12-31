@@ -3,7 +3,7 @@ import { ApiError, errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
 import { SelectionBar, useSelection } from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
-import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { Feedback } from "../../components/Feedback";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
@@ -12,7 +12,7 @@ import { Loading } from "../../components/Loading";
 import { useReviewSelection } from "../../components/ReviewSheet";
 import { tabIds, Tabs, type TabItem } from "../../components/Tabs";
 import { RACK_DEVICES_PATH } from "../../navigation";
-import { leaveMessage } from "../../components/nextMessage";
+import { leaveMessage, usePageMessage } from "../../components/nextMessage";
 import { navigate, setLeaveGuard, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
@@ -63,10 +63,14 @@ import {
 import {
   decideVlan,
   fetchSwitchVlans,
+  savePortOrigin,
   type Deviation,
+  type OriginMode,
   type SwitchVlansDetail,
 } from "./vlanCheckApi";
 import { DeviationDialog, MissingVlans } from "./VlanDeviation";
+import { historyPort, originOf } from "./vlanOrigin";
+import { HoldForm, LastChange, OriginLegend, OriginSign, OriginTodos } from "./VlanOrigin";
 import { VlanOverview } from "./VlanOverview";
 import { VlanHint, VlanOfferDialog } from "./VlanOffer";
 import { sideText } from "./vlanSide";
@@ -125,6 +129,7 @@ function PortPanel({
   differs,
   offers,
   neighbors,
+  read,
   onPort,
 }: {
   side: Side;
@@ -149,6 +154,7 @@ function PortPanel({
   offers: ReadonlyMap<number, Deviation>;
   /** Was der Switch an Anschlüssen ohne Kabel sieht */
   neighbors: ReadonlyMap<number, CableOffer>;
+  read: SwitchVlansDetail | null;
   onPort: (port: Port, from: PortSource) => void;
 }) {
   const phone = useMediaQuery(PHONE_QUERY);
@@ -224,10 +230,16 @@ function PortPanel({
                       offer && highlight === null
                         ? readParts(offer.found)
                         : tileParts(port, vlans, highlight);
+                    const origin = strom ? null : originOf(read, port.id);
                     // Beginnt mit dem Text der Kachel, wie er zu sehen ist (WCAG 2.5.3)
                     const spoken = [title, ...(strom ? [] : parts)].filter(Boolean).join(" ");
                     const differing = off && "am Switch anders gelesen";
-                    const hover = [title, net, differing, ...more.slice(0, -1)];
+                    const kept =
+                      origin === "fest"
+                        ? "festgehalten"
+                        : origin === "radius" && "VLAN vergibt RADIUS";
+                    const facts = [net, kept, differing].filter(Boolean);
+                    const hover = [title, ...facts, ...more.slice(0, -1)];
                     return (
                       <button
                         key={port.id}
@@ -245,10 +257,10 @@ function PortPanel({
                             ? true
                             : undefined
                         }
-                        aria-label={[spoken, net, differing, ...more].filter(Boolean).join(", ")}
+                        aria-label={[spoken, ...facts, ...more].filter(Boolean).join(", ")}
                         aria-pressed={picks ? picks.has(port.id) : port.id === selected}
                         disabled={picks !== null && strom}
-                        title={hover.filter(Boolean).join(", ")}
+                        title={hover.join(", ")}
                         onMouseEnter={() => setHovered(port.id)}
                         onMouseLeave={() => setHovered(null)}
                         onFocus={() => setFocused(port.id)}
@@ -258,7 +270,7 @@ function PortPanel({
                         <span className="port-tile-number">
                           {port.number}
                           {port.poe && <Icon name="blitz" small filled={port.poe === "liefert"} />}
-                          {off && <Icon name="warnung" small />}
+                          {off ? <Icon name="warnung" small /> : <OriginSign origin={origin} />}
                         </span>{" "}
                         {withVlans && !strom && (
                           <TileNet port={port} vlans={vlans} highlight={highlight} offer={offer} />
@@ -326,7 +338,7 @@ export function DevicePage({ id }: { id: number }) {
   const [lists, setLists] = useState<{ racks: RacksData; catalog: Catalog } | null>(null);
   const [failed, setFailed] = useState<"fehlt" | "fehler" | null>(null);
   const [round, setRound] = useState(0);
-  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [message, setMessage] = usePageMessage();
   const [ask, confirmDialog] = useConfirm();
   const selected = useSearchParam("auswahl");
   const origin = useRoomOrigin();
@@ -341,6 +353,8 @@ export function DevicePage({ id }: { id: number }) {
   const [wayOf, setWayOf] = useState<number | null>(null);
   const [taking, setTaking] = useState(false);
   const [vlanEdit, setVlanEdit] = useState<Port[] | null>(null);
+  /** Anschlüsse, die gerade festgehalten werden sollen */
+  const [holding, setHolding] = useState<Port[] | null>(null);
   const pickable = useMemo(
     () => (picking && detail ? vlanPorts(detail.ports).map((port) => port.id) : []),
     [picking, detail],
@@ -443,7 +457,7 @@ export function DevicePage({ id }: { id: number }) {
     return () => {
       active = false;
     };
-  }, [needsLists]);
+  }, [needsLists, setMessage]);
 
   if (failed || !detail) {
     return (
@@ -583,12 +597,96 @@ export function DevicePage({ id }: { id: number }) {
       )
       .finally(() => setTaking(false));
   };
+  const sendOrigin = (ports: readonly Port[], mode: OriginMode, text: string) => {
+    setTaking(true);
+    return savePortOrigin(
+      device.id,
+      ports.map((entry) => entry.id),
+      mode,
+    )
+      .then(
+        () => {
+          stopPicking();
+          refresh(text);
+        },
+        (problem: unknown) => fail(errorText(problem, "Das ließ sich nicht speichern.")),
+      )
+      .finally(() => setTaking(false));
+  };
+  /** Nur, wer Festgehaltenes loslässt, ersetzt einen Eintrag: Dann vorher fragen */
+  const setOrigin = (ports: readonly Port[], mode: OriginMode) => {
+    const span = `${ports.length === 1 ? "Anschluss" : "Anschlüsse"} ${portSpan(ports)}`;
+    const text =
+      mode === "radius"
+        ? `${span}: Wechsel stehen nicht mehr im Verlauf.`
+        : mode === "kein_radius"
+          ? `${span}: Änderungen stehen weiter im Verlauf.`
+          : `${span}: Die VLANs kommen wieder vom Switch.`;
+    const held = ports.filter((entry) => originOf(read, entry.id) === "fest").length;
+    if (held === 0) {
+      void sendOrigin(ports, mode, text);
+      return;
+    }
+    ask(
+      {
+        title: ports.length === 1 ? `${span} nicht mehr festhalten?` : "Nicht mehr festhalten?",
+        text: `${ports.length === 1 ? "Der Anschluss bekommt" : `${held} der gewählten Anschlüsse ${held === 1 ? "ist" : "sind"} festgehalten. Sie bekommen`}, was am Switch gelesen ist${mode === "radius" ? "; vergeben wird es dort von RADIUS" : ""}. Am Switch ändert sich nichts.`,
+        action: "Nicht mehr festhalten",
+      },
+      () => sendOrigin(ports, mode, text),
+    );
+  };
+  const auto = read?.auto ?? false;
+  const originButton = (label: string, run: () => void, dense = true) => (
+    <button
+      type="button"
+      className={`button button-secondary ${dense ? "button-dense" : ""}`}
+      disabled={taking}
+      onClick={run}
+    >
+      {label}
+    </button>
+  );
+  /** Unter den VLANs eines Anschlusses, wenn sie vom Switch kommen */
+  const originPart = (entry: Port) => {
+    const origin = originOf(read, entry.id);
+    const at = historyPort(detail.ports, entry.id);
+    if (!origin) {
+      return null;
+    }
+    return (
+      <>
+        {at && origin !== "radius" && (
+          <LastChange
+            device={device.id}
+            port={at}
+            round={round}
+            onHistory={() => replaceParams({ reiter: "verlauf", anschluss: String(entry.id) })}
+          />
+        )}
+        {canSetVlans && origin !== "hand" && (
+          <div className="actions origin-actions">
+            {origin === "switch" && originButton("Festhalten", () => setHolding([entry]))}
+            {origin === "switch" &&
+              originButton("VLAN vergibt RADIUS", () => setOrigin([entry], "radius"))}
+            {origin === "fest" && originButton("VLANs ändern", () => editVlans([entry]))}
+            {origin === "fest" &&
+              originButton("Nicht mehr festhalten", () => setOrigin([entry], "switch"))}
+            {origin === "radius" && originButton("Kein RADIUS", () => setOrigin([entry], "switch"))}
+          </div>
+        )}
+      </>
+    );
+  };
   /** Was die Blase und der ganze Weg gemeinsam haben */
   const wayProps = (id: number) => ({
     round,
     onLabel: () => open(`port-${id}`),
-    onVlans: canSetVlans && netEntry ? () => editVlans([netEntry]) : undefined,
-    net: netEntry && (withVlans || deviations.length > 0) && (
+    onVlans:
+      canSetVlans && netEntry && ["hand", null].includes(originOf(read, netEntry.id))
+        ? () => editVlans([netEntry])
+        : undefined,
+    net: netEntry && (withVlans || auto || deviations.length > 0) && (
       <PortNet
         port={netEntry}
         vlans={detail.vlans}
@@ -596,7 +694,9 @@ export function DevicePage({ id }: { id: number }) {
         busy={taking}
         onDecide={decide}
         onTake={take}
-      />
+      >
+        {originPart(netEntry)}
+      </PortNet>
     ),
     onChanged: refresh,
   });
@@ -660,6 +760,15 @@ export function DevicePage({ id }: { id: number }) {
       </header>
       <DeviationPanel rows={openDeviations} onDecide={decide} />
       <Hints hints={device.hints} />
+      {read && auto && (
+        <OriginTodos
+          read={read}
+          ports={vlanPorts(detail.ports)}
+          busy={taking}
+          onCreate={(number) => setMissing([number])}
+          onAnswer={setOrigin}
+        />
+      )}
       {read && <VlanHint read={read} onOpen={() => open("gelesenes")} />}
       {detail.outdated && (
         <div className="hint-box vlan-hint">
@@ -756,7 +865,9 @@ export function DevicePage({ id }: { id: number }) {
               ) : (
                 <p className="small">
                   {picking
-                    ? "Klick alle Anschlüsse an, die dieselben VLANs bekommen sollen."
+                    ? auto
+                      ? "Klick alle Anschlüsse an, die du festhalten oder als RADIUS-Anschluss kennzeichnen willst."
+                      : "Klick alle Anschlüsse an, die dieselben VLANs bekommen sollen."
                     : "Klick einen Anschluss an, dann siehst du, was dort steckt, und kannst verbinden. Gefüllt: Hier steckt ein Kabel."}
                   {!picking &&
                     neighbors.size > 0 &&
@@ -766,6 +877,7 @@ export function DevicePage({ id }: { id: number }) {
               {detail.vlans.length > 0 && (
                 <VlanLegend detail={detail} value={highlight} onChange={setHighlight} />
               )}
+              {auto && <OriginLegend />}
               {(["vorn", "hinten"] as const).map((side) => (
                 <PortPanel
                   key={side}
@@ -779,6 +891,7 @@ export function DevicePage({ id }: { id: number }) {
                   highlight={highlight}
                   offers={new Map(offers.map((row) => [row.id, row]))}
                   neighbors={neighbors}
+                  read={read}
                   differs={new Set(openDeviations.map((row) => row.id))}
                   picks={picking ? new Set(selection.ids) : null}
                   onPort={onPort}
@@ -790,13 +903,32 @@ export function DevicePage({ id }: { id: number }) {
                   total={pickable.length}
                   noun={["Anschluss", "Anschlüsse"]}
                 >
-                  <button
-                    type="button"
-                    className="button button-primary"
-                    onClick={() => editVlans(picked)}
-                  >
-                    VLANs eintragen
-                  </button>
+                  {auto ? (
+                    <>
+                      <button
+                        type="button"
+                        className="button button-primary"
+                        disabled={taking}
+                        onClick={() => setHolding(picked)}
+                      >
+                        Festhalten
+                      </button>
+                      {originButton(
+                        "VLAN vergibt RADIUS",
+                        () => setOrigin(picked, "radius"),
+                        false,
+                      )}
+                      {originButton("Wieder vom Switch", () => setOrigin(picked, "switch"), false)}
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="button button-primary"
+                      onClick={() => editVlans(picked)}
+                    >
+                      VLANs eintragen
+                    </button>
+                  )}
                   {selection.count < pickable.length && (
                     <button
                       type="button"
@@ -834,6 +966,7 @@ export function DevicePage({ id }: { id: number }) {
               highlight={highlight}
               deviations={openDeviations}
               offers={offers}
+              read={read}
               onPort={(entry) => onPort(entry, "liste")}
               onEdit={editVlans}
               onHighlight={setHighlight}
@@ -877,7 +1010,14 @@ export function DevicePage({ id }: { id: number }) {
             </div>
           </>
         )}
-        {tab === "verlauf" && <DeviceHistory id={id} round={round} />}
+        {tab === "verlauf" && (
+          <DeviceHistory
+            id={id}
+            round={round}
+            port={detail.has_vlans ? historyPort(detail.ports, shownPort) : null}
+            onAllPorts={() => replaceParams({ anschluss: "" })}
+          />
+        )}
       </div>
       {needsLists && lists && selected === "bearbeiten" && (
         <DeviceForm
@@ -913,6 +1053,19 @@ export function DevicePage({ id }: { id: number }) {
           onCancel={() => setVlanEdit(null)}
           onSaved={(text) => {
             setVlanEdit(null);
+            stopPicking();
+            refresh(text);
+          }}
+        />
+      )}
+      {canSetVlans && holding && (
+        <HoldForm
+          device={device.id}
+          ports={holding}
+          words={holding[0] ? vlanWords(holding[0], detail.vlans) : ""}
+          onCancel={() => setHolding(null)}
+          onSaved={(text) => {
+            setHolding(null);
             stopPicking();
             refresh(text);
           }}

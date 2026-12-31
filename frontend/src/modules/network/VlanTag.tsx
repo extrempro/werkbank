@@ -30,15 +30,28 @@ export function VlanTag({ vlan, link = true }: { vlan: VlanColored; link?: boole
   );
 }
 
+/** Am Switch gelesene Nummer, zu der es noch kein VLAN gibt */
+export function OpenVlan({ number }: { number: number }) {
+  return (
+    <span className="vlan-tag">
+      <b className="vlan-number vlan-number-open">{number}</b>{" "}
+      <span className="vlan-name">nicht angelegt</span>
+    </span>
+  );
+}
+
 /** Mehrere VLANs hintereinander, ab `limit` nur noch als Zahl. */
 export function VlanTags({
   vlans,
   limit = Number.MAX_SAFE_INTEGER,
+  open = [],
 }: {
   vlans: readonly VlanColored[];
   limit?: number;
+  /** Nummern ohne VLAN; sie stehen immer da */
+  open?: readonly number[];
 }) {
-  if (vlans.length === 0) {
+  if (vlans.length + open.length === 0) {
     return <span className="budget-muted">–</span>;
   }
   return (
@@ -46,6 +59,11 @@ export function VlanTags({
       {vlans.slice(0, limit).map((vlan) => (
         <li key={vlan.id}>
           <VlanTag vlan={vlan} />
+        </li>
+      ))}
+      {open.map((number) => (
+        <li key={`offen-${number}`}>
+          <OpenVlan number={number} />
         </li>
       ))}
       {vlans.length > limit && <li className="small">+ {vlans.length - limit} weitere</li>}

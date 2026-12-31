@@ -1275,6 +1275,8 @@ class HistoryOut(BaseModel):
     changes: list[HistoryChange]
     by: str
     by_oid: str | None
+    # Nur bei „gelesen“: Die Änderung liegt zwischen diesem Zeitpunkt und `at`
+    read_from: datetime | None = None
 
 
 def _without_device(change: HistoryChange) -> HistoryChange | None:

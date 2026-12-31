@@ -4,12 +4,13 @@ import { BackLink } from "../../components/BackLink";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
 import { BulkDialog } from "../../components/BulkDialog";
 import { useConfirm } from "../../components/ConfirmDialog";
-import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { Feedback } from "../../components/Feedback";
 import { Field, Segmented } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { Loading } from "../../components/Loading";
+import { usePageMessage } from "../../components/nextMessage";
 import { useReviewSelection } from "../../components/ReviewSheet";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
@@ -24,7 +25,7 @@ import {
   type GroupOption,
   type SortOption,
 } from "../../components/SortGroup";
-import { NETZ_VLANS_PATH } from "../../navigation";
+import { NETZ_VLANS_CONVERT_PATH, NETZ_VLANS_PATH } from "../../navigation";
 import { navigate, useKept } from "../../router";
 import { vlans as vlanCount } from "../network/VlanForms";
 import { devicePath } from "./api";
@@ -355,7 +356,7 @@ export function VlanCheckPage() {
     new URLSearchParams(window.location.search).get("suche") ?? "",
   );
   const [filter, setFilter] = useState<Filter>(startFilter);
-  const [message, setMessage] = useState<FeedbackMessage | null>(null);
+  const [message, setMessage] = usePageMessage();
   const [missing, setMissing] = useState<Missing | null>(null);
   const [taking, setTaking] = useState<SwitchVlans | null>(null);
   const [choosing, setChoosing] = useState<SwitchVlans | null>(null);
@@ -480,8 +481,9 @@ export function VlanCheckPage() {
         <p className="module-label">IT-Bestand · Netz</p>
         <h1>VLAN-Abgleich</h1>
         <p className="page-sub">
-          Eingetragen ist, was in der Werkbank steht, gelesen, was der Switch meldet. Von allein
-          ändert sich nichts. <InfoTip term="racks.vlan-abgleich" />
+          Eingetragen ist, was in der Werkbank steht, gelesen, was der Switch meldet. Von selbst
+          übernommen wird es nur an Switches, die du darauf umstellst.{" "}
+          <InfoTip term="racks.vlan-abgleich" />
         </p>
       </header>
     </>
@@ -520,6 +522,9 @@ export function VlanCheckPage() {
   const filtered = needle !== "" || filter !== "offen";
   const total = found.filter(matches[filter]).length;
   const offers = offerRows(switchRows);
+  const byHand = data.switches.filter(
+    (entry) => entry.source && !entry.auto && entry.can_edit,
+  ).length;
   const columns = data.can_edit ? 4 : 3;
 
   return page(
@@ -564,6 +569,20 @@ export function VlanCheckPage() {
         }
         extra={<SortGroupFields state={sortGroup} />}
       />
+      {byHand > 0 && (
+        <div className="hint-box vlan-hint">
+          <p>
+            <strong>
+              {byHand === 1 ? "1 Switch wird" : `${byHand} Switches werden`} noch von Hand gepflegt.
+            </strong>{" "}
+            Gelesene VLANs können dort von selbst an den Anschlüssen stehen. Vorher siehst du, was
+            sich ändert.
+          </p>
+          <Link to={NETZ_VLANS_CONVERT_PATH} className="button button-secondary">
+            Vorschau ansehen
+          </Link>
+        </div>
+      )}
       {filter !== "gelassen" && <Offers rows={offers} onTake={setTaking} />}
       <section aria-labelledby="vlan-abweichungen">
         <h2 id="vlan-abweichungen">
@@ -722,6 +741,22 @@ export function VlanCheckPage() {
             >
               Bewusst so lassen
             </button>
+            {all.some((row) => row.held && selection.has(row.id)) && (
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={bulk.busy}
+                onClick={() =>
+                  bulk.run(bodyOf("loslassen"), {
+                    title: `${portCount(selection.count)} nicht mehr festhalten?`,
+                    action: "{n} nicht mehr festhalten",
+                    verb: "nicht mehr festgehalten",
+                  })
+                }
+              >
+                Nicht mehr festhalten
+              </button>
+            )}
           </>
         )}
         <button
@@ -869,6 +904,7 @@ function DeviationRow({
         <div className="cell-sub dns-wrap">
           {[
             source && `gelesen über ${KIND_NAMES[source.kind]}`,
+            row.held && "festgehalten",
             row.lag && `Bündel ${row.lag}`,
             row.kept?.reason,
           ]

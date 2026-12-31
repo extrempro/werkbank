@@ -141,6 +141,12 @@ export function SourceForm({
           error={problemFor(state.problems, "vlan-quelle")}
         />
       )}
+      {entry.auto && dirty && (
+        <p className="hint-box hint-warn field-wide">
+          Mit einer anderen Quelle pflegst du die VLANs wieder von Hand, bis du neu umstellst. Was
+          an den Anschlüssen steht, bleibt.
+        </p>
+      )}
       {current && Object.keys(entry.by_hand).length > 0 && dirty && (
         <p className="hint-box hint-warn field-wide">
           Anschlüsse, die du von Hand zugeordnet hast, gelten nur für die jetzige Quelle.
@@ -253,6 +259,7 @@ export function SourceStatus({ entry }: { entry: SwitchVlans }) {
         {[
           source.auto ? "über die Seriennummer" : "von Hand gewählt",
           source.stack && "gilt für den ganzen Stack",
+          entry.auto && "wird von selbst übernommen",
           source.read_at && `gelesen ${formatDateTime(source.read_at)}`,
         ]
           .filter(Boolean)

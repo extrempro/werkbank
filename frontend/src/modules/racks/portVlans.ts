@@ -9,17 +9,25 @@ export interface VlanUse {
   ports: Port[];
 }
 
+/** Am Anschluss steht eine gelesene Nummer, zu der es noch kein VLAN gibt */
+export const hasOpen = (port: Port) => port.open_vlan !== null || port.open_tagged.length > 0;
+
 export const hasVlans = (port: Port) =>
-  port.vlan !== null || port.vlan_all || port.tagged.length > 0;
+  port.vlan !== null || port.vlan_all || port.tagged.length > 0 || hasOpen(port);
 
 const keyOf = (port: Port) =>
-  `${port.vlan ?? ""}|${port.vlan_all ? "alle" : port.tagged.join(",")}`;
+  `${port.vlan ?? ""}|${port.vlan_all ? "alle" : port.tagged.join(",")}|${port.open_vlan ?? ""}|${port.open_tagged.join(",")}`;
 
-/** Gleich eingetragene Anschlüsse zusammen, auch die ohne VLAN, in der Reihenfolge am Gerät. */
-export function vlanUses(ports: readonly Port[]): VlanUse[] {
+/** Gleich eingetragene Anschlüsse zusammen, auch die ohne VLAN, in der Reihenfolge am Gerät.
+ *  `also`: was außerdem gleich sein muss, z. B. die Herkunft. */
+export function vlanUses(
+  ports: readonly Port[],
+  also: (port: Port) => string = () => "",
+): VlanUse[] {
   const found = new Map<string, Port[]>();
   for (const port of ports) {
-    found.set(keyOf(port), [...(found.get(keyOf(port)) ?? []), port]);
+    const key = `${keyOf(port)}|${also(port)}`;
+    found.set(key, [...(found.get(key) ?? []), port]);
   }
   return [...found].map(([key, entries]) => ({ key, ports: entries }));
 }
@@ -79,16 +87,21 @@ export function tileParts(
   if (highlight !== null) {
     return [carries(port, highlight) ? (port.vlan === highlight ? "U" : "T") : "", ""];
   }
-  const more = port.vlan_all ? "alle" : port.tagged.length > 0 ? `+${port.tagged.length}` : "";
-  return [String(untaggedOf(port, vlans)?.number ?? ""), more];
+  const count = port.tagged.length + port.open_tagged.length;
+  const more = port.vlan_all ? "alle" : count > 0 ? `+${count}` : "";
+  return [String(untaggedOf(port, vlans)?.number ?? port.open_vlan ?? ""), more];
 }
 
 /** Zum Vorlesen und als Tooltip: „20 Clients untagged, tagged 30 Telefone“; leer ohne VLANs */
 export function vlanWords(port: Port, vlans: readonly PortVlan[]): string {
   const untagged = untaggedOf(port, vlans);
-  const tagged = taggedOf(port, vlans).map(vlanText).join(", ");
+  const tagged = [
+    ...taggedOf(port, vlans).map(vlanText),
+    ...port.open_tagged.map((number) => `${number} (nicht angelegt)`),
+  ].join(", ");
   return [
     untagged && `${vlanText(untagged)} untagged`,
+    port.open_vlan !== null && `${port.open_vlan} (nicht angelegt) untagged`,
     port.vlan_all ? "alle VLANs tagged" : tagged && `tagged ${tagged}`,
   ]
     .filter(Boolean)

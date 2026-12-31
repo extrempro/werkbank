@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { formatDateTime } from "../../api";
+import { Icon } from "../../components/Icon";
 import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import type { NetHistory } from "../network/subnetsApi";
@@ -10,6 +12,7 @@ import {
   type HistoryEntry,
   type HistoryKind,
   type HistoryLine,
+  type HistoryPort,
 } from "./deviceHistory";
 
 const KINDS: readonly [HistoryKind, string][] = [
@@ -47,15 +50,24 @@ function Change({ line: { title, before, after } }: { line: HistoryLine }) {
   );
 }
 
+/** „14:20“, „12:00–18:00“ oder über Mitternacht mit Datum */
+export function spanOf({ since, at }: Pick<HistoryEntry, "since" | "at">): string {
+  if (dayOf(since) !== dayOf(at)) {
+    return `${formatDateTime(since)} – ${formatDateTime(at)}`;
+  }
+  return timeOf(since) === timeOf(at) ? timeOf(at) : `${timeOf(since)}–${timeOf(at)}`;
+}
+
 function Entry({ entry }: { entry: HistoryEntry }) {
   return (
     <li>
       <div className="history-who">
-        <time dateTime={entry.at}>
-          {timeOf(entry.since) === timeOf(entry.at)
-            ? timeOf(entry.at)
-            : `${timeOf(entry.since)}–${timeOf(entry.at)}`}
-        </time>
+        <time dateTime={entry.at}>{spanOf(entry)}</time>
+        {entry.read && (
+          <span className="origin-mark">
+            <Icon name="bestand" small /> vom Switch gelesen
+          </span>
+        )}
         {entry.by && <PersonName name={entry.by} oid={entry.oid} />}
       </div>
       <ul>
@@ -76,10 +88,15 @@ function Entry({ entry }: { entry: HistoryEntry }) {
 export function DeviceHistory({
   id,
   round = 0,
+  port = null,
+  onAllPorts,
 }: {
   id: number;
   /** zählt hoch, wenn sich am Gerät etwas geändert hat; der Filter bleibt dabei */
   round?: number;
+  /** Nur die VLANs dieses Anschlusses; `name` wie am Gerät */
+  port?: (HistoryPort & { name: string }) | null;
+  onAllPorts?: () => void;
 }) {
   const [rows, setRows] = useState<NetHistory[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -101,15 +118,29 @@ export function DeviceHistory({
     };
   }, [id, round]);
   const kinds = useMemo(() => kindsIn(rows ?? []), [rows]);
-  const entries = useMemo(() => entriesOf(rows ?? [], kind), [rows, kind]);
+  const wanted = port ? "vlan" : kind;
+  const entries = useMemo(() => entriesOf(rows ?? [], wanted, port), [rows, wanted, port]);
   if (failed) {
     return <p role="alert">Der Verlauf konnte nicht geladen werden.</p>;
   }
   if (!rows) {
     return <Loading page />;
   }
+  const only = port && (
+    <div className="actions history-port">
+      <strong>Nur Anschluss {port.name}</strong>
+      <button type="button" className="button button-ghost" onClick={onAllPorts}>
+        Alle Anschlüsse zeigen
+      </button>
+    </div>
+  );
   if (entries.length === 0) {
-    return <p>Noch kein Eintrag.</p>;
+    return (
+      <>
+        {only}
+        <p>Noch kein Eintrag.</p>
+      </>
+    );
   }
   const visible = entries.slice(0, shown);
   const days = [...new Set(visible.map((entry) => dayOf(entry.at)))];
@@ -119,7 +150,8 @@ export function DeviceHistory({
   };
   return (
     <>
-      {kinds.size > 1 && (
+      {only}
+      {!port && kinds.size > 1 && (
         <div className="segmented" role="group" aria-label="Verlauf zeigen">
           <button type="button" aria-pressed={kind === null} onClick={() => choose(null)}>
             Alles
@@ -130,6 +162,12 @@ export function DeviceHistory({
             </button>
           ))}
         </div>
+      )}
+      {entries.some((entry) => entry.read) && (
+        <p className="small">
+          Bei „vom Switch gelesen“ liegt die Änderung in der genannten Zeit. Wer sie am Switch
+          gemacht hat, ist nicht bekannt.
+        </p>
       )}
       {days.map((day) => (
         <section key={day} className="history-day">

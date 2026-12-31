@@ -215,8 +215,100 @@ test("VLAN-Abgleich: verknüpfen, übernehmen, Abweichung klären, bewusst so la
   await expect(page.getByText(/switch-07 \(FortiGate\)/)).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
+
+  await convertAndHold(page, device, name, async (index) => {
+    const answer = await page.request.put(
+      `/api/racks/geraete/${device}/vlans`,
+      {
+        headers,
+        data: {
+          port_ids: [detail.ports[0].ports[index].id],
+          untagged: phones.id,
+          tagged: [],
+          everything: false,
+        },
+      },
+    );
+    return answer.status();
+  });
   await cleanUp(page, tag);
 });
+
+/** Umstellen mit Vorschau; danach kommt alles vom Switch, außer an festgehaltenen Anschlüssen.
+ *  `edit` trägt am Anschluss mit diesem Index von Hand etwas anderes ein. */
+async function convertAndHold(
+  page: Page,
+  device: number,
+  name: string,
+  edit: (index: number) => Promise<number>,
+) {
+  expect(await edit(2)).toBe(200);
+  await page.goto(`/bestand/racks/geraete/${device}`);
+  await page.getByRole("link", { name: "Von selbst übernehmen" }).click();
+  await expect(page.getByRole("checkbox", { name })).toBeChecked();
+  const choice = (port: number) =>
+    page
+      .getByRole("group", { name: `${name}, Anschluss ${port}`, exact: true })
+      .getByRole("button", { name: "Festhalten" });
+  // Bewusst Gelassenes ist vorgewählt, das übrige nicht
+  await expect(choice(2)).toHaveAttribute("aria-pressed", "true");
+  await expect(choice(3)).toHaveAttribute("aria-pressed", "false");
+  await page.getByLabel("Anschlüsse", { exact: true }).fill("5");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.getByRole("button", { name: `${name} umstellen` }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Umstellen" })
+    .click();
+  await expect(
+    page.getByText(`${name} übernimmt gelesene VLANs jetzt von selbst.`),
+  ).toBeVisible();
+  const tile = (port: number) =>
+    page.locator(".port-tile").filter({ hasText: new RegExp(`^${port}\\D`) });
+  await expect(page.getByText("ohne Zeichen: kommt vom Switch")).toBeVisible();
+  await expect(tile(2).first()).toHaveAccessibleName(/festgehalten/);
+  await expect(tile(5).first()).toHaveAccessibleName(/VLAN vergibt RADIUS/);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Was vom Switch kommt, lässt sich nicht eintragen, bis der Anschluss festgehalten ist
+  expect(await edit(2)).toBe(409);
+  await tile(3).first().click();
+  const bubble = page.getByRole("dialog", { name: `${name}, Anschluss 3` });
+  await expect(bubble.getByText(/^Zuletzt geändert/)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await bubble.getByRole("button", { name: "Festhalten" }).click();
+  const form = page.getByRole("dialog", { name: "Anschluss 3 festhalten" });
+  await form.getByRole("textbox", { name: /^Grund/ }).fill("Uplink");
+  await expectNoA11yViolations(page);
+  await form.getByRole("button", { name: "Festhalten" }).click();
+  await expect(form).toBeHidden();
+  expect(await edit(2)).toBe(200);
+  await page.goto(`/bestand/racks/geraete/${device}`);
+  await page
+    .getByRole("region", { name: /^1 festgehaltener Anschluss ist/ })
+    .getByRole("button", { name: "Klären, Anschluss 3" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: /^Abweichung/ });
+  await dialog
+    .getByRole("radio", { name: /^Muss nicht festgehalten werden/ })
+    .check();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await dialog.getByRole("button", { name: "Nicht mehr festhalten" }).click();
+  await expect(dialog).toBeHidden();
+
+  // Im Verlauf steht, wer umgestellt hat; je Anschluss lässt er sich eingrenzen
+  await tile(3).first().click();
+  await bubble.getByRole("button", { name: "Verlauf" }).click();
+  await expect(page.getByText("Nur Anschluss 3")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.getByRole("button", { name: "Alle Anschlüsse zeigen" }).click();
+  await expect(page.getByText("Herkunft der VLANs").first()).toBeVisible();
+}
 
 test("Zurück nennt die Liste mit ihrem Suchtext, nach dem Abmelden ist er weg", async ({
   page,

@@ -24,12 +24,14 @@ from werkbank.modules.racks.port_vlans import (
     VlanRef,
     check_vlans,
     choices_for,
+    names_text,
     stored,
     vlan_details,
     write_vlans,
 )
 from werkbank.modules.racks.ports import GROUPS_MAX, port_details
 from werkbank.modules.racks.supply import POWER
+from werkbank.modules.racks.vlan_auto import end_stray, fed_ports
 
 router = APIRouter(prefix="/api/racks")
 
@@ -47,6 +49,17 @@ def vlan_choices(device_id: DbId, user: Reader, db: DbDep) -> list[VlanRef]:
     if db.get(RackDevice, device_id) is None:
         raise HTTPException(status_code=404, detail="Dieses Gerät gibt es nicht.")
     return choices_for(db, device_id)
+
+
+def _check_not_fed(db: Session, device_id: int, port_ids: set[int]) -> None:
+    fed = [port for port in fed_ports(db, [device_id]) if port.port.id in port_ids]
+    if fed:
+        one = len(fed) == 1
+        names = names_text(port.name for port in fed)
+        raise conflict(
+            f"Die VLANs von {'Anschluss' if one else 'den Anschlüssen'} {names} kommen vom Switch. "
+            f"Halte {'ihn' if one else 'sie'} zuerst fest, dann kannst du sie ändern."
+        )
 
 
 class PortVlansIn(BaseModel):
@@ -86,6 +99,7 @@ def set_vlans(
         raise conflict("Einen gewählten Anschluss gibt es am Gerät nicht mehr. Bitte neu laden.")
     if POWER in kinds.values():
         raise invalid("An einem Stromanschluss gibt es keine VLANs.")
+    _check_not_fed(db, device.id, chosen)
     # Was untagged ankommt, geht nicht zugleich tagged
     tagged = set(body.tagged) - {body.untagged}
     if len(chosen) * len(tagged) > ROWS_MAX:
@@ -99,5 +113,6 @@ def set_vlans(
         **port_details(db, device.id),
         **vlan_details(db, device.id),
     }
+    end_stray(db, [device.id])
     write_vlans(db, dict.fromkeys(chosen, wanted))
     return save_device(db, request, user, device, before, "vlans_geaendert", ports=True)
