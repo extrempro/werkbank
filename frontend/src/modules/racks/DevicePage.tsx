@@ -444,7 +444,8 @@ export function DevicePage({ id }: { id: number }) {
   const shownSlot = Number(useSearchParam("kassette")) || null;
 
   const canEdit = detail?.device.can_edit ?? false;
-  const needsLists = canEdit && (selected === "bearbeiten" || selected === "platz");
+  const placing = selected === "platz" || selected === "uplink";
+  const needsLists = canEdit && (selected === "bearbeiten" || placing);
   useEffect(() => {
     if (!needsLists) {
       return;
@@ -776,7 +777,7 @@ export function DevicePage({ id }: { id: number }) {
       <Hints hints={device.hints} />
       <UplinkTodo
         detail={detail}
-        onPlace={() => open("platz")}
+        onPlace={() => open("uplink")}
         onChanged={refresh}
         onError={fail}
       />
@@ -1057,10 +1058,11 @@ export function DevicePage({ id }: { id: number }) {
         />
       )}
       {/* Am Rahmen erst mit den Kassetten: Sonst fehlten deren Kabel in der Rückfrage */}
-      {needsLists && lists && selected === "platz" && (!isFrame || frame || frameFailed) && (
+      {needsLists && lists && placing && (!isFrame || frame || frameFailed) && (
         <MoveForm
           {...formProps}
           cables={cables}
+          uplink={selected === "uplink"}
           racks={lists.racks}
           onSaved={saved("Der Platz ist gespeichert.")}
           onRemoved={removed}
