@@ -84,7 +84,7 @@ const list: SubnetsData = {
   areas: [areaA, areaB],
   own_areas: [{ ...areaA, member: true, department_id: null }],
   departments: [{ id: 3, name: "Abteilung A" }],
-  sites: [site],
+  sites: [{ ...site, short: site.name, color: "petrol" }],
   vlans: [],
   without_area: false,
   can_create: true,

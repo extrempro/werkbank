@@ -7,6 +7,7 @@ import { useConfirm } from "../../components/ConfirmDialog";
 import { DetailSheet } from "../../components/DetailSheet";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar } from "../../components/FilterBar";
+import { atSite, SITE_PARAM, usePick } from "../../components/PickFilter";
 import { InfoTip } from "../../components/InfoTip";
 import { Loading } from "../../components/Loading";
 import { MenuButton } from "../../components/MenuButton";
@@ -16,6 +17,7 @@ import { PersonName } from "../../components/PersonName";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { ReviewSheet, useReviewSelection } from "../../components/ReviewSheet";
 import { rowLink } from "../../components/rowLink";
+import { countedSites, SiteBar } from "../../components/SiteTag";
 import { TodoPanel, type TodoItem } from "../../components/TodoPanel";
 import {
   compareStable,
@@ -357,6 +359,7 @@ export function IpsPage() {
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
   const [search, setSearch] = useKept("suche");
+  const [site, setSite] = usePick(SITE_PARAM);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkPurpose, setBulkPurpose] = useState<Purpose | "">("");
@@ -411,9 +414,16 @@ export function IpsPage() {
   const needle = text(search.trim());
   const matches = (values: readonly string[]) =>
     needle === "" || values.some((value) => text(value).includes(needle));
-  const blockTexts = (block: IpBlock) => [block.cidr, block.label, block.provider];
+  const blockTexts = (block: IpBlock) => [
+    block.cidr,
+    block.label,
+    block.provider,
+    block.site?.name ?? "",
+  ];
+  const siteIds = new Map((data?.blocks ?? []).map((block) => [block.id, block.site?.id]));
   const blockOf = new Map((data?.blocks ?? []).map((block) => [block.id, blockTexts(block)]));
   const shown = all
+    .filter((item) => atSite(site, siteIds.get(item.block_id)))
     .filter((item) =>
       matches([
         item.address,
@@ -440,15 +450,16 @@ export function IpsPage() {
     );
   const shownIds = shown.map((item) => item.id);
   const selection = useSelection(shownIds, shownIds);
-  const filtered = needle !== "";
+  const filtered = needle !== "" || site !== "";
   /** Nicht eingetragene, aber genutzte Adressen; nur bei einer Suche nötig, sonst stehen sie im Block */
   const matchingUses = (block: IpBlock) =>
     block.free_used.filter((use) => matches([use.address, ...use.dns.names]));
   const shownBlocks = (data?.blocks ?? []).filter(
     (block) =>
-      matches(blockTexts(block)) ||
-      shown.some((item) => item.block_id === block.id) ||
-      matchingUses(block).length > 0,
+      atSite(site, block.site?.id) &&
+      (matches(blockTexts(block)) ||
+        shown.some((item) => item.block_id === block.id) ||
+        matchingUses(block).length > 0),
   );
   const exportRows = (ids: number[] | null) =>
     void exportAddresses(ids).catch((problem: unknown) =>
@@ -660,17 +671,30 @@ export function IpsPage() {
           id={tabIds("ips", "bloecke").panel}
           aria-labelledby={tabIds("ips", "bloecke").tab}
         >
+          <SiteBar
+            value={site}
+            onChange={setSite}
+            total={data.blocks.length}
+            sites={countedSites(
+              data.sites,
+              site,
+              (id) => data.blocks.filter((block) => block.site?.id === id).length,
+            )}
+            none={data.blocks.filter((block) => !block.site).length}
+            note="Anzahl der Blöcke"
+          />
           <FilterBar
             search={{
               label: "Suchen",
               value: search,
-              placeholder: "Adresse, Dienst, Ziel, Name oder Notiz …",
+              placeholder: "Adresse, Dienst, Standort, Name oder Notiz …",
               onChange: setSearch,
             }}
             onReset={
               filtered || sortGroup.changed
                 ? () => {
                     setSearch("");
+                    setSite("");
                     sortGroup.reset();
                   }
                 : undefined
@@ -712,11 +736,12 @@ export function IpsPage() {
               key={block.id}
               block={block}
               rows={shown.filter((item) => item.block_id === block.id)}
-              uses={filtered || sortGroup.changed ? matchingUses(block) : block.free_used}
-              free={!filtered && !sortGroup.changed}
+              uses={needle !== "" || sortGroup.changed ? matchingUses(block) : block.free_used}
+              free={needle === "" && !sortGroup.changed}
               resetKey={`${needle}|${sortGroup.sort.key}`}
               sort={sortGroup}
               purposes={purposes}
+              sites={data.sites}
               canEdit={canEdit}
               selection={selection}
               selected={selectedItem?.id ?? null}
@@ -890,6 +915,7 @@ export function IpsPage() {
         <BlockForm
           key={selected}
           block={selectedBlock}
+          sites={data.sites}
           canPickContract={data.can_pick_contract}
           onCancel={close}
           onDelete={selectedBlock ? () => removeBlock(selectedBlock) : undefined}

@@ -24,6 +24,13 @@ import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
 import { TodoCompare, TodoPanel, TodoPill, type TodoItem } from "../../components/TodoPanel";
 import {
+  countedSites,
+  SiteBar,
+  siteMark,
+  SiteTag,
+  type SiteOption,
+} from "../../components/SiteTag";
+import {
   compareStable,
   GroupHead,
   SortGroupFields,
@@ -38,7 +45,7 @@ import { navigate, useSearchParam, viewParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { MissingVlans, Side, type Missing } from "../racks/VlanDeviation";
 import { fetchVlanCheck, type VlanCheck } from "../racks/vlanCheckApi";
-import { subnetPath } from "./subnetsApi";
+import { subnetPath, type Ref } from "./subnetsApi";
 import type { Chosen } from "./ownArea";
 import { FoundVlans, VlanForm, vlans as vlanCount } from "./VlanForms";
 import { VlanTag } from "./VlanTag";
@@ -84,6 +91,13 @@ const STEP = 200;
 const EVERYWHERE = "überall";
 
 const text = (value: string) => value.toLocaleLowerCase("de");
+/** Erklärt, warum die Zahlen je Standort zusammen mehr ergeben als alle */
+const everywhereNote = (count: number) =>
+  count === 0
+    ? undefined
+    : count === 1
+      ? "1 gilt überall und zählt an jedem Standort mit."
+      : `${count} gelten überall und zählen an jedem Standort mit.`;
 const placeName = (vlan: Vlan) => vlan.site?.name ?? EVERYWHERE;
 
 function groupOf(vlan: Vlan, group: Group): string {
@@ -203,11 +217,13 @@ const matchesSearch = (vlan: Vlan, needle: string) =>
     ...vlan.nets.flatMap((net) => [net.cidr, net.name]),
   ].some((value) => text(value).includes(needle));
 
-/** Treffer der Suche zuerst, damit sie in der gekürzten Aufzählung stehen */
-const netsFor = (vlan: Vlan, needle: string) => {
-  const hit = (net: Vlan["nets"][number]) =>
-    needle !== "" && [net.cidr, net.name].some((value) => text(value).includes(needle));
-  return [...vlan.nets.filter(hit), ...vlan.nets.filter((net) => !hit(net))];
+/** Treffer der Suche zuerst, dann Netze am gewählten Standort: So stehen sie in der gekürzten
+ *  Aufzählung */
+const netsFor = (vlan: Vlan, needle: string, site: string) => {
+  const rank = (net: Vlan["nets"][number]) =>
+    (needle !== "" && [net.cidr, net.name].some((value) => text(value).includes(needle)) ? 0 : 2) +
+    (site !== "" && String(net.site_id) === site ? 0 : 1);
+  return [...vlan.nets].sort((left, right) => rank(left) - rank(right));
 };
 
 type SetField = "bereich" | "standort" | "abteilung";
@@ -236,7 +252,7 @@ function VlanBulkDialog({
     : field !== "" && value !== ""
       ? { ids, action: field as SetField, value: Number(value) }
       : null;
-  const choices: Record<SetField, { label: string; unit: string; items: typeof data.sites }> = {
+  const choices: Record<SetField, { label: string; unit: string; items: readonly Ref[] }> = {
     bereich: { label: "Neuer Bereich", unit: "Bereiche", items: data.own_areas },
     standort: { label: "Neuer Standort", unit: "Standorte", items: data.sites },
     abteilung: { label: "Neue zuständige Abteilung", unit: "Abteilungen", items: data.departments },
@@ -296,6 +312,8 @@ function VlanRow({
   vlan,
   open,
   needle,
+  site,
+  sites,
   pick,
 }: {
   vlan: Vlan;
@@ -303,6 +321,9 @@ function VlanRow({
   open: number;
   /** Suchtext */
   needle: string;
+  /** Gewählter Standort, leer für alle */
+  site: string;
+  sites: readonly SiteOption[];
   /** Spalte mit Kästchen; null: Die Person pflegt keine VLANs */
   pick: { checked: boolean; onChange: (checked: boolean) => void } | null;
 }) {
@@ -338,18 +359,22 @@ function VlanRow({
         )}
       </th>
       <td data-label="Standort">
-        {vlan.site?.name ?? <span className="budget-muted">{EVERYWHERE}</span>}
+        <SiteTag site={siteMark(sites, vlan.site)} none={EVERYWHERE} />
       </td>
       <td data-label="Netze">
         {vlan.nets.length > 0 ? (
           <ul className="vlan-nets">
-            {netsFor(vlan, needle)
+            {netsFor(vlan, needle, site)
               .slice(0, NETS_SHOWN)
               .map((net) => (
                 <li key={net.id}>
                   <Link to={subnetPath(net.id)} className="mono">
                     {net.cidr}
                   </Link>
+                  {/* Gilt das VLAN überall, sagt erst das Netz, wo es liegt */}
+                  {!vlan.site && net.site_id !== null && (
+                    <SiteTag site={siteMark(sites, { id: net.site_id, name: net.site })} small />
+                  )}
                   {net.name !== vlan.name && (
                     <span className="small budget-muted dns-wrap">{net.name}</span>
                   )}
@@ -614,6 +639,20 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
         rest="Die übrigen stehen im Abgleich mit den Switches."
       />
       {data && all.length > 0 && (
+        <SiteBar
+          value={site}
+          onChange={setSite}
+          total={all.length}
+          sites={countedSites(data.sites, site, (id) =>
+            // Nur mit „überall“ dabei wäre jeder Standort gleich, darum zählt erst ein eigenes
+            all.some((vlan) => vlan.site?.id === id || vlan.nets.some((net) => net.site_id === id))
+              ? all.filter((vlan) => matchesSite(vlan, String(id))).length
+              : 0,
+          )}
+          note={everywhereNote(all.filter((vlan) => !vlan.site).length)}
+        />
+      )}
+      {data && all.length > 0 && (
         <FilterBar<Filter>
           search={{
             label: "Suchen",
@@ -632,26 +671,16 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
             })),
           }}
           more={
-            data.sites.length + data.areas.length > 0 ? (
-              <>
-                <PickField
-                  label="Standort"
-                  value={site}
-                  options={data.sites.map(({ id, name }) => ({ value: String(id), label: name }))}
-                  onChange={setSite}
-                />
-                {data.areas.length > 0 && (
-                  <PickField
-                    label="Bereich"
-                    value={area}
-                    options={areaPicks(data.areas, myAreas.length > 0)}
-                    onChange={setArea}
-                  />
-                )}
-              </>
+            data.areas.length > 0 ? (
+              <PickField
+                label="Bereich"
+                value={area}
+                options={areaPicks(data.areas, myAreas.length > 0)}
+                onChange={setArea}
+              />
             ) : undefined
           }
-          moreActive={(site ? 1 : 0) + (area ? 1 : 0)}
+          moreActive={area ? 1 : 0}
           onReset={
             filtered || sortGroup.changed
               ? () => {
@@ -737,7 +766,13 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
                   {group !== "keine" && (
                     <GroupHead
                       colSpan={canEdit ? 6 : 5}
-                      title={key}
+                      title={
+                        group === "standort" ? (
+                          <SiteTag site={siteMark(data?.sites, rows[0]?.site)} none={EVERYWHERE} />
+                        ) : (
+                          key
+                        )
+                      }
                       meta={vlanCount(totals.get(key) ?? rows.length)}
                       open={groupOpen}
                       onToggle={() => groupsOpen.toggle(key)}
@@ -750,6 +785,8 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
                         vlan={vlan}
                         open={openCounts.get(vlan.id) ?? 0}
                         needle={needle}
+                        site={site}
+                        sites={data?.sites ?? []}
                         pick={
                           canEdit
                             ? {

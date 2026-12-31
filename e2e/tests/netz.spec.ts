@@ -673,3 +673,118 @@ test("Öffentliche IPs: Block, freie Bereiche, Adresse eintragen und freigeben",
     await page.request.delete(`/api/netz/ip-blocks/${old.id}`, { headers });
   }
 });
+
+test("Standorte: Leiste filtert VLANs, Netze und Blöcke, Block bekommt einen Standort", async ({
+  page,
+}, testInfo) => {
+  await loginAs(
+    page,
+    [
+      "Netz.Reader",
+      "Netz.Editor",
+      "Netz.Admin",
+      "Standorte.Reader",
+      "Standorte.Admin",
+    ],
+    // Eigenes Konto: Die Rechte unterscheiden sich von denen der anderen Tests
+    "Nele Standort",
+  );
+  const headers = { Origin: ORIGIN };
+  const index = ["desktop", "tablet", "handy"].indexOf(testInfo.project.name);
+  const stamp = `${Date.now()}`.slice(-6);
+  const names = [`Gebäude A ${stamp}`, `Gebäude B ${stamp}`] as const;
+  const cidr = `198.51.100.${64 + index * 8}/29`;
+  type Tree = {
+    cities: {
+      id: number;
+      name: string;
+      sites: { id: number; name: string }[];
+    }[];
+  };
+  const add = async (path: string, data: unknown) => {
+    const response = await page.request.post(path, { headers, data });
+    expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
+    return (await response.json()) as Tree;
+  };
+  const city = `Musterstadt ${stamp}`;
+  const own = (tree: Tree) => tree.cities.find((row) => row.name === city)!;
+  let tree = await add("/api/inventory/cities", { name: city });
+  for (const name of names) {
+    tree = await add("/api/inventory/sites", { name, city_id: own(tree).id });
+  }
+  const [first, second] = names.map(
+    (name) => own(tree).sites.find((site) => site.name === name)!.id,
+  );
+  const blocks = async () =>
+    (
+      (await (await page.request.get("/api/netz/ips")).json()) as {
+        blocks: { id: number; cidr: string }[];
+      }
+    ).blocks.filter((block) => block.cidr === cidr);
+  const clear = async () => {
+    for (const block of await blocks()) {
+      await page.request.delete(`/api/netz/ip-blocks/${block.id}`, { headers });
+    }
+  };
+  await clear();
+  await add("/api/netz/ip-blocks", { cidr, label: `Leitung ${stamp}` });
+
+  // Der Standort fehlt noch: Der Knopf am Block führt ins Fenster
+  await page.goto("/bestand/netz/ips");
+  await page.getByLabel("Suchen").fill(stamp);
+  await page.getByRole("button", { name: `Standort wählen, ${cidr}` }).click();
+  const dialog = page.getByRole("dialog", { name: `Block ${cidr} bearbeiten` });
+  const site = dialog.getByRole("group", { name: /^Standort/ });
+  await expectNoA11yViolations(page);
+  const choice = `${names[0]}, ${city}`;
+  if (await site.getByRole("radio", { name: choice }).count()) {
+    await site.getByRole("radio", { name: choice }).check();
+  } else {
+    const search = dialog.getByRole("combobox", { name: /^Standort/ });
+    await search.fill(names[0]);
+    await page.getByRole("option", { name: new RegExp(names[0]) }).click();
+  }
+  await dialog.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(page.getByText("Der Block ist gespeichert.")).toBeVisible();
+  const section = page.getByRole("region", { name: cidr, exact: true });
+  await expect(section.getByText(names[0], { exact: true })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Die Wahl steht in der Adresse und gilt auf allen drei Seiten gleich
+  await page.goto(`/bestand/netz/ips?standort=${first}`);
+  await expect(section).toBeVisible();
+  await page.goto(`/bestand/netz/ips?standort=${second}`);
+  await expect(
+    page.getByText("Keine Adresse passt zu Suche und Filter."),
+  ).toBeVisible();
+  await page.goto(`/bestand/netz/netze?standort=${first}`);
+  const nets = page.getByRole("region", { name: "Netze" });
+  await expect(nets.getByRole("link", { name: cidr })).toBeVisible();
+  await expect(nets.getByText(names[0], { exact: true })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Farbe am Standort ändern
+  await page.goto(`/bestand/standorte/standort/${first}`);
+  await page.getByRole("button", { name: "Name und Farbe ändern" }).click();
+  await page.getByRole("radio", { name: "Pink" }).check();
+  await expectNoA11yViolations(page);
+  await page.getByRole("button", { name: "Änderungen speichern" }).click();
+  await expect(
+    page.getByRole("button", { name: "Name und Farbe ändern" }),
+  ).toBeVisible();
+  const colors = (await (await page.request.get("/api/netz/ips")).json()) as {
+    sites: { id: number; color: string }[];
+  };
+  expect(colors.sites.find((row) => row.id === first)?.color).toBe("pink");
+
+  // Aufräumen
+  await clear();
+  for (const id of [first, second]) {
+    await page.request.delete(`/api/inventory/sites/${id}`, { headers });
+  }
+  await page.request.delete(`/api/inventory/cities/${own(tree).id}`, {
+    headers,
+  });
+});
