@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 31.12.2026 | 0.472.1 | Uplink bei Geräten ohne Rack freiwillig | nur Versionsdateien | unabhängiger Prüfer (was jeder Einstieg vorwählt und an den Server schickt, vorhandene Kabel, Rechte ohne Angabe eines Uplinks); `standing.test.tsx`, `racks-ohne-rack.spec.ts` |
 | 31.12.2026 | 0.472.0 | Rack-Geräte ohne Rack in einem Raum, Leitungen zum Patchfeld | `backend/migrations/**`, `backend/werkbank/main.py`, `backend/werkbank/modules/inventory/locations.py`, Versionsdateien | unabhängiger Prüfer (Rechte je Rolle, Bereich und Objekt, Namen der Räume, Import und Export, gleichzeitige Zugriffe, Folgen beim Umziehen); `tests/test_rack_room_devices.py`, `tests/test_racks_found.py`, `tests/test_doku_live_racks.py`, `tests/test_migration_0218.py`, `standing.test.tsx` |
 | 31.12.2026 | 0.471.0 | Switch-Stacks erkennen, Quelle für alle Mitglieder | Versionsdateien | unabhängiger Prüfer (Rechte je Rolle, Bereich und Mitglied, Folgen für Quellen und Zuordnungen, ungewöhnliche gelesene Namen, gleichzeitige Zugriffe); `tests/test_vlan_check.py`, `tests/test_vlan_commands.py`, `tests/test_vlan_commands_api.py` |
 | 31.12.2026 | 0.470.1 | Stelle auf der Seite beim Seitenwechsel | nur Versionsdateien | unabhängiger Prüfer (Seitenwechsel, Rückfrage beim Verlassen, was im Verlauf des Browsers steht); `usePagePosition.test.tsx`, `router.test.tsx`, `seitenanfang.spec.ts` |

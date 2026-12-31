@@ -63,7 +63,7 @@ import { PoeFields } from "./PoeFields";
 import { canHavePoe, groupPoe } from "./poe";
 import { hasVlans } from "./portVlans";
 import { isOne, lostText } from "./rackReturn";
-import { onlyInRack, portsOf, useSeat, type Seat } from "./seat";
+import { onlyInRack, portsOf, proposedPort, useSeat, type Seat } from "./seat";
 import { SeatFields } from "./SeatFields";
 
 /** Prüfen, speichern, Fehler zeigen: gleich für alle Fenster zu einem Gerät */
@@ -391,7 +391,10 @@ export function MoveForm({
   const { device } = detail;
   const { place, standing } = device;
   const ports = useMemo(() => portsOf(detail), [detail]);
-  const linked = ports.some((port) => port.connected);
+  const adds = uplink && standing !== null && device.uplink === "fehlt";
+  const free = ports.filter((port) => !port.connected);
+  const site =
+    standing?.room.site ?? racks.racks.find((rack) => rack.id === place?.rack_id)?.room.site;
   const [seat, setSeat] = useState<Seat>({
     way:
       standing || (!place && !onlyInRack(device.kind) && racks.racks.length === 0)
@@ -406,8 +409,9 @@ export function MoveForm({
     room: standing ? String(standing.room.id) : "",
     spot: standing?.spot ?? "",
     // Der Uplink ist freiwillig, außer jemand will genau ihn eintragen
-    link: uplink && !linked ? "patchfeld" : "",
-    own: null,
+    link: adds ? "patchfeld" : "",
+    // Was schon steckt, ist dann kein Uplink und bleibt: also ein freier Anschluss
+    own: adds ? (proposedPort(free, device.kind)?.key ?? null) : null,
     target: "",
   });
   const state = useSave(onSaved);
@@ -486,6 +490,7 @@ export function MoveForm({
         size={device}
         ports={ports}
         own={device.id}
+        site={site}
         name={device.name}
         problems={state.problems}
         open={place !== null || standing !== null}

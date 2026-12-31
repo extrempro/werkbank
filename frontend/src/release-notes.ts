@@ -48,6 +48,7 @@ export const RELEASES: readonly Release[] = [
         area: "IT-Bestand",
         entries: [
           "Stellst du ein Gerät ohne Rack in einen Raum, ist der Uplink jetzt freiwillig: „Später eintragen“ ist vorgewählt. Einen Anschluss brauchst du erst, wenn du „Über ein Patchfeld“ oder „Direkt an ein Gerät“ wählst.",
+          "„Uplink eintragen“ schlägt jetzt immer einen freien Anschluss vor, auch wenn am Switch schon etwas anderes steckt.",
         ],
       },
     ],

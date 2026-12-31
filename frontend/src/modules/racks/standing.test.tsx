@@ -287,6 +287,13 @@ describe("Platz ohne Rack: Auswahl", () => {
     expect(effects(view({ target: null, link: "" }), "switch", false).at(-1)).toBe(
       "Am Switch steht dann „Uplink fehlt“.",
     );
+    // An einem anderen Standort bleibt nichts verbunden
+    const stays = view({ target: null, link: "" });
+    expect(effects(stays, "switch", true, "Standort A")).toHaveLength(2);
+    expect(effects(stays, "switch", true, "Standort B").slice(2)).toEqual([
+      "Was nach Standort B führt, wird getrennt.",
+      "Am Switch steht dann „Uplink fehlt“.",
+    ]);
     expect(effects(view({ room: null }), "switch", false)).toEqual([]);
   });
 });
@@ -359,6 +366,20 @@ describe("Platz ohne Rack: Gerät", () => {
     expect(
       await within(dialog).findByRole("button", { name: "Über ein Patchfeld", pressed: true }),
     ).toBeVisible();
+  });
+
+  it("lässt beim Eintragen des Uplinks ein vorhandenes Kabel in Ruhe", async () => {
+    await show(detailOf({}, [port(1, { connected: "srv-1, NIC 1" }), port(2), port(8)]));
+    fireEvent.click(screen.getByRole("button", { name: "Uplink eintragen" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(
+      await dialog.findByRole("button", { name: "Über ein Patchfeld", pressed: true }),
+    ).toBeVisible();
+    fireEvent.click(await dialog.findByRole("radio", { name: /^PF-1, Anschluss 14/ }));
+    expect(dialog.queryByText(/Die bisherige Verbindung/)).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toMatchObject({ link: { way: "patchfeld", port_id: 108 } });
   });
 
   it("öffnet am Patchfeld das Kabel, das vorn noch fehlt", async () => {

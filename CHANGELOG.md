@@ -9,6 +9,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Behoben
 
 - **Uplink bei Geräten ohne Rack ist freiwillig:** Beim Anlegen und unter „Platz ändern“ ist „Später eintragen“ bzw. „Bleibt, wie es ist“ vorgewählt statt „Über ein Patchfeld“. Den Anschluss verlangt die Maske erst, wenn man einen Weg wählt.
+- **„Uplink eintragen“** schlägt immer einen freien Anschluss vor, auch wenn am Switch schon ein anderes Gerät steckt. Beim Umzug an einen anderen Standort steht unter „Danach“, was getrennt wird.
 
 ## [0.472.0] – 2026-12-31
 

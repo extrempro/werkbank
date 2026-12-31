@@ -5178,7 +5178,7 @@ export const AREAS: readonly Area[] = [
                   "Neues Gerät: unter „Rack-Geräte“ „Gerät anlegen“. Vorhandenes Gerät: öffnen und „Einbauen“ oder „Platz ändern“.",
                   "Wähl bei „Platz“ „Im Raum, ohne Rack“ und dann den Raum. Büros erscheinen nur mit ihrer Nummer.",
                   "Schreib bei „Wo im Raum“ dazu, wo man es findet, z. B. „Regal links neben der Tür“. Bitte keine Namen von Personen.",
-                  "Der Uplink ist freiwillig: „Später eintragen“ ist vorgewählt, und Kabel, die bis in den neuen Raum reichen, bleiben. Weißt du schon, womit es am Netz hängt, wähl den Weg. „Über ein Patchfeld“: Die Leitung aus dem Raum endet hinten am Patchfeld im Technikraum, wähl dort den Anschluss. „Direkt an ein Gerät“: Das Kabel geht ohne Patchfeld dorthin.",
+                  "Der Uplink ist freiwillig: Vorgewählt ist „Später eintragen“, und wenn schon etwas steckt, „Bleibt, wie es ist“. Weißt du schon, womit es am Netz hängt, wähl den Weg. „Über ein Patchfeld“: Die Leitung aus dem Raum endet hinten am Patchfeld im Technikraum, wähl dort den Anschluss. „Direkt an ein Gerät“: Das Kabel geht ohne Patchfeld dorthin.",
                   "Unter „Danach“ steht, was sich ändert. Dann „Speichern“ oder „Gerät anlegen“.",
                 ],
               },
@@ -5188,7 +5188,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   [
                     "Uplink fehlt",
-                    "steht an einem Switch, der an keinem anderen Switch, keinem Router und keiner Firewall hängt. Im Netzplan hängt er dann in der Luft. „Uplink eintragen“ öffnet „Platz ändern“",
+                    "steht an einem Switch, der an keinem anderen Switch, keinem Router und keiner Firewall hängt. Im Netzplan hängt er dann in der Luft. „Uplink eintragen“ öffnet „Platz ändern“ gleich mit „Über ein Patchfeld“",
                   ],
                   [
                     "Uplink endet am Patchfeld",
