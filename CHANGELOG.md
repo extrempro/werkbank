@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.459.0] – 2026-12-31
+
+### Geändert
+
+- **Eine Ladeanzeige für die ganze Werkbank:** gemeinsamer Baustein `components/Loading.tsx` statt rund 250 einzelner Texte, groß für Seiten (Geräte fallen in ein Rack, nach acht Sekunden ein Hinweis), klein für Kästen und Fenster. Erscheint erst nach 0,4 Sekunden, steht bei „Bewegung reduzieren“ still; nur SVG und CSS, kein neues Paket. Ein Test verhindert neue Einzellösungen (`docs/design.md`, Abschnitt „Ladeanzeige“).
+
 ## [0.458.0] – 2026-12-31
 
 ### Neu

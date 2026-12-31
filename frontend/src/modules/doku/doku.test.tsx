@@ -320,6 +320,22 @@ describe("Doku: Verwaltung", () => {
     window.history.replaceState(null, "", "/");
   });
 
+  it.each(["arbeitsbereiche", "rechte", "versionen", "papierkorb"] as const)(
+    "zeigt nach einem Fehler nicht länger die Ladeanzeige (%s)",
+    async (tab) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() => Promise.resolve(new Response("{}", { status: 500 }))),
+      );
+      const { container } = render(<DokuAdminPage tab={tab} />);
+      expect(container.querySelector(".loading")).toBeInTheDocument();
+      await waitFor(() => expect(container.querySelector(".loading")).not.toBeInTheDocument());
+      expect(container.querySelector(".panel-empty")).toHaveTextContent(
+        "Konnte nicht geladen werden.",
+      );
+    },
+  );
+
   it("zeigt den Papierkorb und stellt wieder her", async () => {
     const calls = stubFetch({
       "GET /api/doku/admin/trash": [
