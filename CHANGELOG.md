@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.458.1] – 2026-12-31
+
+### Behoben
+
+- **DNS-Abgleich, Wildcard-Einträge:** Einträge wie `*.example.com` werden abgefragt und verglichen, öffentlich und intern, für alle Typen. Bisher standen sie immer als „Fehler“ im Ergebnis. Die DNS-Abfrage der IT-Tools nimmt sie ebenfalls an.
+
 ## [0.458.0] – 2026-12-31
 
 ### Neu
