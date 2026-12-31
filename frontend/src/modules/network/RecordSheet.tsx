@@ -6,10 +6,16 @@ import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
-import { NETZ_CHECK_PATH, TOOLS_PATH } from "../../navigation";
+import { TOOLS_PATH } from "../../navigation";
 import { nameCandidates, txtContent } from "../../tools/dns-lookup/normalize";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
-import { RECORD_STATUS_LABELS, RECORD_STATUS_PILL, type DnsRecord, type Zone } from "./api";
+import {
+  RECORD_STATUS_LABELS,
+  RECORD_STATUS_PILL,
+  zoneCheckPath,
+  type DnsRecord,
+  type Zone,
+} from "./api";
 import { RecordMail } from "./RecordMail";
 import { duration, fullName, mailDomain, mailKind, type MailKind } from "./recordText";
 
@@ -281,7 +287,7 @@ function MailContent({
   );
 }
 
-function State({ record }: { record: DnsRecord }) {
+function State({ zone, record }: { zone: Zone; record: DnsRecord }) {
   const missing = record.status === "fehlt";
   if (record.status === "abweichend" || missing || record.status === "fehler") {
     return (
@@ -295,9 +301,7 @@ function State({ record }: { record: DnsRecord }) {
         </p>
         <p>
           Hier siehst du den Wert aus der Werkbank.{" "}
-          <Link to={`${NETZ_CHECK_PATH}?auswahl=${encodeURIComponent(record.key)}`}>
-            Im Abgleich ansehen
-          </Link>
+          <Link to={zoneCheckPath(zone.id, record.key)}>Vergleichen und entscheiden</Link>
         </p>
       </div>
     );
@@ -422,7 +426,7 @@ export function RecordSheet({
           </div>
           <h2 className="mono dns-wrap">{record.fqdn}</h2>
         </header>
-        <State record={record} />
+        <State zone={zone} record={record} />
         <section>
           <h3>{kind ? MAIL_TITLES[kind] : (TITLES[record.type] ?? "Wert")}</h3>
           {kind ? (

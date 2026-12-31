@@ -3830,10 +3830,11 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Oben steht unter „Punkte zu klären“, wo das DNS anders antwortet, als es die Zone vorsieht. „Klären“ öffnet die Abweichung im DNS-Abgleich.",
+                  "Oben steht unter „Punkte zu klären“, wo das DNS anders antwortet, als es die Zone vorsieht. „Klären“ öffnet die Abweichung im Abgleich ihrer Zone.",
                   "Die Zonen stehen nach öffentlich, intern und Reverse getrennt. Der Balken zeigt, wie viele Einträge stimmen, abweichen oder nicht geprüft werden. Ein Klick auf eine Zeile öffnet die Zone.",
+                  "Der Reiter „Abgleich“ zeigt alle Abweichungen über alle Zonen, die Zahl daran, wie viele offen sind. Jede Zone mit Prüfung hat dieselben Reiter: „Einträge“ und „Abgleich“, dort nur mit ihren eigenen Abweichungen.",
                   "Das Suchfeld findet Zonen und einzelne Einträge, auch nach ihrem Wert, z. B. einer IP-Adresse.",
-                  "In der Zone filterst du nach „Mit Abweichung“, „Ohne Prüfung“ und „Nicht aktiv“, sortierst und gruppierst nach Typ oder Stand. Ein Klick auf einen Eintrag öffnet ihn als Blatt von rechts. Oben steht, was er bewirkt, z. B. bei MX alle Mailserver in ihrer Reihenfolge. Mit „Vorige“ und „Nächste“ blätterst du, mit „Bearbeiten“ änderst du ihn in einem Fenster.",
+                  "In der Zone filterst du nach „Mit Abweichung“, „Ohne Prüfung“ und „Nicht aktiv“, sortierst und gruppierst nach Typ oder Stand. Ein Klick auf einen Eintrag öffnet ihn als Blatt von rechts. Oben steht, was er bewirkt, z. B. bei MX alle Mailserver in ihrer Reihenfolge. Mit „Vorige“ und „Nächste“ blätterst du, mit „Bearbeiten“ änderst du ihn in einem Fenster. Weicht er ab, kommst du mit „Vergleichen und entscheiden“ direkt zur Entscheidung.",
                   "SPF, DMARC und DKIM regeln, wer im Namen einer Domain Mails senden darf. Das Blatt zerlegt solche Einträge in ihre Teile, erklärt jeden und warnt bei Fehlern. Bei SPF siehst du, welche Server ein eingebundener Dienst freigibt und wie viele der 10 erlaubten DNS-Abfragen verbraucht sind. Steht „mindestens“ davor, ließ sich nicht jeder Dienst abrufen.",
                   "Mehrere Einträge hintereinander: „Anlegen und nächsten eintragen“ lässt das Fenster offen. Alles, was du hier änderst, gilt nur in der Werkbank und für den Abgleich, im DNS selbst ändert sich nichts.",
                   "„Zonendatei einlesen“ liest eine Datei im BIND-Format, wie sie DNS-Anbieter zum Herunterladen anbieten. Du siehst vorher, was neu dazukommt und was wegfällt. „Ergänzen“ behält vorhandene Einträge, „Ersetzen“ macht die Zone gleich der Datei. Zeilen, die sich nicht lesen lassen, werden übersprungen und genannt.",
@@ -3857,7 +3858,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Alle 4 Stunden prüft die Werkbank, ob jeder aktive, zu prüfende Eintrag einer Zone mit Prüfung genau so im DNS steht: öffentliche Zonen im öffentlichen DNS, interne Zonen auf den internen DNS-Servern. Gesucht wird nichts Neues: Was im DNS steht, aber nicht in der Zone, fällt nur auf, wenn es denselben Namen und Typ betrifft.",
+                text: "Der Abgleich ist ein Reiter unter Netz › DNS-Zonen, für alle Zonen und in jeder Zone für sich. Alle 4 Stunden prüft die Werkbank, ob jeder aktive, zu prüfende Eintrag einer Zone mit Prüfung genau so im DNS steht: öffentliche Zonen im öffentlichen DNS, interne Zonen auf den internen DNS-Servern. Gesucht wird nichts Neues: Was im DNS steht, aber nicht in der Zone, fällt nur auf, wenn es denselben Namen und Typ betrifft.",
               },
               {
                 kind: "terms",
@@ -3881,7 +3882,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Die Liste ist nach Zonen gegliedert. Je Eintrag steht nebeneinander, was in der Zone und was im DNS steht; rot markiert ist, was es nur in der Zone gibt, grün, was es nur im DNS gibt. Lange Werte wie SPF oder DKIM stehen untereinander, markiert ist nur die Stelle, die abweicht. „Ganz zeigen“ öffnet gekürzte Werte.",
+                text: "Über alle Zonen ist die Liste nach Zonen gegliedert. Je Eintrag steht nebeneinander, was in der Zone und was im DNS steht; rot markiert ist, was es nur in der Zone gibt, grün, was es nur im DNS gibt. Lange Werte wie SPF oder DKIM stehen untereinander, markiert ist nur die Stelle, die abweicht. „Ganz zeigen“ öffnet gekürzte Werte.",
               },
               {
                 kind: "steps",
@@ -3901,6 +3902,7 @@ export const AREAS: readonly Area[] = [
                   "Die TTL liest die Werkbank direkt beim zuständigen Nameserver der Zone. Dann ist sie genau, und auch eine zu hohe TTL in der Zone fällt auf. Antwortet dort niemand, steht „geschätzt“ dabei: Der Wert kann die Restzeit aus einem Zwischenspeicher sein. Dann gibst du die neue TTL selbst an und vergleichst sie mit dem Anbieter.",
                   "Fehlt ein Eintrag im DNS, setzt das Übernehmen ihn auf „nicht aktiv“. Steht dort stattdessen ein CNAME, kommt er dafür in die Zone. War „Im Abgleich prüfen“ bei einem passenden Wert ausgeschaltet, schaltet das Übernehmen es wieder ein; andere nicht geprüfte Einträge bleiben, wie sie sind.",
                   "Hat jemand den Eintrag seit dem letzten Abgleich in der Zone geändert, geht das Übernehmen erst nach „Jetzt prüfen“.",
+                  "„Jetzt prüfen“ prüft immer alle Zonen. In einer Zone heißt der Knopf deshalb „Alle Zonen jetzt prüfen“.",
                   "„Bewusst so lassen“ lässt eine gewollte Abweichung stehen. Sie zählt dann nicht mehr und meldet sich nicht in der Glocke, bis sich Stand oder Werte ändern. „Wieder öffnen“ hebt das auf.",
                   "Interne Zonen mit zwei DNS-Servern: Antworten die beiden unterschiedlich, steht die Antwort des zweiten Servers dabei. Oft ist dann nur die Replikation noch nicht durch. Antwortet ein Server nicht, vergleicht die Werkbank mit dem anderen und sagt das im Hinweis.",
                   "„Excel-Export“ speichert alle Treffer oder deine Auswahl.",

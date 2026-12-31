@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.461.0",
+    date: "2026-12-31",
+    summary: "Der DNS-Abgleich steht jetzt direkt bei den DNS-Zonen.",
+    sections: [
+      {
+        area: "IT-Bestand › Netz",
+        entries: [
+          "„DNS-Abgleich“ ist kein eigener Menüpunkt mehr, sondern ein Reiter unter „DNS-Zonen“. Die Zahl am Reiter sagt dir, wie viele Abweichungen offen sind.",
+          "Jede Zone, die geprüft wird, hat jetzt auch einen Reiter „Abgleich“ nur mit ihren eigenen Abweichungen.",
+          "Weicht ein Eintrag ab, kommst du mit „Vergleichen und entscheiden“ direkt zur Entscheidung und bleibst in der Zone.",
+          "Lesezeichen und Links auf den DNS-Abgleich funktionieren weiter.",
+        ],
+        images: [
+          {
+            file: "0.461.0-dns-abgleich-vorher.webp",
+            label: "Vorher",
+            alt: "Eigene Seite „DNS-Abgleich“ mit eigenem Punkt im Menü neben „DNS-Zonen“.",
+          },
+          {
+            file: "0.461.0-dns-abgleich-nachher.webp",
+            label: "Nachher",
+            alt: "Eine Zone mit den Reitern „Einträge“ und „Abgleich“, darunter nur die Abweichungen dieser Zone. Im Menü steht nur noch „DNS-Zonen“.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.458.0",
     date: "2026-12-31",
     summary: "Die Startseite nennt jede Frist mit Datum und zeigt, wie es den Systemen geht.",
