@@ -327,7 +327,8 @@ describe("Standorte: Nummer und Nutzung trennen, Plätze ausblenden", () => {
   it("blendet Raumnummern aus und merkt sich das, der Raum behält seinen Namen", async () => {
     stub();
     render(<LocationsPage floorId={4} roomId={null} roles={["Bestand.Reader"]} />);
-    const box = await screen.findByRole("checkbox", { name: "Raumnummern zeigen" });
+    fireEvent.click(await screen.findByRole("button", { name: "Anzeigen" }));
+    const box = screen.getByRole("checkbox", { name: "Raumnummern" });
     const plan = screen.getByRole("group", { name: "Grundriss Erdgeschoss" });
     expect(plan.querySelector(".plan-tag")).not.toBeNull();
     fireEvent.click(box);
@@ -339,10 +340,13 @@ describe("Standorte: Nummer und Nutzung trennen, Plätze ausblenden", () => {
   it("blendet Arbeitsplätze aus und merkt sich das", async () => {
     stub();
     render(<LocationsPage floorId={4} roomId={null} roles={["Bestand.Reader"]} />);
-    const box = await screen.findByRole("checkbox", { name: "Arbeitsplätze zeigen" });
+    fireEvent.click(await screen.findByRole("button", { name: "Anzeigen" }));
+    const box = screen.getByRole("checkbox", { name: "Arbeitsplätze" });
     expect(screen.getByRole("button", { name: /^AP-001/ })).toBeInTheDocument();
     fireEvent.click(box);
     await waitFor(() => expect(screen.queryByRole("button", { name: /^AP-001/ })).toBeNull());
     expect(window.localStorage.getItem("werkbank-grundriss-plaetze")).toBe("aus");
+    // Der Knopf sagt, dass etwas fehlt
+    expect(screen.getByRole("button", { name: "Anzeigen, 1 aus" })).toBeInTheDocument();
   });
 });

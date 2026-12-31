@@ -1,7 +1,9 @@
 import { Icon } from "../../components/Icon";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
+import { PersonName } from "../../components/PersonName";
+import { SearchField } from "../../components/SearchField";
 import { racks } from "../racks/parts";
-import { roomKindText, type Room } from "./api";
+import { roomKindText, type PersonRef, type Room } from "./api";
 import { RoomKey } from "./RoomKey";
 
 /** Ab so vielen Räumen gruppiert die Liste nach dem Anfang der Raumnummer. */
@@ -50,9 +52,12 @@ function matches(room: Room, text: string): boolean {
     return true;
   }
   const needle = text.toLocaleLowerCase("de");
-  return [room.name, room.description, roomKindText(room.kind), ...room.people].some((value) =>
-    value.toLocaleLowerCase("de").includes(needle),
-  );
+  return [
+    room.name,
+    room.description,
+    roomKindText(room.kind),
+    ...room.people.map((person) => person.name),
+  ].some((value) => value.toLocaleLowerCase("de").includes(needle));
 }
 
 /** Belegung in Worten, leer ohne Arbeitsplätze. */
@@ -66,6 +71,33 @@ export function roomPlaces(room: Room): string {
       ? "1 Arbeitsplatz belegt"
       : "1 Arbeitsplatz, frei"
     : `${taken} von ${room.workplaces} Arbeitsplätzen belegt`;
+}
+
+/** So viele Zeichen an Namen stehen in einer Zeile; ein Avatar zählt etwa so viel wie sechs. */
+const PEOPLE_CHARS = 60;
+const AVATAR_CHARS = 6;
+
+/** So viele Personen, wie in eine Zeile passen, bis zu zwei immer; Treffer der Suche zuerst. */
+export function shownPeople(people: readonly PersonRef[], query: string): PersonRef[] {
+  const needle = query.toLocaleLowerCase("de");
+  const hit = (person: PersonRef) =>
+    needle !== "" && person.name.toLocaleLowerCase("de").includes(needle);
+  const sorted = [...people.filter(hit), ...people.filter((person) => !hit(person))];
+  if (people.length <= 2) {
+    return sorted;
+  }
+  let length = 0;
+  const cut = sorted.findIndex((person, index) => {
+    length += person.name.length + AVATAR_CHARS;
+    return index > 0 && length > PEOPLE_CHARS;
+  });
+  return cut < 0 ? sorted : sorted.slice(0, cut);
+}
+
+/** Art und Nutzung; steht in der Beschreibung nur die Art, einmal. */
+function roomUse(room: Room): string {
+  const kind = roomKindText(room.kind);
+  return [kind, room.description === kind ? "" : room.description].filter(Boolean).join(" · ");
 }
 
 function devices(count: number): string {
@@ -82,6 +114,8 @@ export function RoomList({
   rackCounts = null,
   emptyText,
   onOpen,
+  onPoint,
+  selectedId = null,
 }: {
   rooms: Room[];
   stock?: boolean;
@@ -89,6 +123,10 @@ export function RoomList({
   rackCounts?: ReadonlyMap<number, number> | null;
   emptyText: string;
   onOpen: (room: Room) => void;
+  /** Zeiger oder Fokus auf einer Zeile: Der Grundriss hebt den Raum hervor */
+  onPoint?: (roomId: number | null) => void;
+  /** Gewählter Raum: Seine Angaben stehen rechts neben dem Grundriss */
+  selectedId?: number | null;
 }) {
   const id = useId();
   const [text, setText] = useState("");
@@ -134,52 +172,47 @@ export function RoomList({
 
   const rows = (list: Room[]) => (
     <ul className="room-rows">
-      {list.map((room) => {
-        const line = [roomKindText(room.kind), room.description, roomPlaces(room)]
-          .filter(Boolean)
-          .join(" · ");
-        return (
-          <li key={room.id}>
-            <button type="button" className="room-row" onClick={() => onOpen(room)}>
-              <span className="room-row-main">
-                <span className="room-row-name">{room.name}</span>
-                {line && <span className="small room-row-line">{line}</span>}
-                {room.workplaces_free > 0 && (
-                  <span className="small room-row-free">
-                    {room.workplaces_free === 1 ? "1 frei" : `${room.workplaces_free} frei`}
-                  </span>
-                )}
-              </span>
-              <span className="small room-row-count">
-                {room.kind && rackCounts
-                  ? racks(rackCounts.get(room.id) ?? 0)
-                  : stock && devices(room.hardware)}
-              </span>
-            </button>
-          </li>
-        );
-      })}
+      {list.map((room) => (
+        <li key={room.id}>
+          <RoomEntry
+            room={room}
+            query={query}
+            selected={room.id === selectedId}
+            end={
+              filter === "geraete" ? (
+                devices(room.hardware)
+              ) : room.kind && rackCounts ? (
+                <>
+                  <FreePlaces room={room} />
+                  {racks(rackCounts.get(room.id) ?? 0)}
+                </>
+              ) : room.workplaces > 0 ? (
+                <Places room={room} />
+              ) : null
+            }
+            onOpen={onOpen}
+            onPoint={onPoint}
+          />
+        </li>
+      ))}
     </ul>
   );
 
   return (
     <div className="room-list" role="group" aria-label="Räume dieser Etage">
       <div className="room-list-tools">
-        <div className="filter-search">
-          <label htmlFor={`${id}-suche`}>Raum suchen</label>
-          <input
-            id={`${id}-suche`}
-            type="search"
-            value={text}
-            maxLength={100}
-            autoComplete="off"
-            placeholder={stock ? "Raum oder Person" : "Raum oder Art"}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </div>
+        <SearchField
+          noPanel
+          label="Raum suchen"
+          placeholder={stock ? "Raum, Person" : "Raum, Art"}
+          value={text}
+          onChange={setText}
+        />
         {stock && (
           <div className="filter-field">
-            <label htmlFor={`${id}-zeigen`}>Zeigen</label>
+            <label htmlFor={`${id}-zeigen`} className="visually-hidden">
+              Zeigen
+            </label>
             <select
               id={`${id}-zeigen`}
               value={filter}
@@ -194,11 +227,26 @@ export function RoomList({
           </div>
         )}
       </div>
-      <p className="small room-list-head" role="status">
+      <p
+        className={shown.length === rooms.length ? "visually-hidden" : "small room-list-head"}
+        role="status"
+      >
         {summary}
       </p>
       {shown.length === 0 && (
         <p className="small room-list-empty">Kein Raum passt zur Suche und zur Auswahl.</p>
+      )}
+      {shown.length > 0 && (
+        <div className="room-entry-head small" aria-hidden="true">
+          <span>Raum</span>
+          <span>Nutzung</span>
+          <span>{stock ? "Personen" : ""}</span>
+          <span>
+            {filter === "geraete"
+              ? "Geräte"
+              : [stock && "Plätze", rackCounts && "Racks"].filter(Boolean).join(" / ")}
+          </span>
+        </div>
       )}
       {tech.length > 0 && (
         <section aria-labelledby={`${id}-technik`}>
@@ -209,7 +257,7 @@ export function RoomList({
       {office.length > 0 && (
         <section aria-labelledby={`${id}-buero`}>
           <PartHead id={`${id}-buero`} count={office.length} />
-          {grouped
+          {grouped && groups.length > 1
             ? groups.map((group) => {
                 const open = !closed.has(group.key);
                 const listId = `${id}-${group.key}`;
@@ -223,7 +271,10 @@ export function RoomList({
                         onClick={() => toggle(group.key)}
                       >
                         <Icon name={open ? "pfeil-unten" : "pfeil-rechts"} small />
-                        <span className="room-group-label">Räume {group.label}</span>
+                        <span className="room-group-label">
+                          {group.label === "Ohne Nummer" ? "" : "Räume "}
+                          {group.label}
+                        </span>
                         <span className="small">
                           {group.rooms.length} {group.rooms.length === 1 ? "Raum" : "Räume"}
                         </span>
@@ -242,12 +293,102 @@ export function RoomList({
   );
 }
 
+/** Ein Raum als Zeile. Passt es nicht nebeneinander, stehen Name oder Personen in eigener Zeile. */
+function RoomEntry({
+  room,
+  query,
+  selected,
+  end,
+  onOpen,
+  onPoint,
+}: {
+  room: Room;
+  query: string;
+  selected: boolean;
+  /** rechts: Plätze, Racks oder Geräte */
+  end: ReactNode;
+  onOpen: (room: Room) => void;
+  onPoint?: (roomId: number | null) => void;
+}) {
+  const use = roomUse(room);
+  const people = shownPeople(room.people, query);
+  const more = room.people.length - people.length;
+  const length = people.reduce((sum, person) => sum + person.name.length + AVATAR_CHARS, 0);
+  const own = use !== "" && use.length + length > 30;
+  return (
+    <button
+      type="button"
+      className={room.name.length > 9 ? "room-entry room-entry-long" : "room-entry"}
+      aria-current={selected ? "true" : undefined}
+      title={more > 0 ? room.people.map((person) => person.name).join(", ") : undefined}
+      onClick={() => onOpen(room)}
+      onPointerEnter={(event) => event.pointerType === "mouse" && onPoint?.(room.id)}
+      onPointerLeave={() => onPoint?.(null)}
+      onFocus={() => onPoint?.(room.id)}
+      onBlur={() => onPoint?.(null)}
+    >
+      <span className="room-entry-name">{room.name}</span>
+      <span className="room-entry-use">
+        <span className="room-entry-what">{use}</span>
+        {people.length > 0 && (
+          <span className={own ? "room-entry-people room-entry-own" : "room-entry-people"}>
+            {people.map((person) => (
+              <PersonName
+                key={`${person.oid ?? ""} ${person.name}`}
+                oid={person.oid}
+                name={person.name}
+                link={false}
+              />
+            ))}
+            {more > 0 && <span>+ {more} weitere</span>}
+          </span>
+        )}
+      </span>
+      {end && <span className="room-entry-end">{end}</span>}
+    </button>
+  );
+}
+
+/** „1 frei“; wie viele belegt sind, steht für Screenreader dabei. */
+function FreePlaces({ room }: { room: Room }) {
+  return (
+    <>
+      {room.workplaces_free > 0 && <b className="room-entry-free">{room.workplaces_free} frei</b>}
+      {room.workplaces > 0 && <span className="visually-hidden">{roomPlaces(room)}</span>}
+    </>
+  );
+}
+
+/** Bis vier Plätze als Punkte wie im Grundriss, darüber als Zahl; vorgelesen immer in Worten. */
+function Places({ room }: { room: Room }) {
+  const taken = room.workplaces - room.workplaces_free;
+  return (
+    <>
+      <FreePlaces room={room} />
+      {room.workplaces <= 4 ? (
+        <span className="room-entry-dots" aria-hidden="true">
+          {Array.from({ length: room.workplaces }, (_, index) => (
+            <span key={index} className={index < taken ? "plan-dot" : "plan-dot plan-dot-free"} />
+          ))}
+        </span>
+      ) : (
+        <span aria-hidden="true">
+          {taken}/{room.workplaces}
+        </span>
+      )}
+    </>
+  );
+}
+
 function PartHead({ id, tech = false, count }: { id: string; tech?: boolean; count: number }) {
   return (
     <h3 id={id} className="room-part">
       <RoomKey tech={tech} />
       {tech ? "Technik" : "Büro & übrige"}
-      <span className="small">{count === 1 ? "1 Raum" : `${count} Räume`}</span>
+      <span className="small">
+        {count}
+        <span className="visually-hidden">{count === 1 ? " Raum" : " Räume"}</span>
+      </span>
     </h3>
   );
 }

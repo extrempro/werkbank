@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.465.0] – 2026-12-31
+
+### Geändert
+
+- **Standorte, Grundriss höher:** Bedienung in einer Zeile über dem Grundriss (`PlanBar.tsx`): „Räume zeigen“, „Anzeigen“ für Raumnummern, Arbeitsplätze und Access Points, Vergrößern. „Access Point setzen“ steht im Kopf der Etage, „Etage bearbeiten“ ist der Stift neben ihrem Namen, die Legende der Plätze steht unter dem Grundriss.
+- **Standorte, Raumliste:** immer unter dem Grundriss, eine Zeile je Raum mit Nutzung, Personen und Plätzen, breit in Spalten mit stehenden Spaltennamen. Der gewählte Raum oder Access Point steht rechts und läuft beim Scrollen mit. Zeigt man auf eine Zeile, hebt der Grundriss den Raum hervor.
+- `GET /api/inventory/floors/{id}`: `rooms[].people` nennt neben dem Namen die Objekt-ID (für den Avatar).
 ## [0.464.0] – 2026-12-31
 
 ### Geändert

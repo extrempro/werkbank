@@ -40,6 +40,36 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.465.0",
+    date: "2026-12-31",
+    summary:
+      "Unter „Standorte“ steht der Grundriss weiter oben, die Raumliste ist übersichtlicher.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Über dem Grundriss steht jetzt nur noch eine Zeile. Raumnummern, Arbeitsplätze und Access Points blendest du unter „Anzeigen“ aus und ein.",
+          "Die Räume stehen unter dem Grundriss, jeder in einer Zeile mit Nutzung, Personen und Plätzen. Ein Punkt ist ein belegter Platz, ein Ring ein freier.",
+          "Zeigst du mit der Maus auf einen Raum in der Liste, hebt ihn der Grundriss hervor.",
+          "Klickst du auf einem breiten Bildschirm einen Raum an, stehen seine Angaben rechts und die Liste bleibt stehen.",
+          "„Etage bearbeiten“ ist jetzt der Stift neben dem Namen der Etage, „Access Point setzen“ steht oben neben „Räume bearbeiten“.",
+        ],
+        images: [
+          {
+            file: "0.465.0-grundriss-vorher.webp",
+            label: "Vorher",
+            alt: "Seite einer Etage, auf der Auswahl, Knöpfe und Häkchen in vier Zeilen über dem Grundriss stehen.",
+          },
+          {
+            file: "0.465.0-grundriss-nachher.webp",
+            label: "Nachher",
+            alt: "Seite einer Etage mit einer Zeile Bedienung, direkt darunter der Grundriss und die Raumliste mit Personen und Plätzen.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.464.0",
     date: "2026-12-31",
     summary:

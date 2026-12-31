@@ -29,6 +29,7 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.uploads import receive_file
 from werkbank.modules.inventory.api import STATUS_ACTIVE, _audit, single_line
+from werkbank.modules.inventory.hardware_usage import PersonRef
 from werkbank.modules.inventory.models import (
     InventoryCity,
     InventoryFloor,
@@ -213,7 +214,7 @@ class RoomOut(BaseModel):
     # Arbeitsplätze im Raum, davon ohne Stelle; Personen der Stellen an diesen Plätzen
     workplaces: int
     workplaces_free: int
-    people: list[str]
+    people: list[PersonRef]
 
 
 class SpotPosition(BaseModel):
@@ -406,10 +407,10 @@ def floor_out(db: Session, user: CurrentUser, floor: InventoryFloor) -> FloorOut
 
 
 # höchstens so viele Personen je Raum in der Liste (für Anzeige und Suche)
-ROOM_PEOPLE = 20
+ROOM_PEOPLE = 100
 
 
-def room_occupancy(db: Session, room_ids: list[int]) -> dict[int, tuple[int, int, list[str]]]:
+def room_occupancy(db: Session, room_ids: list[int]) -> dict[int, tuple[int, int, list[PersonRef]]]:
     """Je Raum: Zahl der Arbeitsplätze, davon frei (ohne Stelle, kein Pool), und Personen."""
     if not room_ids:
         return {}
@@ -426,18 +427,25 @@ def room_occupancy(db: Session, room_ids: list[int]) -> dict[int, tuple[int, int
     # Pool-Arbeitsplätze haben absichtlich keine Stelle: nie „frei“
     pooled = {place_id for place_id, _, pool in places if pool}
     staffed: set[int] = set()
-    people: dict[int, list[str]] = {}
-    for place_id, person in db.execute(
-        select(InventoryWorkplacePosition.workplace_id, InventoryPosition.person_name)
+    people: dict[int, list[PersonRef]] = {}
+    for place_id, name, oid in db.execute(
+        select(
+            InventoryWorkplacePosition.workplace_id,
+            InventoryPosition.person_name,
+            InventoryPosition.person_oid,
+        )
         .join(InventoryPosition, InventoryPosition.id == InventoryWorkplacePosition.position_id)
         .where(InventoryWorkplacePosition.workplace_id.in_(list(room_of)))
-        .order_by(InventoryPosition.person_name)
+        .order_by(InventoryPosition.person_name, InventoryPosition.person_oid)
     ).all():
         staffed.add(place_id)
-        names = people.setdefault(room_of[place_id], [])
-        if person and person not in names and len(names) < ROOM_PEOPLE:
-            names.append(person)
-    result: dict[int, tuple[int, int, list[str]]] = {}
+        listed = people.setdefault(room_of[place_id], [])
+        if not name or len(listed) >= ROOM_PEOPLE:
+            continue
+        person = PersonRef(name=name, oid=oid or None)
+        if person not in listed:
+            listed.append(person)
+    result: dict[int, tuple[int, int, list[PersonRef]]] = {}
     for place_id, room_id in room_of.items():
         total, free, _ = result.get(room_id, (0, 0, []))
         unstaffed = place_id not in staffed and place_id not in pooled

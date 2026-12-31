@@ -10004,7 +10004,8 @@ td > .budget-row-actions {
   color: var(--farbe-auswahl-text);
 }
 
-/* Die Raumliste steht nur neben dem Grundriss, wenn er dabei groß genug bleibt */
+/* Unter dem Grundriss steht die Raumliste. Der gewählte Raum oder Access Point steht rechts
+   daneben, wenn der Grundriss dabei groß genug bleibt, sonst an der Stelle der Liste. */
 .plan-area {
   container: plan-area / inline-size;
 }
@@ -10021,39 +10022,260 @@ td > .budget-row-actions {
   min-width: 0;
 }
 
-@container plan-area (min-width: 56rem) {
-  .plan-with-list {
-    grid-template-columns: minmax(0, 1fr) 22rem;
-  }
-
-  /* Bei langer Raumliste bleibt der Grundriss im Blick */
-  .plan-with-list > .plan-main {
-    position: sticky;
-    top: calc(var(--kopf-hoehe) + 16px);
+@container plan-area (width < 56rem) {
+  .plan-with-list:has(> .room-side) > .plan-lists {
+    display: none;
   }
 }
 
-/* Raumliste neben dem Grundriss: steht in voller Länge und scrollt mit der Seite */
+@container plan-area (min-width: 56rem) {
+  .plan-with-list:has(> .room-side) {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    grid-template-rows: auto 1fr;
+  }
+
+  .plan-with-list:has(> .room-side) > .plan-lists {
+    grid-area: 2 / 1;
+  }
+
+  /* Der gewählte Raum bleibt stehen, während man die Liste durchgeht */
+  .plan-with-list > .room-side {
+    position: sticky;
+    grid-area: 1 / 2 / span 2;
+    top: calc(var(--kopf-hoehe) + 16px);
+    max-height: calc(100dvh - var(--kopf-hoehe) - 32px);
+    overflow: auto;
+  }
+}
+
+/* „hidden“ verhindert das Mitlaufen, „clip“ schneidet nur ab */
+.panel:has(.plan-lists) {
+  overflow: clip;
+}
+
+/* Raumliste: steht in voller Länge und scrollt mit der Seite. Flex statt Raster, damit die
+   Spaltennamen über die ganze Liste mitlaufen. */
 .room-list {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--abstand-2);
+}
+
+.room-list section + section {
+  margin-top: var(--abstand-2);
 }
 
 .room-list-tools {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 10rem);
   gap: var(--abstand-2);
   align-items: end;
 }
 
-/* Suche und „Zeigen“ nutzen die Felder der Filterleiste (.filter-search, .filter-field) */
-.room-list-tools .filter-search {
-  max-width: none;
+.room-list-tools > :only-child {
+  grid-column: 1 / -1;
+}
+
+/* Kompakte Leiste in einer Zeile: Beschriftung nur für Screenreader, wie bei .segmented-compact */
+.room-list-tools .field-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .room-list-tools input,
 .room-list-tools select {
   width: 100%;
+}
+
+/* Der Knopf zum Leeren erscheint erst mit einer Eingabe, bis dahin gehört der Platz dem Hinweis */
+.room-list-tools input.field-control:placeholder-shown {
+  padding-right: 4px;
+}
+
+.room-entry {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  width: 100%;
+  min-height: 38px;
+  padding: var(--abstand-1) var(--abstand-2);
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9375rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.room-entry:hover {
+  background: var(--farbe-hover);
+}
+
+.room-entry[aria-current] {
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+}
+
+/* Unter Kopfzeile und Spaltennamen */
+.room-entry {
+  scroll-margin-block: calc(var(--kopf-hoehe) + 48px) 16px;
+}
+
+.room-side {
+  scroll-margin-top: calc(var(--kopf-hoehe) + 16px);
+}
+
+.room-list .room-rows {
+  display: block;
+}
+
+.room-list .room-rows li {
+  border-bottom: 1px solid var(--farbe-trenner);
+}
+
+.room-entry-name {
+  flex: none;
+  min-width: 2.75rem;
+  max-width: 50%;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
+/* Name statt Nummer: eigene Zeile, darunter Nutzung und Personen */
+.room-entry-long {
+  flex-wrap: wrap;
+  row-gap: var(--abstand-0);
+}
+
+.room-entry-long .room-entry-name {
+  flex: 1 0 100%;
+  max-width: 100%;
+}
+
+.room-entry-use {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-3);
+  min-width: 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.room-entry-people {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-3);
+  min-width: 0;
+  color: var(--farbe-text-mittel);
+}
+
+.room-entry-people .person-name {
+  gap: var(--abstand-1);
+}
+
+.room-entry-own {
+  flex-basis: 100%;
+}
+
+.room-entry-end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--abstand-2);
+  color: var(--farbe-text-mittel);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.room-entry-free {
+  color: var(--farbe-warn-text);
+}
+
+.room-entry[aria-current] :is(.room-entry-people, .room-entry-end, .room-entry-free) {
+  color: inherit;
+}
+
+.room-entry-dots {
+  display: inline-flex;
+  gap: var(--abstand-1);
+}
+
+.room-entry-head {
+  display: none;
+}
+
+/* Breit: jede Angabe in ihrer eigenen Spalte */
+@container plan-lists (min-width: 40rem) {
+  .room-entry-head,
+  .room-entry {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 2fr) minmax(0, 3fr) 7rem;
+    gap: var(--abstand-3);
+  }
+
+  .room-entry-head {
+    position: sticky;
+    z-index: 2;
+    top: var(--kopf-hoehe);
+    padding: var(--abstand-1) var(--abstand-2);
+    border-bottom: 1px solid var(--farbe-rand);
+    background: var(--farbe-flaeche);
+    color: var(--farbe-text-mittel);
+    font-weight: 600;
+  }
+
+  .room-entry-head span:last-child {
+    text-align: right;
+  }
+
+  .room-entry-name {
+    max-width: none;
+  }
+
+  .room-entry-use {
+    display: contents;
+  }
+
+  .room-entry-what {
+    grid-column: 2;
+  }
+
+  .room-entry-what:only-child {
+    grid-column: 2 / 4;
+  }
+
+  .room-entry-people {
+    grid-column: 3;
+  }
+
+  .room-entry-end {
+    grid-column: 4;
+    justify-content: flex-end;
+  }
+}
+
+@container plan-lists (min-width: 56rem) {
+  .room-entry-head,
+  .room-entry {
+    grid-template-columns: 9.5rem minmax(0, 2fr) minmax(0, 3fr) 7rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .room-entry {
+    min-height: 44px;
+  }
 }
 
 .room-list-empty {
@@ -10916,16 +11138,11 @@ td > .budget-row-actions {
   gap: var(--abstand-2) var(--abstand-4);
 }
 
-.plan-options,
 .plan-legend {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--abstand-1) var(--abstand-4);
-}
-
-.plan-options {
-  margin-bottom: var(--abstand-1);
 }
 
 .plan-dot {
@@ -12794,13 +13011,81 @@ td > .budget-row-actions {
 
 /* IT-Bestand: Plätze der Arbeitsplätze im Grundriss und Ortszeile */
 
-/* Grundriss vergrößern: Der Rahmen bleibt gleich groß, darin lässt sich der Plan verschieben */
-.plan-zoom-tools {
+.plan-title {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+}
+
+/* Bedienung über dem Grundriss: eine Zeile, rechts die Knöpfe zum Vergrößern */
+.plan-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--abstand-2);
   margin-bottom: var(--abstand-2);
+}
+
+.plan-bar-show {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-1);
+}
+
+.plan-bar .drop-button {
+  z-index: 6;
+}
+
+.plan-bar .drop-button > .button {
+  gap: var(--abstand-2);
+}
+
+/* „1 aus“ sitzt an der Ecke, damit der Knopf beim Ausblenden nicht breiter wird */
+.plan-bar-off {
+  position: absolute;
+  top: -9px;
+  right: -6px;
+  padding: 1px 8px;
+  border: 1px solid var(--farbe-primaer);
+  border-radius: 999px;
+  background: var(--farbe-auswahl);
+  color: var(--farbe-auswahl-text);
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
+.plan-switches {
+  display: grid;
+}
+
+@container plan-main (max-width: 40rem) {
+  .plan-bar .segmented button,
+  .plan-bar .drop-button > .button {
+    padding-inline: 10px;
+  }
+}
+
+/* Grundriss vergrößern: Der Rahmen bleibt gleich groß, darin lässt sich der Plan verschieben */
+.plan-zoom-tools {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+  margin-left: auto;
+}
+
+/* Stand als Schild auf dem Grundriss, damit die Zeile beim Vergrößern nicht umbricht */
+.plan-zoom-tools > .small {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 16px);
+  right: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--farbe-text);
+  color: var(--farbe-flaeche);
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .plan-zoom-large {
@@ -13131,6 +13416,7 @@ td > .budget-row-actions {
 }
 
 .plan-lists {
+  container: plan-lists / inline-size;
   display: grid;
   gap: var(--abstand-4);
   min-width: 0;

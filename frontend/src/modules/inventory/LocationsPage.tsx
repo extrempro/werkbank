@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Segmented, Field } from "../../components/Field";
 import { errorText } from "../../api";
 import { BulkSummary } from "../../components/Bulk";
@@ -25,6 +25,7 @@ import {
 } from "../racks/api";
 import { heText } from "../racks/layout";
 import { geraete } from "../racks/parts";
+import { PlanBar, type PlanSwitch } from "./PlanBar";
 import { RoomKey } from "./RoomKey";
 import { RoomList } from "./RoomList";
 import { PlanEditor } from "./PlanEditor";
@@ -760,6 +761,30 @@ function RenameDelete({
   );
 }
 
+/**
+ * Nach der Wahl in der Raumliste: Die Angaben stehen rechts und der Grundriss wird schmaler, die
+ * Zeile soll dabei im Blick bleiben. Schmal ist die Liste weg, dann kommt der Raum ins Bild.
+ * Liefert die Funktion, die eine Wahl aus der Liste ankündigt.
+ */
+function useShowChosen(roomId: number | null): () => void {
+  const fromList = useRef(false);
+  useEffect(() => {
+    if (!fromList.current || roomId === null) {
+      return;
+    }
+    fromList.current = false;
+    const row = document.querySelector<HTMLElement>(".room-entry[aria-current]");
+    if (row?.offsetParent) {
+      row.scrollIntoView?.({ block: "nearest" });
+    } else {
+      document.querySelector(".room-side")?.scrollIntoView?.({ block: "start" });
+    }
+  }, [roomId]);
+  return () => {
+    fromList.current = true;
+  };
+}
+
 /** Technik oder Büros zeigen; gilt für Grundriss, Liste und die Zahlen im Baum. */
 function ShowRooms({ show, onShow }: { show: RoomShow; onShow: (show: RoomShow) => void }) {
   return (
@@ -1143,6 +1168,7 @@ export function LocationsPage({
   const [floor, setFloor] = useState<Floor | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [pointed, setPointed] = useState<number | null>(null);
   // Etage, deren Räume gerade bearbeitet werden
   const [editing, setEditing] = useState<number | null>(null);
   const [floorSettings, setFloorSettings] = useState(false);
@@ -1260,6 +1286,28 @@ export function LocationsPage({
   };
   const rackCounts = racks && new Map<number, number>();
   racks?.forEach((rack) => rackCounts?.set(rack.room.id, (rackCounts.get(rack.room.id) ?? 0) + 1));
+
+  const switchable = (key: string, label: string, on: boolean, set: (on: boolean) => void) => ({
+    key,
+    label,
+    on,
+    onChange: (next: boolean) => {
+      set(next);
+      saveShown(key, next);
+    },
+  });
+  const switches: PlanSwitch[] = [];
+  if (shownFloor && shownFloor.rooms.length > 0) {
+    switches.push(switchable(NUMBERS_KEY, "Raumnummern", numbersShown, setNumbersShown));
+  }
+  if (visible && visible.workplaces.length > 0) {
+    switches.push(switchable(SPOTS_KEY, "Arbeitsplätze", spotsShown, setSpotsShown));
+  }
+  if (shownFloor?.plan && access.points.length > 0) {
+    switches.push(switchable(POINTS_KEY, "Access Points", pointsShown, setPointsShown));
+  }
+
+  const showChosen = useShowChosen(room?.id ?? null);
 
   const pickShow = (next: RoomShow) => {
     setShow(next);
@@ -1565,27 +1613,34 @@ export function LocationsPage({
                   <div className="panel-head">
                     <div>
                       <Breadcrumbs crumbs={floorCrumbs} />
-                      <h2 id="etage-titel">{shownFloor.name}</h2>
+                      <div className="plan-title">
+                        <h2 id="etage-titel">{shownFloor.name}</h2>
+                        {canEdit && (
+                          <IconButton
+                            icon="bearbeiten"
+                            variant="ghost"
+                            small
+                            label="Etage bearbeiten"
+                            aria-expanded={floorSettings}
+                            aria-controls="etage-einstellungen"
+                            onClick={() => setFloorSettings(!floorSettings)}
+                          />
+                        )}
+                      </div>
                     </div>
-                    {canEdit && (
+                    {(canEdit || (access.tools && !access.active)) && (
                       <div className="project-actions">
-                        <button
-                          type="button"
-                          className="button button-secondary"
-                          aria-haspopup="dialog"
-                          onClick={() => setEditing(shownFloor.id)}
-                        >
-                          Räume bearbeiten
-                        </button>
-                        <button
-                          type="button"
-                          className="button button-secondary"
-                          aria-expanded={floorSettings}
-                          aria-controls="etage-einstellungen"
-                          onClick={() => setFloorSettings(!floorSettings)}
-                        >
-                          Etage bearbeiten
-                        </button>
+                        {!access.active && access.tools}
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className="button button-secondary"
+                            aria-haspopup="dialog"
+                            onClick={() => setEditing(shownFloor.id)}
+                          >
+                            Räume bearbeiten
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1708,73 +1763,16 @@ export function LocationsPage({
                         </button>
                       </div>
                     )}
-                    <ShowRooms show={show} onShow={pickShow} />
                     {access.failure}
-                    {access.tools}
+                    {access.active && access.tools}
                     <div className="plan-area">
                       <div className="plan-with-list">
                         {shownFloor.plan || full ? (
                           <div className="plan-main">
-                            {(shownFloor.workplaces.length > 0 ||
-                              shownFloor.rooms.length > 0 ||
-                              access.points.length > 0) && (
-                              <div className="plan-options">
-                                {shownFloor.rooms.length > 0 && (
-                                  <label className="check-label">
-                                    <input
-                                      type="checkbox"
-                                      checked={numbersShown}
-                                      onChange={(event) => {
-                                        setNumbersShown(event.target.checked);
-                                        saveShown(NUMBERS_KEY, event.target.checked);
-                                      }}
-                                    />
-                                    Raumnummern zeigen
-                                  </label>
-                                )}
-                                {visible.workplaces.length > 0 && (
-                                  <label className="check-label">
-                                    <input
-                                      type="checkbox"
-                                      checked={spotsShown}
-                                      onChange={(event) => {
-                                        setSpotsShown(event.target.checked);
-                                        saveShown(SPOTS_KEY, event.target.checked);
-                                      }}
-                                    />
-                                    Arbeitsplätze zeigen
-                                  </label>
-                                )}
-                                {shownFloor.plan && access.points.length > 0 && (
-                                  <label className="check-label">
-                                    <input
-                                      type="checkbox"
-                                      checked={pointsShown}
-                                      onChange={(event) => {
-                                        setPointsShown(event.target.checked);
-                                        saveShown(POINTS_KEY, event.target.checked);
-                                      }}
-                                    />
-                                    Access Points zeigen
-                                  </label>
-                                )}
-                                {spotsShown && visible.workplaces.length > 0 && (
-                                  <span className="small plan-legend">
-                                    <span>
-                                      <span className="plan-dot" aria-hidden="true" /> belegt oder
-                                      Pool
-                                    </span>
-                                    <span>
-                                      <span className="plan-dot plan-dot-free" aria-hidden="true" />{" "}
-                                      frei
-                                    </span>
-                                  </span>
-                                )}
-                              </div>
-                            )}
                             <PlanZoom
                               key={shownFloor.id}
                               ratio={planRatio(shownFloor)}
+                              bar={<PlanBar show={show} onShow={pickShow} switches={switches} />}
                               focus={
                                 access.side
                                   ? undefined
@@ -1795,6 +1793,7 @@ export function LocationsPage({
                                     : (entry) => roomKindText(entry.kind) || "Büro & übrige"
                                 }
                                 selectedId={room?.id ?? null}
+                                pointedId={pointed}
                                 numbers={numbersShown}
                                 spots={!spotsShown ? [] : planSpots(visible)}
                                 label={`Grundriss ${shownFloor.name}`}
@@ -1822,14 +1821,31 @@ export function LocationsPage({
                                     <RoomKey tech={false} /> Büro &amp; übrige
                                   </span>
                                 )}
+                                {spotsShown && visible.workplaces.length > 0 && (
+                                  <>
+                                    <span className="plan-kind">
+                                      <span className="plan-dot" aria-hidden="true" /> Platz belegt
+                                      oder Pool
+                                    </span>
+                                    <span className="plan-kind">
+                                      <span className="plan-dot plan-dot-free" aria-hidden="true" />{" "}
+                                      Platz frei
+                                    </span>
+                                  </>
+                                )}
                                 {access.legend}
                               </p>
                             )}
                           </div>
                         ) : (
-                          <p className="small">
-                            Für diese Etage gibt es keinen Grundriss, deshalb nur die Liste.
-                          </p>
+                          <div className="plan-main">
+                            <div className="plan-bar">
+                              <PlanBar show={show} onShow={pickShow} switches={[]} />
+                            </div>
+                            <p className="small">
+                              Für diese Etage gibt es keinen Grundriss, deshalb nur die Liste.
+                            </p>
+                          </div>
                         )}
                         {access.side ? (
                           access.side
@@ -1859,9 +1875,11 @@ export function LocationsPage({
                               })
                             }
                           />
-                        ) : (
+                        ) : null}
+                        {/* Beim Verschieben und Einzeichnen führte ein Klick in die Liste mittendrin weg */}
+                        {!(access.side && access.active) && (
                           <div className="plan-lists">
-                            {access.news()}
+                            {!room && !access.side && access.news()}
                             <RoomList
                               rooms={visible.rooms}
                               stock={stock}
@@ -1873,7 +1891,13 @@ export function LocationsPage({
                                     ? "Noch keine Räume. Mit „Räume bearbeiten“ zeichnest du sie im Grundriss ein."
                                     : "Noch keine Räume."
                               }
-                              onOpen={(entry) => navigate(locationPath(shownFloor.id, entry.id))}
+                              onPoint={setPointed}
+                              selectedId={room?.id ?? null}
+                              onOpen={(entry) => {
+                                setPointed(null);
+                                showChosen();
+                                navigate(locationPath(shownFloor.id, entry.id));
+                              }}
                             />
                             {access.list}
                           </div>

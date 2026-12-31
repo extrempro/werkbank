@@ -4,6 +4,7 @@ import {
   BASE_URL,
   chooseFilter,
   chooseStatus,
+  expectControlsApart,
   expectNoA11yViolations,
   isPhone,
   loginAs,
@@ -534,13 +535,51 @@ test("IT-Bestand: Grundriss mit Raumnummern und anklickbaren Arbeitsplätzen", a
 
   // Arbeitsplätze lassen sich ausblenden, die Wahl bleibt
   const spot = plan.getByRole("button", { name: new RegExp(place.number) });
-  const toggle = page.getByRole("checkbox", { name: "Arbeitsplätze zeigen" });
+  const toggle = page.getByRole("checkbox", { name: "Arbeitsplätze" });
+  await page.getByRole("button", { name: "Anzeigen", exact: true }).click();
+  await expectNoA11yViolations(page);
   await toggle.uncheck();
   await expect(spot).toHaveCount(0);
   await page.reload();
+  await page.getByRole("button", { name: "Anzeigen, 1 aus" }).click();
   await expect(toggle).not.toBeChecked();
   await toggle.check();
   await expect(spot).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(toggle).toHaveCount(0);
+
+  // Raumliste unter dem Grundriss: Zeigen hebt den Raum hervor, ein Klick öffnet seine Angaben
+  const list = page.getByRole("group", { name: "Räume dieser Etage" });
+  const entry = list.getByRole("button", { name: /^2\.01/ });
+  await expect(entry).toContainText("1 frei");
+  await expectControlsApart(page);
+  const planBox = (await plan.boundingBox())!;
+  expect((await list.boundingBox())!.y).toBeGreaterThan(
+    planBox.y + planBox.height,
+  );
+  if (testInfo.project.name === "desktop") {
+    await entry.hover();
+    await expect(plan.locator(".plan-room-on")).toHaveCount(1);
+    await page.setViewportSize({ width: 1920, height: 900 });
+  }
+  await entry.click();
+  const side = page.getByRole("region", { name: "Raum 2.01" });
+  await expect(side).toBeInViewport();
+  // Aufgeklappt, damit auch die Felder darin geprüft werden
+  await side.getByText("Lage mit Zahlen ändern").click();
+  await expectNoA11yViolations(page);
+  if (testInfo.project.name === "desktop") {
+    // Breit bleibt die Liste stehen, die Angaben stehen rechts daneben
+    await expect(entry).toHaveAttribute("aria-current", "true");
+    expect((await side.boundingBox())!.x).toBeGreaterThan(
+      (await list.boundingBox())!.x + (await list.boundingBox())!.width,
+    );
+    await page.setViewportSize({ width: 1280, height: 720 });
+  } else {
+    await expect(list).toBeHidden();
+  }
+  await side.getByRole("button", { name: "Alle Räume" }).click();
+  await expect(list).toBeVisible();
 
   // Mit dem Finger erst das Info-Fenster, mit der Maus direkt der Arbeitsplatz
   if (testInfo.project.name === "desktop") {

@@ -15,9 +15,12 @@ const STEP = 1.5;
 export function PlanZoom({
   ratio,
   focus,
+  bar,
   children,
 }: {
   ratio: string;
+  /** Bedienung links in derselben Zeile */
+  bar?: ReactNode;
   /**
    * Gewählter Raum in Prozent der Anzeige: Ist er zu klein, fährt der Grundriss heran. ``null``:
    * keiner, zurück zum ganzen Grundriss; ohne Angabe bleibt die Ansicht, wie sie ist.
@@ -202,30 +205,33 @@ export function PlanZoom({
   const large = zoom > 1;
   return (
     <>
-      <div className="plan-zoom-tools">
-        <IconButton
-          icon="plus"
-          label="Grundriss vergrößern"
-          disabled={zoom >= MAX_ZOOM}
-          onClick={() => zoomTo(zoom * STEP)}
-        />
-        <IconButton
-          icon="minus"
-          label="Grundriss verkleinern"
-          disabled={!large}
-          onClick={() => zoomTo(zoom / STEP)}
-        />
-        <IconButton
-          icon="breite"
-          label="Ganzen Grundriss zeigen"
-          disabled={!large}
-          onClick={() => zoomTo(1)}
-        />
-        {large && (
-          <span className="small" role="status">
-            {Math.round(settled * 100)} %
-          </span>
-        )}
+      <div className="plan-bar">
+        {bar}
+        <div className="plan-zoom-tools">
+          <IconButton
+            icon="plus"
+            label="Grundriss vergrößern"
+            disabled={zoom >= MAX_ZOOM}
+            onClick={() => zoomTo(zoom * STEP)}
+          />
+          <IconButton
+            icon="minus"
+            label="Grundriss verkleinern"
+            disabled={!large}
+            onClick={() => zoomTo(zoom / STEP)}
+          />
+          <IconButton
+            icon="breite"
+            label="Ganzen Grundriss zeigen"
+            disabled={!large}
+            onClick={() => zoomTo(1)}
+          />
+          {large && (
+            <span className="small" role="status">
+              {Math.round(settled * 100)} %
+            </span>
+          )}
+        </div>
       </div>
       <div
         ref={frame}

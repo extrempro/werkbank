@@ -418,7 +418,7 @@ Gilt für jede Suche, jeden Filter und jede Eingabemaske auf PC, Tablet und Hand
 2. **Echtzeit mit schwebendem Fenster:** Gesucht wird beim Tippen, ohne Knopf. Ab dem ersten Zeichen öffnet sich unter dem Feld ein schwebendes Fenster mit höchstens 5 Treffern (Titel, eine Zeile Zusatz, Nummer). Ein Klick öffnet den Eintrag; ↑↓ wählt, Enter öffnet, Esc schließt; unten „Alle n in der Liste“. Die Liste darunter filtert gleichzeitig mit. (`FilterBar` mit `search.hits`; ohne `hits` nur Suchfeld ohne Fenster, z. B. auf Seiten ohne Einträge zum Öffnen.)
 3. **Weitere Filter** in derselben Zeile rechts daneben, jeder mit Beschriftung über dem Feld; die erste Option heißt „Alle …“.
 4. **Status** als Chips mit Anzahl („Aktiv · 2“). Passen sie nicht in eine Zeile, wird daraus eine Auswahl. Ist ein Filter gesetzt, steht rechts „Filter aufheben“.
-5. **Trefferzahl** unter den Filtern (`role="status"`). Ohne Treffer: „Nichts gefunden für …“ mit „Filter aufheben“.
+5. **Trefferzahl** unter den Filtern (`role="status"`). Ausnahme Raumliste unter dem Grundriss (seit 0.465): Suche und Auswahl stehen dort kompakt in einer Zeile, Beschriftung und ungefilterte Zahl nur für Screenreader, damit der Grundriss höher rückt. Ohne Treffer: „Nichts gefunden für …“ mit „Filter aufheben“.
 6. **Handy:** Suche über die ganze Breite (Fenster ebenfalls schwebend, volle Breite, unten „In der Liste zeigen“); darunter Status als Auswahl und „Weitere Filter · n“, die in einem Blatt von unten öffnen, mit „Zurücksetzen“ und „Fertig“.
 
 ### Eingabemasken

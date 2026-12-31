@@ -336,6 +336,7 @@ export function useFloorPoints({
             <p role="status">
               Tipp auf die Stelle, an der der Access Point hängt, auch außerhalb der Räume.
             </p>
+            <InfoTip term="racks.ap-platz" />
             <div className="actions">
               <button
                 type="button"
@@ -355,21 +356,18 @@ export function useFloorPoints({
             </div>
           </>
         ) : (
-          <>
-            <button
-              type="button"
-              className="button button-secondary"
-              aria-haspopup={hasPlan || fresh ? undefined : "dialog"}
-              onClick={fresh ? startDrawing : begin}
-            >
-              {fresh
-                ? "Access Points einzeichnen"
-                : hasPlan
-                  ? "Access Point setzen"
-                  : "Access Point eintragen"}
-            </button>
-            <InfoTip term="racks.ap-platz" />
-          </>
+          <button
+            type="button"
+            className="button button-secondary"
+            aria-haspopup={hasPlan || fresh ? undefined : "dialog"}
+            onClick={fresh ? startDrawing : begin}
+          >
+            {fresh
+              ? "Access Points einzeichnen"
+              : hasPlan
+                ? "Access Point setzen"
+                : "Access Point eintragen"}
+          </button>
         )}
       </div>
     );

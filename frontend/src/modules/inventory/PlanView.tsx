@@ -109,6 +109,7 @@ export function PlanView({
   floor,
   selectedId,
   highlighted = [],
+  pointedId = null,
   spots = [],
   numbers = true,
   placing = false,
@@ -124,6 +125,8 @@ export function PlanView({
   selectedId: number | null;
   /** weitere hervorgehobene Räume (z. B. alle Räume einer Stelle) */
   highlighted?: number[];
+  /** Raum, auf den man in einer Liste zeigt: nur zu sehen, gilt nicht als gewählt */
+  pointedId?: number | null;
   /** Plätze der Arbeitsplätze; ``on`` hebt sie hervor */
   spots?: PlanSpot[];
   /** Schilder mit der Raumnummer zeigen */
@@ -327,7 +330,7 @@ export function PlanView({
             className={[
               "plan-room",
               byKind ? (tech ? "plan-room-tech" : "plan-room-office") : "",
-              selected ? "plan-room-on" : "",
+              selected || room.id === pointedId ? "plan-room-on" : "",
               shape ? "plan-room-shape" : "",
               flag ? "plan-room-flagged" : "",
             ]

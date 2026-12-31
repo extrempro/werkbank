@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Room } from "./api";
-import { GROUP_FROM, RoomList, roomGroup, roomNumber } from "./RoomList";
+import { GROUP_FROM, RoomList, roomGroup, roomNumber, shownPeople } from "./RoomList";
 
 function room(id: number, name: string, extra: Partial<Room> = {}): Room {
   return {
@@ -48,7 +48,7 @@ describe("Raumliste", () => {
             description: "IT",
             workplaces: 3,
             workplaces_free: 1,
-            people: ["Ina Beispiel"],
+            people: [{ name: "Ina Beispiel", oid: "o-ina" }],
             hardware: 1,
           }),
         ]}
@@ -60,8 +60,8 @@ describe("Raumliste", () => {
     const buttons = within(list).getAllByRole("button");
     // natürlich sortiert, keine Gruppen-Knöpfe
     expect(buttons.map((button) => button.textContent)).toEqual([
-      "R. 51IT · 2 von 3 Arbeitsplätzen belegt1 frei1 Gerät",
-      "R. 52 - Poststelle2 Geräte",
+      "R. 51ITIBIna Beispiel1 frei2 von 3 Arbeitsplätzen belegt",
+      "R. 52 - Poststelle",
     ]);
     fireEvent.click(buttons[1]!);
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
@@ -85,7 +85,7 @@ describe("Raumliste", () => {
     const heads = screen.getAllByRole("button", { expanded: true });
     expect(heads.map((head) => head.textContent)).toEqual([
       "Räume 200–29913 Räume",
-      "Räume Ohne Nummer1 Raum",
+      "Ohne Nummer1 Raum",
     ]);
     fireEvent.click(heads[1]!);
     expect(screen.queryByRole("button", { name: "Lager" })).toBeNull();
@@ -93,6 +93,70 @@ describe("Raumliste", () => {
       "aria-expanded",
       "false",
     );
+  });
+
+  it("lässt den Kopf weg, wenn alle Räume in derselben Gruppe sind", () => {
+    const rooms = Array.from({ length: GROUP_FROM }, (_, index) =>
+      room(index + 1, `R. ${201 + index}`),
+    );
+    render(<RoomList rooms={rooms} emptyText="leer" onOpen={() => undefined} />);
+    expect(screen.queryByRole("button", { expanded: true })).toBeNull();
+    expect(screen.getByRole("button", { name: "R. 201" })).toBeTruthy();
+  });
+
+  it("zeigt Geräte nur bei der Auswahl „Mit Geräten“", () => {
+    render(
+      <RoomList rooms={[room(1, "R. 51", { hardware: 2 })]} emptyText="leer" onOpen={vi.fn()} />,
+    );
+    expect(screen.queryByText("2 Geräte")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Zeigen"), { target: { value: "geraete" } });
+    expect(screen.getByText("2 Geräte")).toBeTruthy();
+  });
+
+  it("kürzt lange Namenslisten, Treffer der Suche zuerst, höchstens zwei immer", () => {
+    const people = ["Alex", "Ina", "Kim", "Uli"].map((name) => ({
+      name: `${name} Beispiel-Musterperson`,
+      oid: null,
+    }));
+    const names = (query: string, count = 4) =>
+      shownPeople(people.slice(0, count), query).map((person) => person.name.split(" ")[0]);
+    expect(names("", 2)).toEqual(["Alex", "Ina"]);
+    expect(names("")).toEqual(["Alex"]);
+    expect(names("uli")).toEqual(["Uli"]);
+    const short = ["Ina A", "Kim B", "Uli C"].map((name) => ({ name, oid: null }));
+    expect(shownPeople(short, "")).toHaveLength(3);
+    render(
+      <RoomList
+        rooms={[room(1, "R. 51", { people, workplaces: 4 })]}
+        emptyText="leer"
+        onOpen={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("+ 3 weitere")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /R\. 51/ })).toHaveAttribute(
+      "title",
+      people.map((person) => person.name).join(", "),
+    );
+  });
+
+  it("zeigt den gewählten Raum und meldet, auf welche Zeile man zeigt", () => {
+    const point = vi.fn();
+    render(
+      <RoomList
+        rooms={[room(1, "R. 51"), room(2, "R. 52", { workplaces: 6, workplaces_free: 1 })]}
+        selectedId={2}
+        onPoint={point}
+        emptyText="leer"
+        onOpen={vi.fn()}
+      />,
+    );
+    const second = screen.getByRole("button", { name: /R\. 52/ });
+    expect(second).toHaveAttribute("aria-current", "true");
+    expect(screen.getByText("5/6")).toHaveAttribute("aria-hidden", "true");
+    fireEvent.focus(second);
+    expect(point).toHaveBeenLastCalledWith(2);
+    fireEvent.blur(second);
+    expect(point).toHaveBeenLastCalledWith(null);
   });
 
   it("nennt den leeren Zustand", () => {
@@ -121,6 +185,31 @@ describe("Raumliste: Technik und Büro", () => {
     expect(heads).toEqual(["Technik1 Raum", "Büro & übrige1 Raum"]);
     const tech = screen.getByRole("region", { name: /Technik/ });
     expect(within(tech).getByRole("button").textContent).toBe("0.04Serverraum2 Racks");
+  });
+
+  it("nennt am Technikraum neben den Racks auch freie Plätze", () => {
+    render(
+      <RoomList
+        rooms={[room(1, "0.04", { kind: "serverraum", workplaces: 2, workplaces_free: 1 })]}
+        rackCounts={new Map([[1, 2]])}
+        emptyText="leer"
+        onOpen={() => undefined}
+      />,
+    );
+    expect(screen.getByRole("button").textContent).toBe(
+      "0.04Serverraum1 frei1 von 2 Arbeitsplätzen belegt2 Racks",
+    );
+  });
+
+  it("nennt die Art nur einmal, wenn die Beschreibung dasselbe sagt", () => {
+    render(
+      <RoomList
+        rooms={[room(1, "0.04", { kind: "serverraum", description: "Serverraum" })]}
+        emptyText="leer"
+        onOpen={() => undefined}
+      />,
+    );
+    expect(screen.getByRole("button").textContent).toBe("0.04Serverraum");
   });
 
   it("zeigt ohne „IT-Bestand“ weder Gerätezahlen noch die Auswahl dazu", () => {
