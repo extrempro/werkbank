@@ -28,6 +28,7 @@ from werkbank.modules.inventory.models import (
 from werkbank.modules.racks.models import (
     KINDS,
     RACK_ONLY,
+    Rack,
     RackCable,
     RackDevice,
     RackModel,
@@ -447,3 +448,93 @@ def test_rooms_with_the_same_number(office: Office) -> None:
     model = office.get(device)["model"]
     row = office.preview(f"Gerät;Modell;Raum\nBS-2;{model};2.14\n")["rows"][0]
     assert row["status"] == "fehler" and "mehrmals" in row["reason"]
+
+
+def test_chosen_way_counts(office: Office) -> None:
+    """Dasselbe Ziel auf dem anderen Weg ist eine andere Verbindung"""
+    device = office.switch("BS-1", 1)
+    port, front = office.pid(device, "7"), office.pid(office.cu, "7")
+    # Beide im selben Raum: erst vorn am Patchfeld gesteckt, dann aus dem Büro von hinten
+    office.plug(port, front)
+    link = {"way": "patchfeld", "port_id": port, "target_id": front}
+    office.move(device, office.at("2.14"), link=link)
+    assert office.count(RackCable) == 0
+    assert office.port(office.cu, "7")["line"] == "BS-1, Anschluss 7"
+    # Noch einmal dasselbe ändert nichts, „direkt“ löst die Leitung
+    office.move(device, office.at("2.14"), link=link)
+    assert office.port(office.cu, "7")["line"] == "BS-1, Anschluss 7"
+    up = office.pid(office.sw[1], "9")
+    office.move(device, office.at("2.14"), link={**link, "way": "direkt", "target_id": up})
+    assert office.port(office.cu, "7")["line"] == ""
+    assert office.port(device, "7")["connected"] == "SW-2, Anschluss 9"
+
+
+def test_moving_keeps_to_own_areas(office: Office) -> None:
+    """Umstecken folgt beim Umzug denselben Bereichen wie das Stecken"""
+    a, b = office.areas()
+    office.login(ADMIN, "rack-chef")
+    device = office.switch("BS-1", 1, area_id=a)
+    for row, kind in ((office.sw[1], "switch"), (office.cu, "patchfeld")):
+        name = office.get(row)["name"]
+        body = {"name": name, "kind": kind, "units": 1, "half_depth": True, "area_id": b}
+        office.send("put", f"/geraete/{row}", body)
+    port, up = office.pid(device, "8"), office.pid(office.sw[1], "21")
+    behind = office.pid(office.cu, "17")
+    office.plug(port, up)
+    office.login(READER, "rack-a")
+    panels = {p["name"]: p for p in office.targets("2.14", port_id=port)["panels"]}
+    assert not panels["PF-CU"]["takes_cable"]
+    link = {"way": "patchfeld", "port_id": port, "target_id": behind}
+    office.move(device, office.at("2.14"), link=link)
+    assert office.port(office.cu, "17")["line"] == "BS-1, Anschluss 8"
+    assert office.way(behind)["cable"] is None and office.count(RackCable) == 0
+
+
+def test_hint_only_without_a_cable(office: Office) -> None:
+    """„Endet am Patchfeld“ heißt: Vorn steckt wirklich nichts"""
+    device = office.desk()
+    server = office.device("SRV-9", "server", place={"rack_id": office.racks[1], "unit": 20})
+    behind = office.pid(office.cu, "3")
+    office.line(office.pid(device, "1"), behind)
+    assert office.get(device)["uplink"] == "patchfeld"
+    network = next(
+        g["ports"][0]["id"]
+        for g in office.send("get", f"/geraete/{server}")["ports"]
+        if g["kind"] == "kupfer"
+    )
+    office.plug(behind, network)
+    assert office.get(device)["uplink"] == "fehlt"
+
+
+def test_bulk_names_lines(office: Office) -> None:
+    device = office.desk()
+    office.line(office.pid(device, "1"), office.pid(office.cu, "1"))
+    body = {"ids": [device, office.cu], "action": "loeschen"}
+    found = office.send("post", "/geraete/bulk/preview", body)
+    assert str(found).count("1 Leitung in Räume") == 2
+
+
+def test_rack_or_room(office: Office) -> None:
+    device = office.desk()
+    office.move(device, {"rack_id": office.racks[0], "unit": 9, **office.at("2.17")}, 422)
+    assert office.get(device)["standing"]["room"]["id"] == office.rooms["2.14"]
+
+
+def test_short_room_name_beside_a_rack(office: Office) -> None:
+    """Heißt ein Büro auf einer anderen Etage wie der Technikraum, gilt beim Rack der Technikraum"""
+    office.login(["Racks.Reader", "Racks.Editor", "Racks.Admin"])
+    section = office.db.get_one(InventoryFloor, office.floor).section_id
+    floor = InventoryFloor(section_id=section, name="OG 9")
+    office.db.add(floor)
+    office.db.flush()
+    rack = office.db.get_one(Rack, office.racks[0])
+    name = office.db.get_one(InventoryRoom, rack.room_id).name = "U.01"
+    office.db.add(InventoryRoom(floor_id=floor.id, name=name, kind="", x=1, y=1, w=9, h=9))
+    office.db.commit()
+    model = office.get(office.sw[0])["model"]
+    head = "Gerät;Modell;Rack;Raum;Unterste HE\n"
+    rows = office.preview(f"{head}N-1;{model};{rack.name};{name};30\nN-2;{model};;{name};\n")[
+        "rows"
+    ]
+    assert [row["status"] for row in rows] == ["neu", "fehler"], rows
+    assert "mehrmals" in rows[1]["reason"]

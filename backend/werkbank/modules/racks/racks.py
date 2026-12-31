@@ -582,7 +582,7 @@ def change_rack(
     if moved and (count := cables_leaving(db, ids, body.room_id)):
         raise conflict(
             f"Von Geräten in diesem Rack {'führt' if count == 1 else 'führen'} noch {count} Kabel "
-            "zu anderen Racks im Raum. Trenn sie zuerst."
+            "zu anderen Geräten. Trenn sie zuerst."
         )
     before = rack_values(db, row)
     places = {device.id: place_text(db, device) for device in devices}

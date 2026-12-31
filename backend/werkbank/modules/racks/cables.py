@@ -966,7 +966,7 @@ def join_problem(db: Session, start: PortRef, other: PortRef, free: Collection[i
     getrennt werden."""
     for ref in (start, other):
         if ref.panel_port_id is not None or (ref.cable_id is not None and ref.cable_id not in free):
-            return f"An „{ref.title}“ steckt inzwischen ein Kabel."
+            return f"„{ref.title}“ ist inzwischen belegt."
     if start.room_id is None or other.room_id is None:
         return NOT_MOUNTED
     if not port_refs(db, RackPort.id == other.id, *_goes_with(start)):

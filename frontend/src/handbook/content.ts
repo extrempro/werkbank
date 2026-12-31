@@ -5188,7 +5188,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   [
                     "Uplink fehlt",
-                    "steht an einem Switch ohne Verbindung. Im Netzplan hängt er dann in der Luft. „Uplink eintragen“ öffnet „Platz ändern“",
+                    "steht an einem Switch, der an keinem anderen Switch, keinem Router und keiner Firewall hängt. Im Netzplan hängt er dann in der Luft. „Uplink eintragen“ öffnet „Platz ändern“",
                   ],
                   [
                     "Uplink endet am Patchfeld",

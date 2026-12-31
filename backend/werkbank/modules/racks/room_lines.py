@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.deps import DbDep
 from werkbank.core.sessions import CurrentUser
+from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.racks import cable_numbers, cassette_link
 from werkbank.modules.racks.activity import NETWORK
 from werkbank.modules.racks.cables import (
@@ -84,7 +85,7 @@ def _line_problem(db: Session, start: PortRef, panel: PortRef) -> str:
             "Eine Leitung zum Patchfeld gibt es nur an Geräten, die ohne Rack in einem Raum sind."
         )
     if start.taken:
-        return f"An „{start.title}“ steckt inzwischen ein Kabel."
+        return f"„{start.title}“ ist inzwischen belegt."
     if panel.device_kind != PATCH:
         return f"{panel.device} ist kein Patchfeld."
     if not _is_free_behind(panel):
@@ -204,6 +205,22 @@ def cut_far_lines(
     _cut(db, user, ip, _broken(db, starts), reason)
 
 
+def line_counts(db: Session, device_ids: Collection[int]) -> dict[int, int]:
+    """Leitungen je Gerät, gleich ob sie dort beginnen oder enden"""
+    query = (
+        select(RackPort.id, RackPortGroup.device_id)
+        .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
+        .where(RackPortGroup.device_id.in_(device_ids))
+    )
+    owner = {port_id: device_id for port_id, device_id in db.execute(query).all()}
+    out: dict[int, int] = {}
+    for start in _lines_at(db, owner):
+        for port_id in (start.id, start.panel_port_id or 0):
+            if port_id in owner:
+                out[owner[port_id]] = out.get(owner[port_id], 0) + 1
+    return out
+
+
 def lines_leaving(db: Session, device_ids: Collection[int], room_id: int) -> int:
     """Leitungen, die es nicht mehr gäbe, wenn diese Geräte in den Raum umziehen"""
     starts = _lines_at(db, _ports_of(db, device_ids))
@@ -298,7 +315,7 @@ def _relay(db: Session, user: CurrentUser, start: PortRef, panel: PortRef) -> bo
         return False
     ends = cable_ends(db, [start.cable_id]).get(start.cable_id, [])
     far = next((ref for ref in ends if ref.id != start.id), None)
-    if far is None or far.id == panel.id or not takes_cable(db, far, panel):
+    if far is None or far.id == panel.id or not takes_cable(db, rack_access(db, user), far, panel):
         return False
     label = db.get_one(RackCable, start.cable_id).label
     log_ends(db, user, [([start, far], label, None), ([panel, far], None, label)])
@@ -307,9 +324,12 @@ def _relay(db: Session, user: CurrentUser, start: PortRef, panel: PortRef) -> bo
     return True
 
 
-def takes_cable(db: Session, far: PortRef, panel: PortRef) -> bool:
-    """Reicht das Kabel von `far` auch vorn an dieses Patchfeld?"""
+def takes_cable(db: Session, access: NetAccess, far: PortRef, panel: PortRef) -> bool:
+    """Lässt sich das Kabel von `far` vorn an dieses Patchfeld umstecken? Danach verbindet es diese
+    beiden, also gelten dieselben Regeln wie beim Stecken."""
     if far.cable_id is None or cassette_link.refs_of(db, [far.cable_id]):
+        return False
+    if not any_own(access, [far, panel]):
         return False
     return not apart([far, panel], sites_of_rooms(db, [far.room_id, panel.room_id]))
 
@@ -323,15 +343,15 @@ def link_device(
         raise invalid("Das geht nur bei einem Gerät, das ohne Rack in einem Raum steht.")
     ip, reason = request_ip(request), f"{device.name} neu verbunden"
     start = _own_port(db, device.id, link)
-    if link.target_id in (start.id, start.panel_port_id):
-        if link.target_id == start.id:
-            raise invalid("Ein Kabel braucht zwei verschiedene Anschlüsse.")
+    if link.target_id == start.id:
+        raise invalid("Ein Kabel braucht zwei verschiedene Anschlüsse.")
+    if link.way == "patchfeld" and link.target_id == start.panel_port_id:
         return
     found = port_refs(db, RackPort.id == link.target_id)
     if not found:
         raise HTTPException(status_code=404, detail="Diesen Anschluss gibt es nicht mehr.")
     target = found[0]
-    if start.cable_id is not None and start.cable_id == target.cable_id:
+    if link.way == "direkt" and start.cable_id is not None and start.cable_id == target.cable_id:
         return
     if start.panel_port_id is not None:
         _cut(db, user, ip, [start], reason)
@@ -396,7 +416,7 @@ def read_targets(
     others = [same_kind(kind), *([RackDevice.id != own.device_id] if own else [])]
     return TargetsOut(
         room=room.name,
-        panels=_panels(db, room_id, others, own),
+        panels=_panels(db, rack_access(db, user), room_id, others, own),
         devices=free_devices(
             db,
             port_refs(
@@ -413,7 +433,11 @@ def read_targets(
 
 
 def _panels(
-    db: Session, room_id: int, others: list[ColumnElement[bool]], own: PortRef | None
+    db: Session,
+    access: NetAccess,
+    room_id: int,
+    others: list[ColumnElement[bool]],
+    own: PortRef | None,
 ) -> list[Panel]:
     refs = [
         ref
@@ -432,7 +456,7 @@ def _panels(
                 name=ref.device,
                 place=ref.place,
                 room=ref.room_text,
-                takes_cable=far is not None and takes_cable(db, far, ref),
+                takes_cable=far is not None and takes_cable(db, access, far, ref),
                 ports=[],
             )
         onward = next(
@@ -446,9 +470,9 @@ def _panels(
 
 
 def uplink_states(db: Session, rows: Iterable[RackDevice]) -> dict[int, Uplink]:
-    """Geräte ohne Rack, die laut Werkbank nicht am Netz hängen. „fehlt“ gibt es nur bei Switches,
-    „patchfeld“ bei allen: Die Leitung endet dort, vorn steckt noch nichts. Im Stack genügt ein
-    Mitglied mit Uplink."""
+    """Geräte ohne Rack, die laut Werkbank an keinem Switch, Router und keiner Firewall hängen.
+    „fehlt“ gibt es nur bei Switches, „patchfeld“ bei allen: Der Weg endet an einem Patchfeld,
+    vorn steckt noch nichts. Im Stack genügt ein Mitglied mit Uplink."""
     loose = [row for row in rows if row.room_id is not None and row.kind != PATCH]
     if not loose:
         return {}
@@ -467,12 +491,13 @@ def uplink_states(db: Session, rows: Iterable[RackDevice]) -> dict[int, Uplink]:
     }
     device_of = {ref.id: ref.device_id for ref in refs}
     up = set()
-    for port_id, end in uplinks(db, set(device_of)).items():
+    ends = uplinks(db, set(device_of))
+    for port_id, end in ends.items():
         own = device_of[port_id]
         same = team.get(own) is not None and team.get(own) == team.get(end.device_id)
         if end.device_kind in UPSTREAM and end.device_id != own and not same:
             up |= {own, -(team.get(own) or 0)}
-    lined = {ref.device_id for ref in refs if ref.panel_port_id is not None}
+    lined = {ref.device_id for ref in refs if ref.panel_port_id is not None and ref.id not in ends}
     out: dict[int, Uplink] = {}
     for row in loose:
         if row.id in up or (row.stack_id is not None and -row.stack_id in up):

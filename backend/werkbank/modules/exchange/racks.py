@@ -136,15 +136,19 @@ def find_room(ctx: Context, text: str) -> RoomRef:
     return found[0]
 
 
-def _device_room(ctx: Context, text: str) -> str:
+def _device_room(ctx: Context, text: str, *, sure: bool = True) -> str:
     """Pfad eines Raums, in dem ein Gerät steht. Zwei Räume derselben Etage können hier gleich
-    heißen, weil nur ihre Nummer zu sehen ist; das stört erst, wenn das Gerät dorthin soll."""
+    heißen, weil nur ihre Nummer zu sehen ist; das stört erst, wenn das Gerät dorthin soll.
+    `sure=False`: Ist nur unter den Technikräumen klar, welcher gemeint ist, bleibt der Text
+    stehen, bis feststeht, ob das Gerät in ein Rack kommt."""
     rooms = _every_room(ctx).values()
     found = _matching(rooms, text) or _matching(rooms, re.sub(r"(^|>)\s*Raum\s+", r"\1", text))
     if not found:
         raise RowError(f"Den Raum „{text[:120]}“ gibt es unter „Standorte“ nicht.")
     paths = {room_path(room) for room in found}
     if len(paths) > 1:
+        if not sure and len(_matching(_rooms(ctx).values(), text)) == 1:
+            return text
         raise RowError(f"Den Raum „{text[:120]}“ gibt es mehrmals. Gib auch die Etage an.")
     return paths.pop()
 
@@ -604,7 +608,7 @@ class Devices(RackTable):
         if column in ("Halbe Tiefe", PASSIVE):
             return yes_no(text, column)
         if column == "Raum":
-            return _device_room(ctx, text)
+            return _device_room(ctx, text, sure=False)
         if column == "Seite":
             return choice(text, SIDES, column)
         if column == EDGE:
@@ -636,6 +640,8 @@ class Devices(RackTable):
         if not name:
             return None
         given = item.values.get("Raum", "")
+        if given and len(technical := _matching(_rooms(ctx).values(), given)) == 1:
+            given = room_path(technical[0])
         rooms = [given] if given else [room_path(room) for room in _rooms(ctx).values()]
         if not given and item.before and item.before["Rack"].lower() == name.lower():
             # Derselbe Name: Das Gerät bleibt, wo es ist, auch wenn es ihn mehrmals gibt
@@ -679,11 +685,12 @@ class Devices(RackTable):
             raise RowError("Beim Rack fehlt die unterste Höheneinheit.")
 
     @staticmethod
-    def _prepare_room(item: Item) -> None:
+    def _prepare_room(ctx: Context, item: Item) -> None:
         """Ohne Rack: im angegebenen Raum, sonst da, wo es schon ohne Rack steht"""
         before = item.before or {}
         stays = before.get("Raum", "") if not before.get("Rack") else ""
-        room = item.values.get("Raum") or stays
+        given = item.values.get("Raum")
+        room = _device_room(ctx, given) if given else stays
         if not room and item.values.get(SPOT):
             raise RowError(f"Zu „{SPOT}“ fehlt der Raum.")
         item.values["Raum"] = room
@@ -699,7 +706,7 @@ class Devices(RackTable):
             default_choices(ctx, access_for(ctx), item)
         self._prepare_stack(item)
         if self._rack(ctx, item) is None:
-            self._prepare_room(item)
+            self._prepare_room(ctx, item)
         else:
             item.values[SPOT] = ""
             self._prepare_seat(item)

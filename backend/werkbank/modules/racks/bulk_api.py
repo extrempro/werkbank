@@ -49,7 +49,7 @@ from werkbank.modules.racks.port_vlans import WITH_VLANS
 from werkbank.modules.racks.ports import gives_supply
 from werkbank.modules.racks.racks import rack_values
 from werkbank.modules.racks.roles import check_role, role_name
-from werkbank.modules.racks.room_lines import cut_device_lines
+from werkbank.modules.racks.room_lines import cut_device_lines, line_counts
 from werkbank.modules.racks.stack_view import drop_empty_stacks, stack_text
 
 router = APIRouter(prefix="/api/racks")
@@ -163,6 +163,7 @@ def _device_plan(db: Session, access: NetAccess, body: DeviceBulk) -> tuple[Plan
     ids = {row.id for row in rows}
     runs = run_names(db, ids) if removes else {}
     cables = cable_counts(db, ids) if removes else {}
+    lines = line_counts(db, ids) if removes else {}
     passive = passive_ids(db, ids) if body.action == "wartung" else set()
     for row in rows:
         if not access.may_edit(row.area_id):
@@ -188,8 +189,11 @@ def _device_plan(db: Session, access: NetAccess, body: DeviceBulk) -> tuple[Plan
         elif body.action == "ausbauen" and row.rack_id is None and row.room_id is None:
             plan.same.append(row.id)
         else:
-            count = cables.get(row.id, 0)
-            place = f"{place_text(db, row)}, {count} Kabel" if count else place_text(db, row)
+            place = place_text(db, row)
+            if count := cables.get(row.id, 0):
+                place = f"{place}, {count} Kabel"
+            if count := lines.get(row.id, 0):
+                place = f"{place}, {count} {'Leitung' if count == 1 else 'Leitungen'} in Räume"
             if body.action == "loeschen" and (stack := stack_text(db, row)):
                 place = f"{place}, {stack}"
             plan.add_change(row.id, row.name, place, target)

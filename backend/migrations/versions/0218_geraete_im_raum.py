@@ -1,5 +1,8 @@
 """Rack-Geräte können ohne Rack in einem Raum stehen, mit Leitung zum Patchfeld
 
+Der Weg zurück entfernt Räume, Stellen und Leitungen der Geräte ohne Rack. Kabel in andere Räume
+bleiben gespeichert, obwohl die ältere Version solche Kabel nicht kennt.
+
 Revision ID: 0218
 Revises: 0217
 """

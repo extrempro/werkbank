@@ -819,6 +819,9 @@ def own_device(db: Session, user: CurrentUser, device_id: int) -> tuple[RackDevi
 class PlaceIn(BaseModel):
     """Entweder in Höheneinheiten (`unit`) oder seitlich (`edge`)"""
 
+    # Zusammen mit einem Raum wäre offen, was gilt
+    model_config = ConfigDict(extra="forbid")
+
     rack_id: DbId
     # Unterste Höheneinheit
     unit: Annotated[HalfUnits, Field(ge=1)] | None = None
