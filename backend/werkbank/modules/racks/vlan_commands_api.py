@@ -114,6 +114,7 @@ def _commands(db: Session, device: RackDevice, mates: list[RackDevice]) -> Comma
         rows[0].name if len(rows) == 1 else "",
         # Ohne Liste der VLANs ist offen, ob es dort schon einen Namen hat
         known=number in state.on_switch or not state.on_switch,
+        stack=device.stack_id is not None,
     )
     more: dict[str, Any] = asdict(found) | {
         "model": device.model,

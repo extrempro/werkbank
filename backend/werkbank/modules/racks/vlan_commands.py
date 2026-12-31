@@ -14,7 +14,7 @@ from typing import Literal
 
 from werkbank.modules.racks.poe import ports_text
 from werkbank.modules.racks.vlan_compare import DEFAULT_VLAN
-from werkbank.modules.racks.vlan_match import ReadPort
+from werkbank.modules.racks.vlan_match import ReadPort, members_of
 
 Family = Literal["aos-cx", "aos-s"]
 
@@ -296,15 +296,18 @@ def commands_for(
     vlan: int,
     name: str,
     known: bool,
+    stack: bool = False,
 ) -> Commands:
     """`uplinks`: gelesene Namen der Anschlüsse nach oben. `known`: Der Switch hat das VLAN schon,
-    dann behält es dort seinen Namen."""
+    dann behält es dort seinen Namen. `stack`: In der Werkbank gehört er zu einem Stack."""
     ports, rows = _clean(family, reads)
     named = {read.name for read in reads if read.name in uplinks}
     units, top = _units(ports, rows, _plain(family, named))
     _check_uplink(units, top, vlan)
     target, label = top.name, "" if known else safe_name(name)
-    stack = family == "aos-s" and any("/" in name for name in ports)
+    # Bei AOS-S hat nur ein Stack Nummern davor. Im Zweifel Stack: Dort bringt ein geplanter
+    # Neustart den alten Stand nicht zurück, das darf hier niemand annehmen
+    stack = stack or members_of(reads) > 1 or (family == "aos-s" and any("/" in x for x in ports))
     was_tagged = [unit for unit in [*units, top] if vlan in unit.tagged]
     checkpoint = f"{CHECKPOINT}-{vlan}"
     if family == "aos-cx":

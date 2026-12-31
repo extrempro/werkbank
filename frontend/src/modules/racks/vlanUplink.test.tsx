@@ -104,6 +104,7 @@ const reading = (uplink: DefaultVlan | null, more: Partial<SwitchVlansDetail> = 
     can_create: true,
     can_edit: true,
     can_convert: false,
+    stack_members: [],
     uplink,
     ...more,
   }) as unknown as SwitchVlansDetail;

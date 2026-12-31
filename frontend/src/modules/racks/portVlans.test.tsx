@@ -364,6 +364,7 @@ describe("VLANs lesen aus", () => {
     deviations: [],
     offers: [],
     hint: null,
+    stack_members: [] as number[],
     matching: [],
     can_create: true,
   };
@@ -503,6 +504,17 @@ describe("VLANs lesen aus", () => {
     const box = bubble.closest(".hint-box") as HTMLElement;
     fireEvent.click(within(box).getByRole("button", { name: "Übernehmen" }));
     expect(await screen.findByText("Anschluss 1 hat jetzt seine VLANs.")).toBeVisible();
+  });
+
+  it("weist auf einen Stack hin, der hier als ein Gerät steht, und öffnet die Zuordnung", async () => {
+    window.history.replaceState(null, "", "/bestand/racks/geraete/7?reiter=verlauf");
+    serve(detail, vlans, { ...fresh, stack_members: [1, 2] });
+    render(<DevicePage id={7} />);
+    const text = await screen.findByText(/Sieht nach einem Stack aus/);
+    expect(text).toHaveTextContent("gemeldet sind die Mitglieder 1 und 2.");
+    const hint = text.closest(".hint-box") as HTMLElement;
+    fireEvent.click(within(hint).getByRole("button", { name: "Stack zuordnen" }));
+    expect(await screen.findByRole("dialog", { name: "Stack für switch-01" })).toBeVisible();
   });
 
   it("sagt „stimmt überein“ oben nur, wenn etwas verglichen ist und nichts abweicht", async () => {

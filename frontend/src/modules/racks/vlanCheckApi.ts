@@ -145,6 +145,8 @@ export interface SwitchVlansDetail extends SwitchVlans {
   can_convert: boolean;
   /** null: An keinem Anschluss ist VLAN 1 gelesen, oder es ist wirklich VLAN 1 */
   uplink: DefaultVlan | null;
+  /** Gehört zu keinem Stack, sieht aber so aus: Nummern der gemeldeten Mitglieder */
+  stack_members: number[];
 }
 
 export interface VlanCheck {

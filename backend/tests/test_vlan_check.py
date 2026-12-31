@@ -1217,3 +1217,88 @@ def test_take_only_with_rights(net: World) -> None:
     assert net.send("get", f"{CHECK}/geraete/{first}")["hint"] is None
     net.login([*READER, "Netz.Reader"], "niemand")
     net.send("get", path, code=403)
+
+
+def _pair(
+    world: World, names: tuple[str, ...], *areas: int
+) -> tuple[list[int], list[list[int]], int]:
+    """Zwei einzelne Switches; am ersten hängt von Hand eine Quelle mit diesen Anschlüssen"""
+    more = [{"area_id": area} for area in areas] or [{}, {}]
+    first, ports = _switch(world, "SW-1", 1, **more[0])
+    second, others = _switch(world, "SW-2", 2, **more[-1])
+    host(world, "9901", "stack-a")
+    read(world, "9901", [port(name, 20) for name in names])
+    reading = world.db.scalars(select(RackVlanReading.id)).one()
+    choice = {"choice": "quelle", "reading_id": reading}
+    world.send("put", f"{CHECK}/geraete/{first}/quelle", choice)
+    return [first, second], [ports, others], reading
+
+
+def _join(world: World, devices: list[int]) -> int:
+    members = [
+        {"device_id": key, "number": number, "master": number == 1}
+        for number, key in enumerate(devices, 1)
+    ]
+    return int(world.send("post", "/stack", {"name": "Stapel", "members": members})["id"])
+
+
+@pytest.mark.db
+def test_a_new_stack_takes_over_the_source(net: World) -> None:
+    (first, second), ports, reading = _pair(net, ("1/1", "1/49", "2/1"))
+    path = f"{CHECK}/geraete/{first}"
+    link = {"read_port": "1/49", "port_id": ports[0][4]}
+    net.send("put", f"{path}/zuordnung", link)
+    seen = net.send("get", path)
+    assert seen["stack_members"] == [1, 2] and not seen["source"]["stack"]
+    assert net.send("get", f"{CHECK}/geraete/{second}")["stack_members"] == []
+    _join(net, [first, second])
+    for key in (first, second):
+        seen = net.send("get", f"{CHECK}/geraete/{key}")
+        assert seen["source"]["id"] == reading and seen["source"]["stack"]
+        assert seen["by_hand"] == {"1/49": ports[0][4]}
+        assert seen["loose"] == [] and seen["stack_members"] == []
+    assert [row.object_type for row in _log(net, "rack_vlans.quelle")].count("rack_stack") == 1
+    sync(net)
+    assert net.send("get", f"{CHECK}/geraete/{second}")["source"]["stack"]
+
+
+@pytest.mark.db
+def test_a_source_of_one_member_stays_there(net: World) -> None:
+    """Zabbix überwacht die Mitglieder einzeln, oder am anderen soll nichts gelesen werden"""
+    (first, second), _, _ = _pair(net, ("1/1", "1/2"))
+    stack = _join(net, [first, second])
+    assert not net.send("get", f"{CHECK}/geraete/{first}")["source"]["stack"]
+    assert net.send("get", f"{CHECK}/geraete/{second}")["source"] is None
+    net.send("delete", f"/stack/{stack}")
+    read(net, "9901", [port("1/1", 20), port("2/1", 20)])
+    net.send("put", f"{CHECK}/geraete/{second}/quelle", {"choice": "keine"})
+    _join(net, [first, second])
+    assert not net.send("get", f"{CHECK}/geraete/{first}")["source"]["stack"]
+    assert net.send("get", f"{CHECK}/geraete/{second}")["declined"]
+
+
+@pytest.mark.db
+def test_only_who_maintains_all_members_shares_the_source(net: World) -> None:
+    mine, other = net.areas()
+    net.login(ALL)
+    (first, second), _, _ = _pair(net, ("1/1", "2/1", "3/1"), mine, other)
+    third, _ = _switch(net, "SW-3", 3, area_id=other)
+    net.send("put", f"{CHECK}/geraete/{first}/quelle", {"choice": "keine"})
+    stack = _join(net, [second, third])
+    reading = net.db.scalars(select(RackVlanReading.id)).one()
+    choice = {"choice": "quelle", "reading_id": reading}
+    net.send("put", f"{CHECK}/geraete/{first}/quelle", choice)
+    old = [
+        {"device_id": second, "number": 1, "master": True},
+        {"device_id": third, "number": 2, "master": False},
+    ]
+    body = {
+        "name": "Stapel",
+        "members": [*old, {"device_id": first, "number": 3, "master": False}],
+        "known": {"name": "Stapel", "members": old},
+    }
+    net.login([*READER, "Netz.Reader", *SOURCES], "rack-a")
+    net.send("put", f"/stack/{stack}", body)
+    net.login(ALL)
+    assert not net.send("get", f"{CHECK}/geraete/{first}")["source"]["stack"]
+    assert net.send("get", f"{CHECK}/geraete/{second}")["source"] is None

@@ -140,6 +140,21 @@ def test_a_stack_is_one_switch(net: World) -> None:
     assert "nicht pflegst" in problem(net, device)
 
 
+def test_no_restart_as_a_way_back_in_a_stack(net: World) -> None:
+    """Auch wenn der Switch nur Nummern ohne Mitglied davor meldet"""
+    device, ports = floor(net, [port("1", 1), port("49", 1, "30")], "49")
+    cable(net, ports[4], above(net)[4])
+    assert commands(net, device)["commands"]["timer"] == "reload after"
+    mate, _ = _switch(net, "SW-3", 7, serial="SN-3")
+    members = [
+        {"device_id": key, "number": number, "master": number == 1}
+        for number, key in enumerate((device, mate), 1)
+    ]
+    net.send("post", "/stack", {"name": "Stapel", "members": members})
+    seen = commands(net, device)["commands"]
+    assert seen["stack"] and seen["timer"] == "" and seen["keep"] == ["write memory"]
+
+
 def test_a_missing_member_and_a_second_way_up(net: World) -> None:
     rows = [port("1", 1), port("49", 1, "30")]
     device, ports = floor(net, rows, "49")

@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session, defer
 
 from werkbank.core.audit import write_audit
@@ -25,6 +25,7 @@ from werkbank.modules.racks.common import MODULE
 from werkbank.modules.racks.models import RackDevice, RackPort, RackPortGroup, RackStack
 from werkbank.modules.racks.neighbor_models import RackNeighborReading
 from werkbank.modules.racks.port_vlans import WITH_VLANS
+from werkbank.modules.racks.vlan_match import member_of, read_ports
 from werkbank.modules.racks.vlan_models import (
     FORTIGATE,
     ZABBIX,
@@ -242,6 +243,36 @@ def link_by_serial(db: Session) -> int:
 def _said(target: Target, kind: str) -> str:
     """Fürs Audit-Log ohne Namen der Quelle"""
     return f"{target[0]} {target[1]}, {kind}"
+
+
+def follow_stack(db: Session, stack_id: int) -> RackVlanSource | None:
+    """Meldet die Zabbix-Quelle eines Mitglieds den ganzen Stack, gilt sie ab jetzt für alle; was
+    von Hand zugeordnet ist, bleibt. Haben mehrere Mitglieder eine eigene Wahl getroffen oder
+    hat der Stack schon eine Quelle, ändert sich nichts. `lock_racks` hält der Aufrufer."""
+    numbers = {
+        row.id: row.stack_no
+        for row in db.scalars(select(RackDevice).where(RackDevice.stack_id == stack_id))
+    }
+    sources = list(
+        db.scalars(
+            select(RackVlanSource).where(
+                or_(RackVlanSource.stack_id == stack_id, RackVlanSource.device_id.in_(numbers))
+            )
+        )
+    )
+    if len(sources) != 1 or sources[0].stack_id is not None:
+        return None
+    source = sources[0]
+    reading = db.get(RackVlanReading, source.reading_id) if source.reading_id else None
+    if reading is None or reading.kind != ZABBIX:
+        return None
+    reported = {member_of(read.name) for read in read_ports(reading.data or {})}
+    # Nennt sie nur einen von ihnen, überwacht Zabbix die Mitglieder einzeln
+    if len(reported & set(numbers.values())) < 2:
+        return None
+    source.device_id, source.stack_id = None, stack_id
+    db.flush()
+    return source
 
 
 # --- Vorschläge -------------------------------------------------------------------------------

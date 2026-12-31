@@ -73,7 +73,7 @@ import { historyPort, originOf } from "./vlanOrigin";
 import { HoldForm, LastChange, OriginLegend, OriginSign, OriginTodos } from "./VlanOrigin";
 import { VlanOverview } from "./VlanOverview";
 import { overUplink, UPLINK_WORDS, UplinkHint, UplinkLegend } from "./VlanUplink";
-import { VlanHint, VlanOfferDialog } from "./VlanOffer";
+import { StackHint, VlanHint, VlanOfferDialog } from "./VlanOffer";
 import { sideText } from "./vlanSide";
 import { ModelDevicesDialog } from "./ModelDevices";
 import { fetchOffers, type CableOffer } from "./topology";
@@ -780,6 +780,12 @@ export function DevicePage({ id }: { id: number }) {
         />
       )}
       {read && <UplinkHint read={read} ports={vlanPorts(detail.ports)} onPort={showPort} />}
+      {read && (
+        <StackHint
+          read={read}
+          onOpen={() => replaceParams({ auswahl: "stack", reiter: "infos" })}
+        />
+      )}
       {read && <VlanHint read={read} onOpen={() => open("gelesenes")} />}
       {detail.outdated && (
         <div className="hint-box vlan-hint">

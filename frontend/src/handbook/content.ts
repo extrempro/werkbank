@@ -4206,6 +4206,7 @@ export const AREAS: readonly Area[] = [
                   "Gelesen wird alle paar Stunden. Neue Abweichungen meldet die Glocke einmal je Switch, offene stehen in deinen Aufgaben. Beides nur für Switches, die du pflegst.",
                   "„Bewusst so lassen“ gilt, bis sich das Eingetragene oder das Gelesene ändert. Über den Filter findest du diese Fälle und öffnest sie wieder.",
                   "Bei einem Stack gilt eine Quelle für alle Mitglieder. Die Nummer im Stack führt zum richtigen Switch, sie muss in der Werkbank stimmen.",
+                  "Steht am Switch „Sieht nach einem Stack aus“, meldet er mehrere Mitglieder, ist hier aber nur ein Gerät. Leg die übrigen als eigene Geräte an und wähl „Stack zuordnen“. Die Quelle gilt danach von selbst für alle, wenn du alle Mitglieder pflegst.",
                 ],
               },
               { kind: "heading", text: "Häufige Fragen" },
@@ -5218,6 +5219,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Bilden mehrere Switches einen Stack, ordnest du sie unter „Stack“ zu: Name, die am Switch eingestellte Nummer und wer der Master ist. Sie dürfen in verschiedenen Racks und Räumen stehen.",
+                  "Jeder Switch im Stack ist hier ein eigenes Gerät. Hat er am Switch keinen eigenen Namen, wählst du einen, zum Beispiel den gemeinsamen Namen mit „-2“.",
                   "Eine gemeinsame Adresse trägst du am Master ein. Wechselt der Master von selbst, änderst du das hier von Hand.",
                   "Gehören Switches zu anderen Bereichen, änderst du nur deine eigenen. Umbenennen und auflösen kann den Stack, wer alle pflegt.",
                 ],

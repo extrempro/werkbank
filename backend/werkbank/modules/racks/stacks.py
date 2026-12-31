@@ -43,6 +43,7 @@ from werkbank.modules.racks.stack_view import (
     stack_of,
     stack_text,
 )
+from werkbank.modules.racks.vlan_links import follow_stack
 
 router = APIRouter(prefix="/api/racks")
 MEMBERS_MAX = 32
@@ -192,6 +193,18 @@ def _change(
         "nachher": [f"{row.id}: {row.name}: {after[row.id]}" for row in changed],
     }
     audit(db, user, ip, f"rack_stack.{action}", "rack_stack", stack.id, details)
+    _share_source(db, user, ip, stack)
+
+
+def _share_source(db: Session, user: CurrentUser, ip: str | None, stack: RackStack) -> None:
+    """Die Quelle eines Stacks gilt für alle Mitglieder: Sie setzt nur, wer alle pflegt"""
+    access = rack_access(db, user)
+    areas = db.scalars(select(RackDevice.area_id).where(RackDevice.stack_id == stack.id))
+    if not all(access.may_edit(area_id) for area_id in areas):
+        return
+    if follow_stack(db, stack.id) is not None:
+        details = {"wahl": "vom Mitglied übernommen", "stack": True}
+        audit(db, user, ip, "rack_vlans.quelle", "rack_stack", stack.id, details)
 
 
 def _new_stack(db: Session, name: str) -> RackStack:
