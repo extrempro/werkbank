@@ -60,9 +60,7 @@ from werkbank.modules.racks.stacks import MEMBERS_MAX
 from werkbank.modules.racks.vlan_auto import (
     asks_radius,
     by_hand_again,
-    follow,
-    origin_text,
-    set_mode,
+    choose,
 )
 from werkbank.modules.racks.vlan_compare import (
     DEFAULT_VLAN,
@@ -698,10 +696,8 @@ def _decide(
 
 def release_ports(db: Session, user: CurrentUser, vlans: Vlans, chosen: Chosen) -> None:
     """Die Anschlüsse folgen wieder dem Switch und bekommen gleich, was dort gelesen ist"""
-    origins = {key: origin_text(db, state.device) for key, (state, _) in chosen.items()}
-    set_mode(db, user, [port.port.id for _, ports in chosen.values() for port in ports], "", {})
-    db.expire_all()
-    follow(db, switch_states(db, vlans, now_utc(), set(chosen)), vlans, user, origins)
+    port_ids = {port.port.id for _, ports in chosen.values() for port in ports}
+    choose(db, user, vlans, [state.device for state, _ in chosen.values()], port_ids, "", {})
 
 
 def _object_id(chosen: Chosen) -> str:

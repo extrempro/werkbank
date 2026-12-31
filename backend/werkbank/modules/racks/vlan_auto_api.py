@@ -32,7 +32,14 @@ from werkbank.modules.racks.common import (
 from werkbank.modules.racks.models import PORTS_MAX, Rack, RackPort
 from werkbank.modules.racks.port_vlans import ROWS_MAX, names_text
 from werkbank.modules.racks.ports import GROUPS_MAX, port_name
-from werkbank.modules.racks.vlan_auto import follow, origin_text, set_mode, wanted_at
+from werkbank.modules.racks.vlan_auto import (
+    asks_radius,
+    choose,
+    follow,
+    origin_text,
+    set_mode,
+    wanted_at,
+)
 from werkbank.modules.racks.vlan_check_api import (
     CHANGED,
     REASON_MAX,
@@ -42,7 +49,7 @@ from werkbank.modules.racks.vlan_check_api import (
     lock_both,
     own_switch,
 )
-from werkbank.modules.racks.vlan_compare import SwitchState, Vlans, switch_states
+from werkbank.modules.racks.vlan_compare import SwitchState, Vlans, source_key, switch_states
 from werkbank.modules.racks.vlan_models import (
     HELD,
     RADIUS,
@@ -233,7 +240,7 @@ def convert(request: Request, body: ConvertIn, user: BothReader, db: DbDep) -> d
         len(wanted_at(port, state, vlans).tagged)
         for key, state in states.items()
         for port in state.ports
-        if port.differs and port.port.id not in wanted[key].held
+        if port.port.id not in wanted[key].held and wanted_at(port, state, vlans) != port.stored
     )
     if rows > ROWS_MAX:
         raise invalid("Das sind zu viele VLANs auf einmal. Wähl weniger Switches.")
@@ -267,6 +274,7 @@ def _prepare(db: Session, user: CurrentUser, state: SwitchState, item: ConvertIt
     set_mode(db, user, radius, RADIUS, {})
     _forget(db, own - held)
     state.device.vlans_auto = True
+    state.device.vlans_source = source_key(state.reading) if state.reading is not None else ""
     state.device.vlans_seen_at = None
 
 
@@ -311,7 +319,7 @@ def set_origin(
     if not chosen <= {port.id for port in state.own_ports}:
         raise conflict("Einen gewählten Anschluss gibt es am Switch nicht mehr. Bitte neu laden.")
     if body.mode == "kein_radius":
-        _no_radius(db, chosen)
+        _no_radius(db, state, chosen)
     else:
         _set_origin(db, user, state, vlans, chosen, body)
     details: dict[str, Any] = {
@@ -341,11 +349,8 @@ def _set_origin(
         _check_known(state, chosen)
     else:
         _forget(db, chosen)
-    origins = {state.device.id: origin_text(db, state.device)}
-    set_mode(db, user, chosen, mode, dict.fromkeys(chosen, body.reason))
-    db.flush()
-    db.expire_all()
-    follow(db, switch_states(db, vlans, now_utc(), [state.device.id]), vlans, user, origins)
+    reasons = dict.fromkeys(chosen, body.reason)
+    choose(db, user, vlans, [state.device], chosen, mode, reasons)
 
 
 def _check_known(state: SwitchState, chosen: set[int]) -> None:
@@ -363,7 +368,9 @@ def _check_known(state: SwitchState, chosen: set[int]) -> None:
         )
 
 
-def _no_radius(db: Session, port_ids: set[int]) -> None:
+def _no_radius(db: Session, state: SwitchState, port_ids: set[int]) -> None:
+    if not port_ids <= set(asks_radius(state, now_utc())):
+        raise conflict("Danach fragt die Werkbank an diesem Anschluss nicht mehr. Bitte neu laden.")
     db.execute(
         update(RackVlanPort)
         .where(RackVlanPort.port_id.in_(port_ids))

@@ -112,6 +112,10 @@ class PortState:
         return hashlib.sha256(text.encode()).hexdigest()
 
 
+def source_key(reading: RackVlanReading) -> str:
+    return f"{reading.kind}:{reading.key}"
+
+
 @dataclass
 class SwitchState:
     device: RackDevice
@@ -132,8 +136,13 @@ class SwitchState:
 
     @property
     def auto(self) -> bool:
-        """Gelesenes steht von selbst am Anschluss. Ohne Quelle pflegt man wieder von Hand."""
-        return self.device.vlans_auto and self.reading is not None
+        """Gelesenes steht von selbst am Anschluss. Ohne Quelle oder mit einer anderen als beim
+        Umstellen pflegt man wieder von Hand."""
+        return (
+            self.device.vlans_auto
+            and self.reading is not None
+            and self.device.vlans_source == source_key(self.reading)
+        )
 
     @property
     def fed(self) -> list[PortState]:

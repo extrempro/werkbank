@@ -33,7 +33,7 @@ from werkbank.modules.racks.models import (
 from werkbank.modules.racks.poe import ports_text
 from werkbank.modules.racks.ports import PortGroupOut, PortOut, groups_of, port_name
 from werkbank.modules.racks.supply import POWER
-from werkbank.modules.racks.vlan_models import HELD, RackVlanPort
+from werkbank.modules.racks.vlan_models import RackVlanPort
 
 # Nur diese Art hat VLANs an ihren Anschlüssen
 WITH_VLANS = "switch"
@@ -438,14 +438,10 @@ def release_vlans(db: Session, user: CurrentUser, vlan_ids: Collection[int]) -> 
 
 def _keep_numbers(db: Session, vlan_ids: Collection[int], device_ids: Collection[int]) -> None:
     """Kommen die VLANs vom Switch, bleibt dort die Nummer stehen: Gelesen wird sie weiterhin"""
-    held = select(RackVlanPort.port_id).where(RackVlanPort.mode == HELD)
-    ports = set(
-        db.scalars(
-            select(RackPort.id)
-            .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
-            .where(RackPortGroup.device_id.in_(device_ids), RackPort.id.not_in(held))
-        )
-    )
+    # Erst hier: vlan_auto.py braucht seinerseits dieses Modul
+    from werkbank.modules.racks.vlan_auto import fed_ports
+
+    ports = {port.port.id for port in fed_ports(db, device_ids)}
     numbers = {
         vlan_id: number
         for vlan_id, number in db.execute(

@@ -63,7 +63,7 @@ from werkbank.modules.racks.supply import (
     flow_of,
     not_at_kind,
 )
-from werkbank.modules.racks.vlan_auto import fed_ports
+from werkbank.modules.racks.vlan_auto import end_stray, fed_ports
 
 PLUG = "Steckerform"
 ONLY_POWER = "Eine „Stromrichtung“ gibt es nur an Stromanschlüssen."
@@ -502,6 +502,7 @@ def _port_vlans(
             tagged={vlan_id for no in numbers for vlan_id in find(values, no)},
             everything=values.get(TAGGED) == ALL_VLANS,
         )
+    end_stray(ctx.db, [device.id])
     return out
 
 

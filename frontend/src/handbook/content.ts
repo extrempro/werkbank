@@ -4293,7 +4293,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Wie komme ich zurück zur Pflege von Hand?",
-                    "Wähl bei den „Geräteinfos“ unter „VLANs lesen aus“ eine andere Quelle oder „Nichts lesen“. Was an den Anschlüssen steht, bleibt.",
+                    "Wähl bei den „Geräteinfos“ unter „VLANs lesen aus“ eine andere Quelle oder „Nichts lesen“. Was an den Anschlüssen steht, bleibt. Findet die Werkbank über eine neue Seriennummer von selbst eine andere Quelle, gilt dasselbe: Stell den Switch dann neu um.",
                   ],
                   [
                     "Und die Liste „Anschlüsse“ als CSV?",

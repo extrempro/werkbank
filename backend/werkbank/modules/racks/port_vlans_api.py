@@ -31,7 +31,7 @@ from werkbank.modules.racks.port_vlans import (
 )
 from werkbank.modules.racks.ports import GROUPS_MAX, port_details
 from werkbank.modules.racks.supply import POWER
-from werkbank.modules.racks.vlan_auto import fed_ports
+from werkbank.modules.racks.vlan_auto import end_stray, fed_ports
 
 router = APIRouter(prefix="/api/racks")
 
@@ -113,5 +113,6 @@ def set_vlans(
         **port_details(db, device.id),
         **vlan_details(db, device.id),
     }
+    end_stray(db, [device.id])
     write_vlans(db, dict.fromkeys(chosen, wanted))
     return save_device(db, request, user, device, before, "vlans_geaendert", ports=True)

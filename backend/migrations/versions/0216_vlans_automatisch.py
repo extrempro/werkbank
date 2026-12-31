@@ -22,6 +22,10 @@ def upgrade() -> None:
         "rack_devices",
         sa.Column("vlans_auto", sa.Boolean(), server_default=sa.false(), nullable=False),
     )
+    op.add_column(
+        "rack_devices",
+        sa.Column("vlans_source", sa.String(100), server_default="", nullable=False),
+    )
     op.add_column("rack_devices", sa.Column("vlans_seen_at", TIME, nullable=True))
     op.add_column("rack_history", sa.Column("read_from", TIME, nullable=True))
     op.create_table(
@@ -48,4 +52,5 @@ def downgrade() -> None:
     op.drop_table("rack_vlan_ports")
     op.drop_column("rack_history", "read_from")
     op.drop_column("rack_devices", "vlans_seen_at")
+    op.drop_column("rack_devices", "vlans_source")
     op.drop_column("rack_devices", "vlans_auto")

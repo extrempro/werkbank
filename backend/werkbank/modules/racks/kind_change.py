@@ -113,7 +113,7 @@ def change_kind(db: Session, row: RackDevice, kind: str, passive: bool) -> dict[
                 clear_vlans(db, row.id)
             # Die Quelle ist damit wieder frei für einen anderen Switch
             db.execute(delete(RackVlanSource).where(RackVlanSource.device_id == row.id))
-            row.vlans_auto, row.vlans_seen_at = False, None
+            row.vlans_auto, row.vlans_source, row.vlans_seen_at = False, "", None
             groups = select(RackPortGroup.id).where(RackPortGroup.device_id == row.id)
             ports = select(RackPort.id).where(RackPort.group_id.in_(groups))
             db.execute(delete(RackVlanPort).where(RackVlanPort.port_id.in_(ports)))

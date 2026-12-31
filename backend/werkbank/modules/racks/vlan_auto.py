@@ -11,16 +11,17 @@ Wer hier schreibt, hält `lock_nets` und `lock_racks`, in dieser Reihenfolge.
 """
 
 from collections.abc import Collection, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from werkbank.core.audit import write_audit
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.network.ips import lock_nets
-from werkbank.modules.racks.common import READ, changes_of, lock_racks, log, touch
+from werkbank.modules.racks.common import MODULE, READ, changes_of, lock_racks, log, touch
 from werkbank.modules.racks.models import RackDevice, RackHistory, RackPort, RackPortGroup
 from werkbank.modules.racks.port_vlans import (
     HISTORY_ORIGIN,
@@ -47,6 +48,7 @@ DEVICES_AT_ONCE = 25
 MOVES_ASK = 3
 MOVES_WITHIN = timedelta(days=7)
 MOVES_KEPT = 10
+BY_HAND = "von Hand"
 
 
 def auto_devices(db: Session) -> set[int]:
@@ -66,10 +68,19 @@ def fed_ports(db: Session, device_ids: Collection[int] | None = None) -> list[Po
 # --- Was am Anschluss stehen soll -------------------------------------------------------------
 
 
+def _elsewhere(item: PortVlans, state: SwitchState, vlans: Vlans) -> bool:
+    """Ein eingetragenes VLAN gilt am Standort des Switches nicht, z. B. nach einem Umzug"""
+    for vlan_id in {*item.tagged, *([item.untagged] if item.untagged is not None else [])}:
+        row = vlans.rows.get(vlan_id)
+        if row is not None and row not in vlans.at(row.number, state.site_id):
+            return True
+    return False
+
+
 def wanted_at(port: PortState, state: SwitchState, vlans: Vlans) -> PortVlans:
     """Das Gelesene als Eintrag. Nummern ohne passendes VLAN bleiben Nummern; tagged zählen dabei
     nur die aus der VLAN-Liste des Switches, „1-4094“ hieße sonst Tausende."""
-    if not port.differs:
+    if not port.differs and not _elsewhere(port.stored, state, vlans):
         return replace(port.stored, open_untagged=None, open_tagged=frozenset())
     take = taken(port, state, vlans)
     unknown = {*take.missing, *take.unclear}
@@ -101,25 +112,51 @@ class _Work:
 
     state: SwitchState
     # Andere VLANs als bisher: steht im Verlauf
-    loud: dict[int, PortVlans]
+    loud: dict[int, PortVlans] = field(default_factory=dict)
     # RADIUS, oder eine Nummer hat ihren Eintrag bekommen
-    quiet: dict[int, PortVlans]
+    quiet: dict[int, PortVlans] = field(default_factory=dict)
+    rows: int = 0
+    # Der gelesene Stand ist damit ganz übernommen
+    done: bool = False
 
 
-def _work(state: SwitchState, vlans: Vlans) -> _Work:
-    out, rows = _Work(state, {}, {}), 0
-    if not state.auto or not state.usable:
+def _takes(state: SwitchState) -> bool:
+    """Lässt sich der gelesene Stand übernehmen? Nie ein älterer als der letzte, und keiner, der
+    gar kein VLAN mehr nennt: Das ist eher eine Störung beim Lesen als ein leerer Switch."""
+    if not state.auto or not state.usable or state.reading is None:
+        return False
+    read_at, seen = state.reading.read_at, state.device.vlans_seen_at
+    if read_at is not None and seen is not None and read_at < seen:
+        return False
+    return bool(state.on_switch) or any(not port.found.empty for port in state.ports)
+
+
+def _work(
+    state: SwitchState,
+    vlans: Vlans,
+    room: int = ROWS_MAX,
+    only: Collection[int] | None = None,
+    skip: Collection[int] = (),
+) -> _Work:
+    """`room`: so viele Zeilen dürfen es noch werden; einen Anschluss schafft jeder Schritt"""
+    out = _Work(state)
+    if not _takes(state):
         return out
     for port in state.fed:
+        port_id = port.port.id
+        if port_id in skip or (only is not None and port_id not in only):
+            continue
         item = wanted_at(port, state, vlans)
         if item == port.stored:
             continue
-        rows += len(item.tagged)
-        if rows > ROWS_MAX and (out.loud or out.quiet):
+        rows = len(item.tagged)
+        if out.rows + rows > room and (room < ROWS_MAX or out.loud or out.quiet):
             # Der Rest folgt beim nächsten Lauf: So lange sind Netze und Racks gesperrt
-            break
+            return out
+        out.rows += rows
         same = _numbers(item, vlans) == _numbers(port.stored, vlans)
-        (out.quiet if same or port.mode == RADIUS else out.loud)[port.port.id] = item
+        (out.quiet if same or port.mode == RADIUS else out.loud)[port_id] = item
+    out.done = True
     return out
 
 
@@ -132,13 +169,17 @@ def follow(
     vlans: Vlans,
     user: CurrentUser | None = None,
     origins: dict[int, str] | None = None,
+    *,
+    only: Collection[int] | None = None,
+    skip: Collection[int] = (),
 ) -> int:
     """Trägt das Gelesene ein. Mit `user` ist es eine Entscheidung dieser Person und steht unter
     ihrem Namen im Verlauf, sonst als „vom Switch gelesen“. `origins`: Gerät → Herkunft vorher,
-    wenn die Person sie gerade geändert hat."""
-    count = 0
+    wenn die Person sie gerade geändert hat. `only`, `skip`: nur diese Anschlüsse bzw. ohne sie."""
+    count, room = 0, ROWS_MAX
     for state in states:
-        work, device = _work(state, vlans), state.device
+        work, device = _work(state, vlans, room, only, skip), state.device
+        room -= work.rows
         write_vlans(db, work.quiet)
         before = vlan_details(db, device.id, work.loud)
         write_vlans(db, work.loud)
@@ -153,9 +194,30 @@ def follow(
         elif work.loud:
             _log_read(db, state, before, after)
             _remember_moves(db, state, work.loud)
-        if state.auto and state.usable:
+        if work.done and only is None:
             _seen(db, state)
     return count
+
+
+def choose(
+    db: Session,
+    user: CurrentUser,
+    vlans: Vlans,
+    devices: Collection[RackDevice],
+    port_ids: Collection[int],
+    mode: str,
+    reasons: dict[int, str],
+) -> None:
+    """Eine Person legt die Herkunft von Anschlüssen fest. Was der Switch an den übrigen schon
+    geändert hat, kommt vorher in den Verlauf, nicht unter ihrem Namen."""
+    ids = {device.id for device in devices}
+    follow(db, switch_states(db, vlans, now_utc(), ids), vlans, skip=port_ids)
+    origins = {device.id: origin_text(db, device) for device in devices}
+    set_mode(db, user, port_ids, mode, reasons)
+    db.flush()
+    db.expire_all()
+    states = switch_states(db, vlans, now_utc(), ids)
+    follow(db, states, vlans, user, origins, only=port_ids)
 
 
 def _log_read(
@@ -189,9 +251,44 @@ def _seen(db: Session, state: SwitchState) -> None:
     )
 
 
+def end_stray(db: Session, device_ids: Collection[int] | None = None) -> None:
+    """Beendet die Umstellung, wo inzwischen eine andere Quelle gilt, etwa nach einer neuen
+    Seriennummer oder im anderen Stack. Mit `device_ids` trägt dort gerade jemand von Hand ein:
+    Dann endet sie auch ohne Quelle, sonst ersetzte die alte das bei ihrer Rückkehr."""
+    ids = auto_devices(db)
+    if device_ids is not None:
+        ids &= set(device_ids)
+    if not ids:
+        return
+    gone = [
+        state.device
+        for state in switch_states(db, Vlans(db), now_utc(), ids)
+        if not state.auto and (state.reading is not None or device_ids is not None)
+    ]
+    if not gone:
+        return
+    before = {device.id: origin_text(db, device) for device in gone}
+    by_hand_again(db, before.keys())
+    for device_id, text in before.items():
+        changes = changes_of({HISTORY_ORIGIN: text}, {HISTORY_ORIGIN: BY_HAND})
+        db.add(RackHistory(device_id=device_id, action="geaendert", changes=changes))
+    write_audit(
+        db,
+        module=MODULE,
+        action="rack_vlans.umstellung_beendet",
+        object_type="rack_geraet",
+        object_id="mehrere",
+        details={"anzahl": len(before), "geraete": sorted(before)[:200]},
+    )
+
+
 def follow_all(db: Session, now: datetime) -> None:
     """Für den Auftrag im Hintergrund: gerechnet ohne Sperre, geschrieben in kleinen Schritten und
     unter der Sperre neu geprüft. Vielleicht hat gerade jemand einen Anschluss festgehalten."""
+    lock_nets(db, LOCK_WAIT_SECONDS)
+    lock_racks(db, LOCK_WAIT_SECONDS)
+    end_stray(db)
+    db.commit()
     ids = auto_devices(db)
     if not ids:
         return
@@ -201,7 +298,7 @@ def follow_all(db: Session, now: datetime) -> None:
         work = _work(state, vlans)
         if work.loud or work.quiet:
             todo.append(state.device.id)
-        elif state.auto and state.usable:
+        elif work.done:
             _seen(db, state)
     db.commit()
     for start in range(0, len(todo), DEVICES_AT_ONCE):
@@ -311,7 +408,7 @@ def by_hand_again(db: Session, device_ids: Collection[int]) -> None:
     db.execute(
         update(RackDevice)
         .where(RackDevice.id.in_(device_ids), RackDevice.vlans_auto.is_(True))
-        .values(vlans_auto=False, vlans_seen_at=None)
+        .values(vlans_auto=False, vlans_source="", vlans_seen_at=None)
     )
     ports = (
         select(RackPort.id)
@@ -332,7 +429,7 @@ def by_hand_again(db: Session, device_ids: Collection[int]) -> None:
 def origin_text(db: Session, device: RackDevice) -> str:
     """Für den Verlauf: „vom Switch, festgehalten: 49-50, RADIUS: 1-24“"""
     if not device.vlans_auto:
-        return "von Hand"
+        return BY_HAND
     names: dict[str, list[str]] = {HELD: [], RADIUS: []}
     for mode, prefix, number in db.execute(
         select(RackVlanPort.mode, RackPortGroup.prefix, RackPort.number)

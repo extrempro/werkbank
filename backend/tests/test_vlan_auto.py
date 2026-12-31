@@ -8,10 +8,10 @@ from typing import Any
 import pytest
 from sqlalchemy import delete, func, select, update
 
-from tests.test_rack_port_vlans import _marks, _switch, _vlan
+from tests.test_rack_port_vlans import _marks, _own_site, _site, _switch, _vlan
 from tests.test_racks import ADMIN, READER, World
 from tests.test_racks import world as world
-from tests.test_vlan_check import ALL, CHECK, NETZ, _set, _wipe, linked, port, read, sync
+from tests.test_vlan_check import ALL, CHECK, NETZ, _set, _wipe, host, linked, port, read, sync
 from werkbank.core.models import AuditLog
 from werkbank.core.sessions import now_utc
 from werkbank.modules.racks import vlan_auto
@@ -23,6 +23,7 @@ from werkbank.modules.racks.vlan_models import (
     RackVlanFinding,
     RackVlanPort,
     RackVlanReading,
+    RackVlanSource,
 )
 
 pytestmark = pytest.mark.db
@@ -310,6 +311,114 @@ def test_another_source_ends_it(net: World) -> None:
     assert seen["source"] and not seen["auto"] and seen["can_convert"]
     # Festgehaltenes ist für die nächste Umstellung noch gemerkt
     assert len(plan(net, device)["held"]) == 1
+
+
+def _other_host(world: World, serial: str) -> None:
+    """Der Switch bekommt die Seriennummer eines anderen Hosts"""
+    host(world, "9902", "sw-2.example.com", serial.lower())
+    world.db.commit()
+
+
+def test_a_source_found_by_serial_number_ends_it_too(net: World) -> None:
+    device, _ = ready(net)
+    _other_host(net, "SN-2")
+    net.db.execute(update(RackDevice).where(RackDevice.id == device).values(serial="SN-2"))
+    net.db.commit()
+    items = [port("1", 40), port("2", 40), port("SFP 1", 40)]
+    read(net, "9902", items)
+    sync(net)
+    seen = detail(net, device)
+    # Den Stand der anderen Quelle hat niemand geprüft: Alles bleibt, und es steht im Verlauf
+    assert _marks(net, device)[0] == (20, [], False)
+    assert not seen["auto"] and seen["can_convert"] and seen["source"]
+    entry = history(net, device)[0]
+    assert (entry["by"], entry["action"]) == ("", "geaendert")
+    assert entry["changes"][0]["nachher"] == "von Hand"
+    assert "rack_vlans.umstellung_beendet" in set(net.db.scalars(select(AuditLog.action)))
+
+
+def test_entries_by_hand_survive_the_return_of_the_source(net: World) -> None:
+    device, ports = ready(net)
+    source = net.db.scalars(select(RackVlanSource)).one()
+    reading = source.reading_id
+    net.db.delete(source)
+    net.db.commit()
+    other = next(
+        row["id"] for row in net.send("get", "/api/netz/vlans")["vlans"] if row["number"] == 40
+    )
+    _set(net, device, ports[:1], untagged=other)
+    net.db.add(RackVlanSource(device_id=device, reading_id=reading))
+    net.db.commit()
+    sync(net)
+    assert _marks(net, device)[0] == (40, [], False) and not detail(net, device)["auto"]
+
+
+def test_after_a_move_the_vlan_of_the_new_site_counts(net: World) -> None:
+    device, ports = linked(net)
+    here = _vlan(net, 20, site_id=_own_site(net))
+    there = _vlan(net, 20, site_id=_site(net))
+    read(net, "9901", [port("1", 20)])
+    sync(net)
+    convert(net, device)
+    count = len(history(net, device))
+    # Wie nach einem Umzug: Am Anschluss steht noch das VLAN des anderen Standorts
+    query = select(RackPort.vlan_id).where(RackPort.id == ports[0])
+    net.db.execute(update(RackPort).where(RackPort.id == ports[0]).values(vlan_id=there))
+    net.db.commit()
+    sync(net)
+    assert net.db.scalar(query) == here and len(history(net, device)) == count
+
+
+def test_a_person_answers_only_for_the_chosen_ports(net: World) -> None:
+    device, ports = ready(net)
+    # Schon gelesen, aber noch nicht übernommen
+    read(net, "9901", [port("1", 40), port("2", 30), port("SFP 1", 20, "30,40")])
+    origin(net, device, ports[:1], "fest")
+    assert [row[0] for row in _marks(net, device)[:2]] == [20, 30]
+    mine = next(row for row in history(net, device) if row["by"])
+    assert [row["feld"] for row in mine["changes"]] == ["Herkunft der VLANs"]
+    alone = next(row for row in history(net, device) if row["action"] == "gelesen")
+    assert alone["changes"][0]["nachher"] == "untagged 30 an 2" and alone["read_from"]
+
+
+def test_an_older_or_empty_state_takes_nothing_back(net: World) -> None:
+    device, _ = ready(net)
+    read(net, "9901", [port("1", 40), port("2", 20)])
+    sync(net)
+    read(net, "9901", [port("1", 20), port("2", 20)], ago=timedelta(hours=1))
+    sync(net)
+    assert _marks(net, device)[0][0] == 40
+    # Kein einziges VLAN mehr: eher eine Störung beim Lesen als ein leerer Switch
+    read(net, "9901", [port("1"), port("2")], vlans=[])
+    sync(net)
+    assert [row[0] for row in _marks(net, device)[:2]] == [40, 20]
+
+
+def test_large_states_come_in_steps(net: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    device, ports = ready(net)
+    monkeypatch.setattr(vlan_auto, "ROWS_MAX", 2)
+    read(net, "9901", [port("1", 20, "30,40"), port("2", 20, "30"), port("SFP 1", 20, "30,40")])
+    sync(net)
+    assert [row[1] for row in _marks(net, device)[:2]] == [[30, 40], []]
+    sync(net)
+    assert [row[1] for row in _marks(net, device)[:2]] == [[30, 40], [30]]
+    # Auch der zweite Schritt nennt die Zeit, in der die Änderung geschah
+    done = [row for row in history(net, device) if row["action"] == "gelesen"]
+    assert len(done) == 2 and all(row["read_from"] for row in done) and ports
+
+
+def test_no_question_no_answer(net: World) -> None:
+    device, ports = ready(net)
+    origin(net, device, ports[:1], "kein_radius", 409)
+
+
+def test_a_deleted_vlan_leaves_no_number_where_nothing_is_read(net: World) -> None:
+    device, ports = ready(net)
+    extra = _vlan(net, 50)
+    _set(net, device, ports[3:4], untagged=extra)
+    net.send("delete", f"/api/netz/vlans/{extra}")
+    shown = net.send("get", f"/geraete/{device}")["ports"][0]["ports"][3]
+    assert (shown["vlan"], shown["open_vlan"]) == (None, None)
 
 
 def test_no_longer_a_switch(net: World) -> None:

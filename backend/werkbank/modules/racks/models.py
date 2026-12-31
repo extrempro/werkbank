@@ -346,6 +346,8 @@ class RackDevice(Base):
     vlans_auto: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=sql_text("false")
     )
+    # Für welche Quelle das gilt (vlan_compare.py, `source_key`): Eine andere hat niemand geprüft
+    vlans_source: Mapped[str] = mapped_column(String(100), default="", server_default="")
     vlans_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     note: Mapped[str] = mapped_column(Text, default="", server_default="")
     # Eigene Felder: Kennung des Felds (als Text) → Wert
