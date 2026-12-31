@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.463.0] – 2026-12-31
+
+### Geändert
+
+- **Liste der Access Points neu gestaltet:** Vor dem Namen steht das Zeichen vom Grundriss mit dem Stand, darunter der Stand als Text; Standort als Marke, Firmware beim Modell. Der Kopf jeder Gruppe zeigt mit Balken und Zahlen, wie viele online und offline sind. Nach Status und Firmware sortiert man über „Sortieren“; die Spalte „Firewall“ entfällt, solange danach gruppiert ist.
+- **„N Access Points zu klären“ über der Liste:** offline oder fehlend, fehlendes VLAN, ohne Anschluss und nicht eingezeichnet, je mit Knopf zum Filtern (`TodoGroups`). Ersetzt den Kasten „noch einzuzeichnen“; „Standorte der Firewalls“ steht jetzt oben rechts.
+- `GET /api/racks/access-points/liste` nennt zu jedem Standort die Farbe der Marke.
+
 ## [0.460.0] – 2026-12-31
 
 ### Neu

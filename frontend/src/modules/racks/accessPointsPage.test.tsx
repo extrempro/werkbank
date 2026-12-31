@@ -21,7 +21,7 @@ const point = (id: number, more: Partial<ListedPoint> = {}): ListedPoint => ({
   floor_id: 4,
   floor: "Erdgeschoss",
   site: "Standort A",
-  sites: [{ id: 2, name: "Standort A" }],
+  sites: [{ id: 2, name: "Standort A", color: "blau" }],
   section: "",
   room: { id: 8, name: "0.01" },
   area: null,
@@ -101,6 +101,7 @@ describe("Liste der Access Points", () => {
     // Die Firewall steht schon im Kopf der Gruppe
     const head = (name: string) => screen.queryByRole("columnheader", { name });
     expect(head("Firewall")).toBeNull();
+    expect(screen.queryByText(/^Firewall /)).toBeNull();
     expect(row(/^AP-1/)).toHaveTextContent(/^AP-1online/);
     expect(row(/^AP-1/)).toHaveTextContent("Firmware 7.4");
     expect(row(/^AP-1/)).not.toHaveAttribute("data-klaeren");
@@ -118,6 +119,7 @@ describe("Liste der Access Points", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "standort" } });
     expect(head("Firewall")).toBeInTheDocument();
+    expect(screen.getAllByText(/^Firewall /)).not.toHaveLength(0);
   });
 
   it("gruppiert ohne Recht „FortiGate“ nach Standort und nennt keine Firewall", async () => {
@@ -219,8 +221,8 @@ describe("Liste der Access Points", () => {
 
   it("zählt je Standort, was noch einzuzeichnen ist, und filtert danach", async () => {
     const [a, b] = [
-      { id: 2, name: "Standort A" },
-      { id: 3, name: "Standort B" },
+      { id: 2, name: "Standort A", color: "blau" },
+      { id: 3, name: "Standort B", color: "gruen" },
     ];
     const open = (id: number, sites: ListedPoint["sites"]) =>
       point(id, { name: `neu${id}`, floor_id: null, site: "", sites, can_place: true });
@@ -231,6 +233,8 @@ describe("Liste der Access Points", () => {
     for (const text of ["Noch einzuzeichnen", "Standort A 2", "Standort B 1", "ohne Standort 1"]) {
       expect(item).toHaveTextContent(text);
     }
+    // Die Marke trägt die Farbe des Standorts
+    expect(box.getByText("Standort B").closest(".site-tag")).toHaveClass("bereich-gruen");
     expect(box.getByText(/zählen ihre Access Points bei jedem mit/)).toBeInTheDocument();
     const site = screen.getByLabelText("Standort");
     expect(
@@ -281,8 +285,8 @@ describe("Liste der Access Points", () => {
           { ...gate, id: 2, name: "fw-b", open: 4 },
         ];
         const sites = [
-          { id: 2, name: "Standort A" },
-          { id: 3, name: "Standort B" },
+          { id: 2, name: "Standort A", color: "blau" },
+          { id: 3, name: "Standort B", color: "gruen" },
         ];
         return new Response(JSON.stringify({ gates, sites }), { status: 200 });
       }),

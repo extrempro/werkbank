@@ -25,6 +25,7 @@ import {
   STATE_TEXT,
   stateOf,
   type ListedPoint,
+  type MarkedSite,
   type PinState,
 } from "./accessPoints";
 import { GateSitesDialog } from "./GateSites";
@@ -128,9 +129,7 @@ const GROUPS: GroupDef<ListedPoint, Group>[] = [
 ];
 const NAMES_SHOWN = 3;
 
-interface SiteCount {
-  id: number;
-  name: string;
+interface SiteCount extends MarkedSite {
   open: number;
 }
 
@@ -138,9 +137,9 @@ interface SiteCount {
 export function openBySite(points: readonly ListedPoint[]): SiteCount[] {
   const found = new Map<number, SiteCount>();
   for (const point of points) {
-    for (const { id, name } of point.sites) {
-      const entry = found.get(id) ?? { id, name, open: 0 };
-      found.set(id, { ...entry, open: entry.open + Number(!placed(point)) });
+    for (const site of point.sites) {
+      const entry = found.get(site.id) ?? { ...site, open: 0 };
+      found.set(site.id, { ...entry, open: entry.open + Number(!placed(point)) });
     }
   }
   return [...found.values()].sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
@@ -417,7 +416,7 @@ export function AccessPointsPage() {
 
   return (
     <div className="page page-wide">
-      <header className="page-head project-head">
+      <header className="page-head project-head ap-head">
         <div>
           <p className="module-label">IT-Bestand · Racks &amp; Kabel</p>
           <h1>Access Points</h1>
@@ -521,10 +520,10 @@ export function AccessPointsPage() {
           todo={(filter, showOnly) => (
             <Todo points={points} sites={sites} filter={filter} showOnly={showOnly} />
           )}
-          sub={(point) => (
+          sub={(point, _, group) => (
             <>
               <StateLine point={point} />
-              {firewallOf(point) && (
+              {group !== "firewall" && firewallOf(point) && (
                 <div className="when-narrow cell-sub">Firewall {firewallOf(point)}</div>
               )}
             </>

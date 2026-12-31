@@ -276,8 +276,8 @@ export function GroupedList<
   marked?: (row: T) => boolean;
   /** Kasten über der Filterleiste; `showOnly` zeigt genau die Einträge eines Filters */
   todo?: (filter: string, showOnly: (value: string) => void) => ReactNode;
-  /** Zeilen unter dem Titel */
-  sub: (row: T, inStack: boolean) => ReactNode;
+  /** Zeilen unter dem Titel; `group` ist die gewählte Gruppierung */
+  sub: (row: T, inStack: boolean, group: string) => ReactNode;
   target: (row: T) => RowTarget;
   /** ohne Angabe gibt es keine Auswahl */
   canPick?: (row: T) => boolean;
@@ -408,7 +408,7 @@ export function GroupedList<
       lead={lead?.(row)}
       marked={marked?.(row)}
     >
-      {sub(row, member !== undefined)}
+      {sub(row, member !== undefined, sortGroup.group)}
     </ListRow>
   );
   const stackBlock = (key: string, stack: StackRef, members: T[]) => {

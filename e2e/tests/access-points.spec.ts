@@ -358,7 +358,11 @@ test("Access Points: neue aus der FortiGate wählen und mit einem Tipp einzeichn
       floor_id: null,
       floor: "",
       site: "",
-      sites: device.site_ids.map((id) => ({ id, name: siteName })),
+      sites: device.site_ids.map((id) => ({
+        id,
+        name: siteName,
+        color: "blau",
+      })),
       section: "",
       room: null,
       area: null,

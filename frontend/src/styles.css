@@ -13191,6 +13191,11 @@ td > .budget-row-actions {
   margin: 0;
 }
 
+/* Neben dem langen Einleitungssatz bleibt Platz für den Knopf, erst am Handy rückt er darunter */
+.ap-head > div {
+  flex: 1 1 24rem;
+}
+
 /* Was je Standort noch einzuzeichnen ist, im Kasten „Zu klären“ */
 .ap-open-sites {
   display: flex;
