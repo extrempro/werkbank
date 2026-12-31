@@ -83,6 +83,23 @@ export interface Rack extends Entry {
   note: string;
 }
 
+/** Belegter Platz für die kleine Zeichnung und die Suche der Übersicht */
+export interface Slot {
+  id: number;
+  name: string;
+  /** unterste Höheneinheit; null: senkrecht an der Seite */
+  unit: number | null;
+  units: number;
+  active: boolean;
+}
+
+/** Rack in der Übersicht */
+export interface ListedRack extends Rack {
+  /** Größter freier Platz am Stück, vorn und hinten frei */
+  gap: number;
+  slots: Slot[];
+}
+
 /** Bereiche, in die ich etwas legen darf, und was ich sonst darf */
 export interface Rights {
   areas: Ref[];
@@ -95,7 +112,7 @@ export interface Rights {
 }
 
 export interface RacksData extends Rights {
-  racks: Rack[];
+  racks: ListedRack[];
   rooms: TechRoom[];
 }
 
