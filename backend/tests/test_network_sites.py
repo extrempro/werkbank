@@ -229,6 +229,48 @@ def test_change_while_deleted(client: TestClient, sites: tuple[int, int, int]) -
         engine.dispose()
 
 
+def test_workplaces_group_same_named_sites_apart(
+    db: Session, client: TestClient, sites: tuple[int, int, int]
+) -> None:
+    """Zwei Städte, je ein „Haus A“: getrennte Gruppen, jede mit ihrer Marke"""
+    town = InventoryCity(name="Marken-Zweitstadt")
+    db.add(town)
+    db.flush()
+    twin = InventorySite(city_id=town.id, name="Haus A")
+    db.add(twin)
+    db.flush()
+    chain: list[Any] = []
+    for number, site_id in (("MARKEN-1", sites[0]), ("MARKEN-2", twin.id)):
+        section = InventorySection(site_id=site_id, name="Bauteil")
+        db.add(section)
+        db.flush()
+        floor = InventoryFloor(section_id=section.id, name="EG")
+        db.add(floor)
+        db.flush()
+        room = InventoryRoom(floor_id=floor.id, name="0.1", x=1, y=1, w=9, h=9)
+        db.add(room)
+        db.flush()
+        place = InventoryWorkplace(number=number, room_id=room.id)
+        db.add(place)
+        db.flush()
+        chain += [section, floor, room, place]
+    db.commit()
+    try:
+        login_as(client, ["Bestand.Reader"], oid="marken-bestand")
+        query = {"q": "MARKEN-", "group": "standort"}
+        listed = client.get("/api/inventory/workplaces", params=query).json()
+        assert {(group["key"], group["count"]) for group in listed["groups"]} == {
+            (f"Haus A #{sites[0]}", 1),
+            (f"Haus A #{twin.id}", 1),
+        }
+    finally:
+        db.rollback()
+        for row in [*reversed(chain), twin, town]:
+            db.delete(row)
+            db.flush()
+        db.commit()
+
+
 def test_stock_and_racks_name_the_site(
     db: Session, client: TestClient, sites: tuple[int, int, int]
 ) -> None:

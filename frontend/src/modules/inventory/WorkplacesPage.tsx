@@ -565,7 +565,8 @@ const WORKPLACE_GROUP_OF: Record<
   (row: WorkplaceSummary) => string
 > = {
   typ: (row) => (row.pool ? "Pool" : row.shared ? "geteilt" : "einzeln"),
-  standort: (row) => row.site ?? "",
+  // Wie auf dem Server mit ID: Gleichnamige Standorte gibt es in mehreren Städten
+  standort: (row) => (row.site ? `${row.site} #${row.site_id}` : ""),
   raum: (row) => row.place ?? "",
   vorlage: (row) => row.kit ?? "",
 };

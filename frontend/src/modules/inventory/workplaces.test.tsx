@@ -195,6 +195,26 @@ describe("Arbeitsplätze: Standort", () => {
     const other = screen.getByRole("link", { name: /AP-002/ }).closest("tr")!;
     expect(other.querySelector('td[data-label="Raum"]')).toHaveTextContent("keiner");
   });
+
+  it("trennt gleichnamige Standorte aus zwei Städten", async () => {
+    window.history.replaceState(null, "", "/bestand/arbeitsplaetze?gruppe=standort");
+    const twin = { ...vacant, site: gap.site, site_id: 99 };
+    stubFetch({
+      "GET /api/inventory/workplaces": {
+        ...list,
+        items: [gap, twin],
+        sites: [
+          ...list.sites,
+          { id: 99, name: "Gebäude A, Zweitstadt", short: "Gebäude A, Zweitstadt", color: "pink" },
+        ],
+      },
+      "GET /api/inventory/master-data": {},
+    });
+    render(<WorkplacesPage roles={["Bestand.Reader"]} />);
+    const head = await screen.findByRole("button", { name: /^Gebäude A, Zweitstadt/ });
+    expect(head.querySelector(".site-tag")).toHaveClass("bereich-pink");
+    expect(screen.getAllByRole("button", { name: /^Gebäude A/ })).toHaveLength(2);
+  });
 });
 
 describe("Arbeitsplätze: Liste", () => {

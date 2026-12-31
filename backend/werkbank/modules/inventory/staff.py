@@ -1573,7 +1573,8 @@ WORKPLACE_SORTS: dict[str, Callable[[WorkplaceSummary], object]] = {
 }
 WORKPLACE_GROUPS: dict[str, Callable[[WorkplaceSummary], str]] = {
     "typ": _workplace_type,
-    "standort": lambda entry: entry.site or "",
+    # Mit ID: Gleichnamige Standorte gibt es in mehreren Städten
+    "standort": lambda entry: f"{entry.site} #{entry.site_id}" if entry.site else "",
     "raum": lambda entry: entry.place or "",
     "vorlage": lambda entry: entry.kit or "",
 }
