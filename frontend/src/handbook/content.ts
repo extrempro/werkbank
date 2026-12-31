@@ -4297,6 +4297,24 @@ export const AREAS: readonly Area[] = [
                   ],
                 ],
               },
+              { kind: "heading", text: "Den Switch auf das richtige VLAN umstellen" },
+              {
+                kind: "text",
+                text: "Pflegst du einen Switch von Aruba, zeigt dir der Hinweis mit „Befehle anzeigen“ die passenden Befehle für AOS-CX oder AOS-S. Du führst sie selbst am Switch aus, die Werkbank schickt nichts dorthin. Probier sie zuerst an einem Switch aus, der wenig stört.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Prüf, ob dein Management-VLAN am Uplink getaggt ist. Läuft es über VLAN 1, sperrst du dich aus.",
+                  "Starte die automatische Rücknahme. Klappt etwas nicht, kommt der alte Stand nach der gewählten Zeit zurück. In einem Stack mit AOS-S geht das nicht, halte dort die Konsole bereit.",
+                  "Stell um. Der Uplink kommt zuletzt, bis dahin sind die Geräte kurz ohne Netz.",
+                  "Teste an einem PC, einem Telefon und einem Access Point. Dann schaltest du die Rücknahme ab und speicherst.",
+                ],
+              },
+              {
+                kind: "text",
+                text: "Steht statt des Knopfs „Noch keine Befehle zum Umstellen“ da, nennt die Werkbank den Grund, zum Beispiel ein fehlendes Modell am Gerät oder mehrere Kabel nach oben ohne gemeinsames Bündel. Hat auch der Switch darüber noch VLAN 1, stell den zuerst um.",
+              },
               { kind: "heading", text: "Häufige Fragen" },
               {
                 kind: "faq",

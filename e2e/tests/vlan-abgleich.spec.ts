@@ -240,6 +240,7 @@ test("VLAN-Abgleich: verknüpfen, übernehmen, Abweichung klären, bewusst so la
 async function overUplink(page: Page, device: number, name: string) {
   const detail = `**/api/racks/vlan-abgleich/geraete/${device}`;
   const list = "**/api/racks/vlan-abgleich/uplinks";
+  const commands = `${detail}/befehle`;
   let clear = true;
   await page.route(detail, async (route) => {
     const response = await route.fetch();
@@ -255,6 +256,9 @@ async function overUplink(page: Page, device: number, name: string) {
       json: { ...body, uplink: { ...uplink, ports: body.matching } },
     });
   });
+  await page.route(commands, (route) =>
+    route.fulfill({ json: { problem: "", commands: COMMANDS } }),
+  );
   await page.route(list, (route) =>
     route.fulfill({ json: [{ device_id: device, state: "vlan1", ports: 6 }] }),
   );
@@ -278,6 +282,9 @@ async function overUplink(page: Page, device: number, name: string) {
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 
+  await page.goto(`/bestand/racks/geraete/${device}`);
+  await commandsDialog(page, name);
+
   clear = false;
   await page.goto(`/bestand/racks/geraete/${device}`);
   const todo = page.getByRole("region", {
@@ -294,7 +301,59 @@ async function overUplink(page: Page, device: number, name: string) {
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   await page.unroute(detail);
+  await page.unroute(commands);
   await page.unroute(list);
+}
+
+const COMMANDS = {
+  family: "aos-cx",
+  model: "Aruba CX 6200F",
+  vlan: "20 Clients",
+  stack: false,
+  read_at: "2026-01-05T11:00:00Z",
+  check: ["show vlan 1", "show running-config interface lag 1"],
+  timer: "checkpoint auto",
+  change: [
+    "configure terminal",
+    `vlan ${CLIENTS}`,
+    "    name Clients",
+    "    exit",
+    "interface 1/1/1-1/1/11,1/1/13-1/1/24,1/1/26-1/1/36,1/1/38-1/1/48",
+    `    vlan access ${CLIENTS}`,
+    "    exit",
+    "interface lag 1",
+    `    vlan trunk native ${CLIENTS}`,
+    `    vlan trunk allowed ${CLIENTS},${PHONES},99`,
+    "    end",
+  ],
+  keep: ["checkpoint auto confirm", "write memory"],
+  back: ["checkpoint rollback vor-vlan-20", "write memory"],
+  bundle: "lag 1",
+  bundle_ports: ["1/1/49", "1/1/50"],
+  tagged: ["30 Telefone", "99"],
+  count: 47,
+  others: ["1/1/12 (VLAN 40)"],
+};
+
+/** Die Befehle in vier Schritten; die Werkbank zeigt sie nur */
+async function commandsDialog(page: Page, name: string) {
+  const button = page.getByRole("button", { name: "Befehle anzeigen" });
+  await button.click();
+  const dialog = page.getByRole("dialog", {
+    name: `${name} auf VLAN 20 Clients umstellen`,
+  });
+  await expect(dialog).toBeVisible();
+  const timer = dialog.getByLabel("Befehl für die Rücknahme");
+  await expect(timer).toHaveText("checkpoint auto 10");
+  await dialog.getByLabel("Rücknahme nach").selectOption("20");
+  await expect(timer).toHaveText("checkpoint auto 20");
+  await dialog.getByText("Später doch zurück zu VLAN 1").click();
+  await expect(dialog.getByLabel("Befehle für den Rückweg")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
 }
 
 /** Umstellen mit Vorschau; danach kommt alles vom Switch, außer an festgehaltenen Anschlüssen.
