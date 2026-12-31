@@ -19,7 +19,7 @@ from werkbank.modules.racks.vlan_match import ReadPort
 Family = Literal["aos-cx", "aos-s"]
 
 # Baureihen nach ihrer Nummer. Die Nummer allein reicht nicht, andere Hersteller nutzen sie auch.
-_MAKER = re.compile(r"\b(aruba|hpe?|procurve|cx|J[A-Z0-9]\d{3}A)\b", re.I)
+_MAKER = re.compile(r"aruba|\b(hpe?|procurve|cx|J[A-Z0-9]\d{3}A|[RS]\d[A-Z]\d{2}A)\b", re.I)
 _CX = re.compile(
     r"\bcx\b|\b(4100i|6000|6100|6200[fm]?|6300[fmgl]?|64(00|05|10)|83(20|25|60)|8400)\b", re.I
 )
@@ -169,6 +169,11 @@ def _clean(
     for read in reads:
         if _NO_PORT.fullmatch(read.name):
             continue
+        if read.untagged != DEFAULT_VLAN and _DYNAMIC.fullmatch(read.name):
+            continue
+        if read.untagged != DEFAULT_VLAN and _DYNAMIC.fullmatch(read.lag):
+            # Bleibt ohnehin, wie es ist
+            read = replace(read, lag="")
         if _BUNDLES[family].fullmatch(read.name) or _DYNAMIC.fullmatch(read.name):
             into, name = bundles, _bundle(family, read.name)
         else:
@@ -225,11 +230,17 @@ def _check_uplink(units: list[_Unit], top: _Unit, vlan: int) -> None:
             "Am Uplink ist kein anderes VLAN getaggt. Dein Management liefe dann über VLAN 1, und"
             " das Umstellen würde dich aussperren."
         )
-    if any(unit.tagged - top.tagged - {vlan} for unit in units):
-        raise NoCommandsError(
-            "Ein anderer Anschluss führt VLANs, die am Uplink fehlen. Vielleicht ist er der"
-            " eigentliche Uplink. Prüf, ob alle Kabel eingetragen sind."
-        )
+    for unit in units:
+        if missing := unit.tagged - top.tagged - {vlan}:
+            raise NoCommandsError(
+                f"An {unit.name} ist VLAN {min(missing)} getaggt, am Uplink {top.name} fehlt es."
+                " Vielleicht ist das der eigentliche Uplink. Prüf, ob alle Kabel eingetragen sind."
+            )
+        if top.bundle and not unit.bundle and unit.tagged == top.tagged:
+            raise NoCommandsError(
+                f"{unit.name} führt dieselben VLANs wie das Bündel {top.name}, gehört laut Switch"
+                " aber nicht dazu. Prüf das Bündel zuerst am Switch."
+            )
 
 
 def _cx_block(target: str, vlan: int, tagged: frozenset[int]) -> list[str]:
@@ -326,7 +337,10 @@ def commands_for(
             ]
             back[-1:] = [f"vlan {vlan}", *(f"   tagged {line}" for line in lines), "   end"]
         back = [*back, "write memory"]
+    lags = {read.lag for read in ports.values()}
     members = [read.name for read in ports.values() if top.bundle and read.lag == top.name]
+    # Bündel, deren Anschlüsse der Switch nicht nennt, stehen für sich
+    shown = [*ports.values(), *(row for name, row in rows.items() if name not in lags)]
     moved = {unit.name for unit in [*units, top]}
     return Commands(
         family=family,
@@ -343,11 +357,11 @@ def commands_for(
         count=sum(1 for read in ports.values() if (read.lag or read.name) in moved),
         others=[
             (read.name, read.untagged)
-            for read in ports.values()
+            for read in shown
             if read.untagged is not None and read.untagged not in (DEFAULT_VLAN, vlan)
         ],
         was_tagged=[unit.name for unit in was_tagged],
-        default_tagged=[read.name for read in ports.values() if DEFAULT_VLAN in read.tagged],
+        default_tagged=[read.name for read in shown if DEFAULT_VLAN in read.tagged],
     )
 
 

@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.deps import DbDep
 from werkbank.core.sessions import now_utc
-from werkbank.modules.inventory.models import InventoryHardware, InventoryModel
+from werkbank.modules.inventory.models import InventoryHardware, InventoryMaker, InventoryModel
 from werkbank.modules.monitoring.zabbix.models import ZbxHost
 from werkbank.modules.racks.common import DbId, rack_access
 from werkbank.modules.racks.models import RackDevice
@@ -161,15 +161,18 @@ def _other_switches(db: Session, whole: list[SwitchState], ups: dict[int, str]) 
         if port.port.id not in ups
     }
     ends = uplinks(db, ports.keys())
+    # Weitere Kabel desselben Bündels gehören zum Uplink
+    bundles = {port.read.lag for row in whole for port in row.ports if port.port.id in ups} - {""}
+    mates = {port.port.id for row in whole for port in row.ports if port.read.lag in bundles}
     if any(end.device_kind in GATEWAYS for end in ends.values()):
         raise NoCommandsError(
-            "Ein weiterer Anschluss mit VLAN 1 führt zu einer Firewall oder einem Router."
-            " Welcher der Uplink ist, steht damit nicht fest."
+            "Ein Kabel an VLAN 1 führt zu einer Firewall oder einem Router, ein anderes zum Switch"
+            " darüber. Welcher Anschluss der Uplink ist, steht damit nicht fest."
         )
     return [
         f"{ports[port_id]} zu {end.title}"
         for port_id, end in ends.items()
-        if end.device_kind == WITH_VLANS
+        if end.device_kind == WITH_VLANS and port_id not in mates
     ]
 
 
@@ -177,7 +180,8 @@ def _models(db: Session, devices: list[RackDevice]) -> list[str]:
     """Eingetragen am Gerät, bei verknüpften auch im Bestand"""
     linked = {row.hardware_id for row in devices if row.hardware_id is not None}
     stocked = db.scalars(
-        select(InventoryModel.name)
+        select(InventoryMaker.name + " " + InventoryModel.name)
+        .join(InventoryModel, InventoryModel.maker_id == InventoryMaker.id)
         .join(InventoryHardware, InventoryHardware.model_id == InventoryModel.id)
         .where(InventoryHardware.id.in_(linked))
     )

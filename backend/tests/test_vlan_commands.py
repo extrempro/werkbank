@@ -108,6 +108,16 @@ def test_the_new_vlan_was_tagged_before() -> None:
     ]
 
 
+def test_other_bundles_only_matter_in_vlan_1() -> None:
+    rows = [
+        ReadPort("Dyn3", 40),
+        ReadPort("51", 40, lag="Dyn3"),
+        ReadPort("Trk2", 99, frozenset({1})),
+    ]
+    out = made("aos-s", [*switch(lag="Trk1"), *rows], "49")
+    assert out.default_tagged == ["Trk2"] and out.others[1:] == [("51", 40), ("Trk2", 99)]
+
+
 def test_a_list_too_long_for_one_command() -> None:
     many = frozenset(range(100, 600, 2))
     with pytest.raises(NoCommandsError, match="zu viele"):
@@ -125,7 +135,8 @@ def test_nothing_unclear_gets_commands() -> None:
     for reads, up, words in (
         (plain, ["49"], "kein anderes VLAN getaggt"),
         ([*plain[:-1], ReadPort("49", 1, frozenset({20}))], ["49"], "kein anderes VLAN getaggt"),
-        ([*switch(), ReadPort("51", 1, frozenset({70}))], ["49"], "eigentliche Uplink"),
+        ([*switch(), ReadPort("51", 1, frozenset({70}))], ["49"], "An 51 ist VLAN 70 getaggt"),
+        ([*switch(lag="Trk1"), ReadPort("51", 1, UP)], ["49"], "dieselben VLANs wie das Bündel"),
         ([*switch(), ReadPort("05", 40)], ["49"], "mehrfach"),
         ([*switch(lag="Trk1"), ReadPort("Trk1", 1, AP)], ["49"], "verschiedene VLANs"),
         ([*switch(), ReadPort("Trk2", 1)], ["49"], "zu Trk2 gehören"),
@@ -164,6 +175,7 @@ def test_long_lists_are_split() -> None:
     [
         ("Aruba CX 6200F 48G", ["1/1/1"], "aos-cx"),
         ("JL663A 6300M", ["1/1/1"], "aos-cx"),
+        ("R8N87A 6000 24G", ["1/1/1"], "aos-cx"),
         ("Beispiel 6300", ["1/1/1"], None),
         ("Aruba Instant-On 6000", ["1/1/1"], None),
         ("Aruba 2930F-48G", ["1"], "aos-s"),

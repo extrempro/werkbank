@@ -4306,7 +4306,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Prüf, ob der genannte Uplink wirklich der Weg nach oben ist. Fehlt ein Kabel in der Werkbank, kann sie das nicht wissen.",
-                  "Prüf, ob dein Management-VLAN am Uplink getaggt ist. Läuft es über VLAN 1, sperrst du dich aus.",
+                  "Prüf, ob dein Management-VLAN am Uplink getaggt ist. Läuft es über VLAN 1, sperrst du dich aus. Setz den Haken, dann erscheinen die weiteren Schritte.",
                   "Starte die automatische Rücknahme. Klappt etwas nicht, kommt der alte Stand nach der gewählten Zeit zurück. In einem Stack mit AOS-S geht das nicht, halte dort die Konsole bereit.",
                   "Stell um. Der Uplink kommt zuletzt, bis dahin sind die Geräte kurz ohne Netz.",
                   "Teste an einem PC, einem Telefon und einem Access Point. Dann schaltest du die Rücknahme ab und speicherst.",

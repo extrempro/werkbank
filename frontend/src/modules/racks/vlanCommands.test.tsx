@@ -35,7 +35,13 @@ const open = async (more: Partial<typeof commands> = {}) => {
   answer({ problem: "", commands: { ...commands, ...more } });
   render(<CommandsOffer read={read} />);
   fireEvent.click(await screen.findByRole("button", { name: "Befehle anzeigen" }));
-  return within(screen.getByRole("dialog", { name: "switch-01 auf VLAN 20 Clients umstellen" }));
+  const dialog = within(
+    screen.getByRole("dialog", { name: "switch-01 auf VLAN 20 Clients umstellen" }),
+  );
+  // Erst nach der Prüfung geht es weiter
+  expect(dialog.queryByLabelText("Befehle zum Umstellen")).toBeNull();
+  fireEvent.click(dialog.getByRole("checkbox", { name: /^Der Uplink stimmt/ }));
+  return dialog;
 };
 
 afterEach(() => {

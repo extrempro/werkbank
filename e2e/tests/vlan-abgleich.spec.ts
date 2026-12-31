@@ -348,6 +348,10 @@ async function commandsDialog(page: Page, name: string) {
     name: `${name} auf VLAN 20 Clients umstellen`,
   });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Befehle zum Umstellen")).toBeHidden();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await dialog.getByRole("checkbox", { name: /^Der Uplink stimmt/ }).check();
   const timer = dialog.getByLabel("Befehl für die Rücknahme");
   await expect(timer).toHaveText("checkpoint auto 10");
   await dialog.getByLabel("Rücknahme nach").selectOption("20");

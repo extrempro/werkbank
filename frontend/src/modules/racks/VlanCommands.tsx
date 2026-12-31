@@ -78,6 +78,7 @@ export function CommandsDialog({
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   useModal(box, true, onClose, heading);
+  const [checked, setChecked] = useState(false);
   const system = SYSTEMS[commands.family];
   const block = (lines: string[], label: string) => (
     <ScriptBlock script={lines.join("\n")} language={system} label={label} />
@@ -120,41 +121,54 @@ export function CommandsDialog({
                 <h3>Vorher prüfen</h3>
                 {block(commands.check, "Befehle zum Prüfen")}
                 <Checks commands={commands} />
+                <label className="check-label">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(event) => setChecked(event.target.checked)}
+                  />
+                  <span>Der Uplink stimmt, und mein Management-VLAN ist dort getaggt</span>
+                </label>
+                {!checked && <p className="small">Danach erscheinen die Befehle zum Umstellen.</p>}
               </li>
-              <li>
-                <WayBack commands={commands} block={block} />
-              </li>
-              <li>
-                <h3>Umstellen</h3>
-                <p>Der Uplink kommt zuletzt. Bis dahin sind die Geräte kurz ohne Netz.</p>
-                {block(commands.change, "Befehle zum Umstellen")}
-                <p className="small">
-                  {commands.count === 1 ? "1 Anschluss" : `${commands.count} Anschlüsse`}.{" "}
-                  {commands.family === "aos-cx" ? (
-                    <>
-                      Hinter <code>vlan trunk allowed</code> stehen alle VLANs des Anschlusses, auch
-                      das untagged. Fehlt eines, kommt es nicht mehr durch.
-                    </>
-                  ) : (
-                    "Ein Anschluss verlässt VLAN 1 von selbst, sobald er im neuen VLAN untagged ist. Getaggte VLANs bleiben unberührt."
-                  )}
-                </p>
-              </li>
-              <li>
-                <h3>Testen, dann behalten</h3>
-                <p>
-                  Prüf an einem PC, einem Telefon und einem Access Point, ob das Netz da ist.{" "}
-                  {commands.timer
-                    ? "Dann die Rücknahme abschalten und speichern:"
-                    : "Dann speichern:"}
-                </p>
-                {block(commands.keep, "Befehle zum Behalten")}
-                <p className="small">
-                  Beim nächsten Lesen sieht die Werkbank das neue VLAN, und der Hinweis am Switch
-                  verschwindet. Kopier dir vorher die Befehle für den Rückweg, falls du sie später
-                  noch brauchst.
-                </p>
-              </li>
+              {checked && (
+                <>
+                  <li>
+                    <WayBack commands={commands} block={block} />
+                  </li>
+                  <li>
+                    <h3>Umstellen</h3>
+                    <p>Der Uplink kommt zuletzt. Bis dahin sind die Geräte kurz ohne Netz.</p>
+                    {block(commands.change, "Befehle zum Umstellen")}
+                    <p className="small">
+                      {commands.count === 1 ? "1 Anschluss" : `${commands.count} Anschlüsse`}.{" "}
+                      {commands.family === "aos-cx" ? (
+                        <>
+                          Hinter <code>vlan trunk allowed</code> stehen alle VLANs des Anschlusses,
+                          auch das untagged. Fehlt eines, kommt es nicht mehr durch.
+                        </>
+                      ) : (
+                        "Ein Anschluss verlässt VLAN 1 von selbst, sobald er im neuen VLAN untagged ist. Getaggte VLANs bleiben unberührt."
+                      )}
+                    </p>
+                  </li>
+                  <li>
+                    <h3>Testen, dann behalten</h3>
+                    <p>
+                      Prüf an einem PC, einem Telefon und einem Access Point, ob das Netz da ist.{" "}
+                      {commands.timer
+                        ? "Dann die Rücknahme abschalten und speichern:"
+                        : "Dann speichern:"}
+                    </p>
+                    {block(commands.keep, "Befehle zum Behalten")}
+                    <p className="small">
+                      Beim nächsten Lesen sieht die Werkbank das neue VLAN, und der Hinweis am
+                      Switch verschwindet. Kopier dir vorher die Befehle für den Rückweg, falls du
+                      sie später noch brauchst.
+                    </p>
+                  </li>
+                </>
+              )}
             </ol>
             <details>
               <summary>Später doch zurück zu VLAN 1</summary>

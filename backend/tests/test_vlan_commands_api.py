@@ -157,12 +157,23 @@ def test_a_missing_member_and_a_second_way_up(net: World) -> None:
     assert problem(net, device)
 
 
+def test_both_cables_of_the_bundle_belong_to_the_uplink(net: World) -> None:
+    rows = [port("1", 1), port("2", 1, "30", "Trk1"), port("49", 1, "30", "Trk1")]
+    device, ports = floor(net, rows, "49")
+    up = above(net)
+    cable(net, ports[4], up[4])
+    cable(net, ports[1], up[1])
+    seen = commands(net, device)["commands"]
+    assert seen["uplink"] == "Trk1" and seen["bundle_ports"] == ["2", "49"]
+    assert seen["switches"] == []
+
+
 def test_the_model_from_the_inventory_stays_hidden(net: World) -> None:
     device, ports = floor(net, [port("1", 1), port("49", 1, "30")], "49", "")
-    maker = InventoryMaker(name=PREFIX)
+    maker = InventoryMaker(name=f"{PREFIX} Aruba")
     net.db.add(maker)
     net.db.flush()
-    stocked = InventoryModel(maker_id=maker.id, name="Aruba 2930F")
+    stocked = InventoryModel(maker_id=maker.id, name="2930F")
     net.db.add(stocked)
     net.db.flush()
     row = net.hardware("SW", model_id=stocked.id)
