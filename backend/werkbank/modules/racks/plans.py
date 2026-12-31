@@ -53,6 +53,7 @@ class TreeSectionOut(BaseModel):
 class TreeSiteOut(BaseModel):
     id: int
     name: str
+    color: str
     sections: list[TreeSectionOut]
 
 
@@ -164,7 +165,7 @@ def tree_out(db: Session) -> TreeOut:
         select(InventorySite).order_by(func.lower(InventorySite.name), InventorySite.id)
     ):
         sites[site.city_id].append(
-            TreeSiteOut(id=site.id, name=site.name, sections=sections[site.id])
+            TreeSiteOut(id=site.id, name=site.name, color=site.color, sections=sections[site.id])
         )
     return TreeOut(
         cities=[

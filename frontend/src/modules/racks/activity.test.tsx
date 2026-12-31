@@ -159,6 +159,7 @@ describe("Liste der Rack-Geräte", () => {
   const data = {
     ...rights,
     found_devices: 0,
+    sites: [],
     roles: [],
     kinds,
     devices: [device(1, "server-01"), blank],
@@ -226,7 +227,7 @@ describe("Gerät bearbeiten", () => {
       <DeviceForm
         detail={detail}
         catalog={catalog}
-        racks={{ ...rights, racks: [], rooms: [] }}
+        racks={{ ...rights, racks: [], rooms: [], sites: [] }}
         onSaved={() => undefined}
         onCancel={() => undefined}
         onDelete={() => undefined}

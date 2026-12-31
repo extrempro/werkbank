@@ -1,37 +1,41 @@
-import { useEffect, useState } from "react";
+import { SiteBar, siteMark, SiteTag } from "../../components/SiteTag";
+import { useEffect, useState, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { Loading } from "../../components/Loading";
 import { leaveMessage } from "../../components/nextMessage";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
-import { Segmented } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { placePicks } from "./placePicks";
 import { INVENTORY_LOCATIONS_PATH, RACK_DEVICES_PATH } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
 import { readView, saveView } from "../../views";
 import { replaceParams } from "../monitoring/fortigate/params";
-import { exportRacks, fetchRacks, ROOM_KINDS, roomPath, type Rack, type RacksData } from "./api";
+import {
+  exportRacks,
+  fetchRacks,
+  ROOM_KINDS,
+  roomPath,
+  type ListedRack,
+  type RacksData,
+} from "./api";
 import type { Chosen } from "../network/ownArea";
 import { BulkBar } from "./BulkBar";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
-import {
-  lacksDepartment,
-  Responsible,
-  responsibleGroup,
-  responsibleWords,
-} from "../network/Responsible";
+import { Responsible, responsibleGroup } from "../network/Responsible";
 import { roomPlace } from "./parts";
 import { RackForm } from "./RackForm";
-import { RoomsOverview } from "./RoomsOverview";
+import { RackFilterBar, RackViews } from "./RackFilterBar";
+import { useRackFilter, type PageView, type RackFilter } from "./rackFilter";
+import { RacksOverview } from "./RacksOverview";
+import { freeOf, slotHits } from "./rackSpace";
 import { byPlace } from "./rackOrder";
 import { heText } from "./layout";
 
-type Sort = "platz" | "name" | "belegung" | "eingetragen";
+type Sort = "platz" | "name" | "belegung" | "luecke" | "eingetragen";
 type Group = "raum" | "standort" | "bereich" | "zustaendig" | "keine";
 
-const share = (rack: Rack) => rack.used / rack.units;
-const SORTS: SortDef<Rack, Sort>[] = [
+const share = (rack: ListedRack) => rack.used / rack.units;
+const SORTS: SortDef<ListedRack, Sort>[] = [
   {
     key: "platz",
     label: "Platz im Raum",
@@ -54,6 +58,13 @@ const SORTS: SortDef<Rack, Sort>[] = [
     compare: (left, right) => share(left) - share(right),
   },
   {
+    key: "luecke",
+    label: "Platz am Stück",
+    up: "kleinster zuerst",
+    down: "größter zuerst",
+    compare: (left, right) => left.gap - right.gap,
+  },
+  {
     key: "eingetragen",
     label: "Eingetragen",
     up: "älteste zuerst",
@@ -61,9 +72,19 @@ const SORTS: SortDef<Rack, Sort>[] = [
     compare: (left, right) => left.created_at.localeCompare(right.created_at),
   },
 ];
-const GROUPS: GroupDef<Rack, Group>[] = [
-  { key: "raum", label: "nach Raum", of: (rack) => `${rack.room.name}, ${roomPlace(rack.room)}` },
-  { key: "standort", label: "nach Standort", of: (rack) => rack.room.site },
+/** Köpfe nach Raum und Standort tragen die Marke, dafür fehlt die Spalte „Standort“ */
+const groupsWith = (tag: (rack: ListedRack) => ReactNode): GroupDef<ListedRack, Group>[] => [
+  {
+    key: "raum",
+    label: "nach Raum",
+    of: (rack) => `${rack.room.name}, ${roomPlace(rack.room)}`,
+    head: (rack) => (
+      <span className="rack-room-head">
+        {rack.room.name} · {rack.room.section} › {rack.room.floor} {tag(rack)}
+      </span>
+    ),
+  },
+  { key: "standort", label: "nach Standort", of: (rack) => rack.room.site, head: tag },
   { key: "bereich", label: "nach Bereich", of: (rack) => rack.area?.name ?? "Ohne Bereich" },
   {
     key: "zustaendig",
@@ -73,14 +94,13 @@ const GROUPS: GroupDef<Rack, Group>[] = [
   { key: "keine", label: "nicht gruppieren" },
 ];
 
-type PageView = "raeume" | "racks";
 const VIEW_KEY = "werkbank-racks-seite";
 const viewOf = (value: string | null): PageView | null =>
   value === "racks" || value === "raeume" ? value : null;
 
 /**
- * Räume oder alle Racks: in der Adresse (`?liste=racks`) und am Konto gemerkt. Suche
- * und Filter in der Adresse gehören zur Liste der Racks, z. B. „ohne Bereich“ aus den Bereichen.
+ * Übersicht oder Tabelle: in der Adresse (`?liste=racks`) und am Konto gemerkt. Links mit Suche
+ * oder Filter öffnen die Tabelle, z. B. „ohne Bereich“ aus den Bereichen: Dort wird bearbeitet.
  */
 function usePageView() {
   const address = viewOf(useSearchParam("liste"));
@@ -97,7 +117,140 @@ function usePageView() {
   return [address ?? (forRacks ? "racks" : (stored ?? "raeume")), change] as const;
 }
 
-/** IT-Bestand › Racks: die Technikräume, auf Wunsch alle Racks mit Belegung und Zuständigen. */
+/** Alle Racks zum Sortieren, Bearbeiten und Exportieren */
+function RackTable({
+  data,
+  filter,
+  views,
+  onExport,
+  onMessage,
+  onDone,
+}: {
+  data: RacksData;
+  filter: RackFilter;
+  views: ReactNode;
+  onExport: (ids: number[] | null) => void;
+  onMessage: (message: FeedbackMessage) => void;
+  onDone: () => void;
+}) {
+  const tag = ({ room }: ListedRack, small = false) => (
+    <SiteTag site={siteMark(data.sites, { id: room.site_id, name: room.site })} small={small} />
+  );
+  return (
+    <GroupedList<ListedRack, Sort, Group>
+      rows={filter.hits}
+      noun={["Rack", "Racks"]}
+      storageKey="werkbank-racks-ansicht"
+      frame={{
+        bar: ({ fields, changed, reset }) => (
+          <RackFilterBar filter={filter} fields={fields} changed={changed} onReset={reset} />
+        ),
+        lead: views,
+        key: filter.key,
+        filtered: filter.filtered,
+      }}
+      sorts={SORTS}
+      groups={groupsWith((rack) => tag(rack, true))}
+      start={{ sort: { key: "platz", up: true }, group: "raum" }}
+      title={{ label: "Rack", sort: "name" }}
+      sub={(rack, _inStack, group) =>
+        group !== "raum" && (
+          <div className="cell-sub when-narrow dns-wrap">
+            {rack.room.name}, {rack.room.floor} {group !== "standort" && tag(rack, true)}
+          </div>
+        )
+      }
+      target={(rack) => ({ to: roomPath(rack.room.id, { rack: rack.id }) })}
+      columns={[
+        { label: "Standort", wide: true, notBy: ["raum", "standort"], cell: (rack) => tag(rack) },
+        {
+          label: "Raum",
+          wide: true,
+          notBy: "raum",
+          cell: (rack) => (
+            <>
+              {rack.room.name}
+              <div className="cell-sub">
+                {ROOM_KINDS[rack.room.kind]}, {rack.room.section} › {rack.room.floor}
+              </div>
+            </>
+          ),
+        },
+        {
+          label: "Belegt",
+          sort: "belegung",
+          cell: (rack) => (
+            <div className="rack-fill">
+              {heText(rack.used)} von {rack.units} HE
+              <span aria-hidden="true">
+                <i style={{ width: `${share(rack) * 100}%` }} />
+              </span>
+            </div>
+          ),
+        },
+        {
+          label: "Platz am Stück",
+          sort: "luecke",
+          cell: (rack) =>
+            rack.gap === 0 ? (
+              "voll"
+            ) : (
+              <>
+                {heText(rack.gap)} HE
+                <div className="cell-sub">{heText(freeOf(rack))} HE frei</div>
+              </>
+            ),
+        },
+        {
+          label: "Geräte",
+          cell: (rack) => {
+            const hits = slotHits(rack, filter.search);
+            return (
+              <>
+                {rack.devices}
+                {hits.length > 0 && (
+                  <div className="cell-sub dns-wrap">
+                    {hits
+                      .slice(0, 3)
+                      .map((slot) => slot.name)
+                      .join(", ")}
+                    {hits.length > 3 && `, + ${hits.length - 3} weitere`}
+                  </div>
+                )}
+              </>
+            );
+          },
+        },
+        { label: "Zuständig", cell: (rack) => <Responsible value={rack.responsible} /> },
+        ...(data.areas.length > 0
+          ? [
+              {
+                label: "Bereich",
+                notBy: "bereich",
+                cell: (rack: ListedRack) =>
+                  rack.area?.name ?? <span className="budget-muted">–</span>,
+              },
+            ]
+          : []),
+      ]}
+      canPick={(rack) => rack.can_edit}
+      onExport={onExport}
+      selectionBar={(selection, total) => (
+        <BulkBar
+          kind="rack"
+          selection={selection}
+          total={total}
+          rights={data}
+          onExport={onExport}
+          onMessage={onMessage}
+          onDone={onDone}
+        />
+      )}
+    />
+  );
+}
+
+/** IT-Bestand › Racks: die Technikräume mit ihren Racks, auf Wunsch alle Racks als Tabelle. */
 export function RacksPage() {
   const [data, setData] = useState<RacksData | null>(null);
   const [failed, setFailed] = useState(false);
@@ -113,7 +266,10 @@ export function RacksPage() {
     notice: null,
   });
   const selected = useSearchParam("auswahl");
-  const [view, setView] = usePageView();
+  const [chosen, setView] = usePageView();
+  // Ohne Rack gibt es keine Tabelle, auch wenn sie gemerkt ist
+  const view = data?.racks.length === 0 ? "raeume" : chosen;
+  const filter = useRackFilter(data, view);
 
   useEffect(() => {
     let active = true;
@@ -144,7 +300,9 @@ export function RacksPage() {
       }),
     );
   const canCreate = (data?.can_create ?? false) && (data?.rooms.length ?? 0) > 0;
-  const own = data !== null && data.own_areas.length > 0 && !data.can_manage;
+
+  const table = data !== null && view === "racks";
+  const views = data && <RackViews data={data} filter={filter} view={view} onView={setView} />;
 
   return (
     <div className="page page-wide">
@@ -193,137 +351,29 @@ export function RacksPage() {
           Es ist noch kein Rack eingetragen.{canCreate && " Leg das erste an."}
         </p>
       )}
-      {data && data.rooms.length > 0 && data.racks.length > 0 && (
-        <Segmented<PageView>
-          compact
-          label="Ansicht"
-          value={view}
-          options={[
-            { value: "raeume", label: "Räume" },
-            { value: "racks", label: "Alle Racks" },
-          ]}
-          onChange={setView}
+      {data && data.rooms.length > 0 && (
+        <SiteBar
+          value={filter.site}
+          onChange={filter.setSite}
+          sites={filter.sites}
+          total={filter.total}
         />
       )}
-      {data && data.rooms.length > 0 && (view === "raeume" || data.racks.length === 0) && (
-        <RoomsOverview data={data} />
+      {data && data.rooms.length > 0 && !table && (
+        <>
+          <RackFilterBar filter={filter} />
+          {views}
+          <RacksOverview filter={filter} sites={data.sites} />
+        </>
       )}
-      {data && view === "racks" && data.racks.length > 0 && (
-        <GroupedList<Rack, Sort, Group>
-          rows={data.racks}
-          noun={["Rack", "Racks"]}
-          storageKey="werkbank-racks-ansicht"
-          placeholder="Rack, Raum, Standort, Bereich …"
-          searchIn={(rack) => [
-            rack.name,
-            rack.room.name,
-            rack.room.description,
-            roomPlace(rack.room),
-            rack.area?.name,
-            ...responsibleWords(rack.responsible),
-            rack.note,
-          ]}
-          filters={[
-            { value: "alle", label: "Alle", test: () => true },
-            ...(own
-              ? [{ value: "meine", label: "Pflege ich", test: (r: Rack) => r.can_edit }]
-              : []),
-            {
-              value: "serverraum",
-              label: "Serverräume",
-              test: (rack) => rack.room.kind === "serverraum",
-            },
-            {
-              value: "verteiler",
-              label: "Etagenverteiler",
-              test: (rack) => rack.room.kind === "verteiler",
-            },
-            ...(data.areas.length > 0
-              ? [
-                  {
-                    value: "ohne-bereich",
-                    label: "Ohne Bereich",
-                    test: (row: Rack) => !row.area,
-                    ifAny: true,
-                  },
-                ]
-              : []),
-            ...(data.departments.length > 0
-              ? [
-                  {
-                    value: "ohne-abteilung",
-                    label: "Ohne Abteilung",
-                    test: (row: Rack) => lacksDepartment(row.responsible),
-                    ifAny: true,
-                  },
-                ]
-              : []),
-          ]}
-          picks={placePicks<Rack>(
-            data,
-            data.racks,
-            (rack) => [rack.room],
-            (rack) => [rack.area?.id],
-          )}
-          sorts={SORTS}
-          groups={GROUPS}
-          start={{ sort: { key: "platz", up: true }, group: "raum" }}
-          title={{ label: "Rack", sort: "name" }}
-          sub={(rack) => (
-            <div className="cell-sub when-narrow dns-wrap">
-              {rack.room.name}, {rack.room.floor}
-            </div>
-          )}
-          target={(rack) => ({ to: roomPath(rack.room.id, { rack: rack.id }) })}
-          columns={[
-            {
-              label: "Raum",
-              wide: true,
-              cell: (rack) => (
-                <>
-                  {rack.room.name}
-                  <div className="cell-sub">
-                    {ROOM_KINDS[rack.room.kind]}, {roomPlace(rack.room)}
-                  </div>
-                </>
-              ),
-            },
-            {
-              label: "Belegt",
-              sort: "belegung",
-              cell: (rack) => (
-                <>
-                  {heText(rack.used)} von {rack.units} HE
-                  <div className="cell-sub">
-                    {rack.devices === 1 ? "1 Gerät" : `${rack.devices} Geräte`}
-                  </div>
-                </>
-              ),
-            },
-            { label: "Zuständig", cell: (rack) => <Responsible value={rack.responsible} /> },
-            ...(data.areas.length > 0
-              ? [
-                  {
-                    label: "Bereich",
-                    cell: (rack: Rack) =>
-                      rack.area?.name ?? <span className="budget-muted">–</span>,
-                  },
-                ]
-              : []),
-          ]}
-          canPick={(rack) => rack.can_edit}
+      {data && table && (
+        <RackTable
+          data={data}
+          filter={filter}
+          views={views}
           onExport={exportRows}
-          selectionBar={(selection, total) => (
-            <BulkBar
-              kind="rack"
-              selection={selection}
-              total={total}
-              rights={data}
-              onExport={exportRows}
-              onMessage={setMessage}
-              onDone={reload}
-            />
-          )}
+          onMessage={setMessage}
+          onDone={reload}
         />
       )}
       {data && canCreate && selected === "neu" && (

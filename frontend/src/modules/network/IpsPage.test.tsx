@@ -58,6 +58,7 @@ const data: IpsData = {
       version: 4,
       label: "Leitung A",
       provider: "Provider C",
+      site: null,
       contract: null,
       note: "",
       usable: 6,
@@ -112,6 +113,10 @@ const data: IpsData = {
     reserviert: "reserviert",
     sonstiges: "sonstiges",
   },
+  sites: [
+    { id: 7, name: "Standort A, Musterstadt", short: "Standort A", color: "petrol" },
+    { id: 8, name: "Standort B, Musterstadt", short: "Standort B", color: "orange" },
+  ],
   can_edit: true,
   can_pick_contract: false,
   can_pick_device: false,
@@ -192,6 +197,45 @@ describe("IpsPage", () => {
     expect(within(table).getAllByRole("rowheader")).toHaveLength(1);
     fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "gibt es nicht" } });
     expect(screen.getByText("Keine Adresse passt zu Suche und Filter.")).toBeVisible();
+  });
+
+  it("grenzt auf einen Standort ein und zeigt dort die freien Bereiche weiter", async () => {
+    const [first] = data.blocks;
+    const other = {
+      ...first!,
+      id: 2,
+      cidr: "198.51.100.8/29",
+      site: { id: 8, name: "Standort B, Musterstadt" },
+      free_used: [],
+    };
+    const third = { ...other, id: 3, cidr: "198.51.100.16/29", site: null };
+    const placed = { ...first!, site: { id: 7, name: "Standort A, Musterstadt" } };
+    stub({ "GET /api/netz/ips": { ...data, blocks: [placed, other, third] } });
+    render(<IpsPage />);
+    const bar = await screen.findByRole("group", { name: "Standort" });
+    expect(
+      within(bar)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Alle 3", "Standort A 1", "Standort B 1", "Ohne Standort 1"]);
+    fireEvent.click(within(bar).getByRole("button", { name: "Standort B 1" }));
+    expect(window.location.search).toContain("standort=8");
+    expect(screen.queryByRole("heading", { name: "203.0.113.8/29" })).toBeNull();
+    const table = screen.getByRole("region", { name: "Adressen in 198.51.100.8/29" });
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /Filter aufheben/ }));
+    expect(screen.getByRole("heading", { name: "203.0.113.8/29" })).toBeVisible();
+  });
+
+  it("ordnet einem Block ohne Standort einen zu", async () => {
+    const calls = stub({ "GET /api/netz/ips": data, "PUT /api/netz/ip-blocks/1": { id: 1 } });
+    render(<IpsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Standort wählen, 203.0.113.8/29" }));
+    const dialog = screen.getByRole("dialog", { name: "Block 203.0.113.8/29 bearbeiten" });
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Standort B, Musterstadt" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Änderungen speichern" }));
+    await screen.findByText("Der Block ist gespeichert.");
+    expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({ site_id: 8 });
   });
 
   it("hat fremde Adressen in einem eigenen Reiter", async () => {

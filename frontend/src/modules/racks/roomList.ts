@@ -8,17 +8,17 @@ export interface RoomLink {
 }
 
 /**
- * Räume, zu denen von `own` aus eine feste Leitung führt; ohne `own` alle Räume mit festen Leitungen in andere.
+ * Räume, zu denen von `own` aus eine feste Leitung führt.
  * Kabel bleiben immer in einem Raum, darum zählen nur feste Leitungen.
  */
-export function linkedRooms(runs: readonly Run[], own: number | null): Map<number, RoomLink> {
+export function linkedRooms(runs: readonly Run[], own: number): Map<number, RoomLink> {
   const links = new Map<number, RoomLink>();
   for (const run of runs) {
     const [a, b] = [run.a.room?.id, run.b.room?.id];
     if (a === undefined || b === undefined || a === b) {
       continue;
     }
-    const ends = own === null ? [a, b] : a === own ? [b] : b === own ? [a] : [];
+    const ends = a === own ? [b] : b === own ? [a] : [];
     for (const id of ends) {
       const known = links.get(id);
       links.set(id, {
@@ -68,14 +68,20 @@ export function roomsBySite(rooms: RacksData["rooms"]): SiteRooms[] {
 
 /**
  * Passt der Raum zur Suche? Jedes Wort muss vorkommen; ein einzelner Buchstabe gehört zum Wort
- * davor, damit „haus b 1.09“ nicht jeden Raum mit einem „b“ findet.
+ * davor, damit „haus b 1.09“ nicht jeden Raum mit einem „b“ findet. `wholeKind`: Die Art zählt nur
+ * als ganzes Wort, damit „server“ Geräte findet und nicht jeden Serverraum.
  */
-export function matchesRoom(room: TechRoom, search: string): boolean {
+export function matchesRoom(room: TechRoom, search: string, wholeKind = false): boolean {
   const lower = (value: string) => value.toLocaleLowerCase("de");
   const text = lower(
-    [ROOM_KINDS[room.kind], room.name, room.description, room.site, room.section, room.floor].join(
-      " ",
-    ),
+    [
+      wholeKind ? "" : ROOM_KINDS[room.kind],
+      room.name,
+      room.description,
+      room.site,
+      room.section,
+      room.floor,
+    ].join(" "),
   );
   const parts: string[] = [];
   for (const word of lower(search).split(/\s+/).filter(Boolean)) {
@@ -86,5 +92,6 @@ export function matchesRoom(room: TechRoom, search: string): boolean {
       parts.push(word);
     }
   }
-  return parts.every((part) => text.includes(part));
+  const kind = lower(ROOM_KINDS[room.kind]);
+  return parts.every((part) => text.includes(part) || (wholeKind && part === kind));
 }

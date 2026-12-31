@@ -30,12 +30,10 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.inventory.models import (
-    InventoryCity,
     InventoryHardware,
     InventoryPosition,
     InventorySite,
 )
-from werkbank.modules.inventory.personnel_list import KEEP
 from werkbank.modules.network.areas import NetAccess, OwnAreaRef, access_of
 from werkbank.modules.network.device_links import (
     PURPOSE_MAX,
@@ -106,6 +104,7 @@ from werkbank.modules.network.responsible import (
     responsible_text,
 )
 from werkbank.modules.network.service import plain_text
+from werkbank.modules.network.sites import SiteRef, check_site, site_names, site_refs
 from werkbank.modules.network.vlans import (
     Numbers,
     check_choice,
@@ -425,6 +424,8 @@ class PublicOut(BaseModel):
     cidr: str
     label: str
     provider: str
+    # None: keinem Standort zugeordnet
+    site: Ref | None
     usable: int
     used: int
 
@@ -439,7 +440,7 @@ class SubnetsOut(BaseModel):
     areas: list[Ref]
     # Bereiche, in die die Person Netze legen darf
     own_areas: list[OwnAreaRef]
-    sites: list[Ref]
+    sites: list[SiteRef]
     # Zur Auswahl für „Zuständig“
     departments: list[Ref]
     vlans: list[VlanChoice]
@@ -448,17 +449,6 @@ class SubnetsOut(BaseModel):
     can_create: bool
     can_manage: bool
     can_firewall: bool
-
-
-def _site_names(db: Session) -> dict[int, str]:
-    return {
-        site_id: f"{name}, {city}"
-        for site_id, name, city in db.execute(
-            select(InventorySite.id, InventorySite.name, InventoryCity.name)
-            .join(InventoryCity, InventoryCity.id == InventorySite.city_id)
-            .order_by(func.lower(InventorySite.name), InventorySite.id)
-        ).all()
-    }
 
 
 @dataclass
@@ -493,7 +483,7 @@ def _labels(db: Session, user: CurrentUser) -> Labels:
     return Labels(
         access=access_of(db, user),
         inventory=user.has_any_role(*INVENTORY_ROLES),
-        sites=_site_names(db),
+        sites=site_names(db),
         departments=department_names(db),
         positions={
             row.id: row
@@ -671,7 +661,7 @@ def _all_subnets(db: Session) -> list[NetSubnet]:
     return sorted(db.scalars(select(NetSubnet)), key=key)
 
 
-def _public(db: Session) -> list[PublicOut]:
+def _public(db: Session, labels: Labels) -> list[PublicOut]:
     counts = {
         block_id: int(count)
         for block_id, count in db.execute(
@@ -684,6 +674,7 @@ def _public(db: Session) -> list[PublicOut]:
             cidr=block.cidr,
             label=block.label,
             provider=block.provider,
+            site=labels.ref(labels.sites, block.site_id),
             usable=usable(ipaddress.ip_network(block.cidr)),
             used=counts.get(block.id, 0),
         )
@@ -719,10 +710,10 @@ def list_subnets(user: Reader, db: DbDep) -> SubnetsOut:
             for node in tree.nodes
             if isinstance(node.row, NetParent)
         ],
-        public=_public(db),
+        public=_public(db, labels),
         areas=_refs(access.areas),
         own_areas=access.own_areas(),
-        sites=_refs(labels.sites),
+        sites=site_refs(db),
         departments=_refs(labels.departments),
         vlans=[
             VlanChoice(
@@ -985,11 +976,7 @@ def _check_range(access: NetAccess, network: Network) -> None:
 
 def _check_placement(db: Session, body: Placement) -> None:
     # Standort und Abteilung festhalten, damit sie nicht gleichzeitig gelöscht werden
-    if (
-        body.site_id is not None
-        and db.get(InventorySite, body.site_id, with_for_update=KEEP) is None
-    ):
-        raise HTTPException(status_code=422, detail="Diesen Standort gibt es nicht.")
+    check_site(db, body.site_id)
     check_department(db, body.department_id)
 
 
@@ -2169,7 +2156,7 @@ def _bulk_target(db: Session, access: NetAccess, body: SubnetBulk) -> str:
         return access.areas.get(body.value or 0, "ohne Bereich")
     if body.action == "standort" and body.value is not None:
         _check_placement(db, Placement(site_id=body.value))
-        return _site_names(db)[body.value]
+        return site_names(db)[body.value]
     if body.action == "abteilung":
         require_department(db, body.value)
         return department_names(db).get(body.value or 0, "ohne")
@@ -2201,7 +2188,7 @@ def _subnet_plan(db: Session, access: NetAccess, body: SubnetBulk) -> tuple[Plan
         if missing not in known:
             plan.add_blocked(missing, "gibt es nicht mehr")
     counts = _host_counts(db, known)
-    sites = _site_names(db)
+    sites = site_names(db)
     vlans = {row.id: row for row in db.scalars(select(NetVlan))}
     for row in found:
         title = f"{row.cidr} {row.name}"

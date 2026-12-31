@@ -11,6 +11,61 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Standorte, Grundriss höher:** Bedienung in einer Zeile über dem Grundriss (`PlanBar.tsx`): „Räume zeigen“, „Anzeigen“ für Raumnummern, Arbeitsplätze und Access Points, Vergrößern. „Access Point setzen“ steht im Kopf der Etage, „Etage bearbeiten“ ist der Stift neben ihrem Namen, die Legende der Plätze steht unter dem Grundriss.
 - **Standorte, Raumliste:** immer unter dem Grundriss, eine Zeile je Raum mit Nutzung, Personen und Plätzen, breit in Spalten mit stehenden Spaltennamen. Der gewählte Raum oder Access Point steht rechts und läuft beim Scrollen mit. Zeigt man auf eine Zeile, hebt der Grundriss den Raum hervor.
 - `GET /api/inventory/floors/{id}`: `rooms[].people` nennt neben dem Namen die Objekt-ID (für den Avatar).
+## [0.464.0] – 2026-12-31
+
+### Geändert
+
+- **Standort-Marke bei Hardware, Arbeitsplätzen und Rack-Geräten:** Raum, Etage und Standort stehen einzeln, der Standort als farbige Marke, in der Liste und auf der Seite des Eintrags (`room`, `floor`, `site_id` je Eintrag, `sites` je Liste, `site_ref` auf der einzelnen Seite).
+- **Standorte:** Das Gebäude-Symbol im Baum hat die Farbe des Standorts.
+
+### Behoben
+
+- **Arbeitsplätze nach Standort gruppiert:** Gleichnamige Standorte aus verschiedenen Städten stehen in getrennten Gruppen.
+
+## [0.463.0] – 2026-12-31
+
+### Geändert
+
+- **Liste der Access Points neu gestaltet:** Vor dem Namen steht das Zeichen vom Grundriss mit dem Stand, darunter der Stand als Text; Standort als Marke, Firmware beim Modell. Der Kopf jeder Gruppe zeigt mit Balken und Zahlen, wie viele online und offline sind. Nach Status und Firmware sortiert man über „Sortieren“; die Spalte „Firewall“ entfällt, solange danach gruppiert ist.
+- **„N Access Points zu klären“ über der Liste:** offline oder fehlend, fehlendes VLAN, ohne Anschluss und nicht eingezeichnet, je mit Knopf zum Filtern (`TodoGroups`). Ersetzt den Kasten „noch einzuzeichnen“; „Standorte der Firewalls“ steht jetzt oben rechts.
+- `GET /api/racks/access-points/liste` nennt zu jedem Standort die Farbe der Marke.
+
+## [0.462.0] – 2026-12-31
+
+### Neu
+
+- **Seite „Racks“, Übersicht mit gezeichneten Racks:** je Technikraum seine Racks maßstäblich mit freien Höheneinheiten (`RacksOverview.tsx`), Räume ohne Rack in einer Zeile je Standort. Ersetzt die Karten der Räume.
+- **„Platz für“:** zeigt Racks mit einer Lücke von so vielen Höheneinheiten am Stück, in der Übersicht grün. `GET /api/racks` liefert dafür je Rack `gap` und `slots`.
+- **Suche nach Geräten auf der Seite „Racks“:** Der Treffer ist in der Zeichnung hervorgehoben, ein Klick öffnet ihn.
+
+### Geändert
+
+- **Suche und Filter gelten für beide Ansichten**, „Übersicht“ und „Tabelle“ (bisher „Räume“ und „Alle Racks“). Den Standort wählt die Leiste darüber, wie bei den Netz-Listen.
+- **Tabelle und Excel-Export:** neu „Platz am Stück“. Wonach gruppiert ist, steht nicht mehr in jeder Zeile.
+
+## [0.461.0] – 2026-12-31
+
+### Geändert
+
+- **DNS-Abgleich als Reiter der DNS-Zonen:** Der Menüpunkt entfällt. „DNS-Zonen“ hat die Reiter „Zonen“ und „Abgleich“ (alle Zonen, mit Zahl der offenen Einträge), jede Zone mit Prüfung die Reiter „Einträge“ und „Abgleich“ (`?reiter=abgleich`, nur diese Zone). Vom abweichenden Eintrag und aus „Punkte zu klären“ geht es direkt zur Entscheidung in der Zone. `/bestand/netz/abgleich` und die Schnittstelle bleiben.
+
+## [0.460.0] – 2026-12-31
+
+### Neu
+
+- **Standort-Marke bei IP-Adressen, VLANs und Öffentlichen IPs:** Name mit Symbol und Farbe (`components/SiteTag.tsx`); bei VLANs, die überall gelten, steht sie an jedem Netz. Farbe je Standort (Migration 0215), unter „Standorte“ änderbar.
+- **Leiste der Standorte über den drei Listen** mit der Anzahl je Standort. Sie ersetzt den Filter „Standort“ bei IP-Adressen und VLANs.
+- **Öffentliche Blöcke mit Standort:** freiwilliges Feld am Block, dazu Filter, Suche, Excel-Export und Import und Export als CSV.
+
+### Geändert
+
+- **IP-Adressen:** eigene Spalte „Standort“ gleich nach dem Netz, die letzte Spalte heißt „Zuständig“.
+- **Übernahme aus NetBox:** Die Vorschau sagt, wenn öffentliche Blöcke ohne Standort kommen.
+
+### Behoben
+
+- Wird ein Standort, eine Stadt oder ein Abschnitt geändert, während ihn jemand löscht, kommt eine klare Meldung.
+
 ## [0.459.0] – 2026-12-31
 
 ### Geändert

@@ -665,6 +665,58 @@ describe("Standorte: Aufbau", () => {
       }),
     );
   });
+
+  it("zeigt im Baum das Gebäude in der Farbe des Standorts, sonst nichts farbig", async () => {
+    stubFetch({
+      "GET /api/inventory/locations": {
+        cities: tree.cities.map((city) => ({
+          ...city,
+          sites: city.sites.map((site) => ({ ...site, color: "violett" })),
+        })),
+      },
+      "GET /api/inventory/floors/4": floor,
+    });
+    render(<LocationsPage floorId={4} roomId={null} roles={["Bestand.Reader"]} />);
+    const nav = await screen.findByRole("navigation", { name: "Standorte" });
+    const site = await within(nav).findByRole("link", { name: /^Haus Nord/ });
+    expect(site.querySelector(".lt-color")).toHaveClass("bereich-violett");
+    expect(nav.querySelectorAll(".lt-color")).toHaveLength(1);
+  });
+
+  it("ändert Name und Farbe eines Standorts, an der Stadt nur den Namen", async () => {
+    const colored: Locations = {
+      cities: tree.cities.map((city) => ({
+        ...city,
+        sites: city.sites.map((site) => ({ ...site, color: "blau" })),
+      })),
+    };
+    const calls = stubFetch({
+      "GET /api/inventory/locations": colored,
+      "PUT /api/inventory/sites/2": colored,
+    });
+    const page = (level: "standort" | "stadt", id: number) => (
+      <LocationsPage
+        floorId={null}
+        roomId={null}
+        node={{ level, id }}
+        roles={["Standorte.Reader", "Standorte.Admin"]}
+      />
+    );
+    const view = render(page("standort", 2));
+    fireEvent.click(await screen.findByRole("button", { name: "Name und Farbe ändern" }));
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "Blau" }).checked).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "Violett" }));
+    fireEvent.click(screen.getByRole("button", { name: "Änderungen speichern" }));
+    await vi.waitFor(() =>
+      expect(calls.find((call) => call.method === "PUT")).toMatchObject({
+        url: "/api/inventory/sites/2",
+        body: { name: "Haus Nord", color: "violett" },
+      }),
+    );
+    view.unmount();
+    render(page("stadt", 1));
+    expect(await screen.findByRole("button", { name: "Umbenennen" })).toBeTruthy();
+  });
 });
 
 describe("Gerät: Standort", () => {

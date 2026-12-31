@@ -33,7 +33,7 @@ PREFIXES = (
     "2,10.0.0.0/16,10.0.0.0/16,Active,1,,Standort A,,,Übergeordnet,\n"
     "3,10.0.1.0/24,10.0.1.0/24,Active,0,Global,Standort A,Server (10),Prod,,Notiz A\n"
     "4,10.0.2.0/24,10.0.2.0/24,Active,0,Labor,Unbekannt,,,Clients,\n"
-    "5,8.8.8.0/29,8.8.8.0/29,Active,0,,,,,Anschluss A,\n"
+    "5,8.8.8.0/29,8.8.8.0/29,Active,0,,Standort A,,,Anschluss A,\n"
 )
 ADDRESSES = (
     "ID,IP Address,VRF,Status,Role,Tenant,Assigned,DNS Name,Description,Parent\n"
@@ -305,6 +305,7 @@ def test_notes_and_missing_columns(nb: NetBox) -> None:
     result = nb.preview(PREFIXES, "Termination A,Termination B,Label\n1,2,x\n", REAR)
     notes = " ".join(note for file in result["files"] for note in file["notes"])
     assert "Bei 1 Netz fehlt der Standort" in notes
+    assert "1 Block kommt ohne Standort." in notes
     above = [row for row in result["rows"] if row["table"] == "uebergeordnete-netze"]
     assert [(row["title"], row["status"]) for row in above] == [
         ("10.0.0.0/8 Alles", "neu"),

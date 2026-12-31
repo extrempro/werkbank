@@ -55,7 +55,7 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplace,
     InventoryWorkplacePurpose,
 )
-from werkbank.modules.inventory.places import RoomPlace, room_place, site_names, site_of_room
+from werkbank.modules.inventory.places import RoomPlace, room_place, room_spots
 from werkbank.modules.inventory.rack_roles import (
     change_role,
     clean_role_name,
@@ -63,6 +63,7 @@ from werkbank.modules.inventory.rack_roles import (
     rack_role_free,
 )
 from werkbank.modules.licensing.models import LicQuota
+from werkbank.modules.network.sites import SiteRef, site_ref, site_refs
 
 router = APIRouter(prefix="/api/inventory")
 
@@ -322,7 +323,9 @@ class HardwareSummary(BaseModel):
     where: str | None = None
     lent: LoanBrief | None = None
     todo: list[HardwareTodo] = []
-    # Standort zu `where`; None: keiner bekannt
+    # Raum, Etage und Standort zu `where` einzeln (in der Liste und am Gerät selbst)
+    room: str | None = None
+    floor: str | None = None
     site_id: int | None = None
     # Im Bestand und älter als die Nutzungsdauer der Art
     renewal_due: bool = False
@@ -352,6 +355,7 @@ class LocationOut(BaseModel):
     section: str
     site: str
     city: str
+    site_id: int
 
 
 class HolderOut(BaseModel):
@@ -435,6 +439,8 @@ class LinkedDevice(BaseModel):
 
 class HardwareOut(HardwareSummary):
     location: LocationOut | None
+    # Standort zu `where`, für die Marke
+    site_ref: SiteRef | None = None
     ninja: NinjaOut | None
     # Monitor: Rechner laut Custom Field; Rechner: Monitore, die zuletzt an ihm hingen
     connected_to: LinkedDevice | None
@@ -775,6 +781,7 @@ def hardware_out(db: Session, row: InventoryHardware) -> HardwareOut:
     kinds, models = _names(db)
     known = holders(db) if row.position_id or row.workplace_id else None
     guarantee = db.get(InventoryWarranty, row.id)
+    usage = usages(db, [row])[row.id]
     base = _summary(
         row,
         kinds,
@@ -782,7 +789,7 @@ def hardware_out(db: Session, row: InventoryHardware) -> HardwareOut:
         _places(db),
         known,
         {row.id: (guarantee.status, guarantee.ends_on)} if guarantee else None,
-        usages(db, [row])[row.id],
+        usage,
     )
     kind = db.get(InventoryKind, row.kind_id)
     model = db.get(InventoryModel, row.model_id) if row.model_id else None
@@ -806,6 +813,10 @@ def hardware_out(db: Session, row: InventoryHardware) -> HardwareOut:
         .limit(EVENTS_MAX)
     ).all()
     place = room_place(db, row.room_id)
+    # Kann vom eigenen Raum abweichen: über Arbeitsplatz oder Stelle
+    spot = room_spots(db).get(usage.room_id) if usage.room_id else None
+    if spot:
+        base.room, base.floor, base.site_id = spot.room, spot.floor, spot.site_id
     holder_ref = None
     if row.position_id is not None:
         holder_ref = HolderOut(kind="stelle", id=row.position_id, label=base.holder or "")
@@ -814,6 +825,7 @@ def hardware_out(db: Session, row: InventoryHardware) -> HardwareOut:
     return HardwareOut(
         **base.model_dump(),
         location=LocationOut(**vars(place)) if place else None,
+        site_ref=site_ref(db, spot.site_id) if spot else None,
         ninja=NinjaOut(
             ninja_id=row.ninja_id,
             facts=dict(row.ninja_facts or {}),
@@ -941,11 +953,10 @@ class KindChoice(BaseModel):
     name: str
 
 
-def site_choices(db: Session, used: Iterable[int | None]) -> list[KindChoice]:
+def site_choices(db: Session, used: Iterable[int | None]) -> list[SiteRef]:
     """Standorte, an denen etwas ist, nach Namen."""
     wanted = {site_id for site_id in used if site_id is not None}
-    names = site_names(db)
-    return [KindChoice(id=key, name=name) for key, name in names.items() if key in wanted]
+    return [site for site in site_refs(db) if site.id in wanted]
 
 
 class HardwareListOut(BaseModel):
@@ -961,8 +972,8 @@ class HardwareListOut(BaseModel):
     # Zahl je Status und offene Punkte, beides über den ganzen Bestand ohne Suche und Filter
     counts: dict[str, int] = {}
     todo: TodoSummary = TodoSummary()
-    # Standorte, an denen etwas ist, für den Filter
-    sites: list[KindChoice] = []
+    # Standorte, an denen etwas ist, für den Filter und die Marke
+    sites: list[SiteRef] = []
 
 
 def _matches(needle: str, values: list[str | None]) -> bool:
@@ -1055,14 +1066,15 @@ def all_hardware(db: Session) -> list[HardwareSummary]:
     known = holders(db)
     guarantees = warranties(db)
     found = usages(db, rows)
-    sites = site_of_room(db)
+    spots = room_spots(db)
     lifetimes = dict(db.execute(select(InventoryKind.id, InventoryKind.lifetime_years)).all())
     today = now_utc().date()
     summaries = []
     for row in rows:
         usage = found[row.id]
         entry = _summary(row, kinds, models, places, known, guarantees, usage)
-        entry.site_id = sites.get(usage.room_id) if usage.room_id else None
+        if usage.room_id and (spot := spots.get(usage.room_id)):
+            entry.room, entry.floor, entry.site_id = spot.room, spot.floor, spot.site_id
         entry.renewal_due = row.status == STATUS_ACTIVE and is_due(
             row, lifetimes.get(row.kind_id), today
         )

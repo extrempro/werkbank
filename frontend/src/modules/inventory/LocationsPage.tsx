@@ -3,6 +3,7 @@ import { Segmented, Field } from "../../components/Field";
 import { errorText } from "../../api";
 import { BulkSummary } from "../../components/Bulk";
 import { BackLink } from "../../components/BackLink";
+import { ColorChoice } from "../../components/ColorChoice";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
 import { FileDrop } from "../../components/FileDrop";
 import { Icon } from "../../components/Icon";
@@ -12,6 +13,7 @@ import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { INVENTORY_ROLES, RACK_ROLES } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
+import { PALETTE_OPTIONS, paletteClass, paletteColor, type PaletteColor } from "../../palette";
 import { readView, saveView } from "../../views";
 import {
   fetchOpenFloor,
@@ -202,6 +204,8 @@ interface Child {
 
 interface LevelInfo {
   name: string;
+  /** Nur am Standort */
+  color?: PaletteColor;
   crumbs: Crumb[];
   children: Child[];
   /** was darunter angelegt wird */
@@ -242,6 +246,7 @@ export function levelInfo(
       if (node.level === "standort" && site.id === node.id) {
         return {
           name: site.name,
+          color: site.color === undefined ? undefined : paletteColor(site.color),
           crumbs: [cityCrumb],
           childLabel: "Gebäudeabschnitt",
           childKind: "abschnitt",
@@ -407,6 +412,7 @@ function LocationTree({
     figures,
     current,
     hasChildren,
+    color,
   }: {
     id: string;
     level: TreeLevel;
@@ -415,6 +421,8 @@ function LocationTree({
     figures: Figures;
     current: boolean;
     hasChildren: boolean;
+    /** Farbe des Standorts, wie an seiner Marke */
+    color?: string;
   }) => {
     const text = figuresText(figures, show);
     return (
@@ -439,7 +447,13 @@ function LocationTree({
           aria-current={current ? "page" : undefined}
         >
           <span className="lt-line">
-            <Icon name={LEVEL_ICON[level]} />
+            {color ? (
+              <span className={`lt-color ${paletteClass(color)}`}>
+                <Icon name={LEVEL_ICON[level]} />
+              </span>
+            ) : (
+              <Icon name={LEVEL_ICON[level]} />
+            )}
             <span className="lt-name">{name}</span>
             {compact && (
               <span className="lt-count" aria-hidden="true">
@@ -484,6 +498,7 @@ function LocationTree({
                       figures={sumFigures(site.sections.flatMap((section) => section.floors))}
                       current={node?.level === "standort" && node.id === site.id}
                       hasChildren={site.sections.length > 0}
+                      color={site.color}
                     />
                     {isOpen(`s${site.id}`) && site.sections.length > 0 && (
                       <ul className="lt-children">
@@ -619,20 +634,24 @@ function NewEntryForm({
 function RenameDelete({
   label,
   name,
+  color,
   extra,
   onRename,
   onDelete,
 }: {
   label: string;
   name: string;
+  /** Farbe, wo es eine gibt (Standort) */
+  color?: PaletteColor;
   /** zusätzliches Feld, z. B. Reihenfolge der Etage */
   extra?: { label: string; value: string };
-  onRename: (name: string, extra: string) => Promise<unknown>;
+  onRename: (name: string, extra: string, color?: PaletteColor) => Promise<unknown>;
   onDelete: () => Promise<unknown>;
 }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(name);
   const [extraValue, setExtraValue] = useState(extra?.value ?? "");
+  const [colorValue, setColorValue] = useState(color);
   const [error, setError] = useState<string | null>(null);
 
   const onSubmit = (event: FormEvent) => {
@@ -641,7 +660,7 @@ function RenameDelete({
       setError("Bitte trag einen Namen ein.");
       return;
     }
-    onRename(value.trim(), extraValue).then(
+    onRename(value.trim(), extraValue, colorValue).then(
       () => {
         setEditing(false);
         setError(null);
@@ -680,6 +699,15 @@ function RenameDelete({
               )}
             </Field>
           )}
+          {colorValue && (
+            <ColorChoice
+              legend="Farbe"
+              value={colorValue}
+              options={PALETTE_OPTIONS}
+              onChange={setColorValue}
+              hint="An der Farbe findest du den Standort in den Listen wieder, z. B. bei Hardware, Rack-Geräten und IP-Adressen."
+            />
+          )}
           <button type="submit" className="button button-primary">
             Änderungen speichern
           </button>
@@ -700,10 +728,11 @@ function RenameDelete({
               setEditing(true);
               setValue(name);
               setExtraValue(extra?.value ?? "");
+              setColorValue(color);
               setError(null);
             }}
           >
-            Umbenennen
+            {color ? "Name und Farbe ändern" : "Umbenennen"}
           </button>
           <ConfirmButton
             className="button button-secondary"
@@ -861,7 +890,10 @@ function LevelPanel({
               key={`edit-${node.level}-${node.id}-${info.name}`}
               label={label}
               name={info.name}
-              onRename={(name) => renameLevel(LEVEL_API[node.level], node.id, name).then(onTree)}
+              color={info.color}
+              onRename={(name, _extra, color) =>
+                renameLevel(LEVEL_API[node.level], node.id, name, color).then(onTree)
+              }
               onDelete={() =>
                 deleteLevel(LEVEL_API[node.level], node.id).then((next) => {
                   onTree(next);

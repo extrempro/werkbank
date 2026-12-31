@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { Loading } from "../../components/Loading";
 import { AREA_PARAM, areaPicks, NO_SITE, OWN_AREAS, SITE_PARAM } from "../../components/PickFilter";
+import { SiteTag } from "../../components/SiteTag";
+import { TodoGroups, type TodoGroupItem } from "../../components/TodoGroups";
 import { INVENTORY_LOCATIONS_PATH } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
-import { StateBadge } from "../inventory/AccessPointPins";
 import { FloorDialog } from "../inventory/DrawAccessPoints";
 import { replaceParams } from "../monitoring/fortigate/params";
+import { AccessPointSign, StateLine, StateSum } from "./AccessPointState";
 import { AccessPointSheet } from "./AccessPointSheet";
 import {
   exportAccessPoints,
@@ -23,6 +26,7 @@ import {
   STATE_TEXT,
   stateOf,
   type ListedPoint,
+  type MarkedSite,
   type PinState,
 } from "./accessPoints";
 import { GateSitesDialog } from "./GateSites";
@@ -31,10 +35,20 @@ import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 type Sort = "name" | "ort" | "geraet" | "firmware" | "status" | "firewall";
 type Group = "keine" | "firewall" | "standort" | "etage" | "firmware";
 
+/** Abschnitt und Etage; den Standort nennt daneben schon die Marke */
+const inSite = (point: ListedPoint) => [point.section, point.floor].filter(Boolean).join(", ");
 const UNPLACED = "Noch nicht eingezeichnet";
 const firewallOf = (point: ListedPoint) => point.device?.firewall ?? "";
 const firmwareOf = (point: ListedPoint) => point.device?.firmware ?? "";
 const placed = (point: ListedPoint) => point.floor_id !== null;
+const stateSum = (points: readonly ListedPoint[]) => <StateSum points={points} />;
+/** Kopf einer Gruppe nach Ort: Marke des Standorts, dahinter Abschnitt und Etage */
+const placeHead = (point: ListedPoint, detail: string) => (
+  <span className="ap-group">
+    <SiteTag site={placed(point) ? (point.sites[0] ?? null) : null} none={UNPLACED} />
+    {detail}
+  </span>
+);
 /** Probleme zuerst */
 const RANK: Record<PinState, number> = {
   fehlt: 0,
@@ -86,27 +100,37 @@ const SORTS: SortDef<ListedPoint, Sort>[] = [
   { key: "firewall", label: "Firewall", ...letters, compare: byText(firewallOf) },
 ];
 const GROUPS: GroupDef<ListedPoint, Group>[] = [
-  { key: "firewall", label: "nach Firewall", of: (point) => firewallOf(point) || "Ohne Firewall" },
-  { key: "standort", label: "nach Standort", of: (point) => siteOf(point) || UNPLACED },
+  {
+    key: "firewall",
+    label: "nach Firewall",
+    of: (point) => firewallOf(point) || "Ohne Firewall",
+    sum: stateSum,
+  },
+  {
+    key: "standort",
+    label: "nach Standort",
+    of: (point) => siteOf(point) || UNPLACED,
+    head: (point) => placeHead(point, point.section),
+    sum: stateSum,
+  },
   {
     key: "etage",
     label: "nach Etage",
     of: (point) => (placed(point) ? floorOf(point) : UNPLACED),
+    head: (point) => placeHead(point, inSite(point)),
+    sum: stateSum,
   },
   {
     key: "firmware",
     label: "nach Firmware",
     of: (point) => firmwareOf(point) || "Ohne Firmware",
+    sum: stateSum,
   },
   { key: "keine", label: "nicht gruppieren" },
 ];
-/** Die ersten drei, der Rest als Zahl */
-const namesText = (names: readonly string[]) =>
-  names.slice(0, 3).join(", ") + (names.length > 3 ? ` + ${names.length - 3} weitere` : "");
+const NAMES_SHOWN = 3;
 
-interface SiteCount {
-  id: number;
-  name: string;
+interface SiteCount extends MarkedSite {
   open: number;
 }
 
@@ -114,9 +138,9 @@ interface SiteCount {
 export function openBySite(points: readonly ListedPoint[]): SiteCount[] {
   const found = new Map<number, SiteCount>();
   for (const point of points) {
-    for (const { id, name } of point.sites) {
-      const entry = found.get(id) ?? { id, name, open: 0 };
-      found.set(id, { ...entry, open: entry.open + Number(!placed(point)) });
+    for (const site of point.sites) {
+      const entry = found.get(site.id) ?? { ...site, open: 0 };
+      found.set(site.id, { ...entry, open: entry.open + Number(!placed(point)) });
     }
   }
   return [...found.values()].sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
@@ -126,55 +150,6 @@ export function openBySite(points: readonly ListedPoint[]): SiteCount[] {
 function areasOf(points: readonly ListedPoint[]) {
   const found = new Map(points.flatMap(({ area }) => (area ? [[area.id, area] as const] : [])));
   return [...found.values()].sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
-}
-
-/** Was noch einzuzeichnen ist, je Standort, und der Weg zur Zuordnung der Firewalls */
-function OpenBox({
-  points,
-  sites,
-  onAssign,
-}: {
-  points: readonly ListedPoint[];
-  sites: readonly SiteCount[];
-  /** ohne Angabe darf die Person die Firewalls nicht zuordnen */
-  onAssign?: () => void;
-}) {
-  const open = points.filter((point) => !placed(point));
-  if (open.length === 0) {
-    return null;
-  }
-  const loose = open.filter((point) => point.sites.length === 0).length;
-  const parts = [
-    ...sites.filter((site) => site.open > 0).map((site) => `${site.name}: ${site.open}`),
-    ...(loose > 0 ? [`ohne Standort: ${loose}`] : []),
-  ];
-  return (
-    <section className="hint-box ap-open-box" aria-labelledby="ap-offen">
-      <h2 id="ap-offen">
-        {open.length} noch einzuzeichnen <InfoTip term="racks.ap-standort" />
-      </h2>
-      <ul className="ap-open-sites">
-        {parts.map((part) => (
-          <li key={part}>{part}</li>
-        ))}
-      </ul>
-      {open.some((point) => point.sites.length > 1) && (
-        <p className="small">
-          Versorgt eine Firewall mehrere Standorte, zählen ihre Access Points bei jedem mit.
-        </p>
-      )}
-      {onAssign && (
-        <button
-          type="button"
-          className="button button-secondary"
-          aria-haspopup="dialog"
-          onClick={onAssign}
-        >
-          Standorte der Firewalls
-        </button>
-      )}
-    </section>
-  );
 }
 
 const FILTERS = [
@@ -209,11 +184,96 @@ const FILTERS = [
   },
 ];
 
+/** Filter, deren Treffer jemand klären muss, mit ihrer Zeile im Kasten */
+const TODO = [
+  { value: "offline", label: "Offline oder fehlt in der FortiGate" },
+  { value: "vlan-fehlt", label: "VLAN fehlt am Switch-Anschluss" },
+  { value: "ohne-anschluss", label: "Ohne Anschluss" },
+  { value: "neu", label: "Noch einzuzeichnen" },
+];
+const testOf = (value: string) => FILTERS.find((entry) => entry.value === value)?.test;
+const needsWork = (point: ListedPoint) => TODO.some(({ value }) => testOf(value)?.(point));
+const LIST_KEY = "werkbank-access-points-ansicht";
+
+/** Was noch einzuzeichnen ist, je Standort */
+function OpenSites({
+  points,
+  sites,
+}: {
+  points: readonly ListedPoint[];
+  sites: readonly SiteCount[];
+}) {
+  const loose = points.filter((point) => point.sites.length === 0).length;
+  return (
+    <>
+      <span className="ap-open-sites">
+        {sites
+          .filter((site) => site.open > 0)
+          .map((site) => (
+            <span key={site.id} className="ap-line">
+              <SiteTag site={site} small /> {site.open}
+            </span>
+          ))}
+        {loose > 0 && <span>ohne Standort {loose}</span>}
+        <InfoTip term="racks.ap-standort" />
+      </span>
+      {points.some((point) => point.sites.length > 1) &&
+        "Versorgt eine Firewall mehrere Standorte, zählen ihre Access Points bei jedem mit."}
+    </>
+  );
+}
+
+/** „N Access Points zu klären“: gleiche Gründe in einer Zeile, der Knopf filtert die Liste */
+function Todo({
+  points,
+  sites,
+  filter,
+  showOnly,
+}: {
+  points: readonly ListedPoint[];
+  sites: readonly SiteCount[];
+  filter: string;
+  showOnly: (value: string) => void;
+}) {
+  const groups: TodoGroupItem[] = TODO.flatMap(({ value, label }) => {
+    const found = points.filter(testOf(value) ?? (() => false));
+    if (found.length === 0) {
+      return [];
+    }
+    const rest = found.length - NAMES_SHOWN;
+    const names = found.slice(0, NAMES_SHOWN).map((point) => point.name);
+    const note =
+      value === "neu" ? (
+        <OpenSites points={found} sites={sites} />
+      ) : (
+        names.join(", ") + (rest > 0 ? ` + ${rest} weitere` : "")
+      );
+    return [{ reason: value, label, count: found.length, note }];
+  });
+  return (
+    <TodoGroups
+      total={points.filter(needsWork).length}
+      noun={["Access Point", "Access Points"]}
+      groups={groups}
+      reason={groups.some(({ reason }) => reason === filter) ? filter : ""}
+      onReason={showOnly}
+      listId={`${LIST_KEY}-kopf`}
+      hint="Trifft auf einen Access Point mehreres zu, zählt er in jeder Zeile mit."
+    />
+  );
+}
+
 /** Ohne Platz: wo er vermutlich hängt, weil seine Firewall dort steht */
 function NearSites({ point }: { point: ListedPoint }) {
   return (
     point.sites.length > 0 && (
-      <div className="cell-sub">vermutlich {namesText(point.sites.map((site) => site.name))}</div>
+      <div className="ap-near">
+        vermutlich
+        {point.sites.slice(0, NAMES_SHOWN).map((site) => (
+          <SiteTag key={site.id} site={site} small />
+        ))}
+        {point.sites.length > NAMES_SHOWN && `+ ${point.sites.length - NAMES_SHOWN} weitere`}
+      </div>
     )
   );
 }
@@ -232,7 +292,7 @@ function Place({ point, onPlace }: { point: ListedPoint; onPlace: () => void }) 
       </button>
     );
     return point.sites.length > 0 ? (
-      <div className="ap-unplaced">
+      <div className="ap-cell">
         {button}
         <NearSites point={point} />
       </div>
@@ -250,9 +310,11 @@ function Place({ point, onPlace }: { point: ListedPoint; onPlace: () => void }) 
   }
   return (
     <div className="ap-place">
-      <div>
-        {floorOf(point)}
-        <div className="cell-sub">{roomText(point)}</div>
+      <div className="ap-cell">
+        <SiteTag site={point.sites[0] ?? { name: point.site }} />
+        <span>
+          {inSite(point)} · <span className="budget-muted">{roomText(point)}</span>
+        </span>
       </div>
       <IconButton
         icon="standort"
@@ -276,13 +338,17 @@ function Uplink({ point }: { point: ListedPoint }) {
     return placed(point) ? <span className="budget-muted">kein Anschluss gewählt</span> : "–";
   }
   return (
-    <>
-      {point.uplink?.title ?? <span className="budget-muted">kein Switch</span>}
-      <div className="cell-sub">
+    <div className="ap-cell">
+      <span className="ap-line">
+        <Icon name="netzwerk" small />
+        {point.uplink?.title ?? <span className="budget-muted">kein Switch</span>}
+      </span>
+      <span className="ap-line cell-sub">
+        <Icon name="rack" small />
         {point.uplink ? "über" : "aufgelegt an"} {point.port.title}
-      </div>
+      </span>
       {missingText(point) && <span className="pill pill-bad pill-wrap">{missingText(point)}</span>}
-    </>
+    </div>
   );
 }
 
@@ -348,21 +414,28 @@ export function AccessPointsPage() {
   const mayAssign = points?.some((point) => point.can_place && firewallOf(point) !== "") ?? false;
   const checksVlans = points?.some((point) => point.vlans !== null) ?? false;
   const known = <T extends { key: string }>(entry: T) => firewalls || entry.key !== "firewall";
-  const side = (point: ListedPoint) =>
-    [
-      firmwareOf(point) && `Firmware ${firmwareOf(point)}`,
-      firewallOf(point) && `Firewall ${firewallOf(point)}`,
-    ].filter(Boolean);
 
   return (
     <div className="page page-wide">
-      <header className="page-head">
-        <p className="module-label">IT-Bestand · Racks &amp; Kabel</p>
-        <h1>Access Points</h1>
-        <p className="page-sub">
-          Alle Access Points an allen Standorten: wo sie hängen, ob sie laufen und an welchem Switch
-          sie stecken. Ein Klick zeigt alle Angaben zu einem Access Point.
-        </p>
+      <header className="page-head project-head ap-head">
+        <div>
+          <p className="module-label">IT-Bestand · Racks &amp; Kabel</p>
+          <h1>Access Points</h1>
+          <p className="page-sub">
+            Alle Access Points an allen Standorten: wo sie hängen, ob sie laufen und an welchem
+            Switch sie stecken. Ein Klick zeigt alle Angaben zu einem Access Point.
+          </p>
+        </div>
+        {mayAssign && (
+          <button
+            type="button"
+            className="button button-secondary"
+            aria-haspopup="dialog"
+            onClick={() => setAssigning(true)}
+          >
+            Standorte der Firewalls
+          </button>
+        )}
       </header>
       {failed && (
         <p role="alert" className="panel panel-empty">
@@ -381,18 +454,11 @@ export function AccessPointsPage() {
           Diesen Access Point gibt es nicht mehr, oder du darfst ihn nicht sehen.
         </p>
       )}
-      {points && (
-        <OpenBox
-          points={points}
-          sites={sites}
-          onAssign={mayAssign ? () => setAssigning(true) : undefined}
-        />
-      )}
       {points && points.length > 0 && (
         <GroupedList<ListedPoint, Sort, Group>
           rows={points}
           noun={["Access Point", "Access Points"]}
-          storageKey="werkbank-access-points-ansicht"
+          storageKey={LIST_KEY}
           placeholder="Name, Ort, Modell, Switch …"
           searchIn={(point) => [
             point.name,
@@ -449,12 +515,20 @@ export function AccessPointsPage() {
             sort: { key: "name", up: true },
             group: firewalls ? "firewall" : "standort",
           }}
-          title={{ label: "Name", sort: "name" }}
-          sub={(point) =>
-            side(point).length > 0 && (
-              <div className="when-narrow cell-sub">{side(point).join(" · ")}</div>
-            )
-          }
+          title={{ label: "Access Point", sort: "name" }}
+          lead={(point) => <AccessPointSign point={point} />}
+          marked={needsWork}
+          todo={(filter, showOnly) => (
+            <Todo points={points} sites={sites} filter={filter} showOnly={showOnly} />
+          )}
+          sub={(point, _, group) => (
+            <>
+              <StateLine point={point} />
+              {group !== "firewall" && firewallOf(point) && (
+                <div className="when-narrow cell-sub">Firewall {firewallOf(point)}</div>
+              )}
+            </>
+          )}
           target={(point) => ({
             open: () => select(point.id),
             current: point.id === selected,
@@ -472,28 +546,20 @@ export function AccessPointsPage() {
               cell: ({ device }) =>
                 device ? (
                   <>
-                    {device.model || "Modell unbekannt"}
+                    <span className="ap-line">
+                      {device.model || "Modell unbekannt"}
+                      {device.firmware && (
+                        <span className="ap-firmware">
+                          <span className="visually-hidden">Firmware </span>
+                          {device.firmware}
+                        </span>
+                      )}
+                    </span>
                     <Serial text={device.serial} />
                   </>
                 ) : (
                   "–"
                 ),
-            },
-            {
-              label: "Firmware",
-              sort: "firmware",
-              wide: true,
-              cell: (point) => firmwareOf(point) || "–",
-            },
-            {
-              label: "Status",
-              sort: "status",
-              cell: (point) => (
-                <span className="ap-state">
-                  <StateBadge state={stateOf(point)} />
-                  {STATE_TEXT[stateOf(point)]}
-                </span>
-              ),
             },
             ...(firewalls
               ? [
@@ -501,6 +567,7 @@ export function AccessPointsPage() {
                     label: "Firewall",
                     sort: "firewall" as const,
                     wide: true,
+                    notBy: "firewall",
                     cell: (point: ListedPoint) => firewallOf(point) || "–",
                   },
                 ]

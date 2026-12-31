@@ -10,6 +10,7 @@ import {
   navigationFor,
   searchPages,
 } from "./navigation";
+import { pageTabs } from "./components/PageTabs";
 
 describe("navigationFor", () => {
   it("zeigt Evergreen-Lesern nur Start und Microsoft 365 › Neuerungen", () => {
@@ -75,6 +76,15 @@ describe("areasFor", () => {
       "/bestand/netz/vlans",
       "/bestand/netz/ips",
     ]);
+    // Der Abgleich ist ein Reiter der DNS-Zonen, kein eigener Menüpunkt
+    expect(netz?.items.map((item) => item.label)).toEqual([
+      "DNS-Zonen",
+      "IP-Adressen",
+      "VLANs",
+      "Öffentliche IPs",
+    ]);
+    const tabs = pageTabs(allNavItems(netz ? [netz] : []), "/bestand/netz/abgleich", () => 0);
+    expect(tabs.map((tab) => tab.label)).toEqual(["Zonen", "Abgleich"]);
     expect(areasFor(["Monitoring.Reader"]).find((entry) => entry.id === "bestand")).toBeUndefined();
   });
 

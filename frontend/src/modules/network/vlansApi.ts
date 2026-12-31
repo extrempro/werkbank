@@ -1,3 +1,4 @@
+import type { SiteOption } from "../../components/SiteTag";
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import { NETZ_VLANS_PATH } from "../../navigation";
@@ -30,6 +31,7 @@ export interface VlanNet {
   cidr: string;
   name: string;
   site: string;
+  site_id: number | null;
 }
 
 export interface Vlan extends VlanColored {
@@ -75,7 +77,7 @@ export interface VlansData {
   areas: Ref[];
   /** Bereiche, in die ich VLANs legen darf */
   own_areas: OwnArea[];
-  sites: Ref[];
+  sites: SiteOption[];
   departments: Ref[];
   without_area: boolean;
   can_create: boolean;

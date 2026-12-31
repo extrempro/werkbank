@@ -143,7 +143,8 @@ def test_workplaces_bulk_room_kit_delete_and_export(db: Session) -> None:
     db.commit()
 
     listed = editor.get(f"{BASE}/workplaces", params={"group": "standort"}).json()
-    assert listed["groups"] == [{"key": "Testhaus", "count": 3}]
+    site_id = listed["items"][0]["site_id"]
+    assert listed["groups"] == [{"key": f"Testhaus #{site_id}", "count": 3}]
     assert listed["items"][0]["site"] == "Testhaus"
 
     move = {"ids": created, "action": "setzen", "field": "room_id", "value": str(other)}

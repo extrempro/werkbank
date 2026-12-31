@@ -37,6 +37,7 @@ import {
   type GroupOption,
   type SortOption,
 } from "../../components/SortGroup";
+import { siteById, SiteTag, type SiteOption } from "../../components/SiteTag";
 import { FilterBar } from "../../components/FilterBar";
 import {
   listAddress,
@@ -565,7 +566,8 @@ const WORKPLACE_GROUP_OF: Record<
   (row: WorkplaceSummary) => string
 > = {
   typ: (row) => (row.pool ? "Pool" : row.shared ? "geteilt" : "einzeln"),
-  standort: (row) => row.site ?? "",
+  // Wie auf dem Server mit ID: Gleichnamige Standorte gibt es in mehreren Städten
+  standort: (row) => (row.site ? `${row.site} #${row.site_id}` : ""),
   raum: (row) => row.place ?? "",
   vorlage: (row) => row.kit ?? "",
 };
@@ -636,9 +638,12 @@ function EquipmentCell({ entry }: { entry: WorkplaceSummary }) {
 /** Eine Zeile der Liste; die ganze Zeile führt zum Arbeitsplatz */
 function WorkplaceRow({
   entry,
+  sites,
   pick,
 }: {
   entry: WorkplaceSummary;
+  /** Mit Farbe, für die Marke */
+  sites: readonly SiteOption[] | undefined;
   /** Kästchen für die Mehrfachbearbeitung, nur wer bearbeiten darf */
   pick: { checked: boolean; toggle: (checked: boolean) => void } | null;
 }) {
@@ -660,7 +665,11 @@ function WorkplaceRow({
         <span className="fg-sub">{workplaceKind(entry)}</span>
       </th>
       <td data-label="Raum">
-        {entry.place ? <RoomLines where={entry.place} /> : <span className="fg-sub">keiner</span>}
+        {entry.room ? (
+          <RoomLines room={entry.room} floor={entry.floor} site={siteById(sites, entry.site_id)} />
+        ) : (
+          <span className="fg-sub">keiner</span>
+        )}
       </td>
       <td data-label="Hier sitzt">
         <SittingCell entry={entry} />
@@ -1062,7 +1071,13 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
                       {groupKey && (
                         <GroupHead
                           colSpan={columnCount}
-                          title={groupName(run.key)}
+                          title={
+                            sortGroup.group === "standort" && run.rows[0]?.site_id ? (
+                              <SiteTag site={siteById(last?.sites, run.rows[0].site_id)} />
+                            ) : (
+                              groupName(run.key)
+                            )
+                          }
                           meta={noun(counts.get(run.key) ?? run.rows.length)}
                           open={open}
                           onToggle={() => groupsOpen.toggle(run.key)}
@@ -1073,6 +1088,7 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
                           <WorkplaceRow
                             key={entry.id}
                             entry={entry}
+                            sites={last?.sites}
                             pick={
                               canEdit
                                 ? {

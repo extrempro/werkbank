@@ -153,6 +153,7 @@ def _public(ctx: SearchContext) -> list[SearchHit]:
     rows = ctx.db.execute(
         select(NetIpAddress, NetIpBlock.cidr)
         .join(NetIpBlock, NetIpBlock.id == NetIpAddress.block_id)
+        .outerjoin(InventorySite, InventorySite.id == NetIpBlock.site_id)
         .where(
             ctx.where(
                 NetIpAddress.address,
@@ -162,6 +163,7 @@ def _public(ctx: SearchContext) -> list[SearchHit]:
                 NetIpBlock.cidr,
                 NetIpBlock.label,
                 NetIpBlock.provider,
+                InventorySite.name,
             )
         )
         .order_by(ctx.order(NetIpAddress.address), ctx.order(NetIpAddress.service))

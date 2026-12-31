@@ -3410,6 +3410,7 @@ export const AREAS: readonly Area[] = [
                   "Räume rasten an ihren Nachbarn ein; „Einrasten“ schaltet das aus. Jede Änderung ist sofort gespeichert, „Rückgängig“ nimmt sie zurück, solange du die Räume bearbeitest.",
                   "Verschiebst du einen Raum, wandern seine Arbeitsplätze mit. Änderst du nur die Größe, bleiben sie stehen, und ein Hinweis sagt dir, wenn einer danach außerhalb liegt.",
                   "Nutzung und Art änderst du am Raum neben dem Grundriss, Name und Reihenfolge der Etage unter „Etage bearbeiten“. Stadt, Standort und Abschnitt benennst du dort um, wo du sie geöffnet hast.",
+                  "Jeder Standort hat eine Farbe. An ihr erkennst du ihn im Baum der Standorte, bei Hardware, Arbeitsplätzen, Racks, Rack-Geräten, Access Points, IP-Adressen, VLANs und Öffentlichen IPs. Die Werkbank sucht sie aus; ändern kannst du sie am Standort unter „Name und Farbe ändern“.",
                   "Löschen lässt sich nur, was leer ist: ein Raum ohne Geräte, eine Etage ohne Räume und so weiter.",
                 ],
               },
@@ -3831,10 +3832,11 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Oben steht unter „Punkte zu klären“, wo das DNS anders antwortet, als es die Zone vorsieht. „Klären“ öffnet die Abweichung im DNS-Abgleich.",
+                  "Oben steht unter „Punkte zu klären“, wo das DNS anders antwortet, als es die Zone vorsieht. „Klären“ öffnet die Abweichung im Abgleich ihrer Zone.",
                   "Die Zonen stehen nach öffentlich, intern und Reverse getrennt. Der Balken zeigt, wie viele Einträge stimmen, abweichen oder nicht geprüft werden. Ein Klick auf eine Zeile öffnet die Zone.",
+                  "Der Reiter „Abgleich“ zeigt alle Abweichungen über alle Zonen, die Zahl daran, wie viele offen sind. Jede Zone mit Prüfung hat dieselben Reiter: „Einträge“ und „Abgleich“, dort nur mit ihren eigenen Abweichungen.",
                   "Das Suchfeld findet Zonen und einzelne Einträge, auch nach ihrem Wert, z. B. einer IP-Adresse.",
-                  "In der Zone filterst du nach „Mit Abweichung“, „Ohne Prüfung“ und „Nicht aktiv“, sortierst und gruppierst nach Typ oder Stand. Ein Klick auf einen Eintrag öffnet ihn als Blatt von rechts. Oben steht, was er bewirkt, z. B. bei MX alle Mailserver in ihrer Reihenfolge. Mit „Vorige“ und „Nächste“ blätterst du, mit „Bearbeiten“ änderst du ihn in einem Fenster.",
+                  "In der Zone filterst du nach „Mit Abweichung“, „Ohne Prüfung“ und „Nicht aktiv“, sortierst und gruppierst nach Typ oder Stand. Ein Klick auf einen Eintrag öffnet ihn als Blatt von rechts. Oben steht, was er bewirkt, z. B. bei MX alle Mailserver in ihrer Reihenfolge. Mit „Vorige“ und „Nächste“ blätterst du, mit „Bearbeiten“ änderst du ihn in einem Fenster. Weicht er ab, kommst du mit „Vergleichen und entscheiden“ direkt zur Entscheidung.",
                   "SPF, DMARC und DKIM regeln, wer im Namen einer Domain Mails senden darf. Das Blatt zerlegt solche Einträge in ihre Teile, erklärt jeden und warnt bei Fehlern. Bei SPF siehst du, welche Server ein eingebundener Dienst freigibt und wie viele der 10 erlaubten DNS-Abfragen verbraucht sind. Steht „mindestens“ davor, ließ sich nicht jeder Dienst abrufen.",
                   "Mehrere Einträge hintereinander: „Anlegen und nächsten eintragen“ lässt das Fenster offen. Alles, was du hier änderst, gilt nur in der Werkbank und für den Abgleich, im DNS selbst ändert sich nichts.",
                   "„Zonendatei einlesen“ liest eine Datei im BIND-Format, wie sie DNS-Anbieter zum Herunterladen anbieten. Du siehst vorher, was neu dazukommt und was wegfällt. „Ergänzen“ behält vorhandene Einträge, „Ersetzen“ macht die Zone gleich der Datei. Zeilen, die sich nicht lesen lassen, werden übersprungen und genannt.",
@@ -3858,7 +3860,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Alle 4 Stunden prüft die Werkbank, ob jeder aktive, zu prüfende Eintrag einer Zone mit Prüfung genau so im DNS steht: öffentliche Zonen im öffentlichen DNS, interne Zonen auf den internen DNS-Servern. Gesucht wird nichts Neues: Was im DNS steht, aber nicht in der Zone, fällt nur auf, wenn es denselben Namen und Typ betrifft.",
+                text: "Der Abgleich ist ein Reiter unter Netz › DNS-Zonen, für alle Zonen und in jeder Zone für sich. Alle 4 Stunden prüft die Werkbank, ob jeder aktive, zu prüfende Eintrag einer Zone mit Prüfung genau so im DNS steht: öffentliche Zonen im öffentlichen DNS, interne Zonen auf den internen DNS-Servern. Gesucht wird nichts Neues: Was im DNS steht, aber nicht in der Zone, fällt nur auf, wenn es denselben Namen und Typ betrifft.",
               },
               {
                 kind: "terms",
@@ -3882,7 +3884,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Die Liste ist nach Zonen gegliedert. Je Eintrag steht nebeneinander, was in der Zone und was im DNS steht; rot markiert ist, was es nur in der Zone gibt, grün, was es nur im DNS gibt. Lange Werte wie SPF oder DKIM stehen untereinander, markiert ist nur die Stelle, die abweicht. „Ganz zeigen“ öffnet gekürzte Werte.",
+                text: "Über alle Zonen ist die Liste nach Zonen gegliedert. Je Eintrag steht nebeneinander, was in der Zone und was im DNS steht; rot markiert ist, was es nur in der Zone gibt, grün, was es nur im DNS gibt. Lange Werte wie SPF oder DKIM stehen untereinander, markiert ist nur die Stelle, die abweicht. „Ganz zeigen“ öffnet gekürzte Werte.",
               },
               {
                 kind: "steps",
@@ -3902,6 +3904,7 @@ export const AREAS: readonly Area[] = [
                   "Die TTL liest die Werkbank direkt beim zuständigen Nameserver der Zone. Dann ist sie genau, und auch eine zu hohe TTL in der Zone fällt auf. Antwortet dort niemand, steht „geschätzt“ dabei: Der Wert kann die Restzeit aus einem Zwischenspeicher sein. Dann gibst du die neue TTL selbst an und vergleichst sie mit dem Anbieter.",
                   "Fehlt ein Eintrag im DNS, setzt das Übernehmen ihn auf „nicht aktiv“. Steht dort stattdessen ein CNAME, kommt er dafür in die Zone. War „Im Abgleich prüfen“ bei einem passenden Wert ausgeschaltet, schaltet das Übernehmen es wieder ein; andere nicht geprüfte Einträge bleiben, wie sie sind.",
                   "Hat jemand den Eintrag seit dem letzten Abgleich in der Zone geändert, geht das Übernehmen erst nach „Jetzt prüfen“.",
+                  "„Jetzt prüfen“ prüft immer alle Zonen. In einer Zone heißt der Knopf deshalb „Alle Zonen jetzt prüfen“.",
                   "„Bewusst so lassen“ lässt eine gewollte Abweichung stehen. Sie zählt dann nicht mehr und meldet sich nicht in der Glocke, bis sich Stand oder Werte ändern. „Wieder öffnen“ hebt das auf.",
                   "Interne Zonen mit zwei DNS-Servern: Antworten die beiden unterschiedlich, steht die Antwort des zweiten Servers dabei. Oft ist dann nur die Replikation noch nicht durch. Antwortet ein Server nicht, vergleicht die Werkbank mit dem anderen und sagt das im Hinweis.",
                   "„Excel-Export“ speichert alle Treffer oder deine Auswahl.",
@@ -3976,7 +3979,8 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Oben steht unter „Punkte zu klären“, was nicht zusammenpasst, mit einem Knopf direkt zur Adresse.",
-                  "Das Suchfeld findet Netze und einzelne Adressen, auch nach dem Namen im DNS. Dazu filterst du nach Standort, „Zu klären“ und „Fast voll“.",
+                  "Das Suchfeld findet Netze und einzelne Adressen, auch nach dem Namen im DNS. Dazu filterst du nach „Zu klären“ und „Fast voll“.",
+                  "Über der Liste stehen die Standorte mit der Zahl ihrer Netze. Ein Klick zeigt nur diesen Standort, ein zweiter wieder alle. Auf dem Handy und bei vielen Standorten ist es eine Auswahl.",
                   "Über die Kästchen änderst du Bereich, Standort, VLAN oder Abteilung mehrerer Netze oder Art und Zweck mehrerer Adressen. „Excel-Export“ enthält Netze und Adressen.",
                   "Zu jeder Adresse stehen die Namen aus den DNS-Zonen. Wer DNS pflegt, legt beim Vergeben gleich einen Eintrag in einer internen Zone an. Auf dem DNS-Server ändert sich nichts.",
                   "„Adresse freigeben“ entfernt nur den Eintrag in der Werkbank. Einträge im DNS bleiben stehen, der Verlauf bleibt, bis das Netz gelöscht wird.",
@@ -4085,6 +4089,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "„VLAN anlegen“: Nummer, Name und zuständige Abteilung genügen. Wähl einen Standort, wenn es nur dort gilt; ohne Standort gilt es überall. Die Farbe sucht die Werkbank aus, wenn du keine wählst.",
+                  "Über der Liste wählst du einen Standort. Was überall gilt, steht an jedem Standort mit dabei; an seinen Netzen siehst du, wo sie liegen.",
                   "„Aus der Firewall übernehmen“ im Menü daneben bietet die VLANs aus dem letzten FortiGate-Abruf an, auch solche ohne eigenes Netz. Wähl zuerst den Standort, hak an und prüf die Namen. Den Eintrag siehst du, wenn du auch „FortiGate: Lesen“ hast.",
                   "Das Netz dazu trägst du am Netz ein: „Netz bearbeiten“, „VLAN“. Für mehrere: unter IP-Adressen ankreuzen, „Bearbeiten“, „VLAN“.",
                 ],
@@ -4310,7 +4315,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   [
                     "Block",
-                    "ein Netz vom Provider, z. B. 203.0.113.8/29, mit Bezeichnung, Provider und Vertrag",
+                    "ein Netz vom Provider, z. B. 203.0.113.8/29, mit Bezeichnung, Provider, Standort und Vertrag",
                   ],
                   ["vergeben", "die Adresse ist mit Zweck eingetragen"],
                   ["frei", "die Adresse ist nicht eingetragen"],
@@ -4329,6 +4334,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Oben steht unter „Punkte zu klären“, was nicht zusammenpasst, mit einem Knopf direkt zur Adresse.",
                   "Jeder Block hat seine eigene Tabelle. Ein Klick auf eine Adresse öffnet sie als Blatt von rechts. Kleine IPv4-Blöcke (bis 256 Adressen) zeigen auch die freien Bereiche; „Eintragen“ beginnt mit der ersten freien Adresse.",
+                  "Den Standort eines Blocks wählst du mit „Standort wählen“ oder unter „Block bearbeiten“. Er ist freiwillig. Über den Blöcken zeigst du mit einem Klick nur einen Standort.",
                   "Mehrere Adressen hintereinander: „Adresse eintragen“ und dann „Eintragen und nächste erfassen“.",
                   "Im Blatt siehst du, welche Namen mit A oder AAAA hierher zeigen, welche per CNAME dazukommen und was der Reverse-Eintrag (PTR) sagt. Den PTR liest die Werkbank nur, wenn du die passende Reverse-Zone unter DNS-Zonen pflegst.",
                   "Mit Suche oder anderer Sortierung stehen nur die eingetragenen und die genutzten Adressen da. Über die Kästchen änderst du den Zweck mehrerer Adressen, exportierst sie nach Excel oder gibst sie frei.",
@@ -4380,7 +4386,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Racks“ stehen alle Serverräume und Etagenverteiler nach Standort. Ein Klick öffnet den Raum mit seinen Racks von vorn oder von hinten. „Alle Racks“ zeigt die Racks als Liste, mit Belegung und zuständiger Abteilung.",
+                text: "Unter „Racks“ stehen alle Serverräume und Etagenverteiler nach Standort, jeder mit seinen Racks als kleine Zeichnung. Ein Klick auf ein Rack öffnet es in seinem Raum. „Tabelle“ zeigt dieselben Racks als Liste, zum Sortieren, Ändern und Exportieren.",
               },
               {
                 kind: "terms",
@@ -4426,15 +4432,23 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Zum Umsetzen ziehst du ein Gerät an einen anderen Platz, auch in ein anderes Rack im selben Raum. Mit dem Finger ziehst du am Griff links. „Rückgängig“ in der Meldung setzt es zurück.",
                   "„Racks ordnen“ unter „…“ legt fest, wie die Racks von links nach rechts stehen: ziehen oder die Pfeile nehmen, dann speichern. Das gilt für alle. Du siehst es ab zwei Racks und nur, wenn du alle im Raum pflegst.",
-                  "In „Alle Racks“ änderst du über die Kästchen Bereich oder Abteilung mehrerer Racks. „Excel-Export“ gibt es für alle oder die Auswahl.",
+                  "In der Ansicht „Tabelle“ änderst du über die Kästchen Bereich oder Abteilung mehrerer Racks. „Excel-Export“ gibt es für alle oder die Auswahl.",
                   "Löschen lässt sich ein Rack erst, wenn es leer ist. Niedriger wird es nur, wenn oben nichts mehr sitzt.",
                 ],
               },
-              { kind: "heading", text: "Raum finden und wechseln" },
+              { kind: "heading", text: "Platz finden" },
               {
                 kind: "list",
                 items: [
-                  "Such auf der Seite „Racks“ nach Raum, Haus, Etage oder Standort, z. B. „haus b 1.09“. „Ohne Rack“ zeigt Räume, in denen noch keins steht.",
+                  "„Platz für“ zeigt, wo ein Gerät noch hinpasst: Wähl, wie viele Höheneinheiten es braucht. Passende Lücken sind grün, zu volle Racks im selben Raum bleiben blass daneben.",
+                  "Gezählt wird nur, was am Stück und vorn wie hinten frei ist. Ein Gerät halber Tiefe passt oft auch dort, wo eine Seite schon belegt ist.",
+                ],
+              },
+              { kind: "heading", text: "Raum oder Gerät finden und wechseln" },
+              {
+                kind: "list",
+                items: [
+                  "Such auf der Seite „Racks“ nach Raum, Haus, Etage oder Standort, z. B. „haus b 1.09“. Auch Geräte im Rack findest du so, der Treffer ist in der Zeichnung hervorgehoben. „Ohne Rack“ zeigt Räume, in denen noch keins steht.",
                   "Bist du schon in einem Raum, klick auf seinen Namen. Ganz oben stehen die Räume, zu denen eine feste Leitung führt, darunter alle nach Standort. „Racks“, „Kabel“ oder „3D“ bleibt beim Wechsel eingestellt.",
                 ],
               },
@@ -4565,18 +4579,19 @@ export const AREAS: readonly Area[] = [
               { kind: "heading", text: "Liste über alle Standorte" },
               {
                 kind: "text",
-                text: "Unter „Racks & Kabel“ zeigt „Access Points“ alle mit Ort, Gerät, Firmware, Status, Firewall und Switch-Anschluss. Dafür brauchst du das Recht „Racks & Kabel“.",
+                text: "Unter „Racks & Kabel“ zeigt „Access Points“ alle mit Stand, Ort, Gerät samt Firmware, Firewall und Switch-Anschluss. Vor jedem Namen steht dasselbe Zeichen wie auf dem Grundriss. Dafür brauchst du das Recht „Racks & Kabel“.",
               },
               {
                 kind: "list",
                 items: [
-                  "Sie ist nach Firewall gruppiert, ohne das Recht „FortiGate“ nach Standort; dann fehlt auch die Firewall.",
-                  "Mit „Offline oder fehlt“, „Ohne Anschluss“, „Nicht eingezeichnet“ und „Platz ohne Gerät“ findest du, was noch zu tun ist.",
-                  "Über der Liste steht je Standort, wie viele noch einzuzeichnen sind. Der Filter „Standort“ zeigt nur diese und die schon eingezeichneten dort.",
+                  "Sie ist nach Firewall gruppiert, ohne das Recht „FortiGate“ nach Standort; dann fehlt auch die Firewall. Der Kopf jeder Gruppe zeigt mit Balken und Zahlen, wie viele online sind.",
+                  "„Zu klären“ über der Liste nennt, was offline ist, wo ein VLAN oder der Anschluss fehlt und was noch einzuzeichnen ist. Der Knopf daneben zeigt nur diese Access Points.",
+                  "Dort steht auch je Standort, wie viele noch einzuzeichnen sind. Der Filter „Standort“ zeigt nur diese und die schon eingezeichneten dort.",
                   "Ein Klick auf eine Zeile öffnet rechts ein Blatt mit Ort, Gerät, Weg zum Switch und Verlauf, mit dem Recht „FortiGate“ auch mit den SSIDs. „Vorige“ und „Nächste“ blättern durch die Liste, auch die Pfeiltasten.",
                   "Im Blatt kannst du bearbeiten und das Gerät tauschen, wenn du den Bereich pflegst. Verschieben und löschen geht am Grundriss.",
                   "Zum Grundriss kommst du über das Symbol beim Ort oder „Im Grundriss zeigen“. „Access Points“ oben führt von dort zurück ins Blatt.",
                   "„Platz wählen“ steht bei allen, die noch keinen haben. „Excel-Export“ lädt alle Treffer.",
+                  "Nach Status und Firmware sortierst du über „Sortieren“.",
                 ],
               },
               { kind: "heading", text: "Häufige Fragen" },

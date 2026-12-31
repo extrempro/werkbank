@@ -70,6 +70,185 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.464.0",
+    date: "2026-12-31",
+    summary:
+      "Auch bei Hardware, Arbeitsplätzen und Rack-Geräten erkennst du den Standort an seiner Farbe.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Bei Hardware, Arbeitsplätzen und Rack-Geräten steht der Standort als farbige Marke unter Raum und Etage, auch auf der Seite des einzelnen Eintrags.",
+          "Unter „Standorte“ hat das Gebäude-Symbol im Baum dieselbe Farbe.",
+          "Gruppierst du Arbeitsplätze nach Standort, stehen gleichnamige Standorte aus verschiedenen Städten jetzt getrennt.",
+        ],
+        images: [
+          {
+            file: "0.464.0-hardware-vorher.webp",
+            label: "Vorher",
+            alt: "Liste der Hardware, in der Standort und Etage klein und grau unter dem Raum stehen.",
+          },
+          {
+            file: "0.464.0-hardware-nachher.webp",
+            label: "Nachher",
+            alt: "Liste der Hardware: Unter Raum und Etage steht der Standort als farbige Marke mit Gebäude-Symbol.",
+          },
+          {
+            file: "0.464.0-arbeitsplaetze-nachher.webp",
+            alt: "Liste der Arbeitsplätze mit farbiger Standort-Marke unter Raum und Etage.",
+            caption: "Arbeitsplätze",
+          },
+          {
+            file: "0.464.0-rack-geraete-nachher.webp",
+            alt: "Liste der Rack-Geräte mit farbiger Standort-Marke unter Rack und Raum.",
+            caption: "Rack-Geräte",
+          },
+          {
+            file: "0.464.0-standorte-nachher.webp",
+            alt: "Baum der Standorte: Jedes Gebäude-Symbol hat die Farbe seines Standorts.",
+            caption: "Standorte",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.463.0",
+    date: "2026-12-31",
+    summary: "Die Liste der Access Points zeigt auf einen Blick, was läuft und was zu klären ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Vor jedem Access Point steht dasselbe Zeichen wie auf dem Grundriss, mit seinem Stand. Den Standort erkennst du an der farbigen Marke.",
+          "Der Kopf jeder Gruppe zeigt mit einem Balken und Zahlen, wie viele Access Points online oder offline sind.",
+          "Über der Liste steht, was zu klären ist: offline, fehlendes VLAN, ohne Anschluss oder noch nicht eingezeichnet. Der Knopf daneben zeigt genau diese.",
+          "Die Firmware steht jetzt neben dem Modell. Nach Status und Firmware sortierst du über „Sortieren“.",
+          "„Standorte der Firewalls“ findest du oben rechts.",
+        ],
+        images: [
+          {
+            file: "0.463.0-access-points-vorher.webp",
+            label: "Vorher",
+            alt: "Liste der Access Points mit einzelnen Spalten für Firmware, Status und Firewall, der Ort nur als Text.",
+          },
+          {
+            file: "0.463.0-access-points-nachher.webp",
+            label: "Nachher",
+            alt: "Liste der Access Points mit rundem Zeichen und Stand vor jedem Namen, farbigen Standort-Marken und einem Balken mit Zahlen im Kopf der Gruppe.",
+          },
+          {
+            file: "0.463.0-access-points-klaeren.webp",
+            alt: "Kasten „6 Access Points zu klären“ mit vier Gründen, je mit einem Knopf, der die passenden zeigt.",
+            caption: "Was zu klären ist",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.462.0",
+    date: "2026-12-31",
+    summary:
+      "Die Seite „Racks“ zeigt auf einen Blick, wie voll die Racks sind und wo noch Platz ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Die „Übersicht“ zeichnet in jedem Raum seine Racks und nennt die freien Höheneinheiten. Ein Klick öffnet das Rack.",
+          "„Platz für“ zeigt, wo ein Gerät noch hinpasst: Wähl, wie viele Höheneinheiten es braucht. Passende Lücken sind grün.",
+          "Die Suche findet jetzt auch Geräte und hebt sie im Rack hervor.",
+          "„Alle Racks“ heißt jetzt „Tabelle“ und nennt den größten freien Platz am Stück, auch im Excel-Export. Suche und Filter bleiben beim Umschalten erhalten.",
+          "Den Standort wählst du mit einem Klick über der Liste.",
+        ],
+        images: [
+          {
+            file: "0.462.0-racks-vorher.webp",
+            label: "Vorher",
+            alt: "Seite „Racks“ mit Karten der Räume, auf denen nur Name, Ort und Zahl der Racks stehen.",
+          },
+          {
+            file: "0.462.0-racks-nachher.webp",
+            label: "Nachher",
+            alt: "Seite „Racks“ mit gezeichneten Racks je Raum und ihren freien Höheneinheiten, darüber Knöpfe je Standort.",
+          },
+          {
+            file: "0.462.0-racks-platz.webp",
+            alt: "„Platz für 10 HE am Stück“: passende Lücken sind grün, zu volle Racks stehen blass daneben.",
+            caption: "„Platz für“",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.461.0",
+    date: "2026-12-31",
+    summary: "Der DNS-Abgleich steht jetzt direkt bei den DNS-Zonen.",
+    sections: [
+      {
+        area: "IT-Bestand › Netz",
+        entries: [
+          "„DNS-Abgleich“ ist kein eigener Menüpunkt mehr, sondern ein Reiter unter „DNS-Zonen“. Die Zahl am Reiter sagt dir, wie viele Abweichungen offen sind.",
+          "Jede Zone, die geprüft wird, hat jetzt auch einen Reiter „Abgleich“ nur mit ihren eigenen Abweichungen.",
+          "Weicht ein Eintrag ab, kommst du mit „Vergleichen und entscheiden“ direkt zur Entscheidung und bleibst in der Zone.",
+          "Lesezeichen und Links auf den DNS-Abgleich funktionieren weiter.",
+        ],
+        images: [
+          {
+            file: "0.461.0-dns-abgleich-vorher.webp",
+            label: "Vorher",
+            alt: "Eigene Seite „DNS-Abgleich“ mit eigenem Punkt im Menü neben „DNS-Zonen“.",
+          },
+          {
+            file: "0.461.0-dns-abgleich-nachher.webp",
+            label: "Nachher",
+            alt: "Eine Zone mit den Reitern „Einträge“ und „Abgleich“, darunter nur die Abweichungen dieser Zone. Im Menü steht nur noch „DNS-Zonen“.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.460.0",
+    date: "2026-12-31",
+    summary: "Bei IP-Adressen, VLANs und Öffentlichen IPs siehst du auf einen Blick den Standort.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Der Standort steht als farbige Marke an jedem Netz, jedem VLAN und jedem öffentlichen Block.",
+          "Über den drei Listen wählst du mit einem Klick einen Standort und siehst, wie viele Einträge er hat. Bei IP-Adressen und VLANs ersetzt das den Filter „Standort“.",
+          "Gilt ein VLAN überall, steht der Standort an jedem seiner Netze.",
+          "Öffentliche Blöcke können jetzt einen Standort haben. Du wählst ihn direkt am Block oder unter „Block bearbeiten“.",
+          "Jeder Standort bekommt von selbst eine Farbe. Ändern kannst du sie unter „Standorte“ mit „Name und Farbe ändern“.",
+        ],
+        images: [
+          {
+            file: "0.460.0-ip-adressen-vorher.webp",
+            label: "Vorher",
+            alt: "Liste der IP-Adressen, in der der Standort klein und grau unter dem Namen des Netzes steht.",
+          },
+          {
+            file: "0.460.0-ip-adressen-nachher.webp",
+            label: "Nachher",
+            alt: "Liste der IP-Adressen mit farbigen Standort-Marken in einer eigenen Spalte, darüber Knöpfe je Standort mit Anzahl.",
+          },
+          {
+            file: "0.460.0-vlans-nachher.webp",
+            alt: "Liste der VLANs: Bei VLANs, die überall gelten, steht der Standort als Marke neben jedem Netz.",
+            caption: "VLANs",
+          },
+          {
+            file: "0.460.0-oeffentliche-ips-nachher.webp",
+            alt: "Öffentliche IPs: Blöcke mit Standort-Marke, an einem Block ohne Standort der Knopf „Standort wählen“.",
+            caption: "Öffentliche IPs",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.459.0",
     date: "2026-12-31",
     summary: "Beim Laden siehst du jetzt überall dasselbe Bild: Geräte fallen in ein Rack.",

@@ -36,6 +36,7 @@ from werkbank.modules.network.responsible import (
     responsible_text,
 )
 from werkbank.modules.network.service import plain_text
+from werkbank.modules.network.sites import SiteRef, site_refs
 from werkbank.modules.racks.activity import panel_media, passive_ids
 from werkbank.modules.racks.cable_view import WiringOut, wiring_of
 from werkbank.modules.racks.cables import cables_leaving
@@ -70,6 +71,7 @@ from werkbank.modules.racks.models import KINDS, UNITS_MAX, Rack, RackDevice
 from werkbank.modules.racks.names import RACK_RANGES, next_rack_number, rack_prefix
 from werkbank.modules.racks.photo_view import PhotosOut, photos_of_devices
 from werkbank.modules.racks.places import (
+    largest_gap,
     place_text,
     sorted_upright,
     sync_hardware_room,
@@ -105,10 +107,29 @@ class RackOut(BaseModel):
     updated_by_oid: str | None
 
 
+class SlotOut(BaseModel):
+    """Belegter Platz für die kleine Zeichnung und die Suche der Übersicht"""
+
+    id: int
+    name: str
+    # None: senkrecht an der Seite, ohne Höheneinheit
+    unit: float | None
+    units: float
+    active: bool
+
+
+class ListedRack(RackOut):
+    # Größter freier Platz am Stück, vorn und hinten frei
+    gap: float
+    slots: list[SlotOut]
+
+
 class RacksOut(BaseModel):
-    racks: list[RackOut]
+    racks: list[ListedRack]
     # Technikräume, in die ein Rack kann (auch ohne Rack)
     rooms: list[RoomRef]
+    # Kurzname und Farbe der Standorte, an denen es solche Räume gibt
+    sites: list[SiteRef]
     areas: list[Ref]
     own_areas: list[OwnAreaRef]
     # Zur Auswahl für „Zuständig“
@@ -164,14 +185,41 @@ def _racks_out(
     ]
 
 
+def _listed(
+    db: Session, racks: list[RackOut], inside: dict[int, list[RackDevice]]
+) -> list[ListedRack]:
+    passive = passive_ids(db, [device.id for devices in inside.values() for device in devices])
+    return [
+        ListedRack(
+            **dict(rack),
+            gap=largest_gap(rack.units, inside.get(rack.id, [])),
+            slots=[
+                SlotOut(
+                    id=device.id,
+                    name=device.name,
+                    unit=None if device.edge else device.unit,
+                    units=device.units,
+                    active=device.id not in passive,
+                )
+                for device in inside.get(rack.id, [])
+            ],
+        )
+        for rack in racks
+    ]
+
+
 @router.get("")
 def list_racks(user: Reader, db: DbDep) -> RacksOut:
     rooms = room_refs(db)
     labels = labels_for(db, user)
     access = labels.access
+    inside = _devices(db)
+    used = {room.site_id for room in rooms.values()}
+    racks = _racks_out(db, list(db.scalars(select(Rack))), rooms, labels, inside)
     return RacksOut(
-        racks=_racks_out(db, list(db.scalars(select(Rack))), rooms, labels, _devices(db)),
+        racks=_listed(db, racks, inside),
         rooms=list(rooms.values()),
+        sites=[site for site in site_refs(db) if site.id in used],
         areas=refs(access.areas),
         own_areas=access.own_areas(),
         departments=refs(labels.departments),
@@ -628,7 +676,8 @@ def export_racks(request: Request, body: ExportIn, user: Reader, db: DbDep) -> R
     if body.ids is not None:
         query = query.where(Rack.id.in_(set(body.ids)))
     labels = labels_for(db, user)
-    racks = _racks_out(db, list(db.scalars(query)), room_refs(db), labels, _devices(db))
+    inside = _devices(db)
+    racks = _racks_out(db, list(db.scalars(query)), room_refs(db), labels, inside)
     rows: list[list[Cell]] = [
         [
             "Rack",
@@ -638,6 +687,7 @@ def export_racks(request: Request, body: ExportIn, user: Reader, db: DbDep) -> R
             "Standort",
             "Höheneinheiten",
             "Belegt",
+            "Platz am Stück",
             "Geräte",
             "Bereich",
             "Zuständig",
@@ -654,6 +704,7 @@ def export_racks(request: Request, body: ExportIn, user: Reader, db: DbDep) -> R
                 rack.room.site,
                 rack.units,
                 he_number(rack.used),
+                he_number(largest_gap(rack.units, inside.get(rack.id, []))),
                 rack.devices,
                 rack.area.name if rack.area else None,
                 responsible_cell(rack.responsible),

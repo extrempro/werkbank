@@ -21,7 +21,7 @@ const point = (id: number, more: Partial<ListedPoint> = {}): ListedPoint => ({
   floor_id: 4,
   floor: "Erdgeschoss",
   site: "Standort A",
-  sites: [{ id: 2, name: "Standort A" }],
+  sites: [{ id: 2, name: "Standort A", color: "blau" }],
   section: "",
   room: { id: 8, name: "0.01" },
   area: null,
@@ -92,12 +92,20 @@ describe("Liste der Access Points", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Wird geladen");
     await screen.findByRole("table", { name: "Access Points" });
     expect(groups()).toEqual([
-      "fw-a2 Access Points",
-      "fw-b1 Access Point",
-      "Ohne Firewall1 Access Point",
+      "fw-a2 Access Points1 online1 fehlt in der FortiGate",
+      "fw-b1 Access Point1 offline",
+      "Ohne Firewall1 Access Point1 kein Gerät",
     ]);
     expect(names()).toEqual(["AP-1", "neu-1", "AP-2", "AP-3"]);
     const row = (name: RegExp) => screen.getByRole("row", { name });
+    // Die Firewall steht schon im Kopf der Gruppe
+    const head = (name: string) => screen.queryByRole("columnheader", { name });
+    expect(head("Firewall")).toBeNull();
+    expect(screen.queryByText(/^Firewall /)).toBeNull();
+    expect(row(/^AP-1/)).toHaveTextContent(/^AP-1online/);
+    expect(row(/^AP-1/)).toHaveTextContent("Firmware 7.4");
+    expect(row(/^AP-1/)).not.toHaveAttribute("data-klaeren");
+    expect(row(/^AP-2/)).toHaveAttribute("data-klaeren");
     expect(row(/^AP-1/)).toHaveTextContent("SW-1, Anschluss 1über PP-1, Anschluss 1");
     expect(row(/^AP-2/)).toHaveTextContent("kein Switchaufgelegt an PP-1, Anschluss 2");
     expect(row(/^AP-3/)).toHaveTextContent("kein Anschluss gewählt");
@@ -109,6 +117,9 @@ describe("Liste der Access Points", () => {
       "/bestand/standorte/etage/4?ap=1&von=access-points",
     );
     expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "standort" } });
+    expect(head("Firewall")).toBeInTheDocument();
+    expect(screen.getAllByText(/^Firewall /)).not.toHaveLength(0);
   });
 
   it("gruppiert ohne Recht „FortiGate“ nach Standort und nennt keine Firewall", async () => {
@@ -119,7 +130,7 @@ describe("Liste der Access Points", () => {
     serve(blind);
     render(<AccessPointsPage />);
     await screen.findByRole("table", { name: "Access Points" });
-    expect(groups()).toEqual(["Standort A3 Access Points"]);
+    expect(groups()).toEqual(["Standort A3 Access Points1 online1 offline1 kein Gerät"]);
     expect(screen.queryByText(/Firewall/)).toBeNull();
     // Neue Geräte sieht diese Person nicht, dann fehlt auch ihr Filter
     expect(screen.queryByRole("button", { name: /Nicht eingezeichnet/ })).toBeNull();
@@ -131,7 +142,7 @@ describe("Liste der Access Points", () => {
     await screen.findByRole("table", { name: "Access Points" });
     fireEvent.click(screen.getByRole("button", { name: "Excel-Export" }));
     fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "keine" } });
-    fireEvent.click(screen.getByRole("button", { name: "Status" }));
+    fireEvent.change(screen.getByLabelText("Sortieren"), { target: { value: "status-auf" } });
     expect(names()).toEqual(["neu-1", "AP-2", "AP-3", "AP-1"]);
     for (const [filter, expected] of [
       ["Ohne Anschluss · 1", ["AP-3"]],
@@ -210,19 +221,20 @@ describe("Liste der Access Points", () => {
 
   it("zählt je Standort, was noch einzuzeichnen ist, und filtert danach", async () => {
     const [a, b] = [
-      { id: 2, name: "Standort A" },
-      { id: 3, name: "Standort B" },
+      { id: 2, name: "Standort A", color: "blau" },
+      { id: 3, name: "Standort B", color: "gruen" },
     ];
     const open = (id: number, sites: ListedPoint["sites"]) =>
       point(id, { name: `neu${id}`, floor_id: null, site: "", sites, can_place: true });
     serve([point(1), open(-1, [a]), open(-2, [a, b]), open(-3, [])]);
     render(<AccessPointsPage />);
-    const box = within(await screen.findByRole("region", { name: /3 noch einzuzeichnen/ }));
-    expect(box.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "Standort A: 2",
-      "Standort B: 1",
-      "ohne Standort: 1",
-    ]);
+    const box = within(await screen.findByRole("region", { name: "3 Access Points zu klären" }));
+    const item = box.getByRole("listitem");
+    for (const text of ["Noch einzuzeichnen", "Standort A 2", "Standort B 1", "ohne Standort 1"]) {
+      expect(item).toHaveTextContent(text);
+    }
+    // Die Marke trägt die Farbe des Standorts
+    expect(box.getByText("Standort B").closest(".site-tag")).toHaveClass("bereich-gruen");
     expect(box.getByText(/zählen ihre Access Points bei jedem mit/)).toBeInTheDocument();
     const site = screen.getByLabelText("Standort");
     expect(
@@ -234,6 +246,25 @@ describe("Liste der Access Points", () => {
     expect(names()).toEqual(["AP-1", "neu-1", "neu-2"]);
     fireEvent.change(site, { target: { value: "ohne" } });
     expect(names()).toEqual(["neu-3"]);
+  });
+
+  it("nennt, was zu klären ist, und zeigt mit dem Knopf genau diese", async () => {
+    const vlans: ListedPoint["vlans"] = { state: "fehlt", missing: ["30 Geräte"], reason: "" };
+    serve([...POINTS, point(5, { vlans, device: device(5, { state: "offline" }) })]);
+    window.history.replaceState(null, "", "/bestand/racks/access-points?standort=2");
+    render(<AccessPointsPage />);
+    // Platz ohne Gerät mit fehlendem Anschluss, AP-2, AP-5 und neu-1; AP-5 zählt in zwei Zeilen
+    const box = within(await screen.findByRole("region", { name: "4 Access Points zu klären" }));
+    expect(box.getAllByRole("listitem")[0]).toHaveTextContent(
+      "Offline oder fehlt in der FortiGateAP-2, neu-1, AP-5",
+    );
+    expect(box.getByText(/zählt er in jeder Zeile mit/)).toBeInTheDocument();
+    fireEvent.click(box.getByRole("button", { name: /^3 zeigen, Offline oder fehlt/ }));
+    // Der Standort aus der Adresse gilt dann nicht mehr, sonst fehlte neu-1
+    expect(window.location.search).not.toContain("standort=");
+    expect(names()).toEqual(["AP-5", "neu-1", "AP-2"]);
+    fireEvent.click(box.getByRole("button", { name: /^Wieder alle zeigen/ }));
+    expect(names()).toHaveLength(5);
   });
 
   it("ordnet einer Firewall Standorte zu und speichert nur Geändertes", async () => {
@@ -254,8 +285,8 @@ describe("Liste der Access Points", () => {
           { ...gate, id: 2, name: "fw-b", open: 4 },
         ];
         const sites = [
-          { id: 2, name: "Standort A" },
-          { id: 3, name: "Standort B" },
+          { id: 2, name: "Standort A", color: "blau" },
+          { id: 3, name: "Standort B", color: "gruen" },
         ];
         return new Response(JSON.stringify({ gates, sites }), { status: 200 });
       }),

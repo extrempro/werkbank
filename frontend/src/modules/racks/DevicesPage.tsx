@@ -6,6 +6,7 @@ import { usePageMessage } from "../../components/nextMessage";
 import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { siteById, SiteTag } from "../../components/SiteTag";
 import { RACK_FOUND_PATH, RACKS_PATH } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
 import { formatDay, today } from "../inventory/api";
@@ -399,7 +400,15 @@ export function DevicesPage() {
                   <>
                     {placeText(place)}
                     <div className="cell-sub">
-                      {place.room.name}, {place.room.site}
+                      {place.room.name}
+                      <span className="site-tag-line">
+                        <SiteTag
+                          site={
+                            siteById(data.sites, place.room.site_id) ?? { name: place.room.site }
+                          }
+                          small
+                        />
+                      </span>
                     </div>
                     <Link
                       to={roomPath(place.room.id, { device: id })}

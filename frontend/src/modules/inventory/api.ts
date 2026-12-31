@@ -1,6 +1,8 @@
 import type { DeviceChoice } from "./PersonDevices";
 import { contains } from "./planGeometry";
 import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
+import type { PaletteColor } from "../../palette";
+import type { SiteOption } from "../../components/SiteTag";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import { addView, type GroupCount, type ListView } from "../../components/SortGroup";
 import {
@@ -80,6 +82,10 @@ export interface HardwareSummary {
   people: PersonRef[];
   /** Wie `place`, aber auch über Arbeitsplatz oder Stelle */
   where: string | null;
+  /** Raum, Etage und Standort zu `where` einzeln */
+  room?: string | null;
+  floor?: string | null;
+  site_id?: number | null;
   lent: {
     id: number;
     person: PersonRef;
@@ -166,6 +172,8 @@ export interface HolderPosition {
 
 export interface Hardware extends HardwareSummary {
   location: DeviceLocation | null;
+  /** Standort zu `where`, für die Marke */
+  site_ref?: SiteOption | null;
   /** Kenndaten aus NinjaOne; null bei Geräten ohne Eintrag in NinjaOne */
   ninja: NinjaInfo | null;
   /** Monitor: Rechner, an dem er laut NinjaOne zuletzt hing */
@@ -344,7 +352,7 @@ export interface HardwareList {
   counts: Record<HardwareFilter, number>;
   todo: { total: number; groups: HardwareTodoGroup[] };
   /** Standorte, an denen Geräte sind */
-  sites: { id: number; name: string }[];
+  sites: SiteOption[];
 }
 
 export function fetchHardwareList(
@@ -563,6 +571,8 @@ export interface SectionNode {
 export interface SiteNode {
   id: number;
   name: string;
+  /** Schlüssel aus palette.ts */
+  color?: string;
   sections: SectionNode[];
 }
 
@@ -782,8 +792,14 @@ export function createLevel(
   return postJson(`${BASE}/${kind}`, body, { quiet: true });
 }
 
-export function renameLevel(kind: LevelKind, id: number, name: string): Promise<Locations> {
-  return putJson(`${BASE}/${kind}/${id}`, { name }, { quiet: true });
+/** Name ändern, am Standort auch die Farbe */
+export function renameLevel(
+  kind: LevelKind,
+  id: number,
+  name: string,
+  color?: PaletteColor,
+): Promise<Locations> {
+  return putJson(`${BASE}/${kind}/${id}`, color ? { name, color } : { name }, { quiet: true });
 }
 
 export function deleteLevel(kind: LevelKind | "floors", id: number): Promise<Locations> {
@@ -1315,7 +1331,7 @@ export interface WorkplaceList extends PageOf<WorkplaceSummary> {
   counts: Record<WorkplaceFilter, number>;
   todo: { total: number; groups: MissingGroup[] };
   /** Standorte, an denen Arbeitsplätze sind */
-  sites: { id: number; name: string }[];
+  sites: SiteOption[];
 }
 
 export interface WorkplaceSummary {
@@ -1345,11 +1361,17 @@ export interface WorkplaceSummary {
   kinds: KindCount[];
   /** Standort (Gebäude) des Raums */
   site?: string | null;
+  site_id?: number | null;
+  /** Raum und Etage einzeln, wie in `place` */
+  room?: string | null;
+  floor?: string | null;
 }
 
 export interface Workplace extends WorkplaceSummary {
   note: string;
   location: DeviceLocation | null;
+  /** Standort des Raums, für die Marke */
+  site_ref?: SiteOption | null;
   /** Platz im Raum in Prozent des Raums; null = nicht gesetzt */
   spot_x: number | null;
   spot_y: number | null;

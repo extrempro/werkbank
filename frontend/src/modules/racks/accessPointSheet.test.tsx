@@ -28,7 +28,7 @@ const point = (id: number, firewall: string, more: Partial<ListedPoint> = {}): L
   floor_id: 4,
   floor: "Erdgeschoss",
   site: "Standort A",
-  sites: [{ id: 2, name: "Standort A" }],
+  sites: [{ id: 2, name: "Standort A", color: "blau" }],
   section: "",
   room: { id: 8, name: "0.01" },
   area: { id: 3, name: "Technik" },
