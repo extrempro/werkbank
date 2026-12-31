@@ -38,7 +38,7 @@ export function TodoGroups({
   /** Gewählter Grund, leer = keiner */
   reason: string;
   onReason: (next: string) => void;
-  /** Kennung der Überschrift der Liste; am Handy springt die Seite dorthin */
+  /** Kennung der Überschrift oder des Kopfs der Liste; am Handy springt die Seite dorthin */
   listId: string;
   /** Steht darunter, wenn ein Eintrag aus mehreren Gründen zählt */
   hint?: string;
@@ -53,7 +53,8 @@ export function TodoGroups({
   const choose = (next: string) => {
     onReason(next);
     if (phone && next) {
-      document.getElementById(listId)?.closest("section")?.scrollIntoView({ block: "start" });
+      const head = document.getElementById(listId);
+      (head?.closest("section") ?? head)?.scrollIntoView({ block: "start" });
     }
   };
   const several = groups.reduce((sum, group) => sum + group.count, 0) > total;

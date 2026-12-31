@@ -4564,18 +4564,19 @@ export const AREAS: readonly Area[] = [
               { kind: "heading", text: "Liste über alle Standorte" },
               {
                 kind: "text",
-                text: "Unter „Racks & Kabel“ zeigt „Access Points“ alle mit Ort, Gerät, Firmware, Status, Firewall und Switch-Anschluss. Dafür brauchst du das Recht „Racks & Kabel“.",
+                text: "Unter „Racks & Kabel“ zeigt „Access Points“ alle mit Stand, Ort, Gerät samt Firmware, Firewall und Switch-Anschluss. Vor jedem Namen steht dasselbe Zeichen wie auf dem Grundriss. Dafür brauchst du das Recht „Racks & Kabel“.",
               },
               {
                 kind: "list",
                 items: [
-                  "Sie ist nach Firewall gruppiert, ohne das Recht „FortiGate“ nach Standort; dann fehlt auch die Firewall.",
-                  "Mit „Offline oder fehlt“, „Ohne Anschluss“, „Nicht eingezeichnet“ und „Platz ohne Gerät“ findest du, was noch zu tun ist.",
-                  "Über der Liste steht je Standort, wie viele noch einzuzeichnen sind. Der Filter „Standort“ zeigt nur diese und die schon eingezeichneten dort.",
+                  "Sie ist nach Firewall gruppiert, ohne das Recht „FortiGate“ nach Standort; dann fehlt auch die Firewall. Der Kopf jeder Gruppe zeigt mit Balken und Zahlen, wie viele online sind.",
+                  "„Zu klären“ über der Liste nennt, was offline ist, wo ein VLAN oder der Anschluss fehlt und was noch einzuzeichnen ist. Der Knopf daneben zeigt nur diese Access Points.",
+                  "Dort steht auch je Standort, wie viele noch einzuzeichnen sind. Der Filter „Standort“ zeigt nur diese und die schon eingezeichneten dort.",
                   "Ein Klick auf eine Zeile öffnet rechts ein Blatt mit Ort, Gerät, Weg zum Switch und Verlauf, mit dem Recht „FortiGate“ auch mit den SSIDs. „Vorige“ und „Nächste“ blättern durch die Liste, auch die Pfeiltasten.",
                   "Im Blatt kannst du bearbeiten und das Gerät tauschen, wenn du den Bereich pflegst. Verschieben und löschen geht am Grundriss.",
                   "Zum Grundriss kommst du über das Symbol beim Ort oder „Im Grundriss zeigen“. „Access Points“ oben führt von dort zurück ins Blatt.",
                   "„Platz wählen“ steht bei allen, die noch keinen haben. „Excel-Export“ lädt alle Treffer.",
+                  "Nach Status und Firmware sortierst du über „Sortieren“.",
                 ],
               },
               { kind: "heading", text: "Häufige Fragen" },
