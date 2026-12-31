@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.472.0] – 2026-12-31
+
+### Neu
+
+- **Rack-Geräte ohne Rack:** Ein Gerät kann ohne Rack in jedem Raum aus „Standorte“ stehen (`rack_devices.room_id`, `spot`, Migration 0218), etwa ein kleiner Switch im Büro. Standort, passende VLANs, Netzplan, Stromweg, Suche und Export nehmen dann diesen Raum. Nicht für Blenden, Kabelführungen, Fachböden und Kassettenrahmen.
+- **Leitung in den Raum:** Vom Anschluss des Geräts zum Patchfeld im Technikraum (`rack_ports.panel_port_id`, `/api/racks/leitung`). Kupfer und LWL gehen bei Geräten ohne Rack auch direkt in einen anderen Raum am selben Standort.
+- **„Uplink fehlt“ und „Uplink endet am Patchfeld“** an Switches ohne Rack, auf der Seite des Geräts und als Filter in der Liste.
+- **CSV:** Geräte mit Raum und „Wo im Raum“, neue Liste „Leitungen in Räume“.
+
+### Geändert
+
+- **„Platz ändern“ statt „Umsetzen“:** Beim Anlegen und am Gerät gibt es „Im Rack“, „Im Raum, ohne Rack“ und „Noch offen“; „Noch offen“ baut ein eingebautes Gerät aus. Gefundene Geräte lassen sich ebenso in einen Raum stellen.
+- **Netzplan:** Räume, die kein Technikraum sind, haben einen gestrichelten Rahmen.
+
 ## [0.471.0] – 2026-12-31
 
 ### Neu

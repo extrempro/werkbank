@@ -75,8 +75,10 @@ export function DeviceHead({
         <div>
           <dt>Steht in</dt>
           <dd>
-            <Link to={anyRoomPath(device.standing.room)}>{roomLabel(device.standing.room)}</Link>,{" "}
-            {device.standing.room.floor}
+            <span>
+              <Link to={anyRoomPath(device.standing.room)}>{roomLabel(device.standing.room)}</Link>
+              {`, ${device.standing.room.floor}`}
+            </span>
           </dd>
         </div>
       )}

@@ -48,7 +48,7 @@ export function UplinkTodo({
       setBusy(false);
     }
   };
-  const vlans = device.kind === "switch" && " Erst dann ist klar, in welches VLAN VLAN 1 führt.";
+  const vlans = device.kind === "switch" && " Erst dann ist klar, wohin VLAN 1 führt.";
   return (
     <div className="hint-box hint-warn vlan-hint">
       <p>
@@ -79,6 +79,7 @@ export function UplinkTodo({
       {end && (
         <ConnectForm
           port={end}
+          single
           onCancel={() => setEnd(null)}
           onSaved={(text) => {
             setEnd(null);

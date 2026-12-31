@@ -2503,12 +2503,12 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Rack-Gerät",
-                    "Server, Switch, Patchfeld, Fachboden und so weiter, aktiv oder passiv. Größe und Anschlüsse bringt das Modell mit.",
+                    "Server, Switch, Patchfeld, Fachboden und so weiter, aktiv oder passiv. Größe und Anschlüsse bringt das Modell mit. Kleine Switches und Ähnliches dürfen auch ohne Rack in einem Raum sein.",
                     ["it-bestand", "rack-geraete"],
                   ],
                   [
                     "Patchkabel",
-                    "steckt zwischen zwei Anschlüssen derselben Art im selben Raum.",
+                    "steckt zwischen zwei Anschlüssen derselben Art im selben Raum, bei Geräten ohne Rack auch zwischen zwei Räumen.",
                     ["it-bestand", "rack-kabel"],
                   ],
                   [
@@ -4829,7 +4829,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Jedes Gebäude hat einen Rahmen mit seinem Namen, darin liegen seine Abschnitte. Hat es keine, stehen die Räume direkt im Gebäude.",
-                  "Core-Switches und Firewalls stehen in der Mitte ihres Gebäudes, zusammen mit allen anderen Geräten ihres Raums in einem Kasten. Er liegt meist im Feld seines Abschnitts, sonst steht der Abschnitt unter dem Namen des Raums. Die übrigen Switches stehen nach Abschnitt und Raum darum herum. In Gebäuden ohne Core-Switch stehen die Firewalls oben in ihrem Raum. Den Raum nimmt der Plan vom Rack: Steht „Ohne Raum“ da, setz das Gerät in ein Rack.",
+                  "Core-Switches und Firewalls stehen in der Mitte ihres Gebäudes, zusammen mit allen anderen Geräten ihres Raums in einem Kasten. Er liegt meist im Feld seines Abschnitts, sonst steht der Abschnitt unter dem Namen des Raums. Die übrigen Switches stehen nach Abschnitt und Raum darum herum. In Gebäuden ohne Core-Switch stehen die Firewalls oben in ihrem Raum. Den Raum nimmt der Plan vom Rack: Steht „Ohne Raum“ da, gib dem Gerät ein Rack oder einen Raum. Ein gestrichelter Rahmen heißt: Dort ist kein Technikraum, das Gerät ist ohne Rack im Raum.",
                   "Klick auf ein Gerät: Sein Weg zur Firewall ist hervorgehoben, was bei einem Ausfall ohne Netz ist, wird rot. In der Karte stehen oben Name, Raum und IP-Adresse, darunter die Reiter: „Überblick“ zeigt, was ohne das Gerät kein Netz hat und woran es hängt, „Leitungen“ alle Verbindungen nach Raum, „VPN“ die Tunnel einer Firewall, „Gerät“ Modell, Platz und belegte Anschlüsse.",
                   "Klick in der Karte auf ein anderes Gerät springt dorthin. Der Reiter bleibt dabei stehen.",
                   "„Gerät oder Raum suchen“ springt zum Gerät. Mit „VLAN“ siehst du nur, wo ein VLAN ankommt; dafür brauchst du das Recht „Netz“.",
@@ -5001,13 +5001,13 @@ export const AREAS: readonly Area[] = [
                   "Kreuz an, was zusammen angelegt werden soll, am besten alles aus einem Rack. Dann „Anlegen“.",
                   "Wähl je Typ ein Modell. Die FortiGate nennt bei Switches nur die Seriennummer; ihre ersten sechs Zeichen sind je Modell gleich. Deshalb wählst du es einmal, beim nächsten Mal ist es vorgewählt.",
                   "Gibt es das Modell noch nicht, nimm „neues Modell“. Die Anschlüsse sind schon ausgefüllt, prüf Höhe und Zahl der LWL-Anschlüsse.",
-                  "Wähl das Rack. Die freien Höheneinheiten sind vorgeschlagen, du kannst jede ändern.",
+                  "Wähl bei „Platz“ „Im Rack“ und das Rack. Die freien Höheneinheiten sind vorgeschlagen, du kannst jede ändern. Sind die Geräte im Büro, nimm „Im Raum, ohne Rack“ und den Raum.",
                 ],
               },
               { kind: "heading", text: "Wenn Raum oder Rack noch fehlt" },
               {
                 kind: "text",
-                text: "Lass „Rack“ frei. Die Geräte sind dann „nicht eingebaut“, stehen aber schon in der Topologie. Einbauen kannst du sie später auf ihrer Seite oder mit einem Tipp auf einen freien Platz im Rack, sobald es Raum und Rack gibt.",
+                text: "Wähl bei „Platz“ „Noch offen“. Die Geräte sind dann „nicht eingebaut“, stehen aber schon in der Topologie. Einbauen kannst du sie später auf ihrer Seite oder mit einem Tipp auf einen freien Platz im Rack, sobald es Raum und Rack gibt.",
               },
               { kind: "heading", text: "Häufige Fragen" },
               {
@@ -5048,7 +5048,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Ein Rack, wenn du das Gerät gleich einbauen willst. Ohne Rack bleibt es „nicht eingebaut“.",
+                  "Ein Rack, wenn du das Gerät gleich einbauen willst. Hat es keins, weil es zum Beispiel im Büro ist, lies „Gerät ohne Rack im Raum“.",
                   "Das Recht „Racks & Kabel: Pflegen“ oder ein Bereich, der dir freigegeben ist.",
                 ],
               },
@@ -5077,7 +5077,7 @@ export const AREAS: readonly Area[] = [
                   "Entscheide, ob das Gerät nur hier geführt wird, schon im IT-Bestand steht oder dort auch angelegt werden soll. Für Patchfelder, Steckdosenleisten, Fachböden und Blenden genügt „nur hier“.",
                   "Wähl ein Modell oder leg ein neues an. Von ihm kommen Größe und Anschlüsse.",
                   "Gib dem Gerät einen Namen, meist den Hostnamen.",
-                  "Wähl das Rack. Es erscheint daneben, am Handy darunter. Grün umrandet ist, wo das Gerät passt; klick auf einen Platz oder trag die Höheneinheit ein.",
+                  "Wähl bei „Platz“ „Im Rack“ und das Rack. Es erscheint daneben, am Handy darunter. Grün umrandet ist, wo das Gerät passt; klick auf einen Platz oder trag die Höheneinheit ein. Steht der Platz noch nicht fest, nimm „Noch offen“.",
                 ],
               },
               {
@@ -5108,14 +5108,14 @@ export const AREAS: readonly Area[] = [
                 kind: "text",
                 text: "Wähl bei „Platz im Rack“ „senkrecht links“ oder „senkrecht rechts“, dazu vorn oder hinten. Links und rechts gelten so, wie du vor dieser Seite stehst. Je Seite passen links und rechts bis zu vier. Das Modell braucht die Art „Steckdosenleiste“.",
               },
-              { kind: "heading", text: "Umsetzen, ausbauen und löschen" },
+              { kind: "heading", text: "Platz ändern, ausbauen und löschen" },
               {
                 kind: "list",
                 items: [
                   "Im Rack ziehst du ein Gerät an einen anderen Platz. Es rastet auf ganzen Höheneinheiten ein.",
-                  "„Umsetzen“ am Gerät geht ohne Ziehen, das Rack siehst du dabei neben den Feldern: auch in einen anderen Raum, auf halbe Höheneinheiten und für senkrechte Leisten.",
+                  "„Platz ändern“ am Gerät geht ohne Ziehen, das Rack siehst du dabei neben den Feldern: auch in einen anderen Raum, auf halbe Höheneinheiten und für senkrechte Leisten.",
                   "Kommt das Gerät in einen anderen Raum, wird es ausgebaut oder gelöscht, trennt die Werkbank seine Kabel. Das steht im Verlauf beider Geräte.",
-                  "„Ausbauen“ steht im Fenster „Umsetzen“. Hängen noch Kabel oder ein Access Point am Gerät, fragt die Werkbank vorher nach.",
+                  "Zum Ausbauen wählst du unter „Platz ändern“ „Noch offen“ und dann „Ausbauen“. Hängen noch Kabel oder ein Access Point am Gerät, fragt die Werkbank vorher nach.",
                   "Danach bist du wieder beim Rack, und der frei gewordene Platz ist kurz hervorgehoben (bei senkrechten Leisten nennt ihn nur die Meldung). „Wieder einbauen“ in der Meldung setzt das Gerät zurück an seinen Platz, getrennte Kabel verbindest du neu.",
                   "Hast du ein Gerät aus dem Rack geöffnet, führt der Pfeil ganz oben auch dorthin zurück, sonst zur Liste.",
                   "Beim Löschen bleiben der Eintrag im IT-Bestand und die IP-Adressen erhalten.",
@@ -5152,6 +5152,89 @@ export const AREAS: readonly Area[] = [
             topics: [
               ["it-bestand", "rack-geraet-pflegen"],
               ["it-bestand", "rack-modelle"],
+            ],
+          },
+          {
+            id: "rack-ohne-rack",
+            title: "Gerät ohne Rack im Raum",
+            roles: RACKS,
+            blocks: [
+              {
+                kind: "text",
+                text: "Kleine Switches im Büro, ein Drucker-Server auf dem Regal, ein Router im Außenbüro: Solche Geräte brauchen kein Rack. Du gibst ihnen einen Raum, dann haben sie einen Standort, lassen sich verbinden und stehen im Netzplan am richtigen Ort.",
+              },
+              { kind: "heading", text: "Vorher nötig" },
+              {
+                kind: "list",
+                items: [
+                  "Der Raum ist unter „Standorte“ eingetragen. Es muss kein Technikraum sein, und er bleibt ein Büro.",
+                  "Das Recht „Racks & Kabel: Pflegen“ oder ein Bereich, der dir freigegeben ist.",
+                ],
+              },
+              { kind: "heading", text: "Gerät in einen Raum stellen" },
+              {
+                kind: "steps",
+                items: [
+                  "Neues Gerät: unter „Rack-Geräte“ „Gerät anlegen“. Vorhandenes Gerät: öffnen und „Einbauen“ oder „Platz ändern“.",
+                  "Wähl bei „Platz“ „Im Raum, ohne Rack“ und dann den Raum. Büros erscheinen nur mit ihrer Nummer.",
+                  "Schreib bei „Wo im Raum“ dazu, wo man es findet, z. B. „Regal links neben der Tür“. Bitte keine Namen von Personen.",
+                  "Sag, womit es am Netz hängt. „Über ein Patchfeld“: Die Leitung aus dem Raum endet hinten am Patchfeld im Technikraum, wähl dort den Anschluss. „Direkt an ein Gerät“: Das Kabel geht ohne Patchfeld dorthin.",
+                  "Unter „Danach“ steht, was sich ändert. Dann „Speichern“ oder „Gerät anlegen“.",
+                ],
+              },
+              { kind: "heading", text: "Wenn der Uplink fehlt" },
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "Uplink fehlt",
+                    "steht an einem Switch ohne Verbindung. Im Netzplan hängt er dann in der Luft. „Uplink eintragen“ öffnet „Platz ändern“",
+                  ],
+                  [
+                    "Uplink endet am Patchfeld",
+                    "die Leitung ist eingetragen, aber vorn am Patchfeld steckt noch kein Kabel zum Switch. „Patchkabel eintragen“ holt das nach",
+                  ],
+                ],
+              },
+              {
+                kind: "text",
+                text: "In der Liste der Rack-Geräte findest du beides mit dem Filter „Uplink fehlt“, alle Geräte in Räumen mit „Im Raum, ohne Rack“.",
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Welche Geräte gehen ohne Rack?",
+                    "Alle außer Blenden, Kabelführungen, Fachböden und Kassettenrahmen. Access Points trägst du auf ihrer eigenen Seite ein.",
+                  ],
+                  [
+                    "Brauche ich im Büro ein Patchfeld?",
+                    "Nein. Die Leitung trägst du direkt vom Gerät zum Patchfeld im Technikraum ein.",
+                  ],
+                  [
+                    "Wie weit darf ein Kabel gehen?",
+                    "In jeden Raum am selben Standort, wenn mindestens ein Gerät ohne Rack ist. Strom und Stacking gehen nur im selben Raum.",
+                  ],
+                  [
+                    "Was passiert beim Umzug in einen anderen Raum?",
+                    "Kabel und Leitungen, die am neuen Ort nicht mehr passen, trennt die Werkbank. Das steht im Verlauf beider Geräte.",
+                  ],
+                  [
+                    "Ich habe mir bisher mit einem Rack beholfen, das es gar nicht gibt. Und jetzt?",
+                    "Öffne jedes Gerät daraus, wähl „Platz ändern“ und den echten Raum. Ist das Rack leer, kannst du es löschen.",
+                  ],
+                  [
+                    "Warum lässt sich ein Raum nicht löschen?",
+                    "Darin ist noch ein Gerät ohne Rack. Gib ihm zuerst einen anderen Platz.",
+                  ],
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" }],
+            topics: [
+              ["it-bestand", "rack-kabel"],
+              ["it-bestand", "topologie"],
             ],
           },
           {
@@ -5267,6 +5350,10 @@ export const AREAS: readonly Area[] = [
                 items: [
                   ["Patchkabel", "steckt zwischen zwei Anschlüssen derselben Art im selben Raum"],
                   [
+                    "Leitung in den Raum",
+                    "führt vom Patchfeld zu einem Gerät ohne Rack, z. B. einem kleinen Switch im Büro",
+                  ],
+                  [
                     "Feste Leitung",
                     "ist verlegt, bleibt liegen und verbindet zwei Patchfelder, meist in verschiedenen Räumen",
                   ],
@@ -5276,7 +5363,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Beide Geräte sind eingebaut.",
+                  "Beide Geräte haben einen Platz, im Rack oder in einem Raum.",
                   "Du pflegst mindestens eins davon. Den Weg sehen alle mit dem Recht „Racks & Kabel“.",
                 ],
               },
@@ -5361,7 +5448,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Wie trage ich eine Netzwerkdose ein?",
-                    "Beschrifte den Anschluss am Patchfeld, z. B. mit „Dose 1.02-2“. Das steht dann auch im Weg. Dosen und Arbeitsplatzgeräte stehen nicht in der Liste der Geräte.",
+                    "Beschrifte den Anschluss am Patchfeld, z. B. mit „Dose 1.02-2“. Hängt dort ein Switch ohne Rack, trag lieber ihn ein, siehe „Gerät ohne Rack im Raum“. Das steht dann auch im Weg. Dosen und Arbeitsplatzgeräte stehen nicht in der Liste der Geräte.",
                   ],
                 ],
               },

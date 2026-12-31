@@ -13,7 +13,7 @@ from tests.test_doku import BASE, client_for, db, space  # noqa: F401
 from tests.test_racks import PREFIX, World, world  # noqa: F401
 from werkbank.modules.doku.content import ContentError, clean_content
 from werkbank.modules.doku.refs import LIVE_ROWS, SEP
-from werkbank.modules.inventory.models import InventoryDepartment
+from werkbank.modules.inventory.models import InventoryDepartment, InventoryRoom
 from werkbank.modules.network.models import NetHost, NetSubnet, NetVlan
 from werkbank.modules.racks.models import Rack, RackDevice, RackStack
 
@@ -126,6 +126,8 @@ def test_device_card(setup: dict[str, int], space: int) -> None:
     assert card["responsible"] == f"{PREFIX} IT"
     # Notiz und Seriennummer zeigt der Baustein nicht, also stehen sie auch nicht in der Antwort
     assert HIDDEN not in json.dumps(data, ensure_ascii=False) and "SN-1" not in json.dumps(data)
+
+    assert card["standing"] is None
 
     # Ohne „Netz“ keine Adresse
     racks = client_for("Ina Beispiel", ["Doku.Nutzer", "Racks.Reader"])
@@ -258,3 +260,24 @@ def test_content() -> None:
     for bad in ({"side": "oben"}, {"rack": "4"}, {"device": True}, {"purpose": "x" * 61}):
         with pytest.raises(ContentError):
             clean_content(block(kind="rack", **bad))
+
+
+@pytest.mark.db
+def test_device_without_rack(setup: dict[str, int], space: int, db: Session) -> None:
+    """Im Büro steht nur die Nummer des Raums, nie seine Nutzung"""
+    server = db.get_one(InventoryRoom, setup["room"])
+    office = InventoryRoom(
+        floor_id=server.floor_id, name=f"2.14 {HIDDEN}", kind="", x=1, y=1, w=9, h=9
+    )
+    db.add(office)
+    db.flush()
+    switch = db.get_one(RackDevice, setup["switch"])
+    switch.rack_id, switch.unit = None, None
+    switch.room_id, switch.spot = office.id, "Regal links"
+    db.commit()
+    reader = client_for("Ina Beispiel", ["Doku.Nutzer", "Racks.Reader"])
+    data = ask(reader, kind="geraet", device=setup["switch"])
+    standing = data["device"]["standing"]
+    assert data["device"]["place"] is None
+    assert (standing["room"], standing["spot"]) == ("Raum 2.14", "Regal links")
+    assert HIDDEN not in json.dumps(data, ensure_ascii=False)

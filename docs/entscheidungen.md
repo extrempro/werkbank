@@ -4,6 +4,9 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 31.12.2026 | Rack-Geräte dürfen ohne Rack in jedem Raum stehen; ein Büro wird dafür weder Technikraum noch bekommt es ein Rack (0.472) | Ein Rack, das es nicht gibt, verfälscht Belegung, Netzplan und Zahlen. Der Raum bringt Standort und VLANs mit, mehr braucht ein kleiner Switch nicht |
+| 31.12.2026 | Die Leitung vom Büro zum Patchfeld steht als Verweis am Anschluss des Geräts, nicht als Kabel und nicht als feste Leitung (0.472) | Kabel tragen eine Nummer und stecken vorn, feste Leitungen verbinden zwei Patchfelder. Hier liegt ein Ende hinten auf, das andere steckt im Gerät |
+| 31.12.2026 | Kabel zwischen zwei Räumen bleiben zwischen zwei Racks verboten und gehen nur, wenn ein Ende ohne Rack ist (0.472) | Zwischen Technikräumen liegen Patchfelder; die Regel fängt dort weiter Tippfehler ab |
 | 31.12.2026 | Gelesene VLANs ersetzen Einträge von selbst, aber nur an Switches, die jemand umgestellt hat, und nie an festgehaltenen Anschlüssen (0.467) | Der Switch ist die Wahrheit, das Abtippen brachte nichts. Ganz ohne Festhalten fiele nicht auf, wenn an einer wichtigen Verbindung ein VLAN fehlt. Mit Vorschau je Switch geht kein geprüfter Eintrag unbemerkt verloren |
 | 31.12.2026 | Fehlende VLANs legt auch die Übernahme nicht an, am Anschluss steht nur die Nummer (`rack_vlan_ports.missing`) (0.467) | Name und zuständige Abteilung kennt der Switch nicht; erfundene Einträge müsste später jemand aufräumen |
 | 31.12.2026 | Ob RADIUS ein VLAN vergibt, trägt eine Person ein; die Werkbank fragt nur ab drei Wechseln in 7 Tagen (0.467) | Die gelesenen Daten nennen es nicht. Ohne die Angabe stünde jedes Umstecken im Verlauf |

@@ -365,6 +365,11 @@ def test_all_or_nothing(found: World) -> None:
     _refused(found, body(S11, S11), 422)
     _refused(found, body(S11, rack_id=rack), 422)
     _refused(found, body("S148FP0000000099"), 409)
+    # Rack und Raum zugleich, Raum gibt es nicht
+    both = body(S11, rack_id=rack, room_id=found.rooms["Server"])
+    both["devices"][0]["unit"] = 1
+    _refused(found, both, 422)
+    _refused(found, body(S11, room_id=2_000_000_000), 409)
     # Modell fehlt, ist zu viel oder passt nicht
     _refused(found, {**body(S11, S07)}, 422)
     choice = {"kind": "switch", "key": "S148FP"}
@@ -414,3 +419,14 @@ def test_export(found: World) -> None:
     rows = sheet_rows(content)
     assert rows[1][:5] == ["switch-11", "Switch", S11, "S148FP", "fw-core"] and len(rows) == 2
     assert len(sheet_rows(found.send("post", f"{FOUND}/export", {}))) == 7
+
+
+@pytest.mark.db
+def test_into_a_room_without_rack(found: World) -> None:
+    room = found.rooms["Server"]
+    found.send("post", FOUND, body(S11, S12, room_id=room))
+    created = device(found, "sw-11")
+    assert (created.rack_id, created.unit, created.room_id) == (None, None, room)
+    shown = found.send("get", f"/geraete/{created.id}")["device"]
+    assert shown["place"] is None and shown["standing"]["room"]["id"] == room
+    assert S12 not in {row["serial"] for row in found.send("get", FOUND)["devices"]}

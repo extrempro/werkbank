@@ -27,7 +27,7 @@ import { CassetteChoice } from "./CassetteChoice";
 import { numberIn, suggested, type Seat } from "./cassettes";
 import { EditDialog, useSave } from "./DeviceForms";
 import { firstFree, freeRuns, lineOf, type PanelPort } from "./layout";
-import { countOf, portTitle, TextField } from "./parts";
+import { countOf, portTitle, seatText, TextField } from "./parts";
 import { POE_WAY_OUT } from "./poe";
 import { TargetPorts } from "./TargetPorts";
 import { usePoeHint } from "./usePoeHint";
@@ -53,10 +53,13 @@ export function nextPort(
  *  auf beiden Seiten ist der nächste freie Anschluss gewählt. */
 export function ConnectForm({
   port,
+  single = false,
   onSaved,
   onCancel,
 }: {
   port: WayStop;
+  /** Es geht um genau dieses Kabel: kein „Verbinden und nächstes“ */
+  single?: boolean;
   /** mit der Rückmeldung, darin der Name des Kabels */
   onSaved: (message: string) => void;
   onCancel: () => void;
@@ -85,7 +88,7 @@ export function ConnectForm({
       key={start.port_id}
       port={start}
       last={last ?? null}
-      next={(to) => nextPort(own, start.port_id, [...used, to])}
+      next={(to) => (single ? undefined : nextPort(own, start.port_id, [...used, to]))}
       onSaved={(connected, next) => {
         const list = [...done, connected];
         if (!next) {
@@ -286,7 +289,7 @@ function ConnectOne({
             options={free.devices.map((entry) => ({
               id: entry.id,
               label: entry.name,
-              detail: [entry.kind_text, entry.room, entry.place, `${entry.ports.length} frei`]
+              detail: [entry.kind_text, seatText(entry), `${entry.ports.length} frei`]
                 .filter(Boolean)
                 .join(", "),
             }))}

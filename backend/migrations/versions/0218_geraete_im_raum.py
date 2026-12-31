@@ -1,13 +1,13 @@
 """Rack-Geräte können ohne Rack in einem Raum stehen, mit Leitung zum Patchfeld
 
-Revision ID: 0219
+Revision ID: 0218
 Revises: 0217
 """
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0219"
+revision = "0218"
 down_revision = "0217"
 branch_labels = None
 depends_on = None

@@ -225,3 +225,7 @@ export function heOf(text: string, min: number): number | undefined {
   const value = Number(clean);
   return /^\d{1,2}(\.[05])?$/.test(clean) && value >= min && value <= UNITS_MAX ? value : undefined;
 }
+
+/** Raum und Platz eines Geräts am anderen Ende; ohne Rack steht der Raum schon im Platz */
+export const seatText = ({ room, place }: { room: string; place: string }) =>
+  room && !place.startsWith(room) ? `${room}, ${place}` : place;

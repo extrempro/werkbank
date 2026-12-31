@@ -779,6 +779,8 @@ test("Produktfoto am Modell: zuschneiden, zeichnen, Anschlüsse zuweisen", async
     const tile = page.locator(
       `[data-port="${await spots.nth(4).getAttribute("data-port-bild")}"]`,
     );
+    // Der Mauszeiger steht noch, wo der Link war; dort liegt jetzt vielleicht ein Anschluss
+    await page.mouse.move(0, 0);
     await tile.focus();
     await expect(spots.nth(4)).toHaveAttribute("data-gezeigt");
     if (tagOf(testInfo) === "desktop") {
@@ -1619,17 +1621,17 @@ test("Halbe Höheneinheiten eintragen und Geräte im Rack ziehen", async ({
 
   // Umsetzen im Fenster: auch auf eine halbe Höheneinheit
   await below.click();
-  await page.getByRole("button", { name: "Umsetzen" }).click();
-  const form = page.getByRole("dialog", { name: `${names[1]} umsetzen` });
+  await page.getByRole("button", { name: "Platz ändern" }).click();
+  const form = page.getByRole("dialog", { name: `${names[1]}: Platz ändern` });
   const unit = form.getByLabel(/Unterste Höheneinheit/);
   await expect(form.getByText("Frei für diese Größe: 1 bis 11.")).toBeVisible();
   await expect(form.locator(".rack-pick-old")).toHaveText("bisher hier");
   await expectNoA11yViolations(page);
   await unit.fill("4,3");
-  await form.getByRole("button", { name: "Umsetzen" }).click();
+  await form.getByRole("button", { name: "Speichern" }).click();
   await expect(unit).toHaveAttribute("aria-invalid", "true");
   await unit.fill("4,5");
-  await form.getByRole("button", { name: "Umsetzen" }).click();
+  await form.getByRole("button", { name: "Speichern" }).click();
   await expect(form).toBeHidden();
   await page.getByRole("link", { name: "Im Rack zeigen" }).click();
   await expect(below).toContainText("HE 4,5 bis 5 (1 HE)");

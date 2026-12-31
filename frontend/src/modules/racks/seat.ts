@@ -14,7 +14,7 @@ import {
 } from "./api";
 import type { Size } from "./layout";
 import { freeIn, mountInput, mountProblems, useRackView, type Mount } from "./MountFields";
-import { portTitle, roomName } from "./parts";
+import { portTitle, roomName, seatText } from "./parts";
 
 /* Platz eines Geräts: im Rack, ohne Rack in einem Raum oder noch offen (Maske: SeatFields.tsx) */
 
@@ -157,8 +157,7 @@ export const targetChoices = (targets: RoomTargets, way: LinkWay): TargetChoice[
           label: portTitle(device.name, port.name),
           detail: [
             device.kind_text,
-            device.room,
-            device.place,
+            seatText(device),
             port.label,
             port.leads_to && `führt nach ${port.leads_to}`,
           ]

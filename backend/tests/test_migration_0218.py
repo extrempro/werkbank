@@ -1,4 +1,4 @@
-"""Migration 0219: Vorhandene Geräte und Anschlüsse bleiben, wie sie sind; zurück geht es auch, wenn
+"""Migration 0218: Vorhandene Geräte und Anschlüsse bleiben, wie sie sind; zurück geht es auch, wenn
 schon Geräte ohne Rack in einem Raum stehen."""
 
 import os
@@ -20,7 +20,7 @@ def test_up_and_down(migrated_db: None) -> None:
     cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
     engine = create_engine(os.environ["DATABASE_URL"])
     try:
-        command.downgrade(cfg, "0219")
+        command.downgrade(cfg, "0218")
         command.downgrade(cfg, "-1")
         with engine.begin() as conn:
             columns = {row["name"] for row in inspect(conn).get_columns("rack_devices")}
