@@ -15,6 +15,7 @@ from werkbank.core.deps import DbDep
 from werkbank.modules.inventory.api import STATUS_RETIRED, Reader
 from werkbank.modules.inventory.hardware_usage import usages
 from werkbank.modules.inventory.models import (
+    COMPUTER_KINDS,
     InventoryCity,
     InventoryDepartment,
     InventoryFloor,
@@ -31,8 +32,6 @@ from werkbank.modules.inventory.models import (
 router = APIRouter(prefix="/api/inventory")
 
 LOOKUP_MAX = 20
-# Arten, die als „vorhandener Rechner“ gelten (Vorgang „Gleiches Gerät“)
-COMPUTER_KINDS = ("Notebook", "PC")
 
 LookupKind = Literal["position", "workplace", "room", "hardware"]
 KindName = Annotated[str, StringConstraints(max_length=80)]
@@ -197,21 +196,23 @@ def lookup(
         select(InventoryHardware, InventoryKind.name)
         .join(InventoryKind, InventoryKind.id == InventoryHardware.kind_id)
         .where(InventoryHardware.status != STATUS_RETIRED)
-        .order_by(InventoryHardware.name)
+        .order_by(InventoryHardware.label)
     )
     if computers:
         query = query.where(InventoryKind.name.in_(COMPUTER_KINDS))
 
     def hardware_item(row: InventoryHardware, kind_name: str) -> tuple[LookupItem, tuple[str, ...]]:
         parts = [kind_name]
-        if row.hostname:
+        if row.label != row.name:
+            parts.append(row.name)
+        elif row.hostname:
             parts.append(row.hostname)
         if row.serial:
             parts.append(f"SN {row.serial}")
         if row.inventory_no:
             parts.append(f"Inv. {row.inventory_no}")
         return (
-            LookupItem(id=row.id, label=row.name, detail=" · ".join(parts)),
+            LookupItem(id=row.id, label=row.label, detail=" · ".join(parts)),
             (row.name, row.hostname, row.serial, row.inventory_no or "", kind_name),
         )
 

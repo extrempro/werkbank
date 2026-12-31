@@ -10,7 +10,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import cast, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import JSONB, JSONPATH
@@ -23,6 +23,9 @@ from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.doku.content import LIVE_KINDS, REF_ID, REF_KINDS
 from werkbank.modules.doku.live_people import ContactInfo, contact_infos
 from werkbank.modules.inventory.people import PersonLookup
+
+if TYPE_CHECKING:
+    from werkbank.modules.inventory.models import InventoryHardware
 
 # Kennung eines Verweises immer als Ziffernfolge (Ticket über seine Nummer)
 LIVE_MONTHS = (3, 6, 12)
@@ -237,6 +240,13 @@ def _resolve_ticket(rights: Rights, ids: list[int]) -> dict[str, RefOut]:
     return result
 
 
+def _hardware_words(row: InventoryHardware) -> tuple[str, str]:
+    """Kennung und Name eines Geräts; der Hostname steht nicht in beiden."""
+    if row.inventory_no:
+        return row.inventory_no, row.label
+    return row.hostname or f"#{row.id}", row.name
+
+
 def _resolve_hardware(rights: Rights, ids: list[int]) -> dict[str, RefOut]:
     from werkbank.modules.inventory.models import InventoryHardware, InventoryWorkplace
 
@@ -253,13 +263,13 @@ def _resolve_hardware(rights: Rights, ids: list[int]) -> dict[str, RefOut]:
     result: dict[str, RefOut] = {}
     for h in rows:
         room = rooms.get(h.id)
-        label = h.inventory_no or h.hostname or f"#{h.id}"
+        number, title = _hardware_words(h)
         result[str(h.id)] = RefOut(
             "hardware",
             str(h.id),
             True,
             True,
-            f"{label} · {h.name}",
+            f"{number} · {title}",
             "in Betrieb" if h.status == "aktiv" else "ausgemustert",
             paths[room][0] if room and room in paths else "ohne Standort",
             f"/bestand/hardware/{h.id}",
@@ -717,7 +727,7 @@ def search(rights: Rights, kind: str, query: str) -> list[RefOut]:
                         InventoryHardware.serial.ilike(like),
                     )
                 )
-                .order_by(InventoryHardware.status, InventoryHardware.name)
+                .order_by(InventoryHardware.status, InventoryHardware.label)
                 .limit(SEARCH_HITS)
             )
         )
@@ -1027,7 +1037,7 @@ def _live_devices(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
         )
     if hw_kind is not None:
         stmt = stmt.where(InventoryHardware.kind_id == hw_kind)
-    rows = db.execute(stmt.order_by(InventoryHardware.name).limit(LIVE_ROWS)).all()
+    rows = db.execute(stmt.order_by(InventoryHardware.label).limit(LIVE_ROWS)).all()
     paths = room_paths(db, {r for h, _, w in rows for r in (h.room_id, w) if r})
     title_parts: list[str] = []
     if room is not None and room in paths:
@@ -1044,8 +1054,8 @@ def _live_devices(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
         " · ".join(title_parts) or "alle Geräte",
         [
             {
-                "number": h.inventory_no or h.hostname or f"#{h.id}",
-                "title": h.name,
+                "number": _hardware_words(h)[0],
+                "title": _hardware_words(h)[1],
                 "status": kind_name,
                 "who": _room_name(paths, h.room_id or w),
                 "href": f"/bestand/hardware/{h.id}",

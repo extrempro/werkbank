@@ -709,7 +709,7 @@ def _entries(db: Session, items: list[InventoryIssueItem]) -> list[IssueItemOut]
         result.append(
             IssueItemOut(
                 hardware_id=device.id,
-                name=device.name,
+                name=device.full_label,
                 kind=kinds.get(device.kind_id, ""),
                 serial=device.serial,
                 inventory_no=device.inventory_no,
@@ -865,7 +865,7 @@ def _complete_handover(
             or device.workplace_id is not None
             or (device.position_id not in (None, position.id))
         ):
-            raise _conflict(f"„{device.name}“ ist inzwischen anderweitig vergeben.")
+            raise _conflict(f"„{device.label}“ ist inzwischen anderweitig vergeben.")
         device.position_id = position.id
         if coming:
             device.owner_oid, device.owner_name = issue.person_oid, issue.person_name
@@ -927,6 +927,7 @@ def filtered_issues(db: Session, state: str, q: str, ticket: str = "") -> list[I
             .where(
                 or_(
                     func.lower(InventoryHardware.name).like(pattern, escape="\\"),
+                    func.lower(InventoryHardware.hostname).like(pattern, escape="\\"),
                     func.lower(InventoryHardware.serial).like(pattern, escape="\\"),
                     func.lower(func.coalesce(InventoryHardware.inventory_no, "")).like(
                         pattern, escape="\\"
@@ -1021,7 +1022,7 @@ def free_devices(user: Editor, db: DbDep) -> list[FreeDeviceOut]:
             InventoryHardware.id.not_in(on_loan),
             InventoryHardware.id.not_in(reserved),
         )
-        .order_by(InventoryKind.name, InventoryHardware.name, InventoryHardware.id)
+        .order_by(InventoryKind.name, InventoryHardware.label, InventoryHardware.id)
         .limit(1000)
     ).all()
     accessories: dict[int, list[str]] = {}
@@ -1030,7 +1031,7 @@ def free_devices(user: Editor, db: DbDep) -> list[FreeDeviceOut]:
     return [
         FreeDeviceOut(
             id=row.id,
-            name=row.name,
+            name=row.full_label,
             kind_id=row.kind_id,
             kind=kind,
             serial=row.serial,
@@ -1173,7 +1174,7 @@ def create_issue(
                 InventoryIssueTask(
                     issue_id=issue.id,
                     hardware_id=device.id,
-                    label=f"{device.name}: {template.label}"[:160],
+                    label=f"{device.label}: {template.label}"[:160],
                     sort=sort,
                 )
             )
@@ -1654,7 +1655,7 @@ def return_out(db: Session, row: InventoryReturn) -> ReturnOut:
             ReturnItemOut(
                 id=item.id,
                 hardware_id=device.id,
-                name=device.name,
+                name=device.full_label,
                 kind=kinds.get(device.kind_id, ""),
                 serial=device.serial,
                 inventory_no=device.inventory_no,

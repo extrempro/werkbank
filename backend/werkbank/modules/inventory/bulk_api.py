@@ -205,7 +205,7 @@ def _retire_plan(
         elif row.kind_id in storage and not retire.wiped:
             plan.add_blocked(row.id, "Datenträger nicht als gelöscht bestätigt")
         else:
-            plan.add_change(row.id, row.name, "im Bestand", after)
+            plan.add_change(row.id, row.label, "im Bestand", after)
     return plan, reason
 
 
@@ -230,7 +230,7 @@ def _plan(
         elif row.status == STATUS_RETIRED and body.field == "room_id":
             plan.add_blocked(row.id, "ausgemustert (Standort bleibt, wie er war)")
         else:
-            plan.add_change(row.id, row.name, _label(db, body.field, current), after)
+            plan.add_change(row.id, row.label, _label(db, body.field, current), after)
     return plan, target, None
 
 

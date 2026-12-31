@@ -386,7 +386,7 @@ def get_peer(user: ReaderUser, db: DbDep, peer_id: str) -> dict[str, Any]:
         if found is not None:
             data["asset"] = {
                 "id": found.id,
-                "name": found.name,
+                "name": found.full_label,
                 "inventory_no": found.inventory_no or "",
             }
     return data

@@ -46,10 +46,11 @@ def processes_search(ctx: SearchContext) -> list[SearchHit]:
 
 
 def _devices(link: Any, item: Any) -> Any:
-    """Name, Seriennummer und Inventurnummer aller Geräte eines Vorgangs als ein Text."""
+    """Name, Hostname, Seriennummer und Inventurnummer aller Geräte eines Vorgangs als ein Text."""
     text = func.concat_ws(
         " ",
         InventoryHardware.name,
+        InventoryHardware.hostname,
         InventoryHardware.serial,
         InventoryHardware.inventory_no,
         type_=String,

@@ -325,7 +325,7 @@ def loan_out(db: Session, loan: InventoryLoan) -> LoanOut:
         entries.append(
             LoanItemOut(
                 hardware_id=device.id,
-                name=device.name,
+                name=device.full_label,
                 kind=kinds.get(device.kind_id, ""),
                 serial=device.serial,
                 inventory_no=device.inventory_no,
@@ -393,13 +393,13 @@ def _check_due(due_on: date, today: date) -> None:
 def loanable(db: Session, device: InventoryHardware) -> str | None:
     """Grund, warum ein Gerät nicht verliehen werden kann, oder None."""
     if device.status == STATUS_RETIRED:
-        return f"„{device.name}“ ist ausgemustert."
+        return f"„{device.label}“ ist ausgemustert."
     if device.position_id is not None or device.workplace_id is not None:
-        return f"„{device.name}“ ist einer Stelle oder einem Arbeitsplatz zugeordnet."
+        return f"„{device.label}“ ist einer Stelle oder einem Arbeitsplatz zugeordnet."
     if open_loan(db, device.id) is not None:
-        return f"„{device.name}“ ist schon verliehen."
+        return f"„{device.label}“ ist schon verliehen."
     if active_issue(db, device.id) is not None:
-        return f"„{device.name}“ ist für eine Ausgabe reserviert."
+        return f"„{device.label}“ ist für eine Ausgabe reserviert."
     return None
 
 
@@ -467,6 +467,7 @@ def filtered_loans(db: Session, state: str, q: str, ticket: str = "") -> list[Lo
             .where(
                 or_(
                     func.lower(InventoryHardware.name).like(pattern, escape="\\"),
+                    func.lower(InventoryHardware.hostname).like(pattern, escape="\\"),
                     func.lower(InventoryHardware.serial).like(pattern, escape="\\"),
                     func.lower(func.coalesce(InventoryHardware.inventory_no, "")).like(
                         pattern, escape="\\"
@@ -542,13 +543,13 @@ def available_devices(user: Editor, db: DbDep) -> list[AvailableOut]:
             InventoryHardware.id.not_in(on_loan),
             InventoryHardware.id.not_in(reserved),
         )
-        .order_by(InventoryKind.name, InventoryHardware.name, InventoryHardware.id)
+        .order_by(InventoryKind.name, InventoryHardware.label, InventoryHardware.id)
         .limit(LIST_MAX)
     ).all()
     return [
         AvailableOut(
             id=row.id,
-            name=row.name,
+            name=row.full_label,
             kind=kind,
             serial=row.serial,
             inventory_no=row.inventory_no,
@@ -719,7 +720,7 @@ def return_items(
                 else f"Zurückgegeben ({loan.number})",
             )
     complete = all(item.returned_on is not None for item in items.values())
-    names = ", ".join(device.name for device in returned)
+    names = ", ".join(device.label for device in returned)
     if planned:
         if complete:
             loan.returned_on = today
@@ -747,7 +748,7 @@ def return_items(
             "loan_id": loan.id,
             "loan_number": loan.number,
             "hardware_ids": [device.id for device in returned],
-            "devices": [device.name for device in returned],
+            "devices": [device.full_label for device in returned],
         },
         f"Rückgabe eingetragen ({len(returned)} von {len(items)} Geräten)",
         hardware_id=returned[0].id if returned else None,

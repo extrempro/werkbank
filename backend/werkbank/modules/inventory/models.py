@@ -21,13 +21,21 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    and_,
+    case,
     func,
+    select,
 )
 from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
+from sqlalchemy.ext.hybrid import hybrid_property
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship, validates
+from sqlalchemy.sql.elements import ColumnElement
 
 from werkbank.db import Base
+
+# Rechner: Sie heißen in Listen und auf ihrer Seite nach dem Hostnamen (InventoryHardware.label)
+COMPUTER_KINDS = ("Notebook", "PC")
 
 
 class InventoryKind(Base):
@@ -263,6 +271,36 @@ class InventoryHardware(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    # Name der Art; nur lesen, für den Anzeigenamen
+    kind_name: Mapped[str | None] = column_property(
+        select(InventoryKind.name)
+        .where(InventoryKind.id == kind_id)
+        .correlate_except(InventoryKind)
+        .scalar_subquery()
+    )
+
+    @hybrid_property
+    def label(self) -> str:
+        """Anzeigename: bei PCs und Notebooks der Hostname, sonst die Bezeichnung.
+
+        Berechnet statt gespeichert, damit ein neuer Hostname aus NinjaOne sofort gilt und
+        eigene Bezeichnungen erhalten bleiben.
+        """
+        return self.hostname if self.hostname and self.kind_name in COMPUTER_KINDS else self.name
+
+    @label.inplace.expression
+    @classmethod
+    def _label_expression(cls) -> ColumnElement[str]:
+        return case(
+            (and_(cls.hostname != "", cls.kind_name.in_(COMPUTER_KINDS)), cls.hostname),
+            else_=cls.name,
+        )
+
+    @property
+    def full_label(self) -> str:
+        """Hostname und Bezeichnung zusammen, für alle, die den Hostnamen nicht kennen."""
+        return self.name if self.label == self.name else f"{self.label} · {self.name}"
 
     @validates("position_id")
     def _forget_owner(self, _key: str, value: int | None) -> int | None:

@@ -108,6 +108,34 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.468.0",
+    date: "2026-12-31",
+    summary: "PCs und Notebooks stehen überall mit ihrem Hostnamen da, das Modell darunter.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "PCs und Notebooks heißen jetzt nach ihrem Hostnamen: in den Listen, auf ihrer Seite, in der Suche, in Tickets und bei Stellen und Arbeitsplätzen. Das Modell steht darunter.",
+          "Ist kein Hostname eingetragen, bleibt die Bezeichnung. Monitore, Docks und andere Geräte heißen wie bisher.",
+          "Bei Ausgabe, Rückgabe und Verleih stehen Hostname und Modell zusammen. Die Suche findet dort jetzt auch den Hostnamen.",
+          "Bekommt ein Gerät in NinjaOne einen neuen Hostnamen, heißt es nach dem nächsten Abgleich auch hier so. Ältere Einträge im Verlauf behalten den alten Namen.",
+        ],
+        images: [
+          {
+            file: "0.468.0-hardware-vorher.webp",
+            label: "Vorher",
+            alt: "Liste „Hardware“: Zwei PCs und ein Notebook stehen mit Hersteller und Modell da, der Hostname klein darunter.",
+          },
+          {
+            file: "0.468.0-hardware-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Liste: Zwei Notebooks und ein PC stehen mit ihrem Hostnamen da, das Modell klein darunter. Ein Monitor heißt wie bisher.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.467.0",
     date: "2026-12-31",
     summary:
