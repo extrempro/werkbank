@@ -17,7 +17,7 @@ const clients: Vlan = {
   site: siteA,
   area,
   department: { id: 3, name: "Abteilung A" },
-  nets: [{ id: 11, cidr: "10.0.20.0/24", name: "Clients A", site: "Standort A" }],
+  nets: [{ id: 11, cidr: "10.0.20.0/24", name: "Clients A", site: "Standort A", site_id: 7 }],
   can_edit: true,
   foreign_nets: false,
   ports: 0,
@@ -51,7 +51,10 @@ const list: VlansData = {
   vlans: [clients, other, phones],
   areas: [area],
   own_areas: [{ ...area, member: true, department_id: null }],
-  sites: [siteA, siteB],
+  sites: [
+    { ...siteA, short: siteA.name, color: "petrol" },
+    { ...siteB, short: siteB.name, color: "orange" },
+  ],
   departments: [{ id: 3, name: "Abteilung A" }],
   without_area: false,
   can_create: true,
@@ -197,7 +200,8 @@ describe("VLANs", () => {
       id,
       cidr: `10.0.${id}.0/24`,
       name: `Netz ${id}`,
-      site: "Standort A",
+      site: id === 4 ? "Standort B" : "Standort A",
+      site_id: id === 4 ? 8 : 7,
     }));
     const numbers = Array.from({ length: 80 }, (_, index) => 100 + index);
     const switches = [1, 2, 3, 4, 5].map((id) => ({
@@ -228,15 +232,34 @@ describe("VLANs", () => {
     serve({ "GET /api/netz/vlans": list });
     render(<VlansPage canCheck={false} />);
     await screen.findByRole("link", { name: "20 Clients" });
-    fireEvent.change(screen.getByRole("combobox", { name: "Standort" }), {
-      target: { value: "8" },
-    });
+    const bar = screen.getByRole("group", { name: "Standort" });
+    expect(within(bar).getByText("1 gilt überall und zählt an jedem Standort mit.")).toBeTruthy();
+    fireEvent.click(within(bar).getByRole("button", { name: "Standort B 2" }));
     expect(screen.getByText("2 von 3 VLANs")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "20 Clients" })).toBeNull();
     expect(screen.getByRole("link", { name: "VLAN 10" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Filter aufheben/ }));
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "10.0.20" } });
     expect(screen.getByText("1 von 3 VLANs")).toBeTruthy();
+  });
+
+  it("sagt bei „überall“ am Netz, wo es liegt, und zeigt die am gewählten Standort zuerst", async () => {
+    const nets = [1, 2, 3, 4].map((id) => ({
+      id,
+      cidr: `10.0.${id}.0/24`,
+      name: `Netz ${id}`,
+      site: id === 4 ? siteB.name : siteA.name,
+      site_id: id === 4 ? siteB.id : siteA.id,
+    }));
+    serve({ "GET /api/netz/vlans": { ...list, vlans: [{ ...phones, nets }] } });
+    render(<VlansPage canCheck={false} />);
+    const table = await screen.findByRole("region", { name: "VLANs" });
+    expect(within(table).getByText("überall")).toBeTruthy();
+    expect(within(table).getAllByText("Standort A")).toHaveLength(3);
+    expect(within(table).queryByRole("link", { name: "10.0.4.0/24" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Standort B 1" }));
+    expect(within(table).getByRole("link", { name: "10.0.4.0/24" })).toBeTruthy();
+    expect(within(table).getByText("Standort B")).toBeTruthy();
   });
 
   it("legt ein VLAN an und lässt das Fenster für das nächste offen", async () => {

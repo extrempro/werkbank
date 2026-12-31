@@ -68,7 +68,7 @@ from werkbank.modules.exchange.tables import ID_COLUMN, Context, RowError, Table
 from werkbank.modules.network.ips import dns_view
 from werkbank.modules.network.models import NetZone
 from werkbank.modules.network.service import plain_text, zone_name
-from werkbank.modules.network.subnets import _site_names
+from werkbank.modules.network.sites import site_names
 from werkbank.modules.network.zonefile import TTL_MAX
 from werkbank.modules.racks.activity import device_active, is_active
 from werkbank.modules.racks.common import RACK_ROLES
@@ -537,7 +537,7 @@ class Translator:
     def _find_sites(self) -> dict[str, set[str]]:
         """Name in NetBox → Standorte der Werkbank: gleicher Name, sonst die Orte der Räume"""
         same: dict[str, set[str]] = defaultdict(set)
-        for site in _site_names(self.ctx.db).values():
+        for site in site_names(self.ctx.db).values():
             same[site.casefold()].add(site)
             same[site.rsplit(", ", 1)[0].casefold()].add(site)
         mapped: dict[str, set[str]] = defaultdict(set)
@@ -603,7 +603,7 @@ class Translator:
         above = _parents([net for _, _, net in parsed if net is not None])
         above |= {net for _, row, net in parsed if net and row["status"].casefold() == "container"}
         parents = self._above(source, [(at, row, net) for at, row, net in parsed if net in above])
-        sites = 0
+        sites = homeless = 0
         for line, row, net in parsed:
             if net in above:
                 continue
@@ -613,10 +613,11 @@ class Translator:
             known = net is not None and self.exists(SUBNETS, str(net))
             name = description or vlan_name or ("" if known else row["prefix"])
             text = _note(description if len(name) > 120 else "", _vrf(row), row.get("comments", ""))
+            where = row.get("scope") or row.get("site", "")
             if net is not None and net.is_global:
+                homeless += bool(where)
                 blocks.rows.append((line, [row["prefix"], name[:120], text]))
                 continue
-            where = row.get("scope") or row.get("site", "")
             site = self._site(where)
             sites += bool(where and not site)
             number = ""
@@ -628,6 +629,11 @@ class Translator:
             nets.notes.append(
                 f"Bei {sites} {'Netz' if sites == 1 else 'Netzen'} fehlt der Standort: "
                 "Den Namen aus NetBox gibt es unter „Standorte“ nicht."
+            )
+        if homeless:
+            blocks.notes.append(
+                f"{homeless} {'Block kommt' if homeless == 1 else 'Blöcke kommen'} ohne Standort. "
+                "Wähl ihn danach unter „Öffentliche IPs“ am Block."
             )
         if self.vlans.unsure:
             count = len(self.vlans.unsure)
@@ -1229,7 +1235,7 @@ class Translator:
             name.casefold(): device_id
             for device_id, name in self.ctx.db.execute(select(RackDevice.id, RackDevice.name))
         }
-        sites, names = sites_of(self.ctx.db, rows.values()), _site_names(self.ctx.db)
+        sites, names = sites_of(self.ctx.db, rows.values()), site_names(self.ctx.db)
         out = {name: names.get(sites.get(key, 0), "") for name, key in rows.items()}
         for _, row in self.rows("devices"):
             name = row["name"].casefold()

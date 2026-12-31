@@ -40,6 +40,45 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.460.0",
+    date: "2026-12-31",
+    summary: "Bei IP-Adressen, VLANs und Öffentlichen IPs siehst du auf einen Blick den Standort.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Der Standort steht als farbige Marke an jedem Netz, jedem VLAN und jedem öffentlichen Block.",
+          "Über den drei Listen wählst du mit einem Klick einen Standort und siehst, wie viele Einträge er hat. Bei IP-Adressen und VLANs ersetzt das den Filter „Standort“.",
+          "Gilt ein VLAN überall, steht der Standort an jedem seiner Netze.",
+          "Öffentliche Blöcke können jetzt einen Standort haben. Du wählst ihn direkt am Block oder unter „Block bearbeiten“.",
+          "Jeder Standort bekommt von selbst eine Farbe. Ändern kannst du sie unter „Standorte“ mit „Name und Farbe ändern“.",
+        ],
+        images: [
+          {
+            file: "0.460.0-ip-adressen-vorher.webp",
+            label: "Vorher",
+            alt: "Liste der IP-Adressen, in der der Standort klein und grau unter dem Namen des Netzes steht.",
+          },
+          {
+            file: "0.460.0-ip-adressen-nachher.webp",
+            label: "Nachher",
+            alt: "Liste der IP-Adressen mit farbigen Standort-Marken in einer eigenen Spalte, darüber Knöpfe je Standort mit Anzahl.",
+          },
+          {
+            file: "0.460.0-vlans-nachher.webp",
+            alt: "Liste der VLANs: Bei VLANs, die überall gelten, steht der Standort als Marke neben jedem Netz.",
+            caption: "VLANs",
+          },
+          {
+            file: "0.460.0-oeffentliche-ips-nachher.webp",
+            alt: "Öffentliche IPs: Blöcke mit Standort-Marke, an einem Block ohne Standort der Knopf „Standort wählen“.",
+            caption: "Öffentliche IPs",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.459.0",
     date: "2026-12-31",
     summary: "Beim Laden siehst du jetzt überall dasselbe Bild: Geräte fallen in ein Rack.",

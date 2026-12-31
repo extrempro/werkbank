@@ -1,8 +1,9 @@
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
+import type { SiteOption } from "../../components/SiteTag";
 import { NETZ_IPS_PATH } from "../../navigation";
 import type { ZoneContract } from "./api";
-import type { DeviceRef } from "./subnetsApi";
+import type { DeviceRef, Ref } from "./subnetsApi";
 
 const BASE = "/api/netz";
 
@@ -96,6 +97,8 @@ export interface IpBlock {
   version: number;
   label: string;
   provider: string;
+  /** null: keinem Standort zugeordnet */
+  site: Ref | null;
   contract: ZoneContract | null;
   note: string;
   usable: number;
@@ -131,6 +134,7 @@ export interface IpsData {
   addresses: IpAddress[];
   external: ExternalUse[];
   purposes: Record<Purpose, string>;
+  sites: SiteOption[];
   can_edit: boolean;
   can_pick_contract: boolean;
   can_pick_device: boolean;
@@ -141,6 +145,7 @@ export interface BlockInput {
   label: string;
   provider: string;
   contract_id: number | null;
+  site_id: number | null;
   note: string;
 }
 
