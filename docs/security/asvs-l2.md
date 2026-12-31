@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 31.12.2026 | 0.463.0 | Liste der Access Points neu gestaltet, Farbe der Standorte in der Liste | nur Versionsdateien | unabhängiger Prüfer (Rechte, Ausgaben, Export); `tests/test_access_point_sites.py`, `tests/test_access_points.py`, `tests/test_access_point_wlan.py` |
 | 31.12.2026 | 0.460.0 | Standorte mit Farbe in den Netz-Listen, Standort am öffentlichen Block | `backend/migrations/versions/0215_standort_farbe.py`, `backend/werkbank/modules/inventory/locations.py`, Versionsdateien | unabhängiger Prüfer (Rechte je Rolle, Eingaben, Import und Export, Migration); `tests/test_network_sites.py`, `tests/test_migration_0215.py`, `tests/test_exchange.py`, `tests/test_exchange_netbox.py`, `netz.spec.ts` |
 | 31.12.2026 | 0.458.1 | DNS-Anfragen für Wildcard-Einträge | `backend/werkbank/modules/tools/net.py`, Versionsdateien | unabhängiger Prüfer; `tests/test_tools_net.py`, `tests/test_dns_authority.py` |
 | 31.12.2026 | 0.458.0 | Startseite: Stand der Systeme und Einträge einzeln | `backend/werkbank/main.py` (neue Schnittstelle), `backend/werkbank/modules/devices/tasks.py`, Versionsdateien | unabhängiger Prüfer; `tests/test_start_systems.py`, `tests/test_netbird_areas.py`, `tests/test_fortigate_rules.py`, `tests/test_entries.py`, `tests/test_devices_api.py`, `tests/test_doku_overview.py` |
