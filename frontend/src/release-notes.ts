@@ -42,7 +42,8 @@ export const RELEASES: readonly Release[] = [
   {
     version: "0.462.0",
     date: "2026-12-31",
-    summary: "Die Seite „Racks“ zeigt auf einen Blick, wie voll die Racks sind und wo noch Platz ist.",
+    summary:
+      "Die Seite „Racks“ zeigt auf einen Blick, wie voll die Racks sind und wo noch Platz ist.",
     sections: [
       {
         area: "IT-Bestand",
