@@ -124,10 +124,10 @@ def _needs(device: PlanDevice, ssids: Iterable[PlanSsid]) -> tuple[list[Need], l
 
 def _present(vlan: int, side: Side) -> Present:
     if vlan == 0:
-        return "fehlt" if side.untagged is None else "liegt_an"
+        return "fehlt" if side.net is None else "liegt_an"
     if side.everything or vlan in side.tagged:
         return "liegt_an"
-    return "nur_untagged" if side.untagged == vlan else "fehlt"
+    return "nur_untagged" if side.net == vlan else "fehlt"
 
 
 def _short(name: str) -> str:
@@ -240,7 +240,7 @@ def _judge(check: Check, seat: Seat, states: dict[int, SwitchState], near: Neigh
         need.present = _present(need.vlan, side)
     needed = {need.vlan for need in check.needs}
     check.more = [] if side.everything else sorted(side.tagged - needed - {DEFAULT_VLAN})
-    check.untagged = side.untagged
+    check.untagged = side.net
     check.read_at, check.site_id = state.reading.read_at, state.site_id
     check.state = "fehlt" if check.missing else "teilweise" if check.unclear else "liegt_an"
 

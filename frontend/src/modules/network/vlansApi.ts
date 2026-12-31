@@ -62,6 +62,8 @@ export interface VlanDevice {
   name: string;
   untagged: string;
   tagged: string;
+  /** Davon über den Uplink: Am Switch steht dort VLAN 1 */
+  uplink: string;
 }
 
 export interface VlanDetail extends Vlan {

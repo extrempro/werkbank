@@ -33,6 +33,8 @@ import {
 import { roomPlace } from "./parts";
 import { RoleTag } from "./RoleTag";
 import { edgeText, heText } from "./layout";
+import { portCount } from "./portVlans";
+import { fetchVlanUplinks, type DefaultVlanMark } from "./vlanCheckApi";
 
 const hasPoe = (device: Device) => device.poe_gives + device.poe_needs > 0;
 /** „liefert PoE an 24 Anschlüssen“ */
@@ -152,6 +154,17 @@ function stackFacts(members: readonly Device[]): string {
 const kindAndModel = ({ kind_text: kind, model, active }: Device) =>
   [model.startsWith(kind) ? "" : kind, model, active ? "" : "passiv"].filter(Boolean).join(" · ");
 
+/** Am Switch steht VLAN 1, das wirkliche VLAN kommt erst über den Uplink */
+function UplinkPill({ mark }: { mark: DefaultVlanMark | undefined }) {
+  return mark ? (
+    <div>
+      <span className={mark.state === "unklar" ? "pill pill-todo" : "pill pill-info"}>
+        {mark.state === "unklar" ? "Uplink unklar" : "VLAN 1 am Uplink"}: {portCount(mark.ports)}
+      </span>
+    </div>
+  ) : null;
+}
+
 /** IT-Bestand › Racks › Rack-Geräte: Liste, eine Zeile öffnet das Gerät selbst. */
 export function DevicesPage() {
   const [data, setData] = useState<DevicesData | null>(null);
@@ -163,6 +176,18 @@ export function DevicesPage() {
     notice: null,
   });
   const selected = useSearchParam("auswahl");
+  // Nur eine Zugabe: Ohne das Recht „Netz“ gibt es die Marke nicht
+  const [uplinks, setUplinks] = useState<ReadonlyMap<number, DefaultVlanMark>>(new Map());
+  useEffect(() => {
+    let active = true;
+    fetchVlanUplinks().then(
+      (rows) => active && setUplinks(new Map(rows.map((row) => [row.device_id, row]))),
+      () => active && setUplinks(new Map()),
+    );
+    return () => {
+      active = false;
+    };
+  }, [round]);
 
   useEffect(() => {
     let active = true;
@@ -293,6 +318,12 @@ export function DevicesPage() {
               ifAny: true,
             },
             {
+              value: "vlan-uplink",
+              label: "VLAN noch nicht eingestellt",
+              test: (device) => uplinks.has(device.id),
+              ifAny: true,
+            },
+            {
               value: "ohne-kabel",
               label: "Switch ohne Kabel",
               test: (device) => device.uncabled,
@@ -365,6 +396,7 @@ export function DevicesPage() {
                   {poeCount(device)}
                 </div>
               )}
+              <UplinkPill mark={uplinks.get(device.id)} />
               {device.hints.map((hint) => (
                 <div key={hint}>
                   <span className="pill pill-todo">{hint}</span>

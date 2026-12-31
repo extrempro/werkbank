@@ -66,6 +66,8 @@ class PortVlans:
     # Am Switch gelesen, aber noch ohne passendes VLAN: nur die Nummern (vlan_auto.py)
     open_untagged: int | None = None
     open_tagged: frozenset[int] = frozenset()
+    # Das untagged kam über den Uplink (vlan_uplink.py); wer von Hand einträgt, beendet das
+    uplink: bool = field(default=False, compare=False)
 
 
 def sites_of(db: Session, device_ids: Collection[int]) -> dict[int, int]:
@@ -211,9 +213,9 @@ def vlan_details(
 def stored(db: Session, port_ids: Collection[int]) -> dict[int, PortVlans]:
     """Was an den Anschlüssen eingetragen ist"""
     out = {
-        port_id: PortVlans(vlan_id, everything=everything)
-        for port_id, vlan_id, everything in db.execute(
-            select(RackPort.id, RackPort.vlan_id, RackPort.vlan_all).where(
+        port_id: PortVlans(vlan_id, everything=everything, uplink=uplink)
+        for port_id, vlan_id, everything, uplink in db.execute(
+            select(RackPort.id, RackPort.vlan_id, RackPort.vlan_all, RackPort.vlan_uplink).where(
                 RackPort.id.in_(port_ids)
             )
         ).all()
@@ -277,21 +279,21 @@ def write_vlans(db: Session, wanted: dict[int, PortVlans]) -> None:
         return
     db.flush()
     db.execute(delete(RackPortVlan).where(RackPortVlan.port_id.in_(wanted)))
-    same: dict[tuple[int | None, bool], list[int]] = defaultdict(list)
+    same: dict[tuple[int | None, bool, bool], list[int]] = defaultdict(list)
     rows = []
     for port_id, item in wanted.items():
-        same[item.untagged, item.everything].append(port_id)
+        same[item.untagged, item.everything, item.uplink].append(port_id)
         if not item.everything:
             # Was untagged ankommt, geht nicht zugleich tagged
             rows += [
                 {"port_id": port_id, "vlan_id": vlan_id}
                 for vlan_id in sorted(item.tagged - {item.untagged})
             ]
-    for (untagged, everything), port_ids in same.items():
+    for (untagged, everything, uplink), port_ids in same.items():
         db.execute(
             update(RackPort)
             .where(RackPort.id.in_(port_ids))
-            .values(vlan_id=untagged, vlan_all=everything)
+            .values(vlan_id=untagged, vlan_all=everything, vlan_uplink=uplink)
         )
     if rows:
         db.execute(insert(RackPortVlan), rows)

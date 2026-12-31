@@ -381,6 +381,7 @@ def test_take_over_and_leave(net: World) -> None:
     assert first["entered"]["untagged"] == "20 Arbeitsplätze"
     assert first["found"] == {
         "untagged": "30 Telefone",
+        "via": "",
         "tagged": ["20 Arbeitsplätze"],
         "more": 0,
         "everything": False,

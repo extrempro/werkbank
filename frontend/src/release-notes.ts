@@ -40,6 +40,40 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.469.0",
+    date: "2026-12-31",
+    summary:
+      "Steht ein Switch noch in VLAN 1, siehst du, in welchem VLAN die Geräte wirklich sind.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Manche Switches führen alles in VLAN 1, und erst der Switch darüber steckt es in das richtige VLAN. Am Anschluss steht jetzt zum Beispiel „VLAN 1, über Uplink 20 Clients“ mit einem kleinen Pfeil. Bisher galt jeder dieser Anschlüsse als Abweichung.",
+          "Oben am Switch steht einmal, dass das VLAN dort noch nicht eingestellt ist, mit Uplink und betroffenen Anschlüssen. Stellst du es am Switch ein, verschwindet der Hinweis von selbst.",
+          "Unter „Rack-Geräte“ findest du diese Switches mit dem Filter „VLAN noch nicht eingestellt“.",
+          "Damit das klappt, muss das Kabel zum Switch darüber eingetragen sein. Fehlt es, steht „Uplink unklar“ da, und die eingetragenen VLANs bleiben, wie sie sind.",
+        ],
+        images: [
+          {
+            file: "0.469.0-uplink-vorher.webp",
+            label: "Vorher",
+            alt: "Seite eines Switches mit einem Kasten, nach dem 21 Anschlüsse anders eingestellt sind als eingetragen.",
+          },
+          {
+            file: "0.469.0-uplink-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Seite mit dem Hinweis „VLAN am Switch noch nicht eingestellt“, dem Uplink und den betroffenen Anschlüssen.",
+          },
+          {
+            file: "0.469.0-uplink-anschluss.webp",
+            label: "Am Anschluss",
+            alt: "Anschluss 3 mit „VLAN 1, über Uplink 20 Clients“ und dem Weg zum VLAN; die Kacheln tragen einen kleinen Pfeil nach oben.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.468.0",
     date: "2026-12-31",
     summary: "PCs und Notebooks stehen überall mit ihrem Hostnamen da, das Modell darunter.",

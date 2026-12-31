@@ -91,6 +91,11 @@ function VlanPorts({ vlan }: { vlan: VlanDetail }) {
                     </th>
                     <td data-label="Untagged">
                       {device.untagged || <span className="budget-muted">–</span>}
+                      {device.uplink && (
+                        <div className="cell-sub">
+                          Am Switch VLAN 1, über Uplink: {device.uplink}
+                        </div>
+                      )}
                     </td>
                     <td data-label="Tagged">
                       {device.tagged || <span className="budget-muted">–</span>}

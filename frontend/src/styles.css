@@ -37168,6 +37168,22 @@ button.rack-free:hover {
   margin: 0;
 }
 
+/* VLAN 1 am Switch, das wirkliche VLAN hinter dem Uplink (design.md, „VLANs anzeigen“) */
+.vlan-uplink > * {
+  margin: 0;
+}
+
+.vlan-uplink > * + * {
+  margin-top: var(--abstand-1);
+}
+
+.vlan-over {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+}
+
 .vlan-offer-devices {
   display: grid;
   gap: var(--abstand-1);

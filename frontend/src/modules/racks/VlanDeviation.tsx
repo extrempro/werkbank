@@ -20,7 +20,7 @@ import {
   type VlanDecision,
   type VlanSide,
 } from "./vlanCheckApi";
-import { sideText, taggedText } from "./vlanSide";
+import { sideText, taggedText, untaggedText } from "./vlanSide";
 
 const DECISIONS: Record<VlanDecision["action"], string> = {
   uebernommen: "übernommen",
@@ -35,7 +35,7 @@ export function Side({ side }: { side: VlanSide }) {
   }
   return (
     <div className="dns-wrap">
-      {side.untagged && <div>Untagged: {side.untagged}</div>}
+      {side.untagged && <div>Untagged: {untaggedText(side)}</div>}
       {taggedText(side) && <div>Tagged: {taggedText(side)}</div>}
     </div>
   );

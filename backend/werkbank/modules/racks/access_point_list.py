@@ -5,8 +5,6 @@ Patchfeld geht es über Kabel und feste Leitungen weiter bis zum ersten Gerät, 
 Patchfeld ist.
 """
 
-from collections.abc import Collection
-
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session, undefer
@@ -26,12 +24,12 @@ from werkbank.modules.racks.access_point_view import (
     access_points_out,
 )
 from werkbank.modules.racks.access_point_wlan import Check, CheckState, Seat, check_all
-from werkbank.modules.racks.cables import MAX_STOPS, PATCH, PortRef, cable_ends, port_refs
+from werkbank.modules.racks.cables import PortRef
 from werkbank.modules.racks.common import NETZ_ROLES, RACK_ROLES
-from werkbank.modules.racks.models import RackPort
 from werkbank.modules.racks.plan_models import PlanDevice
 from werkbank.modules.racks.vlan_check_api import Labels
 from werkbank.modules.racks.vlan_compare import Vlans
+from werkbank.modules.racks.way_ends import uplinks
 
 STATES = {
     "online": "online",
@@ -100,45 +98,6 @@ def may_check(user: CurrentUser) -> bool:
         and user.has_any_role(*RACK_ROLES)
         and user.has_any_role(*NETZ_ROLES)
     )
-
-
-def uplinks(db: Session, port_ids: Collection[int]) -> dict[int, PortRef]:
-    """Je Anschluss am Patchfeld das Ende des Wegs nach vorn. Geht für alle Wege zugleich eine
-    Station weiter; so bleiben es wenige Abfragen, auch bei vielen Access Points."""
-    out: dict[int, PortRef] = {}
-    at = {ref.id: ref for ref in port_refs(db, RackPort.id.in_(port_ids))} if port_ids else {}
-    for _ in range(MAX_STOPS):
-        ends = cable_ends(db, {ref.cable_id for ref in at.values() if ref.cable_id is not None})
-        behind: dict[int, PortRef] = {}
-        for start, ref in at.items():
-            far = next((end for end in ends.get(ref.cable_id or 0, []) if end.id != ref.id), None)
-            if far is None:
-                continue
-            if far.device_kind == PATCH:
-                behind[start] = far
-            else:
-                out[start] = far
-        at = _through_runs(db, behind)
-        if not at:
-            break
-    return out
-
-
-def _through_runs(db: Session, at: dict[int, PortRef]) -> dict[int, PortRef]:
-    """Durch das Patchfeld und die feste Leitung dahinter zum anderen Patchfeld."""
-    run_ids = {ref.run_id for ref in at.values() if ref.run_id is not None}
-    if not run_ids:
-        return {}
-    sides: dict[tuple[int | None, int | None], list[PortRef]] = {}
-    for ref in port_refs(db, RackPort.run_id.in_(run_ids)):
-        sides.setdefault((ref.run_id, ref.run_no), []).append(ref)
-    return {
-        start: side
-        for start, ref in at.items()
-        if ref.run_id is not None
-        for side in sides.get((ref.run_id, ref.run_no), [])
-        if side.id != ref.id
-    }
 
 
 def _sections(db: Session, places: list[PlaceOut]) -> dict[int, str]:

@@ -77,14 +77,31 @@ def _elsewhere(item: PortVlans, state: SwitchState, vlans: Vlans) -> bool:
     return False
 
 
+def _from_uplink(port: PortState) -> bool:
+    return port.stored.uplink if port.unclear else port.found.via is not None
+
+
 def wanted_at(port: PortState, state: SwitchState, vlans: Vlans) -> PortVlans:
     """Das Gelesene als Eintrag. Nummern ohne passendes VLAN bleiben Nummern; tagged zählen dabei
     nur die aus der VLAN-Liste des Switches, „1-4094“ hieße sonst Tausende."""
     if not port.differs and not _elsewhere(port.stored, state, vlans):
-        return replace(port.stored, open_untagged=None, open_tagged=frozenset())
+        # Führt VLAN 1 gerade nirgends hin, bleibt auch eine Nummer ohne VLAN stehen
+        own, untagged = None, port.stored.untagged
+        if port.unclear:
+            untagged = taken(port, state, vlans).wanted.untagged
+            own = port.stored.open_untagged if untagged is None else None
+        return replace(
+            port.stored,
+            untagged=untagged,
+            open_untagged=own,
+            open_tagged=frozenset(),
+            uplink=_from_uplink(port),
+        )
     take = taken(port, state, vlans)
     unknown = {*take.missing, *take.unclear}
-    own = port.found.untagged if port.found.untagged in unknown else None
+    own = port.found.net if port.found.net in unknown else None
+    if port.unclear:
+        own = port.stored.open_untagged if take.wanted.untagged is None else None
     tagged = frozenset() if take.wanted.everything else port.found.tagged
     return PortVlans(
         untagged=take.wanted.untagged,
@@ -93,6 +110,7 @@ def wanted_at(port: PortState, state: SwitchState, vlans: Vlans) -> PortVlans:
         everything=take.wanted.everything,
         open_untagged=own,
         open_tagged=frozenset((unknown & tagged & state.on_switch) - {own}),
+        uplink=_from_uplink(port),
     )
 
 
@@ -147,7 +165,7 @@ def _work(
         if port_id in skip or (only is not None and port_id not in only):
             continue
         item = wanted_at(port, state, vlans)
-        if item == port.stored:
+        if item == port.stored and item.uplink == port.stored.uplink:
             continue
         rows = len(item.tagged)
         if out.rows + rows > room and (room < ROWS_MAX or out.loud or out.quiet):

@@ -6,6 +6,7 @@ import type { Deviation, SwitchVlans, VlanCheck, VlanSide } from "./vlanCheckApi
 const BASE = "/api/racks/vlan-abgleich";
 const side = (untagged: string, tagged: string[] = [], more: Partial<VlanSide> = {}): VlanSide => ({
   untagged,
+  via: "",
   tagged,
   more: 0,
   everything: false,
@@ -221,7 +222,7 @@ describe("VLAN-Abgleich", () => {
     ],
     groups: [
       {
-        found: { untagged: "20 Clients", tagged: [], more: 0, everything: false },
+        found: { untagged: "20 Clients", via: "", tagged: [], more: 0, everything: false },
         ports: [
           { device_id: 8, count: 8, names: ["1", "2", "3", "4", "5", "6", "7", "8"] },
           { device_id: 9, count: 2, names: ["1", "2"] },
@@ -231,7 +232,7 @@ describe("VLAN-Abgleich", () => {
         problem: "",
       },
       {
-        found: { untagged: "60", tagged: [], more: 0, everything: false },
+        found: { untagged: "60", via: "", tagged: [], more: 0, everything: false },
         ports: [{ device_id: 8, count: 1, names: ["SFP 1"] }],
         missing: [60],
         problem: "",

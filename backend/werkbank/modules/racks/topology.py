@@ -25,7 +25,6 @@ from werkbank.modules.inventory.models import InventoryFloor, InventoryHardware
 from werkbank.modules.monitoring.zabbix.inventory import norm_serial
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.racks import topology_graph as graphs
-from werkbank.modules.racks.access_point_list import uplinks
 from werkbank.modules.racks.cables import PATCH, PortRef, port_refs
 from werkbank.modules.racks.clusters import Clusters, clusters_of, read_members
 from werkbank.modules.racks.common import NETZ_ROLES, RoomRef, _name_order, rack_access, room_refs
@@ -57,6 +56,7 @@ from werkbank.modules.racks.vlan_models import (
     RackVlanSource,
 )
 from werkbank.modules.racks.vlan_readings import FRESH_FOR
+from werkbank.modules.racks.way_ends import uplinks
 
 NODES = (WITH_VLANS, graphs.ROUTER, graphs.FIREWALL)
 GATES = (graphs.ROUTER, graphs.FIREWALL)

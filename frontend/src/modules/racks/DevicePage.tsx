@@ -72,6 +72,7 @@ import { DeviationDialog, MissingVlans } from "./VlanDeviation";
 import { historyPort, originOf } from "./vlanOrigin";
 import { HoldForm, LastChange, OriginLegend, OriginSign, OriginTodos } from "./VlanOrigin";
 import { VlanOverview } from "./VlanOverview";
+import { overUplink, UPLINK_WORDS, UplinkHint, UplinkLegend } from "./VlanUplink";
 import { VlanHint, VlanOfferDialog } from "./VlanOffer";
 import { sideText } from "./vlanSide";
 import { ModelDevicesDialog } from "./ModelDevices";
@@ -238,7 +239,9 @@ function PortPanel({
                       origin === "fest"
                         ? "festgehalten"
                         : origin === "radius" && "VLAN vergibt RADIUS";
-                    const facts = [net, kept, differing].filter(Boolean);
+                    const uplink = strom ? null : overUplink(read, port, vlans);
+                    const behind = uplink && UPLINK_WORDS[uplink];
+                    const facts = [net, behind, kept, differing].filter(Boolean);
                     const hover = [title, ...facts, ...more.slice(0, -1)];
                     return (
                       <button
@@ -271,6 +274,7 @@ function PortPanel({
                           {port.number}
                           {port.poe && <Icon name="blitz" small filled={port.poe === "liefert"} />}
                           {off ? <Icon name="warnung" small /> : <OriginSign origin={origin} />}
+                          {uplink === "vlan1" && !off && <Icon name="pfeil-hoch" small />}
                         </span>{" "}
                         {withVlans && !strom && (
                           <TileNet port={port} vlans={vlans} highlight={highlight} offer={offer} />
@@ -572,6 +576,12 @@ export function DevicePage({ id }: { id: number }) {
       replaceParams({ anschluss: String(entry.id) });
     }
   };
+  const showPort = (entry: Port) => {
+    stopPicking();
+    setFrom("kachel");
+    setWayOf(null);
+    replaceParams({ anschluss: String(entry.id), reiter: "" });
+  };
   const decide = (row: Deviation) => review.open(deviationKey(row));
   const refresh = (text: string) => {
     setMessage({ kind: "status", text });
@@ -769,6 +779,7 @@ export function DevicePage({ id }: { id: number }) {
           onAnswer={setOrigin}
         />
       )}
+      {read && <UplinkHint read={read} ports={vlanPorts(detail.ports)} onPort={showPort} />}
       {read && <VlanHint read={read} onOpen={() => open("gelesenes")} />}
       {detail.outdated && (
         <div className="hint-box vlan-hint">
@@ -878,6 +889,7 @@ export function DevicePage({ id }: { id: number }) {
                 <VlanLegend detail={detail} value={highlight} onChange={setHighlight} />
               )}
               {auto && <OriginLegend />}
+              {read?.uplink?.state === "vlan1" && <UplinkLegend />}
               {(["vorn", "hinten"] as const).map((side) => (
                 <PortPanel
                   key={side}

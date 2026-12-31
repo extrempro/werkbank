@@ -8,7 +8,7 @@ einzutragen ist freiwillig.
 import hashlib
 from collections import defaultdict
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from functools import cached_property, lru_cache
 
@@ -59,6 +59,13 @@ class Side:
     untagged: int | None = None
     tagged: frozenset[int] = frozenset()
     everything: bool = False
+    # Am Switch steht VLAN 1, über den Uplink ist es dieses (vlan_uplink.py)
+    via: int | None = None
+
+    @property
+    def net(self) -> int | None:
+        """Das VLAN, in dem Geräte ohne Kennzeichnung wirklich sind"""
+        return self.untagged if self.via is None else self.via
 
     @property
     def empty(self) -> bool:
@@ -68,7 +75,8 @@ class Side:
         """„untagged 20, tagged 30, 40-42“"""
         parts = []
         if self.untagged is not None:
-            parts.append(f"untagged {self.untagged}")
+            behind = f" (über Uplink {self.via})" if self.via is not None else ""
+            parts.append(f"untagged {self.untagged}{behind}")
         if self.everything:
             parts.append("alle VLANs")
         elif self.tagged:
@@ -84,7 +92,11 @@ class PortState:
     entered: Side
     found: Side
     read: ReadPort
-    differs: bool
+    differs: bool = False
+    # VLAN 1, und niemand weiß, wohin es führt: Der Eintrag bleibt untagged, wie er ist
+    unclear: bool = False
+    # Beim Umstellen wird aus dem eingetragenen VLAN 1 das VLAN hinter dem Uplink
+    replaced: bool = False
     # Wie `entered`, mit den Kennungen der VLANs
     stored: PortVlans = field(default_factory=PortVlans)
     # Bewusst so gelassen, und seitdem hat sich nichts geändert
@@ -116,6 +128,40 @@ def source_key(reading: RackVlanReading) -> str:
     return f"{reading.kind}:{reading.key}"
 
 
+@dataclass(frozen=True)
+class UplinkWay:
+    """Ein Anschluss mit VLAN 1, dessen anderes Ende ein anderes VLAN hat"""
+
+    port_id: int
+    device_id: int
+    device: str
+    port: str
+    # „sw-1, SFP 2“
+    to: str
+    number: int
+    # Am anderen Ende nur eingetragen, nicht gelesen: zählt nur für diesen Pflegebereich
+    entered: bool = False
+    area_id: int | None = None
+
+
+@dataclass(frozen=True)
+class Uplink:
+    """Wohin VLAN 1 an einem Switch führt"""
+
+    ways: tuple[UplinkWay, ...] = ()
+    # Es gibt einen Weg, der nicht zählt, weil er in einem anderen Pflegebereich nur eingetragen ist
+    foreign: bool = False
+    # Ein Switch ist verbunden, sein VLAN dort aber weder gelesen noch eingetragen
+    silent: bool = False
+    # Eine Firewall oder ein Router nimmt es als VLAN 1 entgegen, und nichts spricht dagegen
+    real: bool = False
+
+    @property
+    def number(self) -> int | None:
+        numbers = {way.number for way in self.ways}
+        return numbers.pop() if len(numbers) == 1 else None
+
+
 @dataclass
 class SwitchState:
     device: RackDevice
@@ -133,6 +179,56 @@ class SwitchState:
     on_switch: frozenset[int] = frozenset()
     # Anschluss → was dort vom Üblichen abweicht (vlan_auto.py)
     marks: dict[int, RackVlanPort] = field(default_factory=dict)
+    # None: An keinem Anschluss ist VLAN 1 gelesen
+    uplink: Uplink | None = None
+
+    @property
+    def on_default(self) -> list[PortState]:
+        """Anschlüsse, an denen untagged VLAN 1 gelesen ist"""
+        if not self.usable:
+            return []
+        return [
+            port
+            for port in self.ports
+            if port.found.untagged == DEFAULT_VLAN and not port.read.skip
+        ]
+
+    @property
+    def open_uplink(self) -> bool:
+        """An einem Anschluss steht ein VLAN, und niemand weiß (mehr), ob VLAN 1 dorthin führt"""
+        return any(port.unclear for port in self.ports)
+
+    @property
+    def lost(self) -> bool:
+        """Niemand weiß, wohin VLAN 1 führt: Die Enden nennen verschiedene VLANs, oder der größte
+        Teil des Switches steht darin, und es fehlt das Kabel nach oben. Bei einzelnen Anschlüssen
+        ohne Kabel nach oben zählt dagegen, was gelesen ist."""
+        if self.uplink is None or self.uplink.number is not None:
+            return False
+        if self.uplink.ways:
+            return True
+        read = sum(not port.read.skip for port in self.ports)
+        return not self.uplink.real and 2 * len(self.on_default) > read
+
+    @property
+    def why_unclear(self) -> str:
+        """Woran es liegt, dass niemand weiß, wohin VLAN 1 führt"""
+        if self.uplink is None or self.uplink_state != "unklar":
+            return ""
+        if self.uplink.ways:
+            return "wege"
+        if self.uplink.foreign:
+            return "bereich"
+        if self.uplink.real:
+            return "firewall"
+        return "stand" if self.uplink.silent else "kabel"
+
+    @property
+    def uplink_state(self) -> str:
+        """„vlan1“: Es führt eindeutig in ein anderes VLAN. „unklar“: Das muss jemand klären."""
+        if self.uplink is not None and self.uplink.number is not None:
+            return "vlan1"
+        return "unklar" if self.lost or self.open_uplink else ""
 
     @property
     def auto(self) -> bool:
@@ -162,6 +258,15 @@ class SwitchState:
         if self.auto:
             return [port for port in self._differing if port.held]
         return [port for port in self._differing if not port.offered]
+
+    @property
+    def to_decide(self) -> list[PortState]:
+        """Beim Umstellen zu entscheiden: Dort steht danach etwas anderes als jetzt"""
+        return [
+            port
+            for port in self.ports
+            if self.usable and (port.replaced or (port.differs and not port.offered))
+        ]
 
     @property
     def offer(self) -> list[PortState]:
@@ -214,7 +319,10 @@ class Vlans:
 
 
 def _same(entered: Side, found: Side, on_switch: frozenset[int]) -> bool:
-    untagged = found.untagged
+    untagged = found.net
+    if found.via in found.tagged:
+        # Was untagged ankommt, geht nicht zugleich tagged
+        found = replace(found, tagged=found.tagged - {found.via})
     if entered.untagged is None and untagged == DEFAULT_VLAN:
         untagged = None
     if entered.untagged != untagged:
@@ -223,6 +331,34 @@ def _same(entered: Side, found: Side, on_switch: frozenset[int]) -> bool:
         return False
     # Auch tagged muss niemand das VLAN ab Werk eintragen
     return entered.everything or entered.tagged in (found.tagged, found.tagged - {DEFAULT_VLAN})
+
+
+def _judge(state: SwitchState, kept: Mapping[int, RackVlanDecision]) -> None:
+    """Vergleicht jeden Anschluss, sobald feststeht, wohin VLAN 1 führt"""
+    uplink, lost = state.uplink or Uplink(), state.lost
+    for item in state.ports:
+        found, entered = item.found, item.entered
+        if state.usable and found.untagged == DEFAULT_VLAN and not item.read.skip:
+            held = state.auto and item.held
+            opened = item.stored.open_untagged is not None and not held
+            if uplink.number is not None:
+                item.found = found = replace(found, via=uplink.number)
+                # Wer VLAN 1 so eingetragen hat, wie es am Switch steht, muss nichts ändern. Ein
+                # festgehaltener Anschluss ohne Eintrag war vorher schon in Ordnung.
+                fine = (DEFAULT_VLAN, None) if held else () if state.auto else (DEFAULT_VLAN,)
+                item.replaced = not state.auto and entered.untagged == DEFAULT_VLAN
+                if entered.untagged in fine:
+                    found = replace(found, untagged=entered.untagged, via=None)
+            elif (lost or item.stored.uplink) and (
+                entered.untagged not in (None, DEFAULT_VLAN) or opened
+            ):
+                # Was über den Uplink kam, bleibt auch dann, wenn nur der Weg gerade fehlt
+                item.unclear = True
+                found = replace(found, untagged=entered.untagged)
+        item.differs = not item.read.skip and not _same(entered, found, state.on_switch)
+        decision = kept.get(item.port.id)
+        if item.differs and decision is not None and decision.value == item.value:
+            item.kept = decision
 
 
 def covers(entered: Side, found: Side, on_switch: frozenset[int]) -> bool:
@@ -302,6 +438,28 @@ def switch_states(
 ) -> list[SwitchState]:
     """Alle Switches mit ihrem Vergleich, nach Namen. `device_ids`: nur diese. `trial`: So sähe es
     mit dieser Quelle aus, ohne sie zu speichern."""
+    # Erst hier: vlan_uplink.py braucht seinerseits dieses Modul
+    from werkbank.modules.racks.vlan_uplink import find_uplinks
+
+    out = read_states(db, vlans, now, device_ids, trial)
+    find_uplinks(db, vlans, now, out)
+    kept = {
+        row.port_id: row
+        for row in db.scalars(select(RackVlanDecision).where(RackVlanDecision.active.is_(True)))
+    }
+    for state in out:
+        _judge(state, kept)
+    return out
+
+
+def read_states(
+    db: Session,
+    vlans: Vlans,
+    now: datetime,
+    device_ids: Collection[int] | None = None,
+    trial: tuple[RackVlanSource, RackVlanReading] | None = None,
+) -> list[SwitchState]:
+    """Eingetragenes und Gelesenes je Anschluss, noch ohne Vergleich"""
     query = select(RackDevice).where(RackDevice.kind == WITH_VLANS)
     if device_ids is not None:
         query = query.where(RackDevice.id.in_(device_ids))
@@ -325,10 +483,6 @@ def switch_states(
     by_hand: dict[int, dict[str, int]] = defaultdict(dict)
     for link in db.scalars(select(RackVlanPortLink)):
         by_hand[link.source_id][link.read_port] = link.port_id
-    kept = {
-        row.port_id: row
-        for row in db.scalars(select(RackVlanDecision).where(RackVlanDecision.active.is_(True)))
-    }
     marks = {
         row.port_id: row
         for row in db.scalars(select(RackVlanPort).where(RackVlanPort.port_id.in_(entered)))
@@ -386,12 +540,8 @@ def switch_states(
                 found=side,
                 read=read,
                 stored=entered.get(port.id, PortVlans()),
-                differs=not read.skip and not _same(sides[port.id], side, on_switch),
                 mode=marks[port.id].mode if port.id in marks else "",
             )
-            decision = kept.get(port.id)
-            if item.differs and decision is not None and decision.value == item.value:
-                item.kept = decision
             state.ports.append(item)
     return out
 
@@ -436,9 +586,13 @@ class Taken:
 
 def taken(port: PortState, state: SwitchState, vlans: Vlans) -> Taken:
     wanted = PortVlans(everything=covers(port.entered, port.found, state.on_switch))
-    untagged = frozenset() if port.found.untagged is None else frozenset({port.found.untagged})
+    wanted.uplink = port.found.via is not None
+    # Ist der Weg unklar, bleibt der Eintrag; seine Nummer kann inzwischen angelegt sein
+    number = port.stored.open_untagged if port.unclear else port.found.net
+    untagged = frozenset() if number is None else frozenset({number})
     own = vlans.look_up(untagged, state.site_id)
-    wanted.untagged = next(iter(own.ids), None)
-    rest = vlans.look_up(frozenset() if wanted.everything else port.found.tagged, state.site_id)
+    wanted.untagged = next(iter(own.ids), port.stored.untagged if port.unclear else None)
+    tagged = port.found.tagged - {port.found.via}
+    rest = vlans.look_up(frozenset() if wanted.everything else tagged, state.site_id)
     wanted.tagged = set(rest.ids)
     return Taken(wanted, own.missing + rest.missing, own.unclear + rest.unclear)

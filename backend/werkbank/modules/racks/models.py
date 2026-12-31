@@ -534,6 +534,10 @@ class RackPort(Base):
         ForeignKey("net_vlans.id", ondelete="RESTRICT"), index=True
     )
     vlan_all: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))
+    # Das untagged kam von selbst über den Uplink, am Switch stand VLAN 1 (vlan_uplink.py)
+    vlan_uplink: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sql_text("false")
+    )
 
 
 class RackPortVlan(Base):

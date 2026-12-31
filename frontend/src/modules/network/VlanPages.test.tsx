@@ -136,7 +136,13 @@ describe("VLANs", () => {
   });
 
   it("zeigt oben Abweichungen und nicht eingetragene VLANs, markiert die Zeile", async () => {
-    const side = (untagged: string) => ({ untagged, tagged: [], more: 0, everything: false });
+    const side = (untagged: string) => ({
+      untagged,
+      via: "",
+      tagged: [],
+      more: 0,
+      everything: false,
+    });
     const row = {
       id: 5,
       device_id: 7,
@@ -390,14 +396,14 @@ describe("Ein VLAN", () => {
         ...clientsDetail,
         ports: 25,
         foreign_ports: true,
-        devices: [{ id: 7, name: "switch-01", untagged: "1-24", tagged: "SFP 1" }],
-        through: [{ id: 8, name: "switch-02", untagged: "", tagged: "SFP 4" }],
+        devices: [{ id: 7, name: "switch-01", untagged: "1-24", tagged: "SFP 1", uplink: "1-20" }],
+        through: [{ id: 8, name: "switch-02", untagged: "", tagged: "SFP 4", uplink: "" }],
       },
     });
     render(<VlanPage id={41} />);
     const table = await screen.findByRole("table", { name: "Anschlüsse" });
     const row = within(table).getAllByRole("row")[1] as HTMLElement;
-    expect(row.textContent).toBe("switch-011-24SFP 1");
+    expect(row.textContent).toBe("switch-011-24Am Switch VLAN 1, über Uplink: 1-20SFP 1");
     expect(screen.getByRole("link", { name: "switch-02" }).getAttribute("href")).toBe(
       "/bestand/racks/geraete/8?vlan=41",
     );

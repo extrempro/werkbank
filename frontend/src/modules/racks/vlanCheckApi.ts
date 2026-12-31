@@ -8,6 +8,8 @@ const BASE = "/api/racks/vlan-abgleich";
 export interface VlanSide {
   /** „20 Clients“; leer: keins */
   untagged: string;
+  /** Am Switch steht VLAN 1, über den Uplink ist es dieses; leer: keine Rede davon */
+  via: string;
   tagged: string[];
   /** Weitere, die nicht einzeln genannt sind */
   more: number;
@@ -95,6 +97,31 @@ export interface PortOrigin {
   at: string | null;
 }
 
+/** „vlan1“: führt über den Uplink eindeutig in ein anderes VLAN; „unklar“: muss jemand klären */
+export type UplinkState = "vlan1" | "unklar";
+
+/** An diesem Switch ist VLAN 1 gelesen; so geht es über den Uplink weiter */
+export interface DefaultVlan {
+  state: UplinkState;
+  /** Woran es bei „unklar“ liegt: verschiedene Wege, kein Kabel, nur eingetragen in einem anderen
+   *  Bereich, das VLAN am anderen Ende ist unbekannt, oder VLAN 1 endet an einer Firewall */
+  reason: "" | "wege" | "kabel" | "bereich" | "firewall" | "stand";
+  /** Wenn es eindeutig ist: 20 und „20 Clients“ */
+  number: number | null;
+  vlan: string;
+  /** Hier untagged VLAN 1, am anderen Ende (`to`) ein anderes */
+  ways: { port: string; to: string; vlan: string }[];
+  /** Anschlüsse, an denen untagged VLAN 1 gelesen ist */
+  ports: number[];
+}
+
+/** Marke in der Liste der Rack-Geräte */
+export interface DefaultVlanMark {
+  device_id: number;
+  state: UplinkState;
+  ports: number;
+}
+
 /** Ein Switch für seine eigene Seite */
 export interface SwitchVlansDetail extends SwitchVlans {
   /** Auch die bewusst so gelassenen */
@@ -116,6 +143,8 @@ export interface SwitchVlansDetail extends SwitchVlans {
   unclear: number[];
   /** Lässt sich darauf umstellen, dass Gelesenes von selbst übernommen wird */
   can_convert: boolean;
+  /** null: An keinem Anschluss ist VLAN 1 gelesen, oder es ist wirklich VLAN 1 */
+  uplink: DefaultVlan | null;
 }
 
 export interface VlanCheck {
@@ -181,6 +210,8 @@ export const fetchVlanCheck = (): Promise<VlanCheck> => getJson(BASE);
 
 export const fetchSwitchVlans = (device: number): Promise<SwitchVlansDetail> =>
   getJson(`${BASE}/geraete/${device}`);
+
+export const fetchVlanUplinks = (): Promise<DefaultVlanMark[]> => getJson(`${BASE}/uplinks`);
 
 export const fetchVlanDecisions = (port: number): Promise<VlanDecision[]> =>
   getJson(`${BASE}/anschluesse/${port}/verlauf`);
@@ -283,6 +314,8 @@ export interface ConvertSwitch {
   state: SourceState;
   read_at: string | null;
   ready: boolean;
+  /** Einträge, die bleiben, weil unklar ist, wohin VLAN 1 führt; so lange geht es nicht */
+  unclear: number;
   /** Stand, den die Person gesehen hat */
   value: string;
   same: number;

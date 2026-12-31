@@ -315,7 +315,10 @@ describe("Hinweise auf gefundene Geräte", () => {
   const answers = (data: unknown) =>
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(JSON.stringify(data))),
+      vi.fn(
+        async (url: string) =>
+          new Response(JSON.stringify(url.endsWith("/vlan-abgleich/uplinks") ? [] : data)),
+      ),
     );
 
   it("stehen bei den Rack-Geräten, nur wenn es welche gibt", async () => {

@@ -10,7 +10,7 @@ import hashlib
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal, Self, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -99,6 +99,8 @@ LINK = "/bestand/netz/vlans/abgleich"
 # So viele VLANs stehen einzeln an einer Seite, der Rest als Zahl
 NAMED_MAX = 12
 HISTORY_MAX = 50
+# So viele Uplinks nennt der Hinweis am Switch
+WAYS_MAX = 6
 BULK_WAIT_SECONDS = 30
 REASON_MAX = 500
 TAKEN = "uebernommen"
@@ -125,6 +127,8 @@ BothReader = Annotated[CurrentUser, Depends(with_nets)]
 class SideOut(BaseModel):
     # „20 Arbeitsplätze“; leer: keins
     untagged: str
+    # Am Switch steht VLAN 1, über den Uplink ist es dieses; leer: keine Rede davon
+    via: str
     tagged: list[str]
     # Weitere, die nicht einzeln dastehen
     more: int
@@ -253,6 +257,34 @@ class OriginOut(BaseModel):
     at: datetime | None
 
 
+class UplinkWayOut(BaseModel):
+    """Hier untagged VLAN 1, am anderen Ende ein anderes"""
+
+    # „SFP 1“ oder „Anschluss 5“, bei einem anderen Switch auf dem Weg mit dessen Namen davor
+    port: str
+    to: str
+    vlan: str
+
+
+UplinkState = Literal["", "vlan1", "unklar"]
+UnclearReason = Literal["", "wege", "kabel", "bereich", "firewall", "stand"]
+
+
+class DefaultVlanOut(BaseModel):
+    """An diesem Switch steht VLAN 1; so geht es über den Uplink weiter"""
+
+    state: UplinkState
+    # Bei „unklar“: „wege“ (verschiedene VLANs), „kabel“ (fehlt), „bereich“ (nur eingetragen, in
+    # einem anderen Pflegebereich), „firewall“ (dort endet VLAN 1 jetzt) oder „stand“ (unbekannt)
+    reason: UnclearReason
+    # Wenn es eindeutig ist: 20 und „20 Clients“
+    number: int | None
+    vlan: str
+    ways: list[UplinkWayOut]
+    # Anschlüsse, an denen untagged VLAN 1 gelesen ist
+    ports: list[int]
+
+
 class SwitchDetailOut(SwitchOut):
     """Für die Seite des Switches: dazu seine Abweichungen, auch die bewusst gelassenen"""
 
@@ -274,6 +306,8 @@ class SwitchDetailOut(SwitchOut):
     unclear: list[int]
     # Lässt sich darauf umstellen, dass Gelesenes von selbst übernommen wird
     can_convert: bool
+    # None: nichts zu sagen
+    uplink: DefaultVlanOut | None
 
 
 class Labels:
@@ -290,6 +324,7 @@ class Labels:
         numbers = [] if side.everything else sorted(side.tagged)
         return SideOut(
             untagged=self.one(side.untagged, site_id) if side.untagged is not None else "",
+            via=self.one(side.via, site_id) if side.via is not None else "",
             tagged=[self.one(number, site_id) for number in numbers[:NAMED_MAX]],
             more=max(len(numbers) - NAMED_MAX, 0),
             everything=side.everything,
@@ -302,9 +337,9 @@ def _changed(port: PortState, site_id: int | None, vlans: Vlans) -> list[int]:
     gehört es zu einem anderen Standort als der Switch."""
     entered, found, stored = port.entered, port.found, port.stored
     ids, read = set[int](), set[int]()
-    if entered.untagged != found.untagged:
+    if entered.untagged != found.net and not port.unclear:
         ids |= {vlan_id for vlan_id in (stored.untagged,) if vlan_id is not None}
-        read |= {number for number in (found.untagged,) if number is not None}
+        read |= {number for number in (found.net,) if number is not None}
     if not entered.everything and not found.everything:
         ids |= {
             vlan_id
@@ -492,7 +527,7 @@ def read_switch(device_id: DbId, user: BothReader, db: DbDep) -> SwitchDetailOut
         matching=[
             port.port.id
             for port in states[0].ports
-            if states[0].usable and not port.differs and not port.read.skip
+            if states[0].usable and not (port.differs or port.unclear or port.read.skip)
         ],
         can_create=net_access(db, user).any,
         origins=_origins(db, states[0]),
@@ -500,7 +535,52 @@ def read_switch(device_id: DbId, user: BothReader, db: DbDep) -> SwitchDetailOut
         asks_radius=asks_radius(states[0], now_utc()) if switch.can_edit else [],
         unclear=_open_numbers(states[0], vlans)[1],
         can_convert=switch.can_edit and states[0].usable and not states[0].auto,
+        uplink=_uplink(states[0], Labels(vlans)),
     )
+
+
+def _uplink(state: SwitchState, labels: Labels) -> DefaultVlanOut | None:
+    if state.uplink is None or not state.uplink_state:
+        return None
+    number = state.uplink.number
+    return DefaultVlanOut(
+        state=cast(UplinkState, state.uplink_state),
+        reason=cast(UnclearReason, state.why_unclear),
+        number=number,
+        vlan=labels.one(number, state.site_id) if number is not None else "",
+        ways=[
+            UplinkWayOut(
+                port=("" if way.device_id == state.device.id else f"{way.device}, ")
+                + (f"Anschluss {way.port}" if way.port.isdigit() else way.port),
+                to=way.to,
+                vlan=labels.one(way.number, state.site_id),
+            )
+            for way in state.uplink.ways[:WAYS_MAX]
+        ],
+        ports=[port.port.id for port in state.on_default],
+    )
+
+
+class DefaultVlanMark(BaseModel):
+    """Marke in der Liste der Rack-Geräte"""
+
+    device_id: int
+    state: UplinkState
+    ports: int
+
+
+@router.get("/uplinks")
+def read_uplinks(user: BothReader, db: DbDep) -> list[DefaultVlanMark]:
+    """Switches, an denen das VLAN noch nicht eingestellt ist: Dort steht VLAN 1"""
+    return [
+        DefaultVlanMark(
+            device_id=state.device.id,
+            state=cast(UplinkState, state.uplink_state),
+            ports=len(state.on_default),
+        )
+        for state in switch_states(db, Vlans(db), now_utc())
+        if state.uplink_state
+    ]
 
 
 def _origins(db: Session, state: SwitchState) -> list[OriginOut]:

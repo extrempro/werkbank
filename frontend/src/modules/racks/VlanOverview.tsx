@@ -9,21 +9,14 @@ import { ShowMore, useShowMore } from "../../components/ShowMore";
 import { TodoPill } from "../../components/TodoPanel";
 import { useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
-import { OpenVlan, VlanTag, VlanTags } from "../network/VlanTag";
+import { VlanTag, VlanTags } from "../network/VlanTag";
 import { vlanText } from "../network/vlansApi";
 import type { DeviceDetail, Port, PortVlan } from "./api";
-import {
-  carries,
-  hasVlans,
-  portSpan,
-  taggedOf,
-  untaggedOf,
-  vlanPorts,
-  vlanUses,
-} from "./portVlans";
+import { carries, hasVlans, portSpan, taggedOf, vlanPorts, vlanUses } from "./portVlans";
 import type { Deviation, SwitchVlansDetail } from "./vlanCheckApi";
 import { originOf } from "./vlanOrigin";
 import { OriginMark } from "./VlanOrigin";
+import { overUplink, UntaggedVlan } from "./VlanUplink";
 import { sideText } from "./vlanSide";
 
 const VIEWS = [
@@ -64,27 +57,22 @@ function Net({
   port,
   vlans,
   limit,
+  read,
   off,
   offer,
 }: {
   port: Port;
   vlans: readonly PortVlan[];
+  read: SwitchVlansDetail | null;
   limit?: number;
   off?: Deviation;
   /** Nur gelesen */
   offer?: Deviation;
 }) {
-  const untagged = untaggedOf(port, vlans);
   return (
     <>
       <td data-label="Untagged">
-        {untagged ? (
-          <VlanTag vlan={untagged} />
-        ) : port.open_vlan !== null ? (
-          <OpenVlan number={port.open_vlan} />
-        ) : (
-          none
-        )}
+        <UntaggedVlan port={port} vlans={vlans} read={read} none={none} />
         {offer && <div className="cell-sub">Gelesen: {sideText(offer.found)}</div>}
         {off && (
           <div className="cell-sub vlan-differs">
@@ -224,7 +212,7 @@ export function VlanOverview({
                 <div className="cell-sub">{sub.filter(Boolean).join(" · ")}</div>
               )}
             </td>
-            <Net port={port} vlans={vlans} limit={TAGGED_MAX} off={off} offer={offer} />
+            <Net port={port} vlans={vlans} read={read} limit={TAGGED_MAX} off={off} offer={offer} />
             {last([port])}
           </tr>
         );
@@ -249,7 +237,10 @@ export function VlanOverview({
     },
     gleiche: {
       head: ["Anschlüsse", "Untagged", "Tagged", ...actions],
-      rows: vlanUses(shown, (port) => originAt(port) ?? "").map(({ key, ports: same }) => {
+      rows: vlanUses(
+        shown,
+        (port) => `${originAt(port) ?? ""}|${overUplink(read, port, vlans) ?? ""}`,
+      ).map(({ key, ports: same }) => {
         const [first] = same;
         const off = same.filter(offOf).length;
         return (
@@ -263,7 +254,7 @@ export function VlanOverview({
                   </div>
                 )}
               </th>
-              <Net port={first} vlans={vlans} />
+              <Net port={first} vlans={vlans} read={read} />
               {last(same)}
             </tr>
           )

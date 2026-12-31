@@ -17,7 +17,6 @@ from sqlalchemy.orm import Session
 from werkbank.core.deps import DbDep
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.network.service import plain_text
-from werkbank.modules.racks.access_point_list import uplinks
 from werkbank.modules.racks.common import (
     FOREIGN,
     DbId,
@@ -58,6 +57,7 @@ from werkbank.modules.racks.vlan_models import (
     RackVlanPort,
 )
 from werkbank.modules.racks.vlan_readings import State
+from werkbank.modules.racks.way_ends import uplinks
 
 router = APIRouter(prefix="/api/racks/vlan-abgleich")
 
@@ -100,6 +100,8 @@ class ConvertOut(BaseModel):
     read_at: datetime | None
     # Lässt sich jetzt umstellen
     ready: bool
+    # Einträge, die bleiben, weil unklar ist, wohin VLAN 1 führt; so lange geht es nicht
+    unclear: int
     # Fingerabdruck dessen, was die Person sieht
     value: str
     same: int
@@ -114,7 +116,9 @@ class ConvertOut(BaseModel):
 
 
 def _value(state: SwitchState) -> str:
-    text = "|".join(f"{port.port.id}:{port.value}" for port in state.ports if port.differs)
+    text = "|".join(
+        f"{port.port.id}:{port.value}" for port in state.ports if port.differs or port.replaced
+    )
     return hashlib.sha256(text.encode()).hexdigest()
 
 
@@ -156,9 +160,13 @@ def read_plan(user: BothReader, db: DbDep) -> list[ConvertOut]:
                 kind=state.reading.kind if state.reading is not None else "",
                 state=state.state,
                 read_at=state.reading.read_at if state.reading is not None else None,
-                ready=state.usable,
+                ready=state.usable and not state.open_uplink,
+                unclear=sum(port.unclear for port in state.ports),
                 value=_value(state),
-                same=sum(not port.differs and not port.read.skip for port in state.ports)
+                same=sum(
+                    not (port.differs or port.replaced or port.unclear or port.read.skip)
+                    for port in state.ports
+                )
                 if state.usable
                 else 0,
                 blank=len(state.offer),
@@ -170,7 +178,7 @@ def read_plan(user: BothReader, db: DbDep) -> list[ConvertOut]:
                         found=labels.side(port.found, state.site_id),
                         kept=port.kept.reason if port.kept is not None else None,
                     )
-                    for port in state.deviations
+                    for port in state.to_decide
                 ],
                 uplinks=[
                     UplinkOut(id=port.id, name=port_name(port.prefix, port.number), to=far[port.id])
@@ -217,6 +225,11 @@ class ConvertIn(BaseModel):
 def _check_item(state: SwitchState | None, item: ConvertItem) -> SwitchState:
     if state is None or not state.usable or state.auto or _value(state) != item.value:
         raise conflict(CHANGED)
+    if state.open_uplink:
+        raise conflict(
+            f"An {state.device.name} ist unklar, wohin VLAN 1 über den Uplink führt. "
+            "Trag zuerst das Kabel zum Switch darüber ein."
+        )
     if not {*item.held, *item.radius} <= {port.id for port in state.own_ports}:
         raise conflict("Einen gewählten Anschluss gibt es am Switch nicht mehr. Bitte neu laden.")
     return state
