@@ -1,5 +1,6 @@
 import { Field } from "../components/Field";
 import { useEffect, useState, type FormEvent } from "react";
+import { Loading } from "../components/Loading";
 import { PersonName } from "../components/PersonName";
 import {
   errorText,
@@ -65,7 +66,7 @@ export function BackupSettings() {
     return <p className="hint-box hint-bad">Die Datensicherung konnte nicht geladen werden.</p>;
   }
   if (!state) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading />;
   }
   return (
     <>

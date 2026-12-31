@@ -6,6 +6,7 @@ import { fetchRoom, type Edge, type PlaceInput, type Rack, type RackView, type S
 import { freeUnits, heText, rangesText, suggested, type Size } from "./layout";
 import { heOf, TextField } from "./parts";
 import { RackPick } from "./RackPick";
+import { Loading } from "../../components/Loading";
 
 export interface Mount {
   rack: string;
@@ -110,13 +111,14 @@ export function mountInput(mount: Mount, free: number[] | null): PlaceInput | nu
 }
 
 /** Steht an der Stelle des Racks, solange es nicht zu sehen ist */
-export const SightNote = ({ failed }: { failed: boolean }) => (
-  <p className="small" role={failed ? "alert" : "status"}>
-    {failed
-      ? "Das Rack konnte nicht geladen werden. Den Platz kannst du trotzdem eintragen."
-      : "Rack wird geladen …"}
-  </p>
-);
+export const SightNote = ({ failed }: { failed: boolean }) =>
+  failed ? (
+    <p className="small" role="alert">
+      Das Rack konnte nicht geladen werden. Den Platz kannst du trotzdem eintragen.
+    </p>
+  ) : (
+    <Loading text="Rack wird geladen …" />
+  );
 
 /** Rack, Platz darin und Seite, daneben das Rack selbst mit den freien Plätzen für das Gerät. */
 export function MountFields({

@@ -1,6 +1,7 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { formatDateTime } from "../api";
 import { Link } from "../components/Link";
+import { Loading } from "../components/Loading";
 import {
   fetchNotifications,
   markAllRead,
@@ -66,11 +67,7 @@ export function NotificationsPage() {
             </button>
           )}
         </div>
-        {!list && (
-          <p role="status" className="detail-body">
-            Wird geladen …
-          </p>
-        )}
+        {!list && <Loading page />}
         {list && list.entries.length === 0 && (
           <p className="detail-body">Keine Benachrichtigungen.</p>
         )}

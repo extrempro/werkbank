@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Loading } from "../../../components/Loading";
 import { PersonName } from "../../../components/PersonName";
 import { LinkRow } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
@@ -264,7 +265,7 @@ export function FortigateFindingsPage() {
           <InfoTip term="fortigate.befund-stufe" />
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       <div className="fg-list">
         {data && rows.length === 0 && (
           <p className="empty">

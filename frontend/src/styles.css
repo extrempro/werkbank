@@ -22104,41 +22104,6 @@ button.doku-date:hover {
   }
 }
 
-/* Platzhalter beim ersten Laden */
-.live-loading {
-  display: grid;
-  gap: var(--abstand-3);
-  padding: var(--abstand-4) var(--abstand-3);
-}
-
-.live-loading i {
-  width: 70%;
-  height: 14px;
-  border-radius: 6px;
-  background: var(--farbe-neutral-flaeche);
-  animation: live-pulse 1.2s ease-in-out infinite alternate;
-}
-
-.live-loading i:nth-of-type(2) {
-  width: 88%;
-}
-
-.live-loading i:nth-of-type(3) {
-  width: 54%;
-}
-
-@keyframes live-pulse {
-  to {
-    opacity: 0.45;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .live-loading i {
-    animation: none;
-  }
-}
-
 /* Tabellen im Baustein */
 .doku-frame .live-table {
   table-layout: auto;
@@ -38722,5 +38687,222 @@ tr[data-klaeren] > :first-child {
   .merge-models td[data-label]::before {
     content: attr(data-label) ": ";
     color: var(--farbe-text-mittel);
+  }
+}
+
+/* Ladeanzeige (components/Loading.tsx, design.md „Ladeanzeige“): Einschübe fallen ins Rack.
+   Sie erscheint erst nach 0,4 Sekunden, damit kurzes Laden nicht flackert. */
+.loading {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+  min-height: 44px;
+  padding-block: var(--abstand-1);
+  animation: loading-in 0.2s ease-out 0.4s backwards;
+}
+
+.loading > p {
+  margin: 0;
+}
+
+/* Kästen haben am Rand keinen eigenen Innenabstand */
+.panel > .loading,
+.loading-inset {
+  padding: var(--abstand-2) var(--abstand-4);
+}
+
+.loading-art {
+  display: block;
+  flex: none;
+  width: 30px;
+  height: 36px;
+}
+
+.loading-page,
+.panel > .loading-page {
+  flex-direction: column;
+  justify-content: center;
+  min-height: 260px;
+  padding: var(--abstand-5) var(--abstand-4);
+  text-align: center;
+}
+
+.loading-page .loading-art {
+  width: 100px;
+  height: 120px;
+}
+
+.loading-late {
+  color: var(--farbe-text-leise);
+  font-size: 0.875rem;
+}
+
+.loading-rack {
+  fill: #14213d;
+  stroke: #8a93a3;
+  stroke-width: 2;
+}
+
+.loading-holes {
+  fill: #6b7484;
+}
+
+.loading-unit {
+  stroke: #aab3c1;
+}
+
+.loading-unit-blau {
+  fill: #2f66d6;
+}
+
+.loading-unit-orange {
+  fill: #c26a00;
+}
+
+.loading-unit-violett {
+  fill: #7a4bd1;
+}
+
+.loading-unit-petrol {
+  fill: #12897a;
+}
+
+.loading-led {
+  fill: #7fe3a5;
+}
+
+.loading-slots {
+  stroke: rgb(255 255 255 / 55%);
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+}
+
+.loading-drop-1,
+.loading-drop-2,
+.loading-drop-3,
+.loading-drop-4,
+.loading-turn,
+.loading-all {
+  transform-box: view-box;
+  animation-duration: 6s;
+  animation-iteration-count: infinite;
+  animation-timing-function: linear;
+}
+
+/* In Stufen wie im Spiel */
+.loading-drop-1,
+.loading-drop-2,
+.loading-drop-3,
+.loading-drop-4 {
+  animation-timing-function: steps(6);
+}
+
+.loading-drop-1 {
+  animation-name: loading-drop-1;
+}
+
+.loading-drop-2 {
+  animation-name: loading-drop-2;
+}
+
+.loading-drop-3 {
+  animation-name: loading-drop-3;
+}
+
+.loading-drop-4 {
+  animation-name: loading-drop-4;
+}
+
+.loading-turn {
+  transform-origin: 26px 64px;
+  animation-name: loading-turn;
+}
+
+.loading-all {
+  animation-name: loading-all;
+}
+
+@keyframes loading-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes loading-drop-1 {
+  0% {
+    transform: translateY(-96px);
+  }
+  14%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes loading-drop-2 {
+  0%,
+  16% {
+    transform: translateY(-84px);
+  }
+  34%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes loading-turn {
+  0%,
+  23% {
+    transform: rotate(-90deg);
+  }
+  26%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes loading-drop-3 {
+  0%,
+  36% {
+    transform: translateY(-84px);
+  }
+  50%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes loading-drop-4 {
+  0%,
+  52% {
+    transform: translateY(-72px);
+  }
+  66%,
+  100% {
+    transform: none;
+  }
+}
+
+/* Voll: zweimal blinken, dann leer und von vorn */
+@keyframes loading-all {
+  0%,
+  72%,
+  78%,
+  84% {
+    opacity: 1;
+  }
+  75%,
+  81% {
+    opacity: 0.35;
+  }
+  88%,
+  99% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading,
+  .loading * {
+    animation: none;
   }
 }

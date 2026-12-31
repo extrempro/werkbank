@@ -9,6 +9,7 @@ import { FileDrop } from "../../components/FileDrop";
 import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { INVENTORY_ROLES, RACK_ROLES } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
@@ -1389,7 +1390,7 @@ export function LocationsPage({
           {!full && " Fehlt ein Raum oder stimmt etwas nicht, ändert es die IT."}
         </p>
       </header>
-      {!tree && <p role="status">Wird geladen …</p>}
+      {!tree && <Loading page />}
       {tree && tree.cities.length === 0 && (
         <section className="panel" aria-labelledby="standorte-leer">
           <div className="panel-head">
@@ -1558,7 +1559,7 @@ export function LocationsPage({
                   />
                 </LevelPanel>
               )}
-              {!node && !shownFloor && floorId !== null && <p role="status">Wird geladen …</p>}
+              {!node && !shownFloor && floorId !== null && <Loading page />}
               {shownFloor && visible && (
                 <section className="panel" aria-labelledby="etage-titel">
                   <div className="panel-head">

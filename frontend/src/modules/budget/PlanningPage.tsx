@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { exportUrl, fetchPlanning, formatEuro, runtimeText, type Planning } from "./api";
 import { StatusPill } from "./pills";
 import { BudgetHead } from "./shared";
+import { Loading } from "../../components/Loading";
 
 /** IT-Budget › Mehrjahresübersicht: erwartete Kosten, Ist und Status über fünf Geschäftsjahre. */
 export function PlanningPage() {
@@ -74,7 +75,7 @@ export function PlanningPage() {
           Die Mehrjahresübersicht konnte nicht geladen werden.
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && data.rows.length === 0 && (
         <p className="panel panel-empty">Im Zeitraum {rangeName} läuft kein Budgetposten.</p>
       )}

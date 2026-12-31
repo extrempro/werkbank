@@ -3,6 +3,7 @@ import { ColumnResetButton, useColumnResize } from "../../../components/ColumnRe
 import { Segmented } from "../../../components/Field";
 import { FilterBar } from "../../../components/FilterBar";
 import { InfoTip } from "../../../components/InfoTip";
+import { Loading } from "../../../components/Loading";
 import { useSortGroup, type GroupOption, type SortOption } from "../../../components/SortGroup";
 import { tabIds, Tabs } from "../../../components/Tabs";
 import { useSearchParam } from "../../../router";
@@ -336,7 +337,7 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
           )}
         </div>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       {noGroups && rows.length > 0 && (
         <p className="hint-box">
           Für {shownDevice} liegen keine Gruppen vor: Entweder sind dort keine angelegt, oder der

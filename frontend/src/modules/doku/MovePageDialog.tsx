@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { errorText } from "../../api";
+import { Loading } from "../../components/Loading";
 import { useModal } from "../../components/nav/useModal";
 import {
   buildTree,
@@ -101,7 +102,7 @@ export function MovePageDialog({
           Unterseiten wandern mit. Gelten am neuen Platz andere Rechte, fragt die Werkbank vorher
           nach.
         </p>
-        {!space && !error && <p role="status">Wird geladen …</p>}
+        {!space && !error && <Loading />}
         {space && !entry && (
           <p className="hint-box hint-bad" role="alert">
             Die Seite gibt es nicht mehr, oder du darfst sie nicht sehen.

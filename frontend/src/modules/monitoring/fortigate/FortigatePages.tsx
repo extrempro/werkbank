@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ColumnResetButton, useColumnResize } from "../../../components/ColumnResize";
+import { Loading } from "../../../components/Loading";
 import { rowLink } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
 import { Feedback, type FeedbackMessage } from "../../../components/Feedback";
@@ -231,7 +232,7 @@ export function FortigateOverviewPage({ roles }: { roles: readonly string[] }) {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       <DataBar overview={data} />
       {data?.configured && (
         <>
@@ -515,7 +516,7 @@ export function FortigateObjectsPage() {
           {data.rows.length > 0 && <ColumnResetButton state={columns} />}
         </div>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       <div className={detailLayout(Boolean(current))}>
         <div className="fg-list" ref={objectListRef}>
           {data && data.rows.length === 0 && (

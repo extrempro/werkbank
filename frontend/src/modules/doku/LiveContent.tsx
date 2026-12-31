@@ -19,6 +19,7 @@ import { BlockFrame } from "./BlockFrame";
 import { day, deadlinePill, LiveEmpty, LiveTable, localDate } from "./LiveParts";
 import { LiveDevice, LiveRack, LiveSubnet } from "./LiveRacks";
 import { LiveSoftware } from "./LiveSoftware";
+import { Loading } from "../../components/Loading";
 
 /* Anzeige der Live-Bausteine: gemeinsamer Rahmen (BlockFrame), darin je Art eine Darstellung,
    die zum Inhalt passt. Die Daten holt jede Person mit ihren Rechten vom Server. */
@@ -509,14 +510,7 @@ export function LiveBlockContent({ attrs, tools }: { attrs: LiveAttrs; tools?: R
   } else if (data) {
     body = <LiveBody data={data} rows={rows} attrs={attrs} />;
   } else if (!failed) {
-    body = (
-      <div className="live-loading" role="status">
-        <span className="visually-hidden">Wird geladen …</span>
-        <i />
-        <i />
-        <i />
-      </div>
-    );
+    body = <Loading className="loading-inset" />;
   }
   return (
     <BlockFrame

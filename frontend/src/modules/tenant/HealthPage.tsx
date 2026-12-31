@@ -14,6 +14,7 @@ import {
   type ServiceIssue,
   type ServiceIssueDetail,
 } from "./api";
+import { Loading } from "../../components/Loading";
 
 /** Kennung einer Meldung aus der Adresse (…#EX123456); Unbrauchbares ergibt nichts. */
 function hashTarget(): string {
@@ -101,7 +102,7 @@ function IssueRow({ issue, initiallyOpen }: { issue: ServiceIssue; initiallyOpen
               Die Mitteilungen konnten nicht geladen werden.
             </p>
           )}
-          {!detail && !failed && <p className="small">Mitteilungen werden geladen …</p>}
+          {!detail && !failed && <Loading text="Mitteilungen werden geladen …" />}
           {detail && detail.posts.length === 0 && (
             <p className="small">Microsoft hat noch keine Mitteilung dazu veröffentlicht.</p>
           )}
@@ -187,7 +188,7 @@ export function HealthPage() {
           Der Dienststatus konnte nicht geladen werden.
         </p>
       )}
-      {!failed && !health && <p role="status">Wird geladen …</p>}
+      {!failed && !health && <Loading page />}
       {health && health.services.length === 0 && (
         <p className="panel panel-empty">
           {health.enabled

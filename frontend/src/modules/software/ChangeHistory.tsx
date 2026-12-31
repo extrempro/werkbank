@@ -1,6 +1,7 @@
 /** Verlauf der Nutzerliste: Zu- und Abgänge und Entscheidungen, neueste zuerst (12 Monate). */
 import { useEffect, useState } from "react";
 import { errorText, formatDateTime } from "../../api";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { fetchChanges, type PersonChange } from "./api";
 
@@ -79,7 +80,7 @@ export function ChangeHistory({
     );
   }
   if (!data) {
-    return <p className="small">Wird geladen …</p>;
+    return <Loading />;
   }
   if (data.items.length === 0) {
     return <p className="small">Noch keine Einträge.</p>;

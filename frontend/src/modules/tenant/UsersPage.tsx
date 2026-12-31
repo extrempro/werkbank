@@ -3,6 +3,7 @@ import { formatDateTime } from "../../api";
 import { LineChart } from "../../components/LineChart";
 import { fetchUsers, formatCount, type Users } from "./api";
 import { PeriodSelect } from "./PeriodSelect";
+import { Loading } from "../../components/Loading";
 
 /** Microsoft 365 › Tenant › Benutzer: Zahl der Konten mit Verlauf. Nur Summen, keine Personen. */
 export function UsersPage() {
@@ -58,7 +59,7 @@ export function UsersPage() {
           Die Benutzerzahlen konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && !current && (
         <p className="panel panel-empty">
           {data.enabled

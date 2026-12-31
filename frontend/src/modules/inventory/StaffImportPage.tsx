@@ -13,6 +13,7 @@ import { FilterBar } from "../../components/FilterBar";
 import { FormStep } from "../../components/FormStep";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import {
   INVENTORY_MERGE_PATH,
@@ -385,7 +386,7 @@ export function StaffImportPage({
             Beschäftigungsgruppe, dieselbe wie in der Lizenzverwaltung. Die erste Zeile mit mehreren
             Überschriften gilt als Kopfzeile.
           </p>
-          {busy && <p role="status">Die Datei wird gelesen …</p>}
+          {busy && <Loading text="Die Datei wird gelesen …" />}
           {sheets && !busy && (
             <div className="actions">
               <button type="button" className="button button-primary" onClick={() => setStep(2)}>

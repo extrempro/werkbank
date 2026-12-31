@@ -10,6 +10,7 @@ import {
 } from "./api";
 import { Feedback } from "../../../components/Feedback";
 import { AreaSelect, ForeignAreaNote, useMonitoringArea } from "./AreaPicker";
+import { Loading } from "../../../components/Loading";
 
 const percent = new Intl.NumberFormat("de-DE", {
   minimumFractionDigits: 2,
@@ -117,7 +118,7 @@ export function ZabbixReportsPage() {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       {data && (
         <>
           <div className="panel filter-bar no-print">

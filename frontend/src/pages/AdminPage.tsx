@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, fetchAdminSettings, stepUpLoginUrl, type AdminSettings } from "../api";
 import { useLeaveGuard } from "../components/LeaveGuard";
+import { Loading } from "../components/Loading";
 import { SectionIndex } from "../components/SectionIndex";
 import { useDirtyForms } from "../components/useDirtyForms";
 import { AiSettings } from "./AiSettings";
@@ -74,7 +75,7 @@ export function AdminPage({ section = "allgemein" }: { section?: AdminSection })
         <h1>{SECTIONS[section].title}</h1>
       </header>
 
-      {status === "loading" && <p role="status">Wird geladen …</p>}
+      {status === "loading" && <Loading page />}
       {status === "stepup" && (
         <div role="status">
           <p>

@@ -26,6 +26,7 @@ import {
 import { InvoiceNumberSettings } from "./InvoiceNumberSettings";
 import { BudgetHead, DeleteButton } from "./shared";
 import { Feedback } from "../../components/Feedback";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 
 function SettingsForm({ initial }: { initial: BudgetSettings }) {
@@ -569,7 +570,7 @@ export function BudgetSettingsPage() {
           Die Einstellungen konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !settings && <p role="status">Wird geladen …</p>}
+      {!failed && !settings && <Loading page />}
       {settings && <SettingsForm initial={settings} />}
       {settings && <InvoiceNumberSettings initial={settings.invoice_number ?? null} />}
       {settings && <FramesSection settings={settings} />}

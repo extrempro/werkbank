@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Loading } from "../components/Loading";
 import { MailLink } from "../components/MailLink";
 import { ApiError, getJson } from "../api";
 import { Avatar } from "../components/Avatar";
@@ -90,7 +91,7 @@ export function PersonPage({ oid, tickets }: { oid: string; tickets: boolean }) 
   if (!profile) {
     return (
       <div className="page">
-        <p role="status">Wird geladen …</p>
+        <Loading page />
       </div>
     );
   }

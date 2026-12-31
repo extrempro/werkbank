@@ -4,6 +4,7 @@ import { useConfirm } from "../../components/ConfirmDialog";
 import { ErrorSummary, RequiredNote, type Problem } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
 import {
@@ -312,7 +313,7 @@ function Consequences({
         </p>
       )}
       {failed && <p role="alert">Die betroffenen Geräte konnten nicht geladen werden.</p>}
-      {!failed && !devices && <p role="status">Geräte werden geladen …</p>}
+      {!failed && !devices && <Loading text="Geräte werden geladen …" />}
       {affected && affected.length > 0 && (
         <details>
           <summary>{geraete(affected.length)} ansehen</summary>

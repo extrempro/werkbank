@@ -1,6 +1,7 @@
 import { InfoTip } from "../../components/InfoTip";
 import { useEffect, useState } from "react";
 import { FilterBar } from "../../components/FilterBar";
+import { Loading } from "../../components/Loading";
 import {
   GroupHead,
   groupedBy,
@@ -120,7 +121,7 @@ export function CredentialsPage() {
           Die Zertifikate und Secrets konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !list && <p role="status">Wird geladen …</p>}
+      {!failed && !list && <Loading page />}
       {list && all.length === 0 && (
         <p className="panel panel-empty">
           {list.enabled

@@ -1,3 +1,4 @@
+import { Loading } from "../components/Loading";
 import { ReleaseImages } from "../components/ReleaseImages";
 import { Fragment, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { SearchField } from "../components/SearchField";
@@ -198,7 +199,7 @@ export function NewsPage({ onSeen, roles = [], highlights = false }: NewsPagePro
           Die Neuigkeiten konnten nicht geladen werden. Lade die Seite bitte neu.
         </p>
       )}
-      {!releases && !failed && <p role="status">Wird geladen …</p>}
+      {!releases && !failed && <Loading page />}
       {shown.map((release) => {
         const own = highlights ? highlightsFor(release.version) : null;
         const ownSlides = own ? slidesFor(own, roles) : [];

@@ -1,5 +1,6 @@
 import { BackLink } from "../../components/BackLink";
 import { useConfirm } from "../../components/ConfirmDialog";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { InfoTip } from "../../components/InfoTip";
@@ -966,7 +967,7 @@ export function HardwareDetailPage({
           {failed}
         </p>
       )}
-      {!failed && !device && <p role="status">Wird geladen …</p>}
+      {!failed && !device && <Loading page />}
       {device && (
         <>
           <header className="page-head asset-head">

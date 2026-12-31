@@ -16,6 +16,7 @@ import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { ListChoice } from "../../components/ListChoice";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import { useDirty } from "../../components/useDirty";
@@ -392,7 +393,7 @@ export function NetAreasPage({
           {failed}
         </p>
       )}
-      {!data && !failed && <p role="status">Wird geladen …</p>}
+      {!data && !failed && <Loading page />}
       {data && data.areas.length === 0 && (
         <p className="panel panel-empty">
           Noch kein Bereich. Solange das so ist, pflegt jede Person mit „Pflegen“ alle internen

@@ -122,6 +122,33 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.459.0",
+    date: "2026-12-31",
+    summary: "Beim Laden siehst du jetzt überall dasselbe Bild: Geräte fallen in ein Rack.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Lädt eine Seite, fallen Geräte in ein Rack, bis es voll ist. In Kästen und Fenstern gibt es dasselbe in klein.",
+          "Geht es schnell, erscheint das Bild gar nicht erst. Dauert eine Seite länger als acht Sekunden, sagt sie dir, dass sie noch arbeitet.",
+          "Hast du auf deinem Gerät „Bewegung reduzieren“ eingeschaltet, steht das Bild still.",
+        ],
+        images: [
+          {
+            file: "0.459.0-ladeanzeige-vorher.webp",
+            label: "Vorher",
+            alt: "Seite „Rack-Geräte“ beim Laden, links steht nur der Text „Wird geladen …“.",
+          },
+          {
+            file: "0.459.0-ladeanzeige-nachher.webp",
+            label: "Nachher",
+            alt: "Seite „Rack-Geräte“ beim Laden, in der Mitte ein Rack mit bunten Geräten, darunter „Wird geladen …“.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.458.1",
     date: "2026-12-31",
     summary: "Der DNS-Abgleich prüft jetzt auch Einträge mit Stern.",

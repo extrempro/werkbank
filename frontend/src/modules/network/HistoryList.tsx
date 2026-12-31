@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatDateTime } from "../../api";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import type { NetHistory } from "./subnetsApi";
 
@@ -29,7 +30,7 @@ export function HistoryList({ load, id }: { load: () => Promise<NetHistory[]>; i
     <section className="ip-history" aria-labelledby={id}>
       <h3 id={id}>Verlauf</h3>
       {failed && <p className="small">Der Verlauf konnte nicht geladen werden.</p>}
-      {!failed && rows === null && <p className="small">Wird geladen …</p>}
+      {!failed && rows === null && <Loading />}
       {rows !== null && rows.length === 0 && <p className="small">Noch kein Eintrag.</p>}
       {rows !== null && rows.length > 0 && (
         <ol className="ip-history-list">

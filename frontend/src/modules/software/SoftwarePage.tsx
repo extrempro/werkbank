@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { FormDialog } from "../../components/FormDialog";
+import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import { downloadFile, errorText } from "../../api";
 import {
@@ -416,7 +417,7 @@ export function SoftwarePage({ roles }: { roles: readonly string[] }) {
           {failed}
         </p>
       )}
-      {!failed && !rows && <p role="status">Wird geladen …</p>}
+      {!failed && !rows && <Loading page />}
 
       {rows && rows.length === 0 && (
         <p className="panel panel-empty">

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Loading } from "../../../components/Loading";
 import { PersonName } from "../../../components/PersonName";
 import { LinkRow } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
@@ -277,7 +278,7 @@ export function NetbirdChangesPage() {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       {data && (
         <div className="nb-open-bar">
           <p className="small fg-count" role="status">
@@ -561,7 +562,7 @@ function ChangeDetail({
             {error}
           </p>
         ) : (
-          <p role="status">Wird geladen …</p>
+          <Loading />
         )}
       </ReviewSheet>
     );

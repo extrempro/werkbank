@@ -1,5 +1,6 @@
 import { Field } from "../../components/Field";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import type { Editor } from "@tiptap/react";
 import { errorText, formatDateTime } from "../../api";
@@ -331,11 +332,7 @@ export function DokuComments({
               Erledigt · {(threads ?? []).length - open}
             </button>
           </div>
-          {threads === null && (
-            <p className="small" role="status">
-              Wird geladen …
-            </p>
-          )}
+          {threads === null && <Loading />}
           {threads !== null && shown.length === 0 && (
             <p className="small">
               {view === "offen" ? "Keine offenen Kommentare." : "Keine erledigten Kommentare."}

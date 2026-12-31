@@ -3,6 +3,7 @@ import { useEffect, useId, useState, type FormEvent, type ReactNode } from "reac
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { ColorChoice } from "../../components/ColorChoice";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { PALETTE_OPTIONS, paletteColor, type PaletteColor } from "../../palette";
 import { errorText } from "../../api";
 import { renameNote } from "../racks/roleNote";
@@ -536,7 +537,7 @@ export function MasterDataPage({ roles }: { roles: readonly string[] }) {
           {failed}
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && (
         <>
           <div className="chips" role="group" aria-label="Stammdaten">

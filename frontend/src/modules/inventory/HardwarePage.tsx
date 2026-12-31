@@ -1,6 +1,7 @@
 import { EmptyList } from "../../components/EmptyList";
 import { useEffect, useRef, useState } from "react";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
+import { Loading } from "../../components/Loading";
 import {
   GroupHead,
   groupRuns,
@@ -1004,7 +1005,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
               {listFailed}
             </p>
           )}
-          {!listFailed && !shown && <p role="status">Wird geladen …</p>}
+          {!listFailed && !shown && <Loading page />}
           {shown && shown.length === 0 && (
             <EmptyList
               noun="Geräte"

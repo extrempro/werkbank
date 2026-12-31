@@ -5,6 +5,7 @@ import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { leaveMessage, usePageMessage } from "../../components/nextMessage";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
@@ -213,7 +214,7 @@ export function ParentPage({ id }: { id: number }) {
               : "Das übergeordnete Netz konnte nicht geladen werden."}
           </p>
         ) : (
-          <p role="status">Wird geladen …</p>
+          <Loading page />
         )}
       </div>
     );

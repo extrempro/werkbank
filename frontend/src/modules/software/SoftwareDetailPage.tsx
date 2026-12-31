@@ -14,6 +14,7 @@ import {
 } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { SearchField } from "../../components/SearchField";
 import { SOFTWARE_PATH } from "../../navigation";
 import { euroInput, formatEuro, parseEuro } from "../budget/api";
@@ -955,7 +956,7 @@ function BudgetDialog({
             />
             <fieldset className="project-pick-list">
               <legend>{link === "vertrag" ? "Verträge" : "Budgetposten"}</legend>
-              {choices === null && <p className="small">Wird geladen …</p>}
+              {choices === null && <Loading />}
               {choices && link === "vertrag" && choices.contracts.length === 0 && (
                 <p className="small">Kein Vertrag gefunden.</p>
               )}
@@ -1447,7 +1448,7 @@ export function SoftwareDetailPage({
           {failed}
         </p>
       )}
-      {!failed && !software && <p role="status">Wird geladen …</p>}
+      {!failed && !software && <Loading page />}
       {software && (
         <>
           <header className="page-head">

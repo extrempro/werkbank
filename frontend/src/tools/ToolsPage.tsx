@@ -1,3 +1,4 @@
+import { Loading } from "../components/Loading";
 import { SearchField } from "../components/SearchField";
 import { BackLink } from "../components/BackLink";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -253,7 +254,7 @@ export function ToolPage({ id }: { id: string }) {
       </header>
       <ToolHistory tool={tool} />
       <section className="panel tool-panel" aria-label={tool.name}>
-        <Suspense fallback={<p role="status">Wird geladen …</p>}>
+        <Suspense fallback={<Loading />}>
           <tool.component />
         </Suspense>
       </section>

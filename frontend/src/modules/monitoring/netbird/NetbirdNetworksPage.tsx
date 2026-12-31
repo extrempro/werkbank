@@ -4,6 +4,7 @@ import { InfoTip } from "../../../components/InfoTip";
 import { NbDataBar } from "./NetbirdPages";
 import { fetchNbNetworks, type NbNetworkState, type NbNetworks, type NbTcp } from "./api";
 import { NbAreaPicker, useNetbirdArea } from "./NetbirdArea";
+import { Loading } from "../../../components/Loading";
 
 /* IT-Monitoring › NetBird › Netze & Dienste. Nur lesend. */
 
@@ -69,7 +70,7 @@ export function NetbirdNetworksPage() {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       <NbAreaPicker choice={choice} />
       <NbDataBar data={data} />
       {data?.configured && data.data_at && (

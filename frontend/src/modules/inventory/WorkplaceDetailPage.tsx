@@ -7,6 +7,7 @@ import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { MenuButton } from "../../components/MenuButton";
 import { PersonName } from "../../components/PersonName";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
@@ -305,7 +306,7 @@ export function WorkplaceDetailPage({
           {failed}
         </p>
       )}
-      {!failed && !workplace && <p role="status">Wird geladen …</p>}
+      {!failed && !workplace && <Loading page />}
       {workplace && (
         <>
           <header className="page-head asset-head">
