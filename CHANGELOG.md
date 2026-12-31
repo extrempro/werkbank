@@ -17,6 +17,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - Die Blase am Anschluss nutzt die Seite mit mehr Platz und scrollt innen, wenn das Fenster zu niedrig ist.
 - CSV-Import „Anschlüsse“: VLANs lassen sich dort nicht ändern, wo sie vom Switch kommen.
 
+## [0.466.0] – 2026-12-31
+
+### Geändert
+
+- **Seite „Racks“, Tabelle:** ohne eigene Wahl nach Standort statt nach Raum gruppiert. Raum, Haus und Etage stehen am Rack, sortiert ist wie in der Übersicht. „nach Raum“ bleibt wählbar und mischt gleich nummerierte Räume verschiedener Standorte nicht mehr.
+- **Tabelle am Handy:** ein Rack braucht nur noch einen kurzen Eintrag mit Name, Ort, Belegung und „Platz am Stück“ (`GroupedList`, `compact`).
+- **Übersicht:** Räume mit einem Rack bekommen eine schmale Kachel, am Handy stehen zwei nebeneinander.
+
 ## [0.465.0] – 2026-12-31
 
 ### Geändert
@@ -24,6 +32,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Standorte, Grundriss höher:** Bedienung in einer Zeile über dem Grundriss (`PlanBar.tsx`): „Räume zeigen“, „Anzeigen“ für Raumnummern, Arbeitsplätze und Access Points, Vergrößern. „Access Point setzen“ steht im Kopf der Etage, „Etage bearbeiten“ ist der Stift neben ihrem Namen, die Legende der Plätze steht unter dem Grundriss.
 - **Standorte, Raumliste:** immer unter dem Grundriss, eine Zeile je Raum mit Nutzung, Personen und Plätzen, breit in Spalten mit stehenden Spaltennamen. Der gewählte Raum oder Access Point steht rechts und läuft beim Scrollen mit. Zeigt man auf eine Zeile, hebt der Grundriss den Raum hervor.
 - `GET /api/inventory/floors/{id}`: `rooms[].people` nennt neben dem Namen die Objekt-ID (für den Avatar).
+
 ## [0.464.0] – 2026-12-31
 
 ### Geändert
