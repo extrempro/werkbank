@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.461.0] – 2026-12-31
+
+### Geändert
+
+- **DNS-Abgleich als Reiter der DNS-Zonen:** Der Menüpunkt entfällt. „DNS-Zonen“ hat die Reiter „Zonen“ und „Abgleich“ (alle Zonen, mit Zahl der offenen Einträge), jede Zone mit Prüfung die Reiter „Einträge“ und „Abgleich“ (`?reiter=abgleich`, nur diese Zone). Vom abweichenden Eintrag und aus „Punkte zu klären“ geht es direkt zur Entscheidung in der Zone. `/bestand/netz/abgleich` und die Schnittstelle bleiben.
+
 ## [0.460.0] – 2026-12-31
 
 ### Neu

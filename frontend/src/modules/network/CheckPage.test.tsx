@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AdoptResult, DnsOverview, DnsRow } from "./checkApi";
+import { PageTabsContext } from "../../components/PageTabs";
 import { CheckPage } from "./CheckPage";
 
 afterEach(() => {
@@ -457,6 +458,26 @@ describe("CheckPage", () => {
     render(<CheckPage canEdit isAdmin />);
     expect(await screen.findByRole("button", { name: "Zu klären · 1" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Neu ·/ })).toBeNull();
+  });
+
+  it("zählt am Reiter „Abgleich“, was offen ist", async () => {
+    server(() => ({}));
+    const path = "/bestand/netz/abgleich";
+    const tabs = [
+      { path: "/bestand/netz/dns", label: "Zonen", count: 0 },
+      { path, label: "Abgleich", count: 0 },
+    ];
+    render(
+      <PageTabsContext.Provider value={{ path, tabs }}>
+        <CheckPage canEdit isAdmin />
+      </PageTabsContext.Provider>,
+    );
+    expect(await screen.findByRole("link", { name: "Abgleich 1 offen" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Zonen" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "DNS-Zonen" })).toBeVisible();
   });
 
   it("öffnet einen Link auf einen Eintrag, den die Ansicht nicht zeigt", async () => {

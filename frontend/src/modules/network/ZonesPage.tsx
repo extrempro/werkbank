@@ -5,6 +5,7 @@ import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { Loading } from "../../components/Loading";
+import { PageTabs } from "../../components/PageTabs";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
 import { TodoCompare, TodoPanel, TodoPill, type TodoItem } from "../../components/TodoPanel";
@@ -28,6 +29,7 @@ import {
   KIND_LABELS,
   reverseNet,
   searchRecords,
+  zoneCheckPath,
   zonePath,
   type RecordHits,
   type Zone,
@@ -286,27 +288,41 @@ export function ZonesPage() {
     abweichung: all.filter((zone) => zone.problems > 0).length,
   };
   // Der letzte Abgleich kennt auch Zonen, die es nicht mehr gibt oder die niemand mehr prüft
-  const checked = new Set(all.filter((zone) => zone.check !== "keine").map((zone) => zone.name));
-  const open = (check?.rows ?? []).filter((row) => isOpen(row) && checked.has(row.zone));
-  const todo: TodoItem[] = open.map((row) => ({
-    key: row.key,
-    what: `${row.fqdn} ${row.type}`,
-    text: (
-      <TodoCompare
-        sides={[
-          ["Soll", <span className="mono">{row.expected.join(", ") || "kein Eintrag"}</span>],
-          [
-            "DNS antwortet",
-            <span className="mono">
-              {row.status === "fehler" ? "mit einem Fehler" : row.public.join(", ") || "nichts"}
-            </span>,
-          ],
-        ]}
-      />
-    ),
-    action: data?.can_edit ? "Klären" : "Ansehen",
-    run: () => navigate(`${NETZ_CHECK_PATH}?auswahl=${encodeURIComponent(row.key)}`),
-  }));
+  const checked = new Map(
+    all.filter((zone) => zone.check !== "keine").map((zone) => [zone.name, zone.id]),
+  );
+  const open = (check?.rows ?? []).filter(isOpen);
+  const todo: TodoItem[] = open.flatMap((row) => {
+    const zoneId = checked.get(row.zone);
+    return zoneId === undefined
+      ? []
+      : [
+          {
+            key: row.key,
+            what: `${row.fqdn} ${row.type}`,
+            text: (
+              <TodoCompare
+                sides={[
+                  [
+                    "Soll",
+                    <span className="mono">{row.expected.join(", ") || "kein Eintrag"}</span>,
+                  ],
+                  [
+                    "DNS antwortet",
+                    <span className="mono">
+                      {row.status === "fehler"
+                        ? "mit einem Fehler"
+                        : row.public.join(", ") || "nichts"}
+                    </span>,
+                  ],
+                ]}
+              />
+            ),
+            action: data?.can_edit ? "Klären" : "Ansehen",
+            run: () => navigate(zoneCheckPath(zoneId, row.key)),
+          },
+        ];
+  });
   const hasHits = found.query === query && query.length >= 2 && found.hits.length > 0;
   const noun = (count: number) => (count === 1 ? "1 Zone" : `${count} Zonen`);
 
@@ -318,9 +334,7 @@ export function ZonesPage() {
           <h1>DNS-Zonen</h1>
           <p className="page-sub">
             Wie die Zonen aussehen sollen.{" "}
-            {check?.result_run &&
-              `Zuletzt geprüft ${formatDateTime(check.result_run.started_at)}. `}
-            <Link to={NETZ_CHECK_PATH}>Zum DNS-Abgleich</Link>
+            {check?.result_run && `Zuletzt geprüft ${formatDateTime(check.result_run.started_at)}.`}
           </p>
         </div>
         {data?.can_edit && (
@@ -335,6 +349,7 @@ export function ZonesPage() {
           </div>
         )}
       </header>
+      <PageTabs label="DNS-Zonen" counts={{ [NETZ_CHECK_PATH]: open.length }} />
       {failed && (
         <p role="alert" className="panel panel-empty">
           Die Zonen konnten nicht geladen werden.

@@ -34,7 +34,7 @@ export function pageTabs(
     ...(owner.pages ?? [])
       .map((page) => ({ page, count: countFor(page.path) }))
       .filter(({ page, count }) => !page.whenOpen || count > 0 || page.path === path)
-      .map(({ page, count }) => ({ path: page.path, label: page.label, count })),
+      .map(({ page, count }) => ({ path: page.path, label: page.tabLabel ?? page.label, count })),
   ];
 }
 
@@ -42,7 +42,14 @@ export function pageTabs(
  * Reiter zwischen zusammengehörenden Seiten (design.md): Links mit eigener Adresse, deshalb
  * eine Navigation und kein `tablist`. Bei nur einer Seite steht hier nichts.
  */
-export function PageTabs({ label }: { label: string }) {
+export function PageTabs({
+  label,
+  counts = {},
+}: {
+  label: string;
+  /** Offenes je Pfad, wo die Seite es selbst kennt (statt der Zahl aus den Aufgaben) */
+  counts?: Readonly<Record<string, number>>;
+}) {
   const { path, tabs } = useContext(PageTabsContext);
   if (tabs.length < 2) {
     return null;
@@ -50,25 +57,28 @@ export function PageTabs({ label }: { label: string }) {
   return (
     <nav className="page-tabs no-print" aria-label={label}>
       <ul>
-        {tabs.map((tab) => (
-          <li key={tab.path}>
-            <Link
-              to={tab.path}
-              className="page-tab"
-              aria-current={tab.path === path ? "page" : undefined}
-            >
-              {tab.label}
-              {tab.count > 0 && (
-                <>
-                  {" "}
-                  <span className="nav-count">
-                    {tab.count} <span className="visually-hidden">offen</span>
-                  </span>
-                </>
-              )}
-            </Link>
-          </li>
-        ))}
+        {tabs.map((tab) => {
+          const count = counts[tab.path] ?? tab.count;
+          return (
+            <li key={tab.path}>
+              <Link
+                to={tab.path}
+                className="page-tab"
+                aria-current={tab.path === path ? "page" : undefined}
+              >
+                {tab.label}
+                {count > 0 && (
+                  <>
+                    {" "}
+                    <span className="nav-count">
+                      {count} <span className="visually-hidden">offen</span>
+                    </span>
+                  </>
+                )}
+              </Link>
+            </li>
+          );
+        })}
       </ul>
     </nav>
   );
