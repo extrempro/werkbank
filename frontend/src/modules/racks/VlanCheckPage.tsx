@@ -9,6 +9,7 @@ import { Field, Segmented } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { useReviewSelection } from "../../components/ReviewSheet";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
@@ -499,7 +500,7 @@ export function VlanCheckPage() {
     );
   }
   if (!data) {
-    return page(<p role="status">Wird geladen …</p>);
+    return page(<Loading page />);
   }
   if (!data.has_readings) {
     return page(

@@ -4,6 +4,7 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { fetchInventoryLicense, type InventoryLicense } from "./api";
 import { ServiceList } from "./shared";
+import { Loading } from "../../components/Loading";
 
 const VIA_LABELS = {
   stelle: "an dieser Stelle geplant",
@@ -38,7 +39,7 @@ export function InventoryLicenseBlock({ positionId }: { positionId: number }) {
         {data?.manage_path && <Link to={data.manage_path}>In der Lizenzverwaltung öffnen</Link>}
       </div>
       <div className="detail-body">
-        {!data && <p role="status">Wird geladen …</p>}
+        {!data && <Loading />}
         {data && data.via === null && data.groups.length === 0 && (
           <p className="small">Für diese Stelle ist in der Lizenzverwaltung nichts geplant.</p>
         )}

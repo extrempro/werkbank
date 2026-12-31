@@ -17,6 +17,7 @@ import {
   type IssueReason,
   type IssueSettings,
 } from "./issuesApi";
+import { Loading } from "../../components/Loading";
 
 type Notice = { kind: "status" | "alert"; text: string } | null;
 
@@ -57,7 +58,7 @@ export function IssueSettingsPanel({ kinds, canEdit }: { kinds: Kind[]; canEdit:
     );
   }
   if (!settings) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading />;
   }
 
   const run = (promise: Promise<IssueSettings>, text: string, then?: () => void) => {

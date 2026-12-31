@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
 import { TICKETS_MEMBER, TICKETS_SETTINGS } from "../../navigation";
@@ -135,11 +136,7 @@ export function PersonTickets({
           {title}
         </h2>
       </div>
-      {data === "laden" && (
-        <p className="asset-note" role="status">
-          Wird geladen …
-        </p>
-      )}
+      {data === "laden" && <Loading />}
       {data === "fehler" && (
         <p className="asset-note" role="alert">
           Die Tickets konnten nicht geladen werden.

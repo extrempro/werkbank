@@ -13,6 +13,7 @@ import {
   type PageApproval as Approval,
 } from "./entryMailsApi";
 import { MailView } from "./MailView";
+import { Loading } from "../../components/Loading";
 
 function stateText(data: Approval): string {
   if (data.state === "offen") {
@@ -224,7 +225,7 @@ function ApprovalDialog({
         </button>
       }
     >
-      {!data && <p role="status">{error && round === 0 ? "Keine Vorschau." : "Wird geladen …"}</p>}
+      {!data && (error && round === 0 ? <p role="status">Keine Vorschau.</p> : <Loading />)}
       {data && (
         <div className="mail-editor">
           <div className="mail-editor-form">

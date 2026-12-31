@@ -1,5 +1,6 @@
 import { BackLink } from "../../components/BackLink";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { rowLink } from "../../components/rowLink";
 import { useEffect, useState } from "react";
 import { ApiError, formatDateTime } from "../../api";
@@ -87,7 +88,7 @@ function LicenseListPage({ now }: { now: number }) {
           Die Lizenzen konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !list && <p role="status">Wird geladen …</p>}
+      {!failed && !list && <Loading page />}
       {list && entries.length === 0 && (
         <p className="panel panel-empty">
           {list.enabled
@@ -220,7 +221,7 @@ function LicenseDetailPage({ id, now }: { id: number; now: number }) {
           <p className="module-label">Microsoft 365 › Tenant › Lizenzen</p>
           <h1>{state.status === "missing" ? "Lizenz nicht gefunden" : "Lizenz"}</h1>
         </header>
-        {state.status === "loading" && <p role="status">Wird geladen …</p>}
+        {state.status === "loading" && <Loading page />}
         {state.status === "missing" && <p>Diese Lizenz gibt es nicht.</p>}
         {state.status === "error" && <p role="alert">Die Lizenz konnte nicht geladen werden.</p>}
       </div>

@@ -9,6 +9,7 @@ import { cableText } from "./cassettes";
 import { portTitle } from "./parts";
 import { POE_WAY_OUT } from "./poe";
 import { takeOffers, type CableOffer } from "./topology";
+import { Loading } from "../../components/Loading";
 
 /** Wo ein Anschluss gewählt wurde */
 export type PortSource = "kachel" | "bild" | "liste";
@@ -172,7 +173,7 @@ export function PortBubble({
           </p>
         )}
         {failed && <p role="alert">{failed}</p>}
-        {!way && !failed && <p role="status">Wird geladen …</p>}
+        {!way && !failed && <Loading />}
         {way && (
           <div className="actions">
             {!cable && way.can_connect && mounted && seen?.state === "geht" && (

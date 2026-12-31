@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { Field } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { setLeaveGuard } from "../../router";
 import {
@@ -179,7 +180,7 @@ export function TunnelsDialog({
         )
       }
     >
-      {!rows && !error && <p role="status">Wird geladen …</p>}
+      {!rows && !error && <Loading />}
       {rows && shown.length === 0 && <p>Hier sind keine VPN-Tunnel eingerichtet.</p>}
       {shown.map((row) => {
         const title = unitId === null ? `${nameOf(row.unit_id)}, ${row.name}` : row.name;

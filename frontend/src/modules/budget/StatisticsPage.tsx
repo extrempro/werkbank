@@ -5,6 +5,7 @@ import { CheckChips } from "../../components/Field";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { SearchField } from "../../components/SearchField";
 import { Tabs, tabIds } from "../../components/Tabs";
 import { useSearchParam } from "../../router";
@@ -407,7 +408,7 @@ export function StatisticsPage({ roles }: { roles: readonly string[] }) {
           Die Statistik konnte nicht geladen werden.
         </p>
       )}
-      {!failed && summary === null && <p role="status">Wird geladen …</p>}
+      {!failed && summary === null && <Loading page />}
       {summary && (
         <>
           <div className="settings-form stat-picker">

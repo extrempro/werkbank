@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { Tabs, tabIds } from "../../components/Tabs";
 import { useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
@@ -58,7 +59,7 @@ export function ExchangePage() {
           Die Seite konnte nicht geladen werden.
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && (
         <>
           <Tabs<Tab>

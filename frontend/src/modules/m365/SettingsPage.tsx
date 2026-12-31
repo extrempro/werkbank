@@ -6,6 +6,7 @@ import { BulkDialog } from "../../components/BulkDialog";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { Placeholder } from "../../components/Placeholder";
 import {
   areaLabel,
@@ -405,9 +406,7 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
             </p>
           )}
           {state?.status === "loading" && state.entries.length === 0 && (
-            <p role="status" className="small tree-note">
-              Wird geladen …
-            </p>
+            <Loading className="tree-note" />
           )}
           {state && state.entries.length > 0 && (
             <ul aria-label={`Eigenschaften von ${entry.object_name ?? areaLabel(area.area)}`}>
@@ -564,11 +563,7 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
                 Die Einstellungen konnten nicht geladen werden.
               </p>
             )}
-            {status === "loading" && (
-              <p role="status" className="panel-empty">
-                Wird geladen …
-              </p>
-            )}
+            {status === "loading" && <Loading />}
             {status === "ready" && tree && tree.workloads.length === 0 && (
               <p className="panel-empty">Keine Einstellungen für diese Auswahl.</p>
             )}

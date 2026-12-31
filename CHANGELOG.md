@@ -11,6 +11,15 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Standorte, Grundriss höher:** Bedienung in einer Zeile über dem Grundriss (`PlanBar.tsx`): „Räume zeigen“, „Anzeigen“ für Raumnummern, Arbeitsplätze und Access Points, Vergrößern. „Access Point setzen“ steht im Kopf der Etage, „Etage bearbeiten“ ist der Stift neben ihrem Namen, die Legende der Plätze steht unter dem Grundriss.
 - **Standorte, Raumliste:** immer unter dem Grundriss, eine Zeile je Raum mit Nutzung, Personen und Plätzen, breit in Spalten mit stehenden Spaltennamen. Der gewählte Raum oder Access Point steht rechts und läuft beim Scrollen mit. Zeigt man auf eine Zeile, hebt der Grundriss den Raum hervor.
 - `GET /api/inventory/floors/{id}`: `rooms[].people` nennt neben dem Namen die Objekt-ID (für den Avatar).
+## [0.459.0] – 2026-12-31
+
+### Geändert
+
+- **Eine Ladeanzeige für die ganze Werkbank:** gemeinsamer Baustein `components/Loading.tsx` statt rund 250 einzelner Texte, groß für Seiten (Geräte fallen in ein Rack, nach acht Sekunden ein Hinweis), klein für Kästen und Fenster. Erscheint erst nach 0,4 Sekunden, steht bei „Bewegung reduzieren“ still; nur SVG und CSS, kein neues Paket. Ein Test verhindert neue Einzellösungen (`docs/design.md`, Abschnitt „Ladeanzeige“).
+
+### Behoben
+
+- **Doku-Verwaltung:** Nach einem Ladefehler steht dort „Konnte nicht geladen werden.“ statt weiter „Wird geladen …“.
 
 ## [0.458.1] – 2026-12-31
 

@@ -13,6 +13,7 @@ import {
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { BUDGET_INVOICES_PATH, BUDGET_ITEMS_PATH } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
 import {
@@ -272,7 +273,7 @@ export function QuickInvoicesPage({ roles }: { roles: readonly string[] }) {
     return (
       <div className="page">
         {head}
-        <p role="status">Wird geladen …</p>
+        <Loading page />
       </div>
     );
   }

@@ -3,6 +3,7 @@ import { errorText, formatDateTime } from "../../../api";
 import { FilterBar } from "../../../components/FilterBar";
 import { InfoTip } from "../../../components/InfoTip";
 import { Link } from "../../../components/Link";
+import { Loading } from "../../../components/Loading";
 import { ADMIN_NETBIRD_PATH } from "../../../navigation";
 import { LEVEL_LABELS, LevelPill, NbDataBar, NbHead, useLoaded } from "./NetbirdPages";
 import { NbEventTable } from "./NetbirdEvents";
@@ -52,7 +53,7 @@ export function NetbirdPoliciesPage() {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       <NbAreaPicker choice={choice} />
       <NbDataBar data={data} />
       {data?.configured && data.data_at && (
@@ -716,7 +717,7 @@ function Events({ data, area }: { data: NbPolicies; area: string }) {
             </p>
           )}
           {events === null && !error ? (
-            <p role="status">Wird geladen …</p>
+            <Loading />
           ) : events && events.length === 0 ? (
             <p className="empty">Keine Ereignisse in diesem Zeitraum.</p>
           ) : (

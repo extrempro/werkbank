@@ -6,6 +6,7 @@ import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import {
   ReviewSheet,
@@ -224,7 +225,7 @@ export function StaffEntriesPage({ roles }: { roles: readonly string[] }) {
           Die Eintritte konnten nicht geladen werden.
         </p>
       )}
-      {!list.failed && !list.loaded && <p role="status">Wird geladen …</p>}
+      {!list.failed && !list.loaded && <Loading page />}
       {canCreate && (
         <ReportedPeople
           key={version}
@@ -505,7 +506,7 @@ function EntrySheet({
               {error}
             </p>
           )}
-          {!data && !error && <p role="status">Wird geladen …</p>}
+          {!data && !error && <Loading />}
           {data && <EntryFacts entry={data} roles={roles} />}
           {data?.state === "offen" && data.account_inactive && (
             <p className="hint-box hint-warn">

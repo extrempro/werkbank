@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { errorText } from "../../api";
 import { ChoiceCards, Field, problemFor, type Problem } from "../../components/Field";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { SearchField } from "../../components/SearchField";
 import { useDirty } from "../../components/useDirty";
 import { NETZ_VLANS_PATH } from "../../navigation";
@@ -120,11 +121,7 @@ export function PortVlansForm({
           {failed}
         </p>
       )}
-      {!choices && !failed && (
-        <p role="status" className="field-wide">
-          VLANs werden geladen …
-        </p>
-      )}
+      {!choices && !failed && <Loading text="VLANs werden geladen …" className="field-wide" />}
       {nothing && (
         <p className="field-wide">
           Hier gibt es noch kein VLAN zur Auswahl. Leg es zuerst unter{" "}

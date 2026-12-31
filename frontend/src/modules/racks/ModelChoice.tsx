@@ -12,6 +12,7 @@ import {
 } from "./api";
 import { heText } from "./layout";
 import { hasVlans } from "./portVlans";
+import { Loading } from "../../components/Loading";
 
 /** Modell eines vorhandenen Geräts, wie es gerade im Fenster steht */
 export interface ModelDraft {
@@ -188,11 +189,7 @@ function Changes({
 }) {
   const { device } = detail;
   if (!change) {
-    return (
-      <p className="small field-wide" role="status">
-        Vorschau wird geladen …
-      </p>
-    );
+    return <Loading text="Vorschau wird geladen …" className="field-wide" />;
   }
   const gone = detail.ports
     .flatMap((group) => group.ports)

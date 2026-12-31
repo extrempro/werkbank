@@ -2,6 +2,7 @@ import { EmptyList } from "../../components/EmptyList";
 import { useEffect, useState } from "react";
 import { FilterBar } from "../../components/FilterBar";
 import { ApiError, formatDateTime, type Me } from "../../api";
+import { Loading } from "../../components/Loading";
 import { useReviewSelection } from "../../components/ReviewSheet";
 import { navigate } from "../../router";
 import { createEntryFromChange, entryPath } from "../evergreen/api";
@@ -421,7 +422,7 @@ export function ChangesPage({ me }: ChangesPageProps) {
       )}
 
       {status === "error" && <p role="alert">Die Änderungen konnten nicht geladen werden.</p>}
-      {status === "loading" && <p role="status">Wird geladen …</p>}
+      {status === "loading" && <Loading page />}
       {status === "ready" && entries.length === 0 && (
         <div className="panel panel-empty">
           <EmptyList

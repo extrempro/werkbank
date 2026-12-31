@@ -14,6 +14,7 @@ import {
 } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
@@ -1148,7 +1149,7 @@ export function ScheduleTab({
     );
   }
   if (!schedule || !range) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading page />;
   }
 
   const canEdit = schedule.can_edit;

@@ -16,6 +16,7 @@ import {
   type SnapshotComparison,
 } from "./api";
 import { summarizeSources } from "./snapshotSources";
+import { Loading } from "../../components/Loading";
 
 /** So viele Abrufe zeigt die Seite zuerst und lädt sie je Klick nach. */
 const PAGE = 10;
@@ -257,7 +258,7 @@ export function SnapshotsPage({ canExport = false }: { canExport?: boolean }) {
       <h1>Snapshots</h1>
       <p className="lead">Abrufe der Einstellungen aus dem Tenant, neueste zuerst.</p>
 
-      {status === "loading" && <p role="status">Wird geladen …</p>}
+      {status === "loading" && <Loading page />}
       {status === "error" && <p role="alert">Die Abrufe konnten nicht geladen werden.</p>}
       {status === "ready" && snapshots.length === 0 && (
         <p className="empty">Noch kein Abruf vorhanden.</p>

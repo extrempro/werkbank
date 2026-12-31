@@ -15,6 +15,7 @@ import {
   type Change,
   type Overview,
 } from "./api";
+import { Loading } from "../../components/Loading";
 import { ADMIN_CONNECTIONS_PATH } from "../../navigation";
 import { ChangesChart } from "./ChangesChart";
 import { Feedback } from "../../components/Feedback";
@@ -87,7 +88,7 @@ export function OverviewPage({ me }: OverviewPageProps) {
         <p className="page-sub">Einstellungen des Tenants, ihr Verlauf und erkannte Änderungen.</p>
       </header>
 
-      {status === "loading" && <p role="status">Wird geladen …</p>}
+      {status === "loading" && <Loading page />}
       {status === "error" && <p role="alert">Die Übersicht konnte nicht geladen werden.</p>}
       {status === "ready" && overview && (
         <>

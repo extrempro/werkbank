@@ -3,6 +3,7 @@ import type { Task } from "../api";
 import { navigate } from "../router";
 import { Icon } from "./Icon";
 import { isPlainClick } from "./Link";
+import { Loading } from "./Loading";
 import { useModal } from "./nav/useModal";
 import { TaskGroups } from "./TaskList";
 import { usePopover } from "./usePopover";
@@ -17,7 +18,7 @@ function TaskContent({
   onPick: (event: MouseEvent<HTMLAnchorElement>, link: string) => void;
 }) {
   if (tasks === null) {
-    return <p className="bell-empty">Wird geladen …</p>;
+    return <Loading className="loading-inset" />;
   }
   if (tasks.length === 0) {
     return <p className="bell-empty">Gerade gibt es nichts zu tun.</p>;

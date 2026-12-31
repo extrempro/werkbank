@@ -15,6 +15,7 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
 import { ColorChoice } from "../../components/ColorChoice";
+import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import { ModelDevicesDialog } from "./ModelDevices";
 import { freeColor, PALETTE_OPTIONS, paletteColor, type PaletteColor } from "../../palette";
@@ -605,7 +606,7 @@ export function ModelsPage() {
           Die Modelle konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && data.models.length === 0 && (
         <p className="panel panel-empty">Es gibt noch kein Modell.</p>
       )}

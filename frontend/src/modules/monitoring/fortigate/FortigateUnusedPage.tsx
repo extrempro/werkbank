@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { errorText, formatDateTime } from "../../../api";
 import { Feedback, type FeedbackMessage } from "../../../components/Feedback";
 import { FilterBar } from "../../../components/FilterBar";
+import { Loading } from "../../../components/Loading";
 import {
   SortGroupFields,
   SortHeader,
@@ -250,7 +251,7 @@ export function FortigateUnusedPage() {
           <InfoTip term="fortigate.unbenutzt-seit" />
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       {data && rows.length === 0 && (
         <p className="empty">Kein unbenutztes Objekt passt zur Auswahl.</p>
       )}

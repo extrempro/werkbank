@@ -1,4 +1,5 @@
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../api";
@@ -303,7 +304,7 @@ export function PositionsPage() {
           Die Stellen konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !positions && <p role="status">Wird geladen …</p>}
+      {!failed && !positions && <Loading page />}
       <LicensingReadOnlyNote />
       {canEdit && (
         <p className="small">

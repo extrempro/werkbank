@@ -12,6 +12,7 @@ import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { ListChoice } from "../../components/ListChoice";
+import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import { RACK_DEVICES_PATH } from "../../navigation";
 import { setLeaveGuard } from "../../router";
@@ -481,7 +482,7 @@ export function AccessPointForm({
         />
       )}
       {panels === null ? (
-        !failure && <p role="status">Patchfelder werden geladen …</p>
+        !failure && <Loading text="Patchfelder werden geladen …" />
       ) : (
         <WireFields
           panels={panels}

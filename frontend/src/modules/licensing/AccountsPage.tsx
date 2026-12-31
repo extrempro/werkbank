@@ -14,6 +14,7 @@ import { Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { NameList } from "../../components/NameList";
 import { PersonName } from "../../components/PersonName";
 import { ReviewDialog, WindowActions } from "../../components/ReviewDialog";
@@ -389,7 +390,7 @@ export function AccountsPage({
       />
       <Feedback message={message} onClose={() => setMessage(null)} />
       {failed && <p className="hint-box hint-bad">Die Konten ließen sich nicht laden.</p>}
-      {!data && !failed && <p role="status">Wird geladen …</p>}
+      {!data && !failed && <Loading page />}
       {data && items.length === 0 && (
         <p className="empty">
           {data.fetched_at
@@ -1060,7 +1061,7 @@ function AccountDetail({
       }
       history={
         events === null ? (
-          <p role="status">Wird geladen …</p>
+          <Loading />
         ) : events.length === 0 ? (
           <p className="small">Noch nichts entschieden.</p>
         ) : (

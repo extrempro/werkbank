@@ -1,6 +1,7 @@
 import { EmptyList } from "../components/EmptyList";
 import { Field } from "../components/Field";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Loading } from "../components/Loading";
 import { PersonName } from "../components/PersonName";
 import {
   GroupHead,
@@ -313,7 +314,7 @@ export function AuditPage() {
           erneut an.
         </p>
       )}
-      {status === "loading" && <p role="status">Wird geladen …</p>}
+      {status === "loading" && <Loading page />}
       {status === "ready" && entries.length === 0 && (
         <EmptyList noun="Einträge" onReset={resetFilters} />
       )}
