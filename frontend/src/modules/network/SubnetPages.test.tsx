@@ -84,6 +84,7 @@ const list: SubnetsData = {
       cidr: "203.0.113.8/29",
       label: "Leitung A",
       provider: "Provider C",
+      site: null,
       usable: 6,
       used: 2,
     },
@@ -94,7 +95,7 @@ const list: SubnetsData = {
     { id: 3, name: "Abteilung A" },
     { id: 4, name: "Abteilung B" },
   ],
-  sites: [site],
+  sites: [{ ...site, short: "Standort A", color: "petrol" }],
   vlans: [
     { id: 41, number: 20, name: "Clients", site_id: 7 },
     { id: 42, number: 30, name: "VLAN 30", site_id: null },
@@ -280,9 +281,16 @@ describe("IP-Adressen", () => {
     serve({ "GET /api/netz/netze": list });
     render(<SubnetsPage />);
     await screen.findByRole("region", { name: "Netze" });
-    fireEvent.change(screen.getByLabelText("Standort"), { target: { value: "7" } });
+    const bar = screen.getByRole("group", { name: "Standort" });
+    fireEvent.click(within(bar).getByRole("button", { name: "Standort A 1" }));
+    expect(window.location.search).toContain("standort=7");
     expect(screen.getByText("1 von 3 Netze")).toBeVisible();
     expect(screen.queryByRole("link", { name: "10.0.1.0/24" })).toBeNull();
+    // Noch einmal gedrückt gilt wieder alles; „Ohne Standort“ findet auch öffentliche Blöcke
+    fireEvent.click(within(bar).getByRole("button", { name: "Standort A 1" }));
+    fireEvent.click(within(bar).getByRole("button", { name: "Ohne Standort 2" }));
+    expect(screen.getByText("2 von 3 Netze")).toBeVisible();
+    expect(screen.getByRole("link", { name: "203.0.113.8/29" })).toBeVisible();
   });
 
   it("sucht Adressen auf dem Server und zeigt ihr Netz", async () => {

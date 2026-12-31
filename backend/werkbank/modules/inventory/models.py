@@ -109,6 +109,8 @@ class InventorySite(Base):
         ForeignKey("inventory_cities.id", ondelete="RESTRICT"), index=True
     )
     name: Mapped[str] = mapped_column(String(80))
+    # Schlüssel aus core/palette.py, für die Marke des Standorts in den Netz-Listen
+    color: Mapped[str] = mapped_column(String(12), default="blau", server_default="blau")
 
 
 class InventorySection(Base):

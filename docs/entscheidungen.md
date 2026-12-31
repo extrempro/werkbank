@@ -4,6 +4,8 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 31.12.2026 | Die Farbe eines Standorts steht am Standort und kommt aus der gemeinsamen festen Auswahl (`core/palette.py`); die Netz-Listen liefern sie einmal je Standort mit, nicht an jedem Eintrag (0.460) | Eine Stelle zum Pflegen, überall dieselbe Farbe. Ab dem neunten Standort wiederholen sich Farben, darum steht der Name immer dabei |
+| 31.12.2026 | Der Standort eines öffentlichen Blocks ist freiwillig, und die Übernahme aus NetBox setzt ihn nicht (0.460) | Manche Blöcke gehören zu keinem Standort. Ein geratener Standort wäre schlechter als keiner |
 | 30.12.2026 | Die zuständige Abteilung ist auch bei Netzen, übergeordneten Netzen, VLANs und Racks Pflicht, sobald es Abteilungen gibt (0.452) | Eine Regel für alles im Netz ist leichter zu merken als eine nur für Geräte. Wie dort prüft der Server, nicht die Datenbank: Ältere Einträge bleiben, bis jemand sie bearbeitet, und der Import vorhandener ändert sie weiter ohne |
 | 30.12.2026 | Filter merkt sich die Werkbank nur, wenn man sie unter einem Namen speichert, und stellt nie einen von selbst ein; Werte prüft die Oberfläche beim Anwenden, nicht der Server (0.449) | Ein gemerkter Filter ließe beim nächsten Besuch unbemerkt Einträge fehlen. Was es an Werten gibt, weiß jede Liste selbst, der Server müsste jede einzeln kennen |
 | 30.12.2026 | Ansichten gehen über den Browser ans Konto: gelesen wird immer die Kopie im Browser, der Server deutet die Werte nicht (0.447) | Listen stehen sofort und ohne Netz richtig, und eine neue Liste braucht keine Änderung am Server. Jede Liste prüft ihre Werte beim Lesen ohnehin selbst |

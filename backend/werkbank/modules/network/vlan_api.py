@@ -37,6 +37,7 @@ from werkbank.modules.network.ips import (
 from werkbank.modules.network.models import VLAN_MAX, NetSubnet, NetVlan
 from werkbank.modules.network.responsible import Ref, department_names, require_department
 from werkbank.modules.network.service import plain_text
+from werkbank.modules.network.sites import SiteRef, site_names, site_refs
 from werkbank.modules.network.subnets import (
     FOREIGN,
     LIST_ROWS_MAX,
@@ -53,7 +54,6 @@ from werkbank.modules.network.subnets import (
     _maintainer,
     _need_firewall,
     _refs,
-    _site_names,
     _touch,
     _values,
 )
@@ -85,6 +85,7 @@ class NetRef(BaseModel):
     cidr: str
     name: str
     site: str
+    site_id: int | None
 
 
 class VlanOut(BaseModel):
@@ -134,7 +135,7 @@ class VlansOut(BaseModel):
     areas: list[Ref]
     # Bereiche, in die die Person VLANs legen darf
     own_areas: list[OwnAreaRef]
-    sites: list[Ref]
+    sites: list[SiteRef]
     departments: list[Ref]
     # Darf die Person ein VLAN ohne Bereich anlegen?
     without_area: bool
@@ -180,7 +181,11 @@ def _outs(
             department=ref(departments, row.department_id),
             nets=[
                 NetRef(
-                    id=net.id, cidr=net.cidr, name=net.name, site=sites.get(net.site_id or 0, "")
+                    id=net.id,
+                    cidr=net.cidr,
+                    name=net.name,
+                    site=sites.get(net.site_id or 0, ""),
+                    site_id=net.site_id,
                 )
                 for net in nets[row.id]
             ],
@@ -207,12 +212,12 @@ def _sorted(db: Session, sites: dict[int, str]) -> list[NetVlan]:
 
 @router.get("")
 def list_vlans(user: Reader, db: DbDep) -> VlansOut:
-    access, sites = access_of(db, user), _site_names(db)
+    access, sites = access_of(db, user), site_names(db)
     return VlansOut(
         vlans=_outs(db, user, access, _sorted(db, sites), sites),
         areas=_refs(access.areas),
         own_areas=access.own_areas(),
-        sites=_refs(sites),
+        sites=site_refs(db),
         departments=_refs(department_names(db)),
         without_area=access.may_place(None),
         can_create=access.any,
@@ -386,7 +391,7 @@ class ExportIn(BaseModel):
 @router.post("/export")
 def export_vlans(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Response:
     wanted = None if body.ids is None else set(body.ids)
-    sites = _site_names(db)
+    sites = site_names(db)
     found = [row for row in _sorted(db, sites) if wanted is None or row.id in wanted]
     rows: list[list[Cell]] = [
         [
@@ -521,7 +526,7 @@ def create_vlan(request: Request, body: VlanIn, user: Reader, db: DbDep) -> dict
 @router.get("/{vlan_id}")
 def get_vlan(vlan_id: ItemId, user: Reader, db: DbDep) -> VlanDetailOut:
     row = _vlan(db, vlan_id)
-    out = _outs(db, user, access_of(db, user), [row], _site_names(db))[0]
+    out = _outs(db, user, access_of(db, user), [row], site_names(db))[0]
     racks = may_read_racks(user)
     devices, through = _devices(db, row) if racks else ([], [])
     return VlanDetailOut(**out.model_dump(), devices=devices, through=through, can_see_ports=racks)
@@ -701,7 +706,7 @@ class Places:
 def _plan(
     db: Session, user: CurrentUser, access: NetAccess, body: VlanBulk
 ) -> tuple[Plan, list[NetVlan]]:
-    sites = _site_names(db)
+    sites = site_names(db)
     target = _bulk_target(db, access, body, sites)
     everything = list(db.scalars(select(NetVlan).order_by(NetVlan.id)))
     found = [row for row in everything if row.id in set(body.ids)]

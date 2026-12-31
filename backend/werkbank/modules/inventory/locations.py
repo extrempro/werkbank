@@ -24,6 +24,7 @@ from werkbank.core.branding import ImageError
 from werkbank.core.bulk import BulkPreview, BulkResult
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.locks import named_lock
+from werkbank.core.palette import PaletteColor, least_used
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.uploads import receive_file
@@ -88,7 +89,12 @@ class NameIn(BaseModel):
         return value
 
 
-class SiteIn(NameIn):
+class SiteChange(NameIn):
+    # Fehlt sie, bleibt die Farbe; beim Anlegen nimmt der Server die am wenigsten genutzte
+    color: PaletteColor | None = None
+
+
+class SiteIn(SiteChange):
     city_id: int = Field(ge=1, le=MAX_ID)
 
 
@@ -165,6 +171,7 @@ class SectionNode(BaseModel):
 class SiteNode(BaseModel):
     id: int
     name: str
+    color: str
     sections: list[SectionNode]
 
 
@@ -314,7 +321,12 @@ def locations(db: Session, user: CurrentUser) -> LocationsOut:
         select(InventorySite).order_by(func.lower(InventorySite.name), InventorySite.id)
     ).all():
         sites.setdefault(site.city_id, []).append(
-            SiteNode(id=site.id, name=site.name, sections=sections.get(site.id, []))
+            SiteNode(
+                id=site.id,
+                name=site.name,
+                color=site.color,
+                sections=sections.get(site.id, []),
+            )
         )
     return LocationsOut(
         cities=[
@@ -600,7 +612,8 @@ def create_city(request: Request, body: NameIn, user: Keeper, db: DbDep) -> Loca
 def update_city(
     request: Request, city_id: ObjectId, body: NameIn, user: Keeper, db: DbDep
 ) -> LocationsOut:
-    row = db.get(InventoryCity, city_id)
+    # Gesperrt, damit gleichzeitiges Löschen 404 ergibt statt eines Fehlers beim Speichern
+    row = db.get(InventoryCity, city_id, with_for_update={"key_share": True})
     if row is None:
         raise _not_found()
     _taken(
@@ -652,20 +665,29 @@ def create_site(request: Request, body: SiteIn, user: Keeper, db: DbDep) -> Loca
             func.lower(InventorySite.name) == body.name.lower(),
         ),
     )
-    row = InventorySite(city_id=body.city_id, name=body.name)
+    color = body.color or least_used(db.scalars(select(InventorySite.color)))
+    row = InventorySite(city_id=body.city_id, name=body.name, color=color)
     db.add(row)
     with _name_guard(db, NAME_TAKEN):
         db.flush()
-    _audit(db, request, user, "standort_angelegt", "standort", row.id, {"name": row.name})
+    _audit(
+        db,
+        request,
+        user,
+        "standort_angelegt",
+        "standort",
+        row.id,
+        {"name": row.name, "farbe": row.color},
+    )
     db.commit()
     return locations(db, user)
 
 
 @router.put("/sites/{site_id}")
 def update_site(
-    request: Request, site_id: ObjectId, body: NameIn, user: Keeper, db: DbDep
+    request: Request, site_id: ObjectId, body: SiteChange, user: Keeper, db: DbDep
 ) -> LocationsOut:
-    row = db.get(InventorySite, site_id)
+    row = db.get(InventorySite, site_id, with_for_update={"key_share": True})
     if row is None:
         raise _not_found()
     _taken(
@@ -676,18 +698,14 @@ def update_site(
             InventorySite.id != row.id,
         ),
     )
-    before, row.name = row.name, body.name
+    before, color_before = row.name, row.color
+    row.name, row.color = body.name, body.color or row.color
     with _name_guard(db, NAME_TAKEN):
         db.flush()
-    _audit(
-        db,
-        request,
-        user,
-        "standort_geaendert",
-        "standort",
-        row.id,
-        {"vorher": before, "nachher": row.name},
-    )
+    details: dict[str, object] = {"vorher": before, "nachher": row.name}
+    if row.color != color_before:
+        details |= {"farbe_vorher": color_before, "farbe_nachher": row.color}
+    _audit(db, request, user, "standort_geaendert", "standort", row.id, details)
     db.commit()
     return locations(db, user)
 
@@ -703,7 +721,7 @@ def delete_site(request: Request, site_id: ObjectId, user: Keeper, db: DbDep) ->
     ):
         raise _conflict("An diesem Standort gibt es noch Gebäudeabschnitte.")
     # Spät importiert: das Netz hängt selbst am Standort
-    from werkbank.modules.network.models import NetParent, NetSubnet, NetVlan
+    from werkbank.modules.network.models import NetIpBlock, NetParent, NetSubnet, NetVlan
 
     if db.scalar(select(func.count()).select_from(NetSubnet).where(NetSubnet.site_id == row.id)):
         raise _conflict("Diesem Standort sind noch Netze zugeordnet (im Netz unter IP-Adressen).")
@@ -713,6 +731,11 @@ def delete_site(request: Request, site_id: ObjectId, user: Keeper, db: DbDep) ->
         )
     if db.scalar(select(func.count()).select_from(NetVlan).where(NetVlan.site_id == row.id)):
         raise _conflict("Diesem Standort sind noch VLANs zugeordnet (im Netz unter VLANs).")
+    if db.scalar(select(func.count()).select_from(NetIpBlock).where(NetIpBlock.site_id == row.id)):
+        raise _conflict(
+            "Diesem Standort sind noch öffentliche IP-Blöcke zugeordnet"
+            " (im Netz unter Öffentliche IPs)."
+        )
     name = row.name
     db.delete(row)
     _audit(db, request, user, "standort_geloescht", "standort", site_id, {"name": name})
@@ -744,7 +767,7 @@ def create_section(request: Request, body: SectionIn, user: Keeper, db: DbDep) -
 def update_section(
     request: Request, section_id: ObjectId, body: NameIn, user: Keeper, db: DbDep
 ) -> LocationsOut:
-    row = db.get(InventorySection, section_id)
+    row = db.get(InventorySection, section_id, with_for_update={"key_share": True})
     if row is None:
         raise _not_found()
     _taken(

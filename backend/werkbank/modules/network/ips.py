@@ -57,7 +57,9 @@ from werkbank.modules.network.models import (
     NetSubnet,
     NetZone,
 )
+from werkbank.modules.network.responsible import Ref
 from werkbank.modules.network.service import fqdn_of, plain_text
+from werkbank.modules.network.sites import SiteRef, check_site, site_refs
 
 router = APIRouter(prefix="/api/netz")
 MODULE = "netz"
@@ -465,6 +467,8 @@ class BlockOut(BaseModel):
     version: int
     label: str
     provider: str
+    # None: keinem Standort zugeordnet
+    site: Ref | None
     contract: ContractOut | None
     note: str
     usable: int
@@ -500,6 +504,7 @@ class IpsOut(BaseModel):
     addresses: list[AddressOut]
     external: list[ExternalOut]
     purposes: dict[str, str]
+    sites: list[SiteRef]
     can_edit: bool
     can_pick_contract: bool
     # Rack-Gerät wählen: nur mit Recht „Racks & Kabel“
@@ -662,6 +667,8 @@ def overview(db: Session, user: CurrentUser) -> IpsOut:
     details = user.has_any_role(Role.FORTIGATE_READER)
     blocks = _blocks(db)
     names = {block.id: block.cidr for block, _ in blocks}
+    sites = site_refs(db)
+    site_of = {site.id: Ref(id=site.id, name=site.name) for site in sites}
     items = sorted(db.scalars(select(NetIpAddress)), key=lambda item: _sort_key(item.address))
     oids = user_oids(
         db,
@@ -719,6 +726,7 @@ def overview(db: Session, user: CurrentUser) -> IpsOut:
                 version=network.version,
                 label=block.label,
                 provider=block.provider,
+                site=site_of.get(block.site_id or 0),
                 contract=_contract(db, user, block.contract_id),
                 note=block.note,
                 usable=usable(network),
@@ -766,6 +774,7 @@ def overview(db: Session, user: CurrentUser) -> IpsOut:
         addresses=addresses,
         external=external,
         purposes=PURPOSE_TEXT,
+        sites=sites,
         can_edit=user.has_any_role(Role.NETZ_EDITOR),
         can_pick_contract=user.has_any_role(Role.NETZ_EDITOR) and user.has_any_role(*BUDGET_ROLES),
         can_pick_device=user.has_any_role(Role.NETZ_EDITOR) and may_read_racks(user),
@@ -796,6 +805,7 @@ class BlockIn(BaseModel):
     label: str = Field(default="", max_length=120)
     provider: str = Field(default="", max_length=120)
     contract_id: int | None = Field(default=None, ge=1, le=ID_MAX)
+    site_id: int | None = Field(default=None, ge=1, le=ID_MAX)
     note: str = Field(default="", max_length=2000)
 
     @field_validator("label", "provider")
@@ -853,6 +863,7 @@ def _block_audit(block: NetIpBlock) -> dict[str, object]:
         "bezeichnung": block.label,
         "anbieter": block.provider,
         "vertrag": block.contract_id,
+        "standort": block.site_id,
         "notiz_zeichen": len(block.note),
     }
 
@@ -885,12 +896,14 @@ def create_block(request: Request, body: BlockIn, user: Editor, db: DbDep) -> di
     network = parse_block(body.cidr)
     _lock_blocks(db)
     _no_overlap(db, network, None)
+    check_site(db, body.site_id)
     block = NetIpBlock(
         cidr=str(network),
         version=network.version,
         label=body.label,
         provider=body.provider,
         contract_id=_check_contract(db, user, body.contract_id, None),
+        site_id=body.site_id,
         note=body.note,
         updated_by=user.display_name[:200],
         updated_by_id=user.user_id,
@@ -938,12 +951,19 @@ def update_block(
                 status_code=409,
                 detail=f"{len(outside)} eingetragene Adressen lägen außerhalb, z. B. {outside[0]}.",
             )
+    # Fehlt die Angabe (noch offene ältere Seite nach einem Update), bleibt der Standort
+    if "site_id" in body.model_fields_set and body.site_id != block.site_id:
+        check_site(db, body.site_id)
+        site_id = body.site_id
+    else:
+        site_id = block.site_id
     before = _block_audit(block)
     block.cidr = str(network)
     block.version = network.version
     block.label = body.label
     block.provider = body.provider
     block.contract_id = _check_contract(db, user, body.contract_id, block.contract_id)
+    block.site_id = site_id
     block.note = body.note
     block.updated_by = user.display_name[:200]
     block.updated_by_id = user.user_id
@@ -1331,10 +1351,12 @@ def export_addresses(request: Request, body: ExportIn, user: Reader, db: DbDep) 
     data = overview(db, user)
     wanted = None if body.ids is None else set(body.ids)
     rows = [item for item in data.addresses if wanted is None or item.id in wanted]
+    site_of = {block.id: block.site.name for block in data.blocks if block.site}
     table: list[list[Cell]] = [
         [
             "Adresse",
             "Block",
+            "Standort",
             "Zweck",
             "Dienst",
             "Ziel intern",
@@ -1351,6 +1373,7 @@ def export_addresses(request: Request, body: ExportIn, user: Reader, db: DbDep) 
             [
                 item.address,
                 item.block,
+                site_of.get(item.block_id),
                 PURPOSE_TEXT.get(item.purpose, item.purpose),
                 item.service or None,
                 item.target or None,

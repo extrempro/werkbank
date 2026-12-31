@@ -188,6 +188,12 @@ Für Listen, in denen Einträge einzeln geprüft und entschieden werden: Abweich
 - **Mehrfach:** Dieselben Entscheidungen gibt es als Mehrfachaktion (siehe „Mehrfachbearbeitung und Export“). Braucht sie Felder, öffnet der Knopf der Aktionsleiste ein Fenster mit Feldern und Vorschau (`BulkDialog`). Lässt sich jede Zeile einzeln abwählen (Gruppen aus Entra übernehmen), ist das Fenster selbst die Vorschau.
 - Bausteine: `components/ReviewDialog.tsx`, `components/ReviewSheet.tsx` (`ReviewSheet` auf `DetailSheet`, `useReviewSelection` für Auswahl in der Adresse, Blättern und „weiter zum nächsten“), Klassen `review-*` in `styles.css`.
 
+### Standorte anzeigen
+
+Ein Standort steht in den Netz-Listen immer als Marke (`components/SiteTag.tsx`, `SiteTag`): Gebäude-Symbol, Name und Farbe (`palette.ts`, unter „Standorte“ einstellbar). Die Farbe ist nur Zusatz und wiederholt sich ab dem neunten Standort, darum fehlt der Name nie. Der Name steht ohne Stadt, solange es ihn nur einmal gibt (`short`, vom Server). Ohne Standort ist die Marke gestrichelt und sagt, was gilt („ohne Standort“, „überall“). Neben anderem in einer Zeile steht sie kleiner (`small`). Farbe und Kurzname liefert der Server einmal in der Liste der Standorte, `siteMark` sucht sie zum Verweis heraus.
+
+Über der Liste steht die Leiste der Standorte (`SiteBar`) statt eines Filters „Standort“ in der Filterleiste: je Standort Name und Anzahl, dazu „Alle“ und „Ohne Standort“. Ein zweiter Klick hebt die Wahl auf. Am Handy und bei mehr als sechs Möglichkeiten wird sie zur Auswahl. Die Wahl steht in der Adresse (`?standort=`), „Filter aufheben“ setzt sie zurück. Zählt etwas an mehreren Standorten mit, sagt das ein Hinweis daneben.
+
 ### VLANs anzeigen
 
 Ein VLAN hat überall dieselbe Farbe (`palette.ts`, am VLAN einstellbar) und steht als `VlanTag` da (`modules/network/VlanTag.tsx`): Nummer auf der Farbe, daneben der Name als Link, mehrere als `VlanTags` mit „+ N weitere“. Die Farbe ist nur Zusatz: Sie wiederholt sich ab dem neunten VLAN, darum fehlt die Nummer nie. An Kacheln (`modules/racks/PortNet.tsx`) steht das VLAN untagged unten auf seiner Farbe, dazu „+3“ für weitere tagged; der Vorlesetext beginnt mit dem sichtbaren Text und nennt die Namen.
