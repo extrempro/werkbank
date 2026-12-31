@@ -170,6 +170,8 @@ class PortOut(BaseModel):
     access_point: str = ""
     # Gerät in einem Raum, dessen Leitung hinten aufgelegt ist, z. B. „SW-9, Anschluss 8“
     line: str = ""
+    # Am Gerät ohne Rack: `connected` ist eine Leitung zum Patchfeld, kein Kabel
+    lined: bool = False
     # Kennungen der VLANs; nur mit Recht „Netz“ (port_vlans.py)
     vlan: int | None = None
     tagged: list[int] = []

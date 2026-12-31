@@ -385,8 +385,8 @@ def test_technical_room_lists_them(office: Office) -> None:
     assert [(entry["name"], entry["spot"]) for entry in room["loose"]] == [("BS-1", "Wand")]
     outside = office.send("get", f"/raum/{office.rooms['Verteiler']}/kabel")["outside"]
     assert [(entry["label"], entry["port"], entry["room"]) for entry in outside] == [
-        ("K-1", "1", "Raum Verteiler"),
-        ("", "2", "Raum Verteiler"),
+        ("K-1", "1", "Verteiler"),
+        ("", "2", "Verteiler"),
     ]
 
 

@@ -10,14 +10,7 @@ import { INVENTORY_LOCATIONS_PATH, RACK_DEVICES_PATH } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
 import { readView, saveView } from "../../views";
 import { replaceParams } from "../monitoring/fortigate/params";
-import {
-  exportRacks,
-  fetchRacks,
-  ROOM_KINDS,
-  roomPath,
-  type ListedRack,
-  type RacksData,
-} from "./api";
+import { exportRacks, fetchRacks, roomPath, type ListedRack, type RacksData } from "./api";
 import type { Chosen } from "../network/ownArea";
 import { BulkBar } from "./BulkBar";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
@@ -29,6 +22,7 @@ import { RacksOverview } from "./RacksOverview";
 import { freeOf, slotHits } from "./rackSpace";
 import { byRank, roomRanks } from "./rackOrder";
 import { heText } from "./layout";
+import { kindText } from "./parts";
 
 type Sort = "platz" | "name" | "belegung" | "luecke" | "eingetragen";
 type Group = "raum" | "standort" | "bereich" | "zustaendig" | "keine";
@@ -178,7 +172,7 @@ function RackTable({
             <>
               {rack.room.name}
               <div className="cell-sub">
-                {ROOM_KINDS[rack.room.kind]}, {rack.room.section} › {rack.room.floor}
+                {kindText(rack.room)}, {rack.room.section} › {rack.room.floor}
               </div>
             </>
           ),

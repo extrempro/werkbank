@@ -9,7 +9,6 @@ import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
 import {
   createRack,
-  ROOM_KINDS,
   suggestRackName,
   UNITS_MAX,
   updateRack,
@@ -25,6 +24,7 @@ import {
   ownerInput,
   ownerOf,
   ownerProblems,
+  kindText,
   roomPlace,
   TextField,
 } from "./parts";
@@ -194,7 +194,7 @@ export function RackForm({
         options={rooms.map((entry) => ({
           id: entry.id,
           label: entry.name,
-          detail: `${ROOM_KINDS[entry.kind]}, ${roomPlace(entry)}`,
+          detail: `${kindText(entry)}, ${roomPlace(entry)}`,
         }))}
         value={room}
         onChange={setRoom}

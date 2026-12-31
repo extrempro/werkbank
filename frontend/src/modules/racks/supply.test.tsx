@@ -54,6 +54,7 @@ const way: Way = {
   can_connect: false,
   cut: false,
   poe_hint: "",
+  line: null,
   supply: { routes: [whole], cut: false },
 };
 const load = (id: number, name: string, more: Partial<Power["loads"][number]> = {}) => ({

@@ -186,7 +186,7 @@ function hitsFor(query: string, devices: Device[], catalog: Catalog, view: RackV
     used.set(model, (used.get(model) ?? 0) + 1);
   }
   const loose = devices
-    .filter((entry) => !entry.place && entry.can_edit)
+    .filter((entry) => !entry.place && !entry.standing && entry.can_edit)
     .filter((entry) => match(entry.name, entry.kind_text, entry.model, entry.serial))
     .map((device): Hit => ({
       key: `geraet-${device.id}`,

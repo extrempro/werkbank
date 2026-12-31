@@ -14,6 +14,8 @@ const port = (number: number, more: Partial<Port> = {}): Port => ({
   connected: "",
   run: null,
   access_point: "",
+  line: "",
+  lined: false,
   vlan: null,
   tagged: [],
   vlan_all: false,
@@ -110,6 +112,7 @@ const used: Way = {
   can_connect: true,
   cut: false,
   poe_hint: "",
+  line: null,
   supply: null,
 };
 const free: Way = {
@@ -319,7 +322,7 @@ describe("Blase am Anschluss", () => {
       .map((button) => button.textContent || button.getAttribute("aria-label"));
     expect(names).toEqual(["Schließen", "Ganzer Weg"]);
     fireEvent.click(await tile(2));
-    expect(await within(await bubble(2)).findByText(/nicht eingebaut/)).toBeInTheDocument();
+    expect(await within(await bubble(2)).findByText(/hat noch keinen Platz/)).toBeInTheDocument();
     expect(within(await bubble(2)).queryByRole("button", { name: "Verbinden" })).toBeNull();
     fireEvent.click(await tile(3));
     expect(await within(await bubble(3)).findByRole("alert")).toHaveTextContent(

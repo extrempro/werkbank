@@ -573,6 +573,11 @@ export const HELP = {
     text: "Nur in einem Serverraum oder Etagenverteiler lassen sich Racks anlegen, und solange eins dort steht, bleibt es dabei. Name und Nutzung solcher Räume sehen alle, die „Standorte“ lesen dürfen.",
     topic: ["it-bestand", "raeume-einzeichnen"],
   },
+  "racks.ohneRack": {
+    term: "Ohne Rack im Raum",
+    text: "Für Geräte, die im Büro oder an der Wand sind statt in einem Rack. Vom Raum kommen Standort und VLANs, und ein Kabel darf auch in einen anderen Raum am selben Standort führen.",
+    topic: ["it-bestand", "rack-ohne-rack"],
+  },
   "racks.weg": {
     term: "Weg",
     text: "Alle Stationen vom einen Ende bis zum anderen, auch durch Patchfelder und feste Leitungen in andere Räume. An einem Switch oder Server endet der Weg.",

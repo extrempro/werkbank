@@ -5,6 +5,7 @@
 import type { Cassette, Edge, Mounted, Rack, TechRoom, WiredPort } from "../api";
 import {
   DEVICE_WIDTH,
+  exitsOf,
   faceOf,
   slotX,
   spread,
@@ -213,10 +214,7 @@ export function spaceOf(sections: readonly Section[], leaving: readonly Wire[]):
       space.right += PITCH;
     }
   });
-  const rooms = new Map(
-    leaving.flatMap((wire) => (wire.room ? [[wire.room.id, wire.room.name] as const] : [])),
-  );
-  space.exits = [...rooms].map(([id, name], row) => ({
+  space.exits = exitsOf(leaving).map(({ id, name }, row) => ({
     id,
     name,
     at: [space.right + 0.75, space.tray + 0.02 - row * 0.17, 0],

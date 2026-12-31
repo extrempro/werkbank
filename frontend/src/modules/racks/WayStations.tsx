@@ -34,6 +34,8 @@ export function Via({ stop }: { stop: WayStop }) {
             Feste Leitung <Link to={runPath(via.id)}>{via.name}</Link>,{" "}
             {RUN_WORDS[via.kind] ?? "Nr."} {via.no}
           </>
+        ) : via.type === "leitung" ? (
+          "Leitung in den Raum"
         ) : (
           cableText(via.name, via.cassette)
         )}

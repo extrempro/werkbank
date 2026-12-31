@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from werkbank.modules.inventory.models import InventoryRoom
 from werkbank.modules.racks.cables import port_refs
 from werkbank.modules.racks.cassette_link import FrameOut, frames_in
 from werkbank.modules.racks.models import (
@@ -21,6 +22,7 @@ from werkbank.modules.racks.models import (
     RackRun,
 )
 from werkbank.modules.racks.ports import port_name
+from werkbank.modules.racks.room_names import room_title, shown_name
 
 
 class WiredPort(BaseModel):
@@ -144,18 +146,28 @@ def _lines(db: Session, ports: list[_Port], room_id: int, rooms: dict[int, str])
     if not run_ids:
         return []
     names = {run.id: run.name for run in db.scalars(select(RackRun).where(RackRun.id.in_(run_ids)))}
-    ends: dict[tuple[int | None, int | None], list[tuple[int, int | None]]] = {}
-    for port_id, run_id, run_no, port_room in db.execute(
-        select(RackPort.id, RackPort.run_id, RackPort.run_no, Rack.room_id)
+    ends: dict[tuple[int | None, int | None], list[tuple[int, int | None, str]]] = {}
+    for port_id, run_id, run_no, port_room, room_name, room_kind in db.execute(
+        select(
+            RackPort.id,
+            RackPort.run_id,
+            RackPort.run_no,
+            Rack.room_id,
+            InventoryRoom.name,
+            InventoryRoom.kind,
+        )
         .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
         .join(RackDevice, RackDevice.id == RackPortGroup.device_id)
         .outerjoin(Rack, Rack.id == RackDevice.rack_id)
+        # Nur ohne Rack: Dieses Ende ist nicht zu zeichnen, der Raum steht als Text dabei
+        .outerjoin(InventoryRoom, InventoryRoom.id == RackDevice.room_id)
         .where(RackPort.run_id.in_(run_ids))
     ).all():
-        ends.setdefault((run_id, run_no), []).append((port_id, port_room))
+        loose = room_title(shown_name(room_name, room_kind)) if room_name is not None else ""
+        ends.setdefault((run_id, run_no), []).append((port_id, port_room, loose))
     out = []
     for port, run in here:
-        for other, end_room in ends.get((run, port.run_no), []):
+        for other, end_room, loose in ends.get((run, port.run_no), []):
             inside = end_room == room_id
             # Liegt beides hier, genügt die Leitung einmal
             if other == port.id or (inside and other < port.id) or run not in names:
@@ -168,7 +180,7 @@ def _lines(db: Session, ports: list[_Port], room_id: int, rooms: dict[int, str])
                     a=port.id,
                     b=other,
                     room_id=None if inside else end_room,
-                    room="" if inside else rooms.get(end_room or 0, "ohne Raum"),
+                    room="" if inside else loose or rooms.get(end_room or 0, "ohne Raum"),
                 )
             )
     return out

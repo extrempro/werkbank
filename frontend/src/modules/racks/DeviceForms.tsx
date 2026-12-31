@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { ComboField } from "../../components/ComboField";
 import { useConfirm } from "../../components/ConfirmDialog";
@@ -37,14 +37,6 @@ import {
   SizeFields,
 } from "./ModelFields";
 import {
-  MountFields,
-  freeIn,
-  mountInput,
-  mountProblems,
-  useRackView,
-  type Mount,
-} from "./MountFields";
-import {
   countOf,
   heOf,
   NoteField,
@@ -66,10 +58,13 @@ import {
   useModelChange,
   type ModelDraft,
 } from "./ModelChoice";
+import { whereText } from "./placeText";
 import { PoeFields } from "./PoeFields";
 import { canHavePoe, groupPoe } from "./poe";
 import { hasVlans } from "./portVlans";
 import { isOne, lostText } from "./rackReturn";
+import { onlyInRack, portsOf, useSeat, type Seat } from "./seat";
+import { SeatFields } from "./SeatFields";
 
 /** Prüfen, speichern, Fehler zeigen: gleich für alle Fenster zu einem Gerät */
 export function useSave(onSaved: () => void) {
@@ -156,9 +151,11 @@ export function EditDialog({
 
 /** Kabel an den Anschlüssen; eins zwischen zwei eigenen Anschlüssen (Patchfeld) zählt nur einmal */
 export const cableCount = ({ device, ports }: DeviceDetail) => {
-  const plugged = ports.flatMap((group) => group.ports).filter((port) => port.connected);
+  const all = ports.flatMap((group) => group.ports);
+  const plugged = all.filter((port) => port.connected);
   const own = plugged.filter((port) => port.connected.startsWith(`${device.name}, `)).length;
-  return plugged.length - Math.floor(own / 2);
+  // Am Patchfeld dazu die Leitungen in die Räume, die hinten aufgelegt sind
+  return plugged.length - Math.floor(own / 2) + all.filter((port) => port.line).length;
 };
 
 interface EditProps {
@@ -348,7 +345,29 @@ export function DeviceForm({
   );
 }
 
-/** Einbauen, umsetzen oder ausbauen. */
+/** Was mit den vorhandenen Kabeln geschieht, je nachdem, wohin das Gerät soll */
+function CableNote({ cables, seat, standing }: { cables: number; seat: Seat; standing: boolean }) {
+  if (cables === 0) {
+    return null;
+  }
+  const many = cables > 1;
+  const here = `Hier ${many ? `stecken ${cables} Kabel` : "steckt 1 Kabel"}.`;
+  const cut = `${many ? "werden sie" : "wird es"} getrennt`;
+  return (
+    <p className="hint-box hint-warn field-wide">
+      {here}{" "}
+      {seat.way === "raum"
+        ? "Netzwerkkabel bleiben, solange der Raum am selben Standort ist. Strom, Stacking und Kabel aus einer Kassette bleiben nur im selben Raum. Alles andere wird getrennt."
+        : seat.way === "offen"
+          ? `Ohne Raum ${cut}.`
+          : standing
+            ? "Im Rack bleiben nur Kabel zu Geräten im selben Raum. Alles andere wird getrennt, auch eine Leitung zum Patchfeld."
+            : `Beim Umzug in einen anderen Raum ${cut}, außer Netzwerkkabel zu Geräten ohne Rack am selben Standort.`}
+    </p>
+  );
+}
+
+/** Platz ändern: in ein Rack, ohne Rack in einen Raum oder nirgends (ausbauen). */
 export function MoveForm({
   detail,
   racks,
@@ -362,39 +381,57 @@ export function MoveForm({
   /** Kabel, die am Gerät stecken oder aus seinen Kassetten kommen */
   cables: number;
   /** Ausgebaut; `lost` nennt, was dabei getrennt wurde */
-  onRemoved: (place: NonNullable<Device["place"]>, lost: string) => void;
+  onRemoved: (device: Device, lost: string) => void;
   /** Ausbauen ging nicht: Vielleicht sitzt das Gerät inzwischen woanders */
   onStale: () => void;
 }) {
   const { device } = detail;
-  const { place } = device;
-  const [mount, setMount] = useState<Mount>({
-    rack: place ? String(place.rack_id) : "",
-    unit: place && place.unit !== null ? heText(place.unit) : null,
-    side: place?.side ?? "vorn",
-    edge: place?.edge ?? "",
+  const { place, standing } = device;
+  const ports = useMemo(() => portsOf(detail), [detail]);
+  const linked = ports.some((port) => port.connected);
+  const [seat, setSeat] = useState<Seat>({
+    way:
+      standing || (!place && !onlyInRack(device.kind) && racks.racks.length === 0)
+        ? "raum"
+        : "rack",
+    mount: {
+      rack: place ? String(place.rack_id) : "",
+      unit: place && place.unit !== null ? heText(place.unit) : null,
+      side: place?.side ?? "vorn",
+      edge: place?.edge ?? "",
+    },
+    room: standing ? String(standing.room.id) : "",
+    spot: standing?.spot ?? "",
+    link: standing && linked ? "" : "patchfeld",
+    own: null,
+    target: "",
   });
   const state = useSave(onSaved);
-  const dirty = useDirty([JSON.stringify(mount)]);
-  const sight = useRackView(mount, racks.racks);
-  const free = freeIn(sight, mount, device, device.id);
+  const dirty = useDirty([JSON.stringify(seat)]);
+  const view = useSeat(
+    seat,
+    { kind: device.kind, size: device, ports, id: device.id },
+    racks.racks,
+  );
   const [ask, confirmDialog] = useConfirm();
   const accessPoints = detail.ports
     .flatMap((group) => group.ports)
     .filter((port) => port.access_point).length;
   const lost = lostText(cables, accessPoints);
-  const remove = (from: NonNullable<Device["place"]>) => {
-    const { rack_id, unit, side, edge } = from;
+  const remove = () => {
     // Mit dem bisherigen Platz: Hat ihn inzwischen jemand geändert, bliebe „Wieder einbauen“ falsch
+    const before = place
+      ? { rack_id: place.rack_id, unit: place.unit, side: place.side, edge: place.edge }
+      : standing && { room_id: standing.room.id, spot: standing.spot };
     const run = () =>
       state.save(
         [],
         () =>
-          moveDevice(device.id, null, { rack_id, unit, side, edge }).catch((problem: unknown) => {
+          moveDevice(device.id, null, before).catch((problem: unknown) => {
             onStale();
             throw problem;
           }),
-        () => onRemoved(from, lost),
+        () => onRemoved(device, lost),
       );
     if (!lost) {
       void run();
@@ -410,57 +447,47 @@ export function MoveForm({
       run,
     );
   };
+  const leaves = view.way === "offen";
   return (
     <EditDialog
-      title={place ? `${device.name} umsetzen` : `${device.name} einbauen`}
+      title={`${device.name}: Platz ändern`}
       dirty={dirty}
       state={state}
-      action={place ? "Umsetzen" : "Einbauen"}
+      action={leaves ? "Ausbauen" : "Speichern"}
       onSubmit={() =>
-        state.save(mountProblems(mount, free, true), () =>
-          moveDevice(device.id, mountInput(mount, free)),
-        )
+        leaves
+          ? remove()
+          : state.save(view.problems, () =>
+              moveDevice(device.id, view.place, undefined, view.linkInput),
+            )
       }
       onCancel={onCancel}
-      extra={
-        place && (
-          <button
-            type="button"
-            className="button button-secondary"
-            disabled={state.busy}
-            onClick={() => remove(place)}
-          >
-            Ausbauen
-          </button>
-        )
-      }
     >
       <p className="small field-wide">
-        {!mount.edge &&
+        Bisher: {whereText(device)}.{" "}
+        {view.way === "rack" &&
+          !view.mount.edge &&
           `Das Gerät ist ${heText(device.units)} HE hoch, ${device.half_depth ? "halbe" : "ganze"} Tiefe.`}
         {device.linked &&
+          !leaves &&
           (detail.syncs_room
             ? " Im IT-Bestand zieht es in denselben Raum um."
             : " Den Raum im IT-Bestand ändert, wer dort bearbeiten darf.")}
       </p>
-      {cables > 0 && (
-        <p className="hint-box hint-warn field-wide">
-          Hier {cables === 1 ? "steckt 1 Kabel" : `stecken ${cables} Kabel`}. Beim Ausbauen und beim
-          Umzug in einen anderen Raum {cables === 1 ? "wird es" : "werden sie"} getrennt.
-        </p>
-      )}
-      <MountFields
-        mount={mount}
+      <SeatFields
+        seat={seat}
+        view={view}
         kind={device.kind}
         racks={racks.racks}
-        free={free}
-        sight={sight}
         size={device}
+        ports={ports}
         own={device.id}
         name={device.name}
         problems={state.problems}
-        onChange={setMount}
+        open={place !== null || standing !== null}
+        onChange={setSeat}
       />
+      <CableNote cables={cables} seat={{ ...seat, way: view.way }} standing={standing !== null} />
       {confirmDialog}
     </EditDialog>
   );

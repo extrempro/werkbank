@@ -28,5 +28,6 @@ def shown_name(name: str, kind: str) -> str:
 
 
 def room_title(shown: str) -> str:
-    """„Raum 2.14“; `shown` kommt aus `shown_name`"""
-    return shown if shown == NO_NUMBER else f"Raum {shown}"
+    """„Raum 2.14“, aber „Verteiler 1“; `shown` kommt aus `shown_name`"""
+    first = shown.partition(" ")[0]
+    return f"Raum {shown}" if any(char.isdigit() for char in first) else shown

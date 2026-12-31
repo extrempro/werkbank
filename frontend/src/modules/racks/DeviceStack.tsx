@@ -23,9 +23,9 @@ import {
   type StackMember,
 } from "./api";
 import { EditDialog, useSave } from "./DeviceForms";
-import { placeText } from "./DevicesPage";
 import { heText } from "./layout";
-import { TextField } from "./parts";
+import { roomName, TextField } from "./parts";
+import { whereText } from "./placeText";
 
 /** Anderes Mitglied des Stacks: Reiter und Herkunft aus dem Rack bleiben */
 export function besidePath(id: number): string {
@@ -47,6 +47,9 @@ const NUMBER_MAX = 255;
 
 /** „Rack A1, HE 40“; der Raum steht dabei, wenn er ein anderer ist als `room` */
 function memberPlace(member: StackMember, room: number | null): string {
+  if (member.room_id !== null && !member.rack) {
+    return `${roomName({ kind: "", name: member.room })}, ohne Rack`;
+  }
   if (!member.rack || member.unit === null) {
     return "nicht eingebaut";
   }
@@ -76,7 +79,7 @@ export function DeviceStack({
   if (!stack && !(detail.stackable && canEdit)) {
     return null;
   }
-  const room = device.place?.room.id ?? null;
+  const room = (device.place ?? device.standing)?.room.id ?? null;
   return (
     <section className="panel rack-section" aria-labelledby="geraet-stack">
       <div className="rack-head">
@@ -230,11 +233,11 @@ function StackForm({
   onFailed: (text: string) => void;
 }) {
   const { device } = detail;
-  const room = device.place?.room.id ?? null;
+  const room = (device.place ?? device.standing)?.room.id ?? null;
   const self: Draft = {
     id: device.id,
     name: device.name,
-    place: device.place ? placeText(device.place) : "nicht eingebaut",
+    place: whereText(device),
     number: "1",
     own: true,
   };

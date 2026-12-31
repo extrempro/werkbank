@@ -6,7 +6,7 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { devicePath, fetchWay, type Way, type WayStop } from "./api";
 import { accessPointPath } from "./accessPoints";
-import { askDisconnect } from "./askDisconnect";
+import { askDisconnect, askRemoveLine } from "./askDisconnect";
 import { CableForm, ConnectForm } from "./CableForms";
 import { portTitle } from "./parts";
 import { SupplyWays } from "./SupplyWays";
@@ -95,6 +95,8 @@ export function WayPanel({
   const ends = stops.filter((stop) => way.open_ends.includes(stop.port_id));
   const title = portTitle(way.device, way.port);
   const mounted = start?.room != null;
+  // Am Gerät im Raum beginnt eine Leitung; dort steckt also schon etwas
+  const lined = way.line?.port_id === way.port_id;
   const disconnect = () =>
     cable &&
     askDisconnect(ask, title, cable, onChanged, (problem) =>
@@ -114,7 +116,7 @@ export function WayPanel({
           )}
         </h2>
         <div className="actions">
-          {!cable && way.can_connect && mounted && start && (
+          {!cable && !lined && way.can_connect && mounted && start && (
             <button type="button" className="button button-primary" onClick={() => setOpen(start)}>
               Verbinden
             </button>
@@ -135,6 +137,22 @@ export function WayPanel({
               onClick={disconnect}
             >
               Kabel trennen
+            </button>
+          )}
+          {way.line?.can_edit && (
+            <button
+              type="button"
+              className="button button-secondary button-danger"
+              onClick={() =>
+                askRemoveLine(ask, title, way.line!, onChanged, (problem) =>
+                  setMessage({
+                    kind: "alert",
+                    text: errorText(problem, "Die Leitung ließ sich nicht lösen."),
+                  }),
+                )
+              }
+            >
+              Leitung lösen
             </button>
           )}
           {way.can_label && onLabel && (
@@ -173,7 +191,7 @@ export function WayPanel({
         <p>
           {mounted
             ? "An diesem Anschluss steckt kein Kabel."
-            : "Das Gerät ist nicht eingebaut. Bau es zuerst in ein Rack ein, dann lässt es sich verbinden."}
+            : "Das Gerät hat noch keinen Platz. Gib ihm zuerst ein Rack oder einen Raum, dann lässt es sich verbinden."}
         </p>
       )}
       {way.supply && routes.length === 0 && stops.length > 1 && (

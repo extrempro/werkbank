@@ -1,4 +1,5 @@
-import { ROOM_KINDS, type Rack, type RacksData, type Run, type TechRoom } from "./api";
+import type { Rack, RacksData, Run, TechRoom } from "./api";
+import { kindText } from "./parts";
 
 /** Feste Leitungen, die zwei Räume direkt verbinden */
 export interface RoomLink {
@@ -9,7 +10,7 @@ export interface RoomLink {
 
 /**
  * Räume, zu denen von `own` aus eine feste Leitung führt.
- * Kabel bleiben immer in einem Raum, darum zählen nur feste Leitungen.
+ * Kabel in einen anderen Raum gibt es nur zu Geräten ohne Rack, darum zählen nur feste Leitungen.
  */
 export function linkedRooms(runs: readonly Run[], own: number): Map<number, RoomLink> {
   const links = new Map<number, RoomLink>();
@@ -75,7 +76,7 @@ export function matchesRoom(room: TechRoom, search: string, wholeKind = false): 
   const lower = (value: string) => value.toLocaleLowerCase("de");
   const text = lower(
     [
-      wholeKind ? "" : ROOM_KINDS[room.kind],
+      wholeKind ? "" : kindText(room),
       room.name,
       room.description,
       room.site,
@@ -92,6 +93,6 @@ export function matchesRoom(room: TechRoom, search: string, wholeKind = false): 
       parts.push(word);
     }
   }
-  const kind = lower(ROOM_KINDS[room.kind]);
+  const kind = lower(kindText(room));
   return parts.every((part) => text.includes(part) || (wholeKind && part === kind));
 }

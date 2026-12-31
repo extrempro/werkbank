@@ -37,6 +37,7 @@ from werkbank.modules.racks.common import (
     RACK_ROLES,
     DbId,
     Reader,
+    RoomRef,
     audit,
     conflict,
     device_rooms,
@@ -56,6 +57,7 @@ from werkbank.modules.racks.port_vlans import (
     vlan_details,
     write_vlans,
 )
+from werkbank.modules.racks.room_names import room_title
 from werkbank.modules.racks.stacks import MEMBERS_MAX
 from werkbank.modules.racks.vlan_auto import (
     asks_radius,
@@ -1230,6 +1232,7 @@ def _hint(
 class OfferDeviceOut(BaseModel):
     id: int
     name: str
+    # Rack, sonst der Raum
     place: str
     can_edit: bool
     # Anschlüsse, an denen noch nichts steht
@@ -1309,6 +1312,13 @@ def _groups(found: Offer, vlans: Vlans) -> list[OfferGroupOut]:
     return sorted(out, key=lambda row: -sum(ports.count for ports in row.ports))
 
 
+def _seat(device: RackDevice, racks: dict[int, Rack], rooms: dict[int, RoomRef]) -> str:
+    if (rack := racks.get(device.rack_id or 0)) is not None:
+        return f"Rack {rack.name}"
+    room = rooms.get(device.room_id or 0)
+    return room_title(room.name) if room is not None else ""
+
+
 @router.get("/geraete/{device_id}/angebot")
 def read_offer(
     device_id: DbId, user: BothReader, db: DbDep, reading_id: DbId | None = None
@@ -1345,7 +1355,7 @@ def read_offer(
             OfferDeviceOut(
                 id=state.device.id,
                 name=state.device.name,
-                place=racks[state.device.rack_id].name if state.device.rack_id in racks else "",
+                place=_seat(state.device, racks, rooms),
                 can_edit=access.may_edit(state.device.area_id),
                 ports=len(state.offer),
                 value=found.value(state),

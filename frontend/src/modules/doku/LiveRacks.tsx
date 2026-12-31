@@ -26,14 +26,15 @@ const SIDES: readonly { value: LiveSide; label: string }[] = [
 
 /** Zeigt nur, was am Gerät eingetragen ist; Leeres entfällt. */
 export function LiveDevice({ device }: { device: LiveDeviceData }) {
-  const { place, stack } = device;
+  const { place, standing, stack } = device;
+  const room = place ?? standing;
   const others = stack?.others ?? [];
   return (
     <dl className="live-facts">
       <Fact name="Standort">
-        {place ? (
+        {room ? (
           <>
-            {place.room} <span className="live-quiet">{place.path}</span>
+            {room.room} <span className="live-quiet">{room.path}</span>
           </>
         ) : (
           <span className="live-quiet">nicht eingebaut</span>
@@ -47,6 +48,9 @@ export function LiveDevice({ device }: { device: LiveDeviceData }) {
               : `${place.rack}, ${unitText(place.unit, place.units)}${place.side === "hinten" ? ", hinten" : ""}`}
           </Link>
         </Fact>
+      )}
+      {standing && (
+        <Fact name="Platz">{["ohne Rack", standing.spot].filter(Boolean).join(", ")}</Fact>
       )}
       {device.address && (
         <Fact name="Verwaltungsadresse">

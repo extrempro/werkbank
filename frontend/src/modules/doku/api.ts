@@ -702,6 +702,8 @@ export interface LiveDeviceData {
     side: LiveSide;
     href: string;
   } | null;
+  /** Ohne Rack in einem Raum; `spot`: wo darin */
+  standing?: { room: string; path: string; spot: string } | null;
   /** Verwaltungsadresse; leer: keine, oder ohne Recht „Netz“ nicht zu sehen */
   address: string;
   stack: { name: string; number: number; master: boolean; others: string[] } | null;

@@ -4,7 +4,7 @@ import { Field, problemFor, type Problem } from "../../components/Field";
 import { areaOptions, departmentNote, proposedArea, withDepartment } from "../network/ownArea";
 import { DepartmentField } from "../network/Responsible";
 import type { Ref, SubnetResponsible } from "../network/subnetsApi";
-import { ROOM_KINDS, UNITS_MAX, type Rights, type TechRoom } from "./api";
+import { ROOM_KINDS, UNITS_MAX, type Rights, type Standing, type TechRoom } from "./api";
 
 export const racks = (count: number) => (count === 1 ? "1 Rack" : `${count} Racks`);
 export const geraete = (count: number) => (count === 1 ? "1 Gerät" : `${count} Geräte`);
@@ -13,7 +13,15 @@ export const roomPlace = (room: TechRoom) => `${room.site} › ${room.section} �
 /** „SW-1, SFP 1“, „SW-1, Anschluss 5“ oder ohne Gerät nur der Anschluss */
 export const portTitle = (device: string, port: string) =>
   [device, /^\d+$/.test(port) ? `Anschluss ${port}` : port].filter(Boolean).join(", ");
-export const roomLabel = (room: TechRoom) => `${ROOM_KINDS[room.kind]} ${room.name}`;
+/** „Serverraum“; bei Büros leer */
+export const kindText = ({ kind }: Pick<TechRoom, "kind">) => (kind ? ROOM_KINDS[kind] : "");
+/** Name für sich; ein Büro hat nur seine Nummer, also „Raum 2.14“ */
+export const roomName = ({ kind, name }: Pick<TechRoom, "kind" | "name">) =>
+  kind || !/^[^ ]*\d/.test(name) ? name : `Raum ${name}`;
+export const roomLabel = (room: TechRoom) =>
+  room.kind ? `${kindText(room)} ${room.name}` : roomName(room);
+/** „Raum 2.14, ohne Rack“ */
+export const standingText = ({ room }: Standing) => `${roomLabel(room)}, ohne Rack`;
 
 export function Hints({ hints }: { hints: readonly string[] }) {
   return hints.length === 0 ? null : (

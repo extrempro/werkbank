@@ -18,9 +18,12 @@ import { readView, saveView } from "../../views";
 import {
   fetchOpenFloor,
   fetchOpenLocations,
+  devicePath,
+  fetchDevices,
   fetchRacks,
   FROM_LOCATIONS,
   roomPath,
+  type Device,
   type Rack,
 } from "../racks/api";
 import { heText } from "../racks/layout";
@@ -825,6 +828,28 @@ function RoomRacks({ room, racks }: { room: Room; racks: Rack[] | null }) {
   );
 }
 
+/** Rack-Geräte, die ohne Rack im gewählten Raum stehen */
+function LooseDevices({ devices }: { devices: Device[] }) {
+  if (devices.length === 0) {
+    return null;
+  }
+  return (
+    <>
+      <h4>Rack-Geräte ohne Rack</h4>
+      <ul className="room-racks">
+        {devices.map((device) => (
+          <li key={device.id}>
+            <Link to={devicePath(device.id)}>{device.name}</Link>
+            <span className="small">
+              {[device.kind_text, device.standing?.spot].filter(Boolean).join(" · ")}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 /** Gewählte Stadt, Standort oder Abschnitt: was darunter liegt, Umbenennen, Löschen, Neu. */
 function LevelPanel({
   tree,
@@ -918,6 +943,7 @@ function RoomPanel({
   stock,
   showRacks,
   racks,
+  loose,
   points,
   onBack,
   onSave,
@@ -933,6 +959,8 @@ function RoomPanel({
   /** Recht „Racks & Kabel“: Racks im Raum zeigen */
   showRacks: boolean;
   racks: Rack[] | null;
+  /** Rack-Geräte ohne Rack in diesem Raum */
+  loose: Device[];
   /** Access Points in diesem Raum */
   points: ReactNode;
   onBack: () => void;
@@ -987,6 +1015,7 @@ function RoomPanel({
         <p className="room-description">{roomLine(room, stock || canEdit)}</p>
       )}
       {room.kind && showRacks && <RoomRacks room={room} racks={racks} />}
+      <LooseDevices devices={loose} />
       {!stock && (canEdit || !room.kind) && (
         <p className="small">
           {canEdit ? "Arbeitsplätze" : "Nutzung, Arbeitsplätze"}, Personen und Geräte sieht nur, wer
@@ -1164,6 +1193,7 @@ export function LocationsPage({
   const accessPoint = useSearchParam("ap");
   const [tree, setTree] = useState<Locations | null>(null);
   const [racks, setRacks] = useState<Rack[] | null>(null);
+  const [loose, setLoose] = useState<Device[]>([]);
   const [show, setShow] = useState<RoomShow>("alle");
   const [floor, setFloor] = useState<Floor | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -1222,6 +1252,10 @@ export function LocationsPage({
     // Nur Beiwerk: Ohne die Liste fehlen Zahlen und Treffer, der Link zum Raum bleibt
     fetchRacks().then(
       (result) => active && setRacks(result.racks),
+      () => undefined,
+    );
+    fetchDevices().then(
+      (result) => active && setLoose(result.devices.filter((device) => device.standing)),
       () => undefined,
     );
     return () => {
@@ -1862,6 +1896,7 @@ export function LocationsPage({
                             stock={stock}
                             showRacks={showRacks}
                             racks={racks?.filter((rack) => rack.room.id === room.id) ?? null}
+                            loose={loose.filter(({ standing }) => standing?.room.id === room.id)}
                             points={
                               <AccessPointList
                                 points={access.points.filter((entry) => entry.room?.id === room.id)}

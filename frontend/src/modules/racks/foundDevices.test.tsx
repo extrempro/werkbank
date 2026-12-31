@@ -228,6 +228,7 @@ describe("Gefundene Geräte", () => {
           area_id: 1,
           department_id: null,
           rack_id: 11,
+          room_id: null,
           side: "vorn",
           types: [{ kind: "switch", key: "S148FP", model_id: 7, new_model: null }],
           devices: [
@@ -243,7 +244,7 @@ describe("Gefundene Geräte", () => {
   it("geht ohne Raum und Rack, mit neuem Modell", async () => {
     await open(DATA, { ...RACKS, racks: [], rooms: [] });
     const dialog = await choose("switch-11", "fw-standort-b");
-    expect(dialog.queryByText(/Rack \(freiwillig\)/)).toBeNull();
+    expect(dialog.queryByText(/^Rack A1/)).toBeNull();
     expect(dialog.getByText(/leg die Geräte trotzdem an/)).toBeVisible();
     fireEvent.click(dialog.getByRole("button", { name: "neues Modell" }));
     // Ohne vorhandenes Modell für Firewalls steht gleich das neue da

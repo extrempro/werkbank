@@ -1,5 +1,5 @@
 import type { useConfirm } from "../../components/ConfirmDialog";
-import { disconnectCable, type Way } from "./api";
+import { disconnectCable, removeLine, type Way } from "./api";
 import { seatName } from "./cassettes";
 
 /** „Kabel trennen“ mit Rückfrage, in der Blase am Anschluss und im ganzen Weg */
@@ -23,5 +23,24 @@ export function askDisconnect(
       danger: true,
     },
     () => disconnectCable(cable.id).then(() => onDone("Das Kabel ist getrennt."), onError),
+  );
+}
+
+/** „Leitung lösen“ mit Rückfrage, von beiden Enden aus */
+export function askRemoveLine(
+  ask: ReturnType<typeof useConfirm>[0],
+  here: string,
+  line: NonNullable<Way["line"]>,
+  onDone: (message: string) => void,
+  onError: (problem: unknown) => void,
+) {
+  ask(
+    {
+      title: "Leitung lösen?",
+      text: `Die Leitung zwischen ${here} und ${line.other} wird ausgetragen. Was vorn am Patchfeld steckt, bleibt.`,
+      action: "Leitung lösen",
+      danger: true,
+    },
+    () => removeLine(line.port_id).then(() => onDone("Die Leitung ist gelöst."), onError),
   );
 }

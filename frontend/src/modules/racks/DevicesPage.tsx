@@ -30,9 +30,9 @@ import {
   responsibleGroup,
   responsibleWords,
 } from "../network/Responsible";
-import { roomPlace } from "./parts";
+import { roomLabel, roomName, roomPlace } from "./parts";
 import { RoleTag } from "./RoleTag";
-import { edgeText, heText } from "./layout";
+import { placeText, whereText } from "./placeText";
 import { portCount } from "./portVlans";
 import { fetchVlanUplinks, type DefaultVlanMark } from "./vlanCheckApi";
 
@@ -50,10 +50,15 @@ type Sort = "name" | "rolle" | "ort" | "wartung" | "eingetragen";
 type Group =
   "keine" | "art" | "aktiv" | "rolle" | "stack" | "raum" | "rack" | "bereich" | "zustaendig";
 
-const placeKey = (device: Device) =>
-  device.place
-    ? `${roomPlace(device.place.room)} ${device.place.room.name} ${device.place.rack} ${String((99 - (device.place.unit ?? 0)) * 2).padStart(3, "0")}`
+const roomOf = ({ place, standing }: Device) => (place ?? standing)?.room;
+/** Im selben Raum stehen Geräte ohne Rack hinter denen im Rack */
+const placeKey = (device: Device) => {
+  const room = roomOf(device);
+  const seat = device.place
+    ? `${device.place.rack} ${String((99 - (device.place.unit ?? 0)) * 2).padStart(3, "0")}`
     : "￿";
+  return room ? `${roomPlace(room)} ${room.name} ${seat}` : "￿";
+};
 const SORTS: SortDef<Device, Sort>[] = [
   {
     key: "name",
@@ -112,12 +117,20 @@ const GROUPS: GroupDef<Device, Group>[] = [
   {
     key: "raum",
     label: "nach Raum",
-    of: ({ place }) => (place ? `${place.room.name}, ${roomPlace(place.room)}` : "Nicht eingebaut"),
+    of: (device) => {
+      const room = roomOf(device);
+      return room ? `${roomName(room)}, ${roomPlace(room)}` : "Nicht eingebaut";
+    },
   },
   {
     key: "rack",
     label: "nach Rack",
-    of: ({ place }) => (place ? `Rack ${place.rack}, ${place.room.name}` : "Nicht eingebaut"),
+    of: ({ place, standing }) =>
+      place
+        ? `Rack ${place.rack}, ${place.room.name}`
+        : standing
+          ? "Im Raum, ohne Rack"
+          : "Nicht eingebaut",
   },
   { key: "bereich", label: "nach Bereich", of: (device) => device.area?.name ?? "Ohne Bereich" },
   {
@@ -127,13 +140,13 @@ const GROUPS: GroupDef<Device, Group>[] = [
   },
 ];
 
-/** „Rack A1, HE 5 hinten“ oder seitlich, dann mit Blickrichtung */
-export function placeText(place: NonNullable<Device["place"]>): string {
-  if (place.unit === null) {
-    return `Rack ${place.rack}, ${edgeText(place)}`;
-  }
-  return `Rack ${place.rack}, HE ${heText(place.unit)}${place.side === "hinten" ? " hinten" : ""}`;
-}
+/** Bei Geräten ohne Rack auch, wo im Raum */
+const searchRoom = (device: Device) => {
+  const room = roomOf(device);
+  return room
+    ? [roomLabel(room), roomPlace(room), device.standing && `ohne Rack ${device.standing.spot}`]
+    : [];
+};
 
 /** „Master sw-1 · verteilt auf Rack A1 und A2“ */
 function stackFacts(members: readonly Device[]): string {
@@ -233,7 +246,7 @@ export function DevicesPage() {
           <h1>Rack-Geräte</h1>
           <p className="page-sub">
             Server, Switches, Speicher, Patchfelder und alles andere in den{" "}
-            <Link to={RACKS_PATH}>Racks</Link>.
+            <Link to={RACKS_PATH}>Racks</Link> oder ohne Rack in einem Raum.
           </p>
         </div>
         {data && (data.can_create || data.found_devices > 0) && (
@@ -289,8 +302,7 @@ export function DevicesPage() {
             hasPoe(device) ? "PoE" : null,
             device.stack && `stack ${device.stack.name}`,
             device.place && `rack ${device.place.rack}`,
-            device.place?.room.name,
-            device.place && roomPlace(device.place.room),
+            ...searchRoom(device),
             device.area?.name,
             ...responsibleWords(device.responsible),
           ]}
@@ -307,7 +319,19 @@ export function DevicesPage() {
             ...(own
               ? [{ value: "meine", label: "Pflege ich", test: (row: Device) => row.can_edit }]
               : []),
-            { value: "lose", label: "Nicht eingebaut", test: (device) => device.place === null },
+            { value: "rack", label: "Im Rack", test: (device) => device.place !== null },
+            {
+              value: "raum",
+              label: "Im Raum, ohne Rack",
+              test: (device) => device.standing !== null,
+            },
+            { value: "lose", label: "Nicht eingebaut", test: (device) => !roomOf(device) },
+            {
+              value: "uplink",
+              label: "Uplink fehlt",
+              test: (device) => device.uplink !== "",
+              ifAny: true,
+            },
             { value: "stack", label: "Im Stack", test: (device) => device.stack !== null },
             { value: "liefert", label: "Liefert PoE", test: (device) => device.poe_gives > 0 },
             { value: "braucht", label: "Braucht PoE", test: (device) => device.poe_needs > 0 },
@@ -370,7 +394,7 @@ export function DevicesPage() {
             ...placePicks<Device>(
               data,
               data.devices,
-              (device) => [device.place?.room],
+              (device) => [roomOf(device)],
               (device) => [device.area?.id],
             ),
           ]}
@@ -397,6 +421,13 @@ export function DevicesPage() {
                 </div>
               )}
               <UplinkPill mark={uplinks.get(device.id)} />
+              {device.uplink && (
+                <div>
+                  <span className="pill pill-todo">
+                    {device.uplink === "fehlt" ? "Uplink fehlt" : "Uplink endet am Patchfeld"}
+                  </span>
+                </div>
+              )}
               {device.hints.map((hint) => (
                 <div key={hint}>
                   <span className="pill pill-todo">{hint}</span>
@@ -427,7 +458,7 @@ export function DevicesPage() {
             {
               label: "Platz",
               sort: "ort",
-              cell: ({ id, place }) =>
+              cell: ({ id, place, standing }) =>
                 place ? (
                   <>
                     {placeText(place)}
@@ -448,6 +479,23 @@ export function DevicesPage() {
                     >
                       Im Rack zeigen
                     </Link>
+                  </>
+                ) : standing ? (
+                  <>
+                    {whereText({ place, standing })}
+                    <div className="cell-sub">
+                      {[standing.room.floor, standing.spot].filter(Boolean).join(" · ")}
+                      <span className="site-tag-line">
+                        <SiteTag
+                          site={
+                            siteById(data.sites, standing.room.site_id) ?? {
+                              name: standing.room.site,
+                            }
+                          }
+                          small
+                        />
+                      </span>
+                    </div>
                   </>
                 ) : (
                   <span className="budget-muted">nicht eingebaut</span>

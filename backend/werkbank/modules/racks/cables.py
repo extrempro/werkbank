@@ -228,6 +228,7 @@ def mark_connections(db: Session, groups: list[PortGroupOut]) -> None:
     for ref in own:
         port = ports[ref.id]
         port.connected = lines.get(ref.panel_port_id or 0, "")
+        port.lined = ref.panel_port_id is not None
         port.line = lines.get(ref.line_port_id or 0, "")
         for end in ends.get(ref.cable_id or 0, []):
             if end.id != ref.id:

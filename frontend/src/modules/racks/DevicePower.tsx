@@ -144,7 +144,9 @@ export function DevicePower({
   onPorts: () => void;
 }) {
   const { device } = detail;
-  const has = detail.ports.some((group) => group.kind === "strom") && device.place !== null;
+  const has =
+    detail.ports.some((group) => group.kind === "strom") &&
+    (device.place ?? device.standing) !== null;
   const [power, setPower] = useState<Power | "fehler" | null>(null);
   useEffect(() => {
     if (!has) {

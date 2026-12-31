@@ -1,5 +1,5 @@
 import { downloadFile, getJson, postJson, putJson } from "../../api";
-import { portTitle } from "./parts";
+import { portTitle, roomName } from "./parts";
 import type { TechRoom } from "./api";
 
 const BASE = "/api/racks/topologie";
@@ -265,7 +265,11 @@ export interface Topology {
   can_edit: boolean;
 }
 
-export const fetchTopology = () => getJson<Topology>(BASE);
+/** Büros tragen gleich „Raum 2.14“ als Namen: Im Plan steht er überall für sich */
+const withRoomName = (unit: NetUnit): NetUnit =>
+  unit.room ? { ...unit, room: { ...unit.room, name: roomName(unit.room) } } : unit;
+export const fetchTopology = () =>
+  getJson<Topology>(BASE).then((data) => ({ ...data, units: data.units.map(withRoomName) }));
 export const exportTopology = (ids: number[] | null) =>
   downloadFile(`${BASE}/export`, { ids }, "netzplan.xlsx");
 

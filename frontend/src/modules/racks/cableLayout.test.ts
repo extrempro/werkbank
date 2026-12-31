@@ -68,6 +68,7 @@ const there: Section = {
   ports: [port(41, 4)],
 };
 const wiring: Wiring = {
+  outside: [],
   ports: here.ports,
   cables: [
     { id: 1, label: "K1", a: 11, b: 21 },
@@ -255,6 +256,7 @@ describe("Kabel aus Kassetten", () => {
     ],
     frames: [frame],
     lines: [],
+    outside: [],
   });
   const [short, long] = all as [(typeof all)[number], (typeof all)[number]];
   const plan = planOf([section], all, "vorn", false);

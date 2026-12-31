@@ -257,6 +257,7 @@ describe("Fotos im Rack", () => {
     ({
       room: { id: 5, name: "0.01", description: "", kind: "serverraum" },
       racks: [{ rack, devices: [{ ...device, photos }], upright: [] }],
+      loose: [],
       has_plan: false,
       can_create: false,
       can_order: false,

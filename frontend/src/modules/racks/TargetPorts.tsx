@@ -43,7 +43,7 @@ export function TargetPorts({
     <div className="field-wide target-device" role="group" aria-label={`Anschluss an ${free.name}`}>
       <p className="target-head">
         <strong>{free.name}</strong>
-        <span className="small">{free.place}</span>
+        <span className="small">{[free.room, free.place].filter(Boolean).join(", ")}</span>
       </p>
       {detail.ports
         .filter((group) => group.kind !== "strom" || fits(group))

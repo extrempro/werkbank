@@ -21,6 +21,8 @@ export interface Room3 {
   zone: Zone3;
   /** null: ohne Raum, gehört zu keiner Etage */
   level: number | null;
+  /** Raum ohne Rack, gestrichelt */
+  loose: boolean;
   units: Unit3[];
   /** Mitte, am Boden */
   at: P3;
@@ -203,6 +205,7 @@ function placeZone(
           name: draft.room?.name ?? "Ohne Raum",
           zone,
           level: draft.room ? draft.level : null,
+          loose: draft.room?.kind === "",
           units: [],
           at,
           w: draft.w,
