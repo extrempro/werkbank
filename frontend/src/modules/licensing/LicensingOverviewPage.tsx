@@ -5,6 +5,7 @@ import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { formatDay } from "../../components/LineChart";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import {
   LICENSES_PATH,
   LICENSING_ACCOUNTS_PATH,
@@ -104,7 +105,7 @@ export function LicensingOverviewPage() {
           Die Übersicht konnte nicht geladen werden.
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && (
         <>
           <dl className="kpis">
@@ -356,7 +357,7 @@ function LicenseHistory({ id }: { id: number }) {
     };
   }, [id]);
   if (state === null) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading />;
   }
   if (state === "fehler") {
     return <p role="alert">Der Verlauf ließ sich nicht laden.</p>;

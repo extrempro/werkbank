@@ -12,6 +12,7 @@ import { portTitle } from "./parts";
 import { SupplyWays } from "./SupplyWays";
 import { Stations } from "./WayStations";
 import { POE_WAY_OUT } from "./poe";
+import { Loading } from "../../components/Loading";
 
 /**
  * Weg eines Anschlusses: alle Stationen vom einen Ende zum anderen, je Raum ein Kasten, dazwischen
@@ -80,7 +81,7 @@ export function WayPanel({
               : "Der Weg konnte nicht geladen werden."}
           </p>
         ) : (
-          <p role="status">Wird geladen …</p>
+          <Loading />
         )}
       </section>
     );

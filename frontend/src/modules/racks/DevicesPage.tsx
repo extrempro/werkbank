@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
 import { Feedback } from "../../components/Feedback";
+import { Loading } from "../../components/Loading";
 import { usePageMessage } from "../../components/nextMessage";
 import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
@@ -233,7 +234,7 @@ export function DevicesPage() {
           Die Geräte konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && data.areas.length > 0 && !data.can_manage && (
         <p className="small">
           {data.own_areas.length > 0

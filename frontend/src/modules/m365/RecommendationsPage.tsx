@@ -3,6 +3,7 @@ import { Field } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { useEffect, useState, type FormEvent } from "react";
 import { FilterBar } from "../../components/FilterBar";
+import { Loading } from "../../components/Loading";
 import {
   groupedBy,
   SortGroupFields,
@@ -195,11 +196,7 @@ export function RecommendationsPage({ me, selectedId }: RecommendationsPageProps
                 Die Empfehlungen konnten nicht geladen werden.
               </p>
             )}
-            {status === "loading" && (
-              <p role="status" className="panel-empty">
-                Wird geladen …
-              </p>
-            )}
+            {status === "loading" && <Loading />}
             {empty && (
               <p className="panel-empty">
                 {list?.enabled
@@ -325,7 +322,7 @@ function RecommendationPanel({ id, canEdit, onChanged }: RecommendationPanelProp
     return (
       <div className="page">
         {back}
-        {status === "loading" && <p role="status">Wird geladen …</p>}
+        {status === "loading" && <Loading page />}
         {status === "missing" && <p>Diese Empfehlung gibt es nicht.</p>}
         {status === "error" && <p role="alert">Die Empfehlung konnte nicht geladen werden.</p>}
       </div>

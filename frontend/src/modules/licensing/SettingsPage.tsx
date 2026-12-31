@@ -16,6 +16,7 @@ import {
 } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { LICENSING_ACCOUNTS_PATH } from "../../navigation";
 import { setLeaveGuard } from "../../router";
 import {
@@ -199,7 +200,7 @@ export function LicensingSettingsPage() {
           Die Arten ließen sich nicht laden.
         </p>
       )}
-      {!failed && !kinds && <p role="status">Wird geladen …</p>}
+      {!failed && !kinds && <Loading page />}
       {kinds && (
         <section className="panel" aria-labelledby="lz-arten-titel">
           <div className="panel-head">

@@ -8,6 +8,7 @@ import {
   type TicketFilter,
 } from "./ProcessTickets";
 import { useEffect, useState, type FormEvent } from "react";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
@@ -249,7 +250,7 @@ function ReturnDetail({
     return <ErrorText text={failed} />;
   }
   if (!row || row.id !== returnId) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading />;
   }
   const editable = canEdit && row.state === "offen";
   const fail = (problem: unknown) => {
@@ -496,7 +497,7 @@ export function ReturnsPage({
             />
           )}
           <div className="case-scroll">
-            {!rows && !paged.error && <p role="status">Wird geladen …</p>}
+            {!rows && !paged.error && <Loading page />}
             {rows && rows.length === 0 && (
               <p className="empty">
                 {query.trim()

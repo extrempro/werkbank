@@ -5,6 +5,7 @@ import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { ChoiceCards } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { Icon } from "../../components/Icon";
+import { Loading } from "../../components/Loading";
 import { setLeaveGuard } from "../../router";
 import {
   exportRenumbering,
@@ -301,7 +302,7 @@ export function NumberRangesPanel({
           Zahl. Ein neues Präfix gilt für neue Einträge, bei Stellen und Arbeitsplätzen auf Wunsch
           auch für die vorhandenen.
         </p>
-        {!ranges && <p role="status">Wird geladen …</p>}
+        {!ranges && <Loading />}
         {ranges && (
           <div className="number-ranges">
             {ranges.map((entry) => (

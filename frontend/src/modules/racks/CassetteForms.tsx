@@ -3,6 +3,7 @@ import { errorText } from "../../api";
 import { problemFor, type Problem } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
+import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import {
   assignCables,
@@ -338,7 +339,7 @@ export function AssignForm({ device, frame, onSaved, onCancel }: FormProps) {
           {failed}
         </p>
       )}
-      {!cables && !failed && <p role="status">Wird geladen …</p>}
+      {!cables && !failed && <Loading />}
       {cables && (
         <p className="field-wide">
           {cables.length > 0
@@ -503,7 +504,7 @@ export function PlugForm({
           {failed}
         </p>
       )}
-      {!first && !failed && <p role="status">Wird geladen …</p>}
+      {!first && !failed && <Loading />}
       {none && (
         <p className="field-wide">
           In diesem Raum gibt es keinen freien Anschluss dieser Art an einem Gerät, das du pflegst.
@@ -527,7 +528,7 @@ export function PlugForm({
               setB("");
             }}
           />
-          {a && second?.from !== a && !failed && <p role="status">Anschlüsse werden geladen …</p>}
+          {a && second?.from !== a && !failed && <Loading text="Anschlüsse werden geladen …" />}
           {second?.from === a && (
             <ListChoice
               key={a}

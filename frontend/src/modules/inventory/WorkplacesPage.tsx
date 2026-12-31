@@ -1,5 +1,6 @@
 import { EmptyList } from "../../components/EmptyList";
 import { useEffect, useRef, useState } from "react";
+import { Loading } from "../../components/Loading";
 import { rowLink } from "../../components/rowLink";
 import {
   ErrorSummary,
@@ -177,7 +178,7 @@ function SpotPicker({
     );
   }
   if (!shown) {
-    return floorId === null ? null : <p role="status">Grundriss wird geladen …</p>;
+    return floorId === null ? null : <Loading text="Grundriss wird geladen …" />;
   }
   if (!shown.plan || !target) {
     return (
@@ -987,7 +988,7 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
           }
         />
         <div className="detail-body">
-          {!failed && !list && <p role="status">Wird geladen …</p>}
+          {!failed && !list && <Loading page />}
           {list && list.length === 0 && <EmptyList noun="Arbeitsplätze" onReset={resetFilters} />}
         </div>
         {last && <ReasonNote groups={todoGroups} reason={reason} onClear={() => setReason("")} />}

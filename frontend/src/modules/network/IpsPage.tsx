@@ -8,6 +8,7 @@ import { DetailSheet } from "../../components/DetailSheet";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { MenuButton } from "../../components/MenuButton";
 import { Tabs, tabIds } from "../../components/Tabs";
 import { Link } from "../../components/Link";
@@ -231,7 +232,7 @@ function AddressHistory({ address }: { address: string }) {
     <section className="ip-history" aria-labelledby="ip-verlauf-titel">
       <h3 id="ip-verlauf-titel">Verlauf</h3>
       {failed && <p className="small">Der Verlauf konnte nicht geladen werden.</p>}
-      {!failed && rows === null && <p className="small">Wird geladen …</p>}
+      {!failed && rows === null && <Loading />}
       {rows !== null && rows.length === 0 && <p className="small">Noch kein Eintrag.</p>}
       {rows !== null && rows.length > 0 && (
         <ol className="ip-history-list">
@@ -623,7 +624,7 @@ export function IpsPage() {
           Die öffentlichen IPs konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && data.blocks.length === 0 && (
         <p className="panel panel-empty">
           Es ist noch kein Block eingetragen.

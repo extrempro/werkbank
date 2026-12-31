@@ -3,6 +3,7 @@ import { errorText, formatDateTime } from "../../api";
 import { CopyButton } from "../../components/CopyButton";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { ReviewDialog, WindowActions } from "../../components/ReviewDialog";
 import type { ReviewSelection } from "../../components/ReviewSheet";
@@ -55,11 +56,7 @@ function Decisions({ port }: { port: number }) {
     };
   }, [port]);
   if (failed || rows === null) {
-    return (
-      <p className="small">
-        {failed ? "Der Verlauf konnte nicht geladen werden." : "Wird geladen …"}
-      </p>
-    );
+    return failed ? <p className="small">Der Verlauf konnte nicht geladen werden.</p> : <Loading />;
   }
   if (rows.length === 0) {
     return <p className="small">Noch keine Entscheidung.</p>;
@@ -278,7 +275,7 @@ export function MissingVlans({
     };
   }, [fail]);
   if (!data) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading />;
   }
   return (
     <FoundVlans

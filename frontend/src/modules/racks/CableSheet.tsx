@@ -3,6 +3,7 @@ import { errorText } from "../../api";
 import { DetailSheet, type SheetPaging } from "../../components/DetailSheet";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { devicePath, fetchWay, type Cable, type Way, type WayStop } from "./api";
 import { CableForm } from "./CableForms";
@@ -112,7 +113,7 @@ export function CableSheet({
               Ganzer Weg <InfoTip term="racks.weg" />
             </h3>
             {failed && <p role="alert">{failed}</p>}
-            {!failed && !way && <p role="status">Wird geladen …</p>}
+            {!failed && !way && <Loading />}
             {way &&
               (routes.length > 0 ? (
                 <SupplyWays routes={routes} current={port} stopPath={stopPath} />

@@ -3,6 +3,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { FileDrop } from "../../components/FileDrop";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { errorText } from "../../api";
+import { Loading } from "../../components/Loading";
 import { fileSize } from "../budget/api";
 import {
   createMeeting,
@@ -327,7 +328,7 @@ export function MeetingsTab({ projectId, canEdit }: { projectId: number; canEdit
     );
   }
   if (!list) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading page />;
   }
 
   return (
@@ -462,11 +463,11 @@ export function MeetingsTab({ projectId, canEdit }: { projectId: number; canEdit
             <h2 id="jf-titel" className="visually-hidden">
               Eintrag
             </h2>
-            <p className="small">
-              {list.length === 0
-                ? "Hier erscheint das Protokoll, sobald es einen Eintrag gibt."
-                : "Wird geladen …"}
-            </p>
+            {list.length === 0 ? (
+              <p className="small">Hier erscheint das Protokoll, sobald es einen Eintrag gibt.</p>
+            ) : (
+              <Loading />
+            )}
           </div>
         )}
         <Feedback message={message} onClose={() => setMessage(null)} />

@@ -17,6 +17,7 @@ import { useConfirm } from "./ConfirmDialog";
 import { playTone, toneFor, toneLabel, TONES, type SoundSettings, type ToneId } from "../sounds";
 import { PHONE_QUERY, useMediaQuery } from "./FilterBar";
 import { Feedback } from "./Feedback";
+import { Loading } from "./Loading";
 import { PushDevices } from "./PushDevices";
 import { Icon } from "./Icon";
 
@@ -202,7 +203,7 @@ export function NotificationPreferences({ sounds, onTone }: Props) {
             Die Einstellungen konnten nicht geladen werden.
           </p>
         )}
-        {!failed && !kinds && <p role="status">Wird geladen …</p>}
+        {!failed && !kinds && <Loading />}
         {kinds && kinds.length === 0 && <p>Für deine Rollen gibt es keine Benachrichtigungen.</p>}
         {channels && !channels.has_email && (
           <p className="small">

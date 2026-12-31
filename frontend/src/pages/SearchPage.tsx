@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { searchAll, type SearchHit, type SearchResult } from "../api";
 import { Link } from "../components/Link";
+import { Loading } from "../components/Loading";
 import { searchHandbook, topicPath } from "../handbook";
 import { TOOLS_PATH } from "../navigation";
 import { navigate, useSearchParam } from "../router";
@@ -199,7 +200,7 @@ export function SearchPage({ roles = [] }: { roles?: readonly string[] }) {
         </p>
       </form>
 
-      {loading && <p role="status">Wird gesucht …</p>}
+      {loading && <Loading text="Wird gesucht …" />}
       {failed && (
         <p role="alert">
           Die Suche in den Modulen ist fehlgeschlagen. Bitte versuch es noch einmal.

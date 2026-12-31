@@ -1,4 +1,5 @@
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
@@ -255,7 +256,7 @@ function BudgetTab({ project }: { project: Project }) {
     );
   }
   if (!budget) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading page />;
   }
   const sums = budget.sums;
   const over = sums.remaining_cents !== null && sums.remaining_cents < 0;
@@ -438,7 +439,7 @@ export function ProjectPage({ projectId, tab }: PageProps) {
   if (!project) {
     return (
       <div className="page">
-        <p role="status">Wird geladen …</p>
+        <Loading page />
       </div>
     );
   }

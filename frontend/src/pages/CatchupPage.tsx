@@ -18,6 +18,7 @@ import { Feedback, type FeedbackMessage } from "../components/Feedback";
 import { FilterBar } from "../components/FilterBar";
 import { InfoTip } from "../components/InfoTip";
 import { Link } from "../components/Link";
+import { Loading } from "../components/Loading";
 import {
   NOTIFICATION_SETTINGS_PATH,
   NOTIFICATIONS_PATH,
@@ -198,7 +199,7 @@ export function CatchupPage() {
           Konnte nicht geladen werden. Bitte später noch einmal versuchen.
         </p>
       )}
-      {!data && !failed && <p role="status">Wird geladen …</p>}
+      {!data && !failed && <Loading page />}
 
       {data &&
         data.levels.map((group) => (

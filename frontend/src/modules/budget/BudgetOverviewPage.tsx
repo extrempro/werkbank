@@ -1,6 +1,7 @@
 import { InfoTip } from "../../components/InfoTip";
 import { useEffect, useState } from "react";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import {
   BUDGET_ACCOUNTS_PATH,
   BUDGET_CONTRACTS_PATH,
@@ -277,7 +278,7 @@ export function BudgetOverviewPage({ roles }: { roles: readonly string[] }) {
           Das Budget konnte nicht geladen werden.
         </p>
       )}
-      {!failed && !overview && <p role="status">Wird geladen …</p>}
+      {!failed && !overview && <Loading page />}
       {overview && (
         <>
           {todoList.length > 0 && (

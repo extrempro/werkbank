@@ -5,6 +5,7 @@ import { ConfirmButton } from "../../components/ConfirmDialog";
 import { ChoiceCards, Field } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { PersonPicker } from "../inventory/PersonPicker";
@@ -698,7 +699,7 @@ export function SubjectSheet({
   if (!subject) {
     return (
       <div className="detail-body">
-        <p role="status">Wird geladen …</p>
+        <Loading />
       </div>
     );
   }

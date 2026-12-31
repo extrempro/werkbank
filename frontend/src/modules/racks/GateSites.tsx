@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { FormDialog } from "../../components/FormDialog";
 import { Icon } from "../../components/Icon";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { SearchField } from "../../components/SearchField";
 import type { Ref } from "../network/subnetsApi";
@@ -160,7 +161,7 @@ export function GateSitesDialog({
         </button>
       }
     >
-      {!data && !failed && <p role="status">Wird geladen …</p>}
+      {!data && !failed && <Loading />}
       {data && gates.length === 0 && <p>Noch keine Firewall meldet Access Points.</p>}
       {gates.length > SEARCH_FROM && (
         <SearchField

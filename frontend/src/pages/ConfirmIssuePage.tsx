@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { errorText } from "../api";
 import { surfaceLogo, useBranding } from "../branding";
 import { BrandMark } from "../components/Brand";
+import { Loading } from "../components/Loading";
 import {
   confirmPublicIssue,
   fetchPublicIssue,
@@ -57,7 +58,7 @@ export function ConfirmIssuePage({ token }: { token: string }) {
           {failed} Wende dich bitte an die IT.
         </p>
       )}
-      {!issue && !failed && <p role="status">Wird geladen …</p>}
+      {!issue && !failed && <Loading page />}
       {issue && issue.confirmed && (
         <p role="status" className="hint-box hint-ok">
           Danke, {issue.person_name}. Du hast den Empfang der Geräte aus {issue.number} bestätigt.
