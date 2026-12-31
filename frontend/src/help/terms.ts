@@ -630,8 +630,13 @@ export const HELP = {
   },
   "racks.vlan-abgleich": {
     term: "Eingetragen und gelesen",
-    text: "Eingetragen ist, was in der Werkbank steht, gelesen, was der Switch meldet; gestrichelt ist gelesen, aber noch nicht eingetragen. Übernommen wird nur, was du auswählst; am Switch ändert die Werkbank nie etwas.",
+    text: "Eingetragen ist, was in der Werkbank steht, gelesen, was der Switch meldet; gestrichelt ist gelesen, aber noch nicht eingetragen. Von selbst übernommen wird nur an Switches, die du darauf umgestellt hast.",
     topic: ["it-bestand", "vlan-abgleich"],
+  },
+  "racks.vlan-herkunft": {
+    term: "Vom Switch, festgehalten, RADIUS",
+    text: "Nach dem Umstellen steht Gelesenes von selbst am Anschluss, Änderungen findest du im Verlauf. Festgehaltene Anschlüsse bleiben, wie sie sind, und melden sich, wenn der Switch abweicht.",
+    topic: ["it-bestand", "vlans-automatisch"],
   },
   "racks.vlan-quelle": {
     term: "VLANs lesen aus",
@@ -1650,7 +1655,11 @@ export const PAGE_HELP: Readonly<Record<string, readonly TopicRef[]>> = {
     ["it-bestand", "netze-gliedern"],
   ],
   "/bestand/netz/vlans": [["it-bestand", "vlans"]],
-  "/bestand/netz/vlans/abgleich": [["it-bestand", "vlan-abgleich"]],
+  "/bestand/netz/vlans/abgleich": [
+    ["it-bestand", "vlan-abgleich"],
+    ["it-bestand", "vlans-automatisch"],
+  ],
+  "/bestand/netz/vlans/umstellen": [["it-bestand", "vlans-automatisch"]],
   "/bestand/netz/bereiche": [["it-bestand", "netz-bereiche"]],
   "/bestand/racks": [["it-bestand", "racks"]],
   "/bestand/racks/geraete": [

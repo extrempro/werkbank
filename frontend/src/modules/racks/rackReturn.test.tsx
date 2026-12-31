@@ -56,6 +56,8 @@ const port = (id: number, connected: string, access_point = "") => ({
   vlan: null,
   tagged: [],
   vlan_all: false,
+  open_vlan: null,
+  open_tagged: [],
 });
 const detailOf = (ports: ReturnType<typeof port>[], own = device) =>
   ({

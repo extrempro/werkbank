@@ -13,10 +13,10 @@ from werkbank.modules.network.device_links import has_addresses
 from werkbank.modules.racks.activity import CHOICE, device_active, has_network, is_active
 from werkbank.modules.racks.cables import patch_problem
 from werkbank.modules.racks.cassette_link import has_cassettes
-from werkbank.modules.racks.models import FRAME, UPRIGHT, RackDevice, RackPortGroup
+from werkbank.modules.racks.models import FRAME, UPRIGHT, RackDevice, RackPort, RackPortGroup
 from werkbank.modules.racks.port_vlans import WITH_VLANS, clear_vlans, vlan_details
 from werkbank.modules.racks.ports import PATCH, drop_supply
-from werkbank.modules.racks.vlan_models import RackVlanSource
+from werkbank.modules.racks.vlan_models import RackVlanPort, RackVlanSource
 
 
 @dataclass(frozen=True)
@@ -113,5 +113,9 @@ def change_kind(db: Session, row: RackDevice, kind: str, passive: bool) -> dict[
                 clear_vlans(db, row.id)
             # Die Quelle ist damit wieder frei für einen anderen Switch
             db.execute(delete(RackVlanSource).where(RackVlanSource.device_id == row.id))
+            row.vlans_auto, row.vlans_seen_at = False, None
+            groups = select(RackPortGroup.id).where(RackPortGroup.device_id == row.id)
+            ports = select(RackPort.id).where(RackPort.group_id.in_(groups))
+            db.execute(delete(RackVlanPort).where(RackVlanPort.port_id.in_(ports)))
     row.kind, row.passive = kind, passive
     return gone

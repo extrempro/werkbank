@@ -1,6 +1,7 @@
-"""Auftrag im Hintergrund: Switches mit ihrer Quelle verknüpfen, neue Abweichungen merken.
+"""Auftrag im Hintergrund: Switches mit ihrer Quelle verknüpfen, Gelesenes an umgestellten
+Switches übernehmen (vlan_auto.py), neue Abweichungen merken.
 
-Gelesen wird in den Abrufen von Zabbix und FortiGate; hier wird nur verknüpft und verglichen.
+Gelesen wird in den Abrufen von Zabbix und FortiGate.
 Glocke und Aufgaben zeigen, was dieser Auftrag gemerkt hat.
 """
 
@@ -25,6 +26,7 @@ from werkbank.modules.network.models import NetArea, NetAreaGrant
 from werkbank.modules.racks.common import NETZ_ROLES, RACK_ROLES, lock_racks, rack_access
 from werkbank.modules.racks.models import RackDevice, RackPort, RackPortGroup
 from werkbank.modules.racks.port_vlans import WITH_VLANS
+from werkbank.modules.racks.vlan_auto import follow_all
 from werkbank.modules.racks.vlan_compare import PortState, Vlans, switch_states
 from werkbank.modules.racks.vlan_links import link_by_serial
 from werkbank.modules.racks.vlan_models import RackVlanDecision, RackVlanFinding, RackVlanReading
@@ -132,6 +134,7 @@ def vlan_sync_job(db: Session, settings: Settings, payload: dict[str, Any]) -> N
         lock_racks(db, LOCK_WAIT_SECONDS)
         link_by_serial(db)
         db.commit()
+        follow_all(db, now_utc())
     refresh_findings(db, now_utc())
 
 

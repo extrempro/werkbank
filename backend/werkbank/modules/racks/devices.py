@@ -143,6 +143,7 @@ from werkbank.modules.racks.places import (
 )
 from werkbank.modules.racks.port_use import port_use
 from werkbank.modules.racks.port_vlans import (
+    HISTORY_ORIGIN,
     HISTORY_PREFIX,
     WITH_VLANS,
     PortVlans,
@@ -577,7 +578,8 @@ def device_history(device_id: DbId, user: Reader, db: DbDep) -> list[HistoryOut]
             item.changes = [
                 change
                 for change in item.changes
-                if change.feld not in ADDRESS_FIELDS and not change.feld.startswith(HISTORY_PREFIX)
+                if change.feld not in (*ADDRESS_FIELDS, HISTORY_ORIGIN)
+                and not change.feld.startswith(HISTORY_PREFIX)
             ]
         items = [item for item in items if item.changes or item.action == "angelegt"]
     return items

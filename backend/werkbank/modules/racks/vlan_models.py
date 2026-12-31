@@ -1,7 +1,8 @@
 """Gelesene VLANs der Switches und der Abgleich mit dem Eingetragenen (spec.md 8d).
 
-Gelesenes steht für sich und ändert an den Anschlüssen nichts. Ein Switch oder ein ganzer Stack
-hat höchstens eine Quelle, eine Quelle gehört zu höchstens einem Switch oder Stack.
+Gelesenes steht für sich. An die Anschlüsse kommt es von selbst nur bei Switches, die jemand auf
+„automatisch“ umgestellt hat (`RackDevice.vlans_auto`, vlan_auto.py). Ein Switch oder ein ganzer
+Stack hat höchstens eine Quelle, eine Quelle gehört zu höchstens einem Switch oder Stack.
 """
 
 import uuid
@@ -24,6 +25,10 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from werkbank.db import Base
+
+# Woher die VLANs eines Anschlusses kommen; leer: vom Switch gelesen
+HELD = "fest"
+RADIUS = "radius"
 
 ZABBIX = "zabbix"
 FORTIGATE = "fortigate"
@@ -128,7 +133,7 @@ class RackVlanDecision(Base):
     port_id: Mapped[int] = mapped_column(
         ForeignKey("rack_ports.id", ondelete="CASCADE"), index=True
     )
-    # uebernommen, gelassen oder geoeffnet
+    # uebernommen, gelassen, geoeffnet oder geloest
     action: Mapped[str] = mapped_column(String(12))
     value: Mapped[str] = mapped_column(String(64))
     entered: Mapped[str] = mapped_column(String(300), default="", server_default="")
@@ -138,3 +143,31 @@ class RackVlanDecision(Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     by: Mapped[str] = mapped_column(String(200), default="", server_default="")
     by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class RackVlanPort(Base):
+    """Was an einem Anschluss eines umgestellten Switches vom Üblichen abweicht. Ohne Zeile gilt:
+    Die VLANs kommen vom Switch. Bleibt stehen, wenn der Switch zurück auf Pflege von Hand geht,
+    damit eine neue Umstellung wieder damit beginnt."""
+
+    __tablename__ = "rack_vlan_ports"
+    __table_args__ = (CheckConstraint("mode IN ('', 'fest', 'radius')", name="mode"),)
+
+    port_id: Mapped[int] = mapped_column(
+        ForeignKey("rack_ports.id", ondelete="CASCADE"), primary_key=True
+    )
+    mode: Mapped[str] = mapped_column(String(10), default="", server_default="")
+    reason: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # Gelesene Nummern ohne passendes VLAN: {"untagged": 99, "tagged": "30,40-42"}
+    missing: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # Zeitpunkte der letzten Wechsel, für die Frage nach RADIUS
+    moves: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=sql_text("'[]'::jsonb")
+    )
+    # Die Frage ist mit „Nein“ beantwortet
+    no_radius: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sql_text("false")
+    )

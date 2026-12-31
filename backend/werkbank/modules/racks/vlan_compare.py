@@ -31,7 +31,9 @@ from werkbank.modules.racks.vlan_match import (
     read_ports,
 )
 from werkbank.modules.racks.vlan_models import (
+    HELD,
     RackVlanDecision,
+    RackVlanPort,
     RackVlanPortLink,
     RackVlanReading,
     RackVlanSource,
@@ -87,6 +89,12 @@ class PortState:
     stored: PortVlans = field(default_factory=PortVlans)
     # Bewusst so gelassen, und seitdem hat sich nichts geändert
     kept: RackVlanDecision | None = None
+    # „fest“, „radius“ oder leer; zählt nur an umgestellten Switches
+    mode: str = ""
+
+    @property
+    def held(self) -> bool:
+        return self.mode == HELD
 
     @property
     def name(self) -> str:
@@ -119,6 +127,20 @@ class SwitchState:
     own_ports: list[OwnPort] = field(default_factory=list)
     # Nummern aus der VLAN-Liste des Switches
     on_switch: frozenset[int] = frozenset()
+    # Anschluss → was dort vom Üblichen abweicht (vlan_auto.py)
+    marks: dict[int, RackVlanPort] = field(default_factory=dict)
+
+    @property
+    def auto(self) -> bool:
+        """Gelesenes steht von selbst am Anschluss. Ohne Quelle pflegt man wieder von Hand."""
+        return self.device.vlans_auto and self.reading is not None
+
+    @property
+    def fed(self) -> list[PortState]:
+        """Anschlüsse, deren VLANs vom Switch kommen. Was er nicht meldet, bleibt von Hand."""
+        if not self.auto:
+            return []
+        return [port for port in self.ports if not port.held and not port.read.skip]
 
     @property
     def usable(self) -> bool:
@@ -126,13 +148,16 @@ class SwitchState:
 
     @property
     def deviations(self) -> list[PortState]:
-        """Wo etwas anderes eingetragen ist, auch die bewusst so gelassenen"""
+        """Wo etwas anderes eingetragen ist, auch die bewusst so gelassenen. Kommen die VLANs vom
+        Switch, weichen nur festgehaltene Anschlüsse ab."""
+        if self.auto:
+            return [port for port in self._differing if port.held]
         return [port for port in self._differing if not port.offered]
 
     @property
     def offer(self) -> list[PortState]:
         """Gelesen, aber an diesem Anschluss steht noch nichts"""
-        return [port for port in self._differing if port.offered]
+        return [] if self.auto else [port for port in self._differing if port.offered]
 
     @property
     def _differing(self) -> list[PortState]:
@@ -295,11 +320,16 @@ def switch_states(
         row.port_id: row
         for row in db.scalars(select(RackVlanDecision).where(RackVlanDecision.active.is_(True)))
     }
+    marks = {
+        row.port_id: row
+        for row in db.scalars(select(RackVlanPort).where(RackVlanPort.port_id.in_(entered)))
+    }
     matched: dict[int, Matched] = {}
     out = []
     for device in switches:
         state = SwitchState(device=device, site_id=sites.get(device.id))
         state.own_ports = ports[device.id]
+        state.marks = {port.id: marks[port.id] for port in state.own_ports if port.id in marks}
         # Fehlt einer, hat ihn gerade jemand gelöscht
         sides = {
             port.id: _side(entered.get(port.id, PortVlans()), vlans) for port in state.own_ports
@@ -348,6 +378,7 @@ def switch_states(
                 read=read,
                 stored=entered.get(port.id, PortVlans()),
                 differs=not read.skip and not _same(sides[port.id], side, on_switch),
+                mode=marks[port.id].mode if port.id in marks else "",
             )
             decision = kept.get(port.id)
             if item.differs and decision is not None and decision.value == item.value:

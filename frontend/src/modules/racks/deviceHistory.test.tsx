@@ -42,11 +42,20 @@ describe("Einträge im Verlauf", () => {
         title: "VLANs an Anschlüssen 4–5",
         before: "untagged 20",
         after: "untagged 30",
+        group: "Kupfer (RJ45)",
+        ports: [4, 5],
       },
     ]);
     const sfp = row("2026-12-28T10:00:00Z", [["VLANs an SFP+", "", "alle VLANs an 1"]]);
     expect(entriesOf([sfp], null)[0]?.lines).toEqual([
-      { kind: "vlan", title: "VLANs an SFP+ 1", before: "", after: "alle VLANs" },
+      {
+        kind: "vlan",
+        title: "VLANs an SFP+ 1",
+        before: "",
+        after: "alle VLANs",
+        group: "SFP+",
+        ports: [1],
+      },
     ]);
   });
 
@@ -67,7 +76,13 @@ describe("Einträge im Verlauf", () => {
     ]) {
       const cut = row("2026-12-28T10:00:00Z", [["VLANs an Kupfer (RJ45)", "", after]]);
       expect(entriesOf([cut], null)[0]?.lines).toEqual([
-        { kind: "vlan", title: "VLANs an Kupfer (RJ45)", before: "", after },
+        {
+          kind: "vlan",
+          title: "VLANs an Kupfer (RJ45)",
+          before: "",
+          after,
+          group: "Kupfer (RJ45)",
+        },
       ]);
     }
   });

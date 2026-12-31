@@ -38,7 +38,7 @@ from werkbank.modules.racks.model_change import followers, mark_outdated
 from werkbank.modules.racks.model_names import build_key, former_names, worn_names
 from werkbank.modules.racks.models import KINDS, RackDevice, RackField, RackModel, RackModelName
 from werkbank.modules.racks.photo_view import PhotosOut, photos_of_models
-from werkbank.modules.racks.port_vlans import HISTORY_PREFIX
+from werkbank.modules.racks.port_vlans import HISTORY_ORIGIN, HISTORY_PREFIX
 from werkbank.modules.racks.ports import GROUPS_MAX, PortGroupIn, check_groups, model_summary
 from werkbank.modules.racks.roles import RoleOut, may_create_roles, may_rename_roles, roles_out
 
@@ -432,6 +432,8 @@ def _fill_field(db: Session, row: RackField, body: FieldIn) -> None:
     if body.name.lower().startswith(HISTORY_PREFIX.lower()):
         # Im Verlauf wäre es sonst nicht von den VLANs der Anschlüsse zu unterscheiden
         raise invalid(f"Mit „{HISTORY_PREFIX.strip()}“ darf der Name nicht anfangen.")
+    if body.name.lower() == HISTORY_ORIGIN.lower():
+        raise invalid(f"„{HISTORY_ORIGIN}“ steht im Verlauf schon für etwas anderes.")
     other = db.scalars(
         select(RackField.id).where(
             func.lower(RackField.name) == body.name.lower(), RackField.id != (row.id or 0)

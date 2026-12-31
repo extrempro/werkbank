@@ -204,6 +204,8 @@ export interface NetHistory {
   changes: { feld: string; vorher: string; nachher: string }[];
   by: string;
   by_oid: string | null;
+  /** Vom Switch gelesen: Die Änderung liegt zwischen diesem Zeitpunkt und `at` */
+  read_from?: string | null;
 }
 
 export interface ListRow {

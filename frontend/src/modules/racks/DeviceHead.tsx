@@ -2,10 +2,11 @@ import { formatDateTime } from "../../api";
 import { CopyButton } from "../../components/CopyButton";
 import { Link } from "../../components/Link";
 import { SiteTag } from "../../components/SiteTag";
+import { convertPath } from "../../navigation";
 import { Responsible } from "../network/Responsible";
 import type { DeviceDetail } from "./api";
 import { besidePath } from "./DeviceStack";
-import { mainPorts } from "./portVlans";
+import { mainPorts, portCount } from "./portVlans";
 import { RoleTag } from "./RoleTag";
 import { STATE_NAMES, type SwitchVlansDetail } from "./vlanCheckApi";
 
@@ -27,6 +28,9 @@ function ReadState({ read }: { read: SwitchVlansDetail }) {
   const state = read.source?.state ?? "aktuell";
   if (state !== "aktuell") {
     return <span className="pill pill-warn">{STATE_NAMES[state]}</span>;
+  }
+  if (read.auto) {
+    return read.open === 0 ? <span className="pill pill-ok">übernommen</span> : null;
   }
   const same = read.matching.length > 0 && read.deviations.length === 0 && read.offer === 0;
   return same ? <span className="pill pill-ok">stimmt überein</span> : null;
@@ -100,7 +104,14 @@ export function DeviceHead({
           <dd>
             {formatDateTime(source.read_at)}
             <ReadState read={read} />
+            {read.can_convert && <Link to={convertPath(device.id)}>Von selbst übernehmen</Link>}
           </dd>
+        </div>
+      )}
+      {read?.auto && (
+        <div>
+          <dt>Festgehalten</dt>
+          <dd>{portCount(read.held)}</dd>
         </div>
       )}
       {stack && (

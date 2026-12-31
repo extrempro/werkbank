@@ -8,12 +8,25 @@ export interface HistoryLine {
   title: string;
   before: string;
   after: string;
+  /** Nur bei VLANs: Bezeichnung der Gruppe und Nummern; ohne Nummern nicht genau bekannt */
+  group?: string;
+  ports?: number[];
+}
+
+/** Anschluss, auf den der Verlauf eingeschränkt ist */
+export interface HistoryPort {
+  /** Bezeichnung der Gruppe, sonst ihre Art */
+  group: string;
+  number: number;
 }
 
 export interface HistoryEntry {
   at: string;
-  /** Erste der zusammengefassten Änderungen; ohne weitere gleich `at` */
+  /** Erste der zusammengefassten Änderungen; ohne weitere gleich `at`. Beim Gelesenen: seit wann
+   *  die Änderung geschehen sein kann */
   since: string;
+  /** Von selbst übernommen, eine Person dazu gibt es nicht */
+  read: boolean;
   by: string;
   oid: string | null;
   created: boolean;
@@ -21,11 +34,15 @@ export interface HistoryEntry {
 }
 
 const VLANS = "VLANs an ";
+/** Umgestellt, festgehalten oder RADIUS */
+const ORIGIN = "Herkunft der VLANs";
+/** Vom Auftrag im Hintergrund */
+const READ = "gelesen";
 /** Wie der Server die Art nennt */
 const COPPER = "Kupfer (RJ45)";
 
 function kindOf(field: string): HistoryKind {
-  if (field.startsWith(VLANS)) {
+  if (field.startsWith(VLANS) || field === ORIGIN) {
     return "vlan";
   }
   return /^(Kabel an |PoE an |Anschluss |(Strecke|Feste Leitung|Anordnung|Anschlüsse)$)/.test(field)
@@ -75,10 +92,14 @@ function byPort(text: string): Map<number, string> | null {
 
 /** Nur die Anschlüsse, an denen sich etwas geändert hat; gleiche Änderungen zusammen */
 function vlanLines(field: string, before: string, after: string): HistoryLine[] {
+  if (field === ORIGIN) {
+    return [{ kind: "vlan", title: field, before, after }];
+  }
+  const name = field.slice(VLANS.length);
   const old = byPort(before);
   const now = byPort(after);
   if (!old || !now) {
-    return [{ kind: "vlan", title: field, before, after }];
+    return [{ kind: "vlan", title: field, before, after, group: name }];
   }
   const groups = new Map<string, { before: string; after: string; ports: number[] }>();
   for (const port of [...new Set([...old.keys(), ...now.keys()])].sort((a, b) => a - b)) {
@@ -90,11 +111,11 @@ function vlanLines(field: string, before: string, after: string): HistoryLine[] 
       groups.set(key, group);
     }
   }
-  const name = field.slice(VLANS.length);
   return [...groups.values()].map(({ ports, ...change }) => {
     // Ohne eigene Bezeichnung heißt Kupfer am Gerät nur „Anschluss 5“
     const where = name === COPPER ? (ports.length === 1 ? "Anschluss" : "Anschlüssen") : name;
-    return { kind: "vlan", title: `${VLANS}${where} ${span(ports)}`, ...change };
+    const title = `${VLANS}${where} ${span(ports)}`;
+    return { kind: "vlan", title, ...change, group: name, ports };
   });
 }
 
@@ -125,22 +146,34 @@ export const dayOf = (at: string) =>
     year: "numeric",
   });
 
+/** Lässt sich der Text nicht zerlegen, kann der Anschluss dabei sein */
+const isAt = (line: HistoryLine, port: HistoryPort) =>
+  line.group === port.group && (!line.ports || line.ports.includes(port.number));
+
 const TOGETHER_MS = 15 * 60_000;
 
 /**
  * Was eine Person am selben Tag kurz nacheinander geändert hat, steht zusammen: Einträge die
  * neuesten zuerst, darin die Änderungen in ihrer Reihenfolge.
  */
-export function entriesOf(rows: readonly NetHistory[], kind: HistoryKind | null): HistoryEntry[] {
+export function entriesOf(
+  rows: readonly NetHistory[],
+  kind: HistoryKind | null,
+  port: HistoryPort | null = null,
+): HistoryEntry[] {
   const out: HistoryEntry[] = [];
   for (const row of rows) {
     const created = row.action === "angelegt";
+    const read = row.action === READ;
     const lines = created ? [] : linesOf(row);
     const last = out.at(-1);
     if (
       last &&
       !last.created &&
       !created &&
+      // Jedes Lesen hat seine eigene Zeitspanne
+      !last.read &&
+      !read &&
       last.by === row.by &&
       last.oid === row.by_oid &&
       dayOf(last.at) === dayOf(row.at) &&
@@ -149,17 +182,20 @@ export function entriesOf(rows: readonly NetHistory[], kind: HistoryKind | null)
       last.lines.unshift(...lines);
       last.since = row.at;
     } else {
-      out.push({ at: row.at, since: row.at, by: row.by, oid: row.by_oid, created, lines });
+      const since = (read && row.read_from) || row.at;
+      out.push({ at: row.at, since, read, by: row.by, oid: row.by_oid, created, lines });
     }
   }
   // Erst zusammenfassen, dann filtern: So steht dieselbe Änderung immer unter derselben Zeit
   return out
     .map((entry) => ({
       ...entry,
-      lines: entry.lines.filter((line) => kind === null || line.kind === kind),
+      lines: entry.lines.filter(
+        (line) => (kind === null || line.kind === kind) && (port === null || isAt(line, port)),
+      ),
     }))
     .filter((entry) =>
-      entry.created ? kind === null || kind === "geraet" : entry.lines.length > 0,
+      entry.created && port === null ? kind === null || kind === "geraet" : entry.lines.length > 0,
     );
 }
 

@@ -4123,6 +4123,7 @@ export const AREAS: readonly Area[] = [
                   "Klick über den Anschlüssen auf ein VLAN, dann siehst du nur, wo es ankommt: „U“ steht für untagged, „T“ für tagged. Ein zweiter Klick zeigt wieder alles. Die Seite des VLANs nennt alle Switches mit ihren Anschlüssen.",
                   "„VLANs an diesem Switch“ zeigt dasselbe als Liste mit Suche: je Anschluss samt dem, was dort steckt, je VLAN oder gleiche Anschlüsse zusammen.",
                   "Ist der Switch anders eingestellt als eingetragen, steht das ganz oben auf seiner Seite. „Klären“ öffnet die Entscheidung gleich dort.",
+                  "Auf Wunsch stehen gelesene VLANs von selbst am Anschluss, und Änderungen findest du nur noch im Verlauf. Wie das geht, steht unter „VLANs vom Switch übernehmen“.",
                   "Viele auf einmal: In der CSV-Liste „Anschlüsse“ gibt es die Spalten „VLAN untagged“ und „VLANs tagged“, z. B. „20“ und „30, 40-42“, „alle“ oder „keine“.",
                 ],
               },
@@ -4153,7 +4154,10 @@ export const AREAS: readonly Area[] = [
               { to: "/bestand/netz/vlans", label: "Zu den VLANs" },
               { to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" },
             ],
-            topics: [["it-bestand", "vlan-abgleich"]],
+            topics: [
+              ["it-bestand", "vlan-abgleich"],
+              ["it-bestand", "vlans-automatisch"],
+            ],
           },
           {
             id: "vlan-abgleich",
@@ -4162,7 +4166,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "„Abgleich mit den Switches“ unter Netz › VLANs vergleicht, was eingetragen ist, mit dem, was der Switch meldet. Von allein ändert sich nichts, weder in der Werkbank noch am Switch.",
+                text: "„Abgleich mit den Switches“ unter Netz › VLANs vergleicht, was eingetragen ist, mit dem, was der Switch meldet. Von selbst übernommen wird nur an Switches, die du darauf umgestellt hast. Am Switch ändert die Werkbank nie etwas.",
               },
               { kind: "heading", text: "Vorher nötig" },
               {
@@ -4218,7 +4222,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Ändert „Übernehmen“ etwas, das schon eingetragen ist?",
-                    "Nein, es füllt nur leere Anschlüsse. Wo schon etwas anderes steht, ist es eine Abweichung, und du entscheidest einzeln.",
+                    "Nein, es füllt nur leere Anschlüsse. Wo schon etwas anderes steht, ist es eine Abweichung, und du entscheidest einzeln. Soll das Gelesene immer von selbst gelten, stell den Switch um.",
                   ],
                   ["Wie nehme ich einen Switch ganz aus?", "Wähl als Quelle „Nichts lesen“."],
                 ],
@@ -4228,6 +4232,77 @@ export const AREAS: readonly Area[] = [
               { to: "/bestand/netz/vlans/abgleich", label: "Zum VLAN-Abgleich" },
               { to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" },
             ],
+            topics: [["it-bestand", "vlans-automatisch"]],
+          },
+          {
+            id: "vlans-automatisch",
+            title: "VLANs vom Switch übernehmen",
+            roles: [NETZ_READER, NETZ_EDITOR, NETZ_ADMIN],
+            blocks: [
+              {
+                kind: "text",
+                text: "Du kannst jeden Switch darauf umstellen, dass gelesene VLANs von selbst am Anschluss stehen. Danach gibt es dort nichts mehr zu übernehmen, Änderungen findest du im Verlauf. Am Switch ändert die Werkbank nie etwas.",
+              },
+              { kind: "heading", text: "Umstellen" },
+              {
+                kind: "steps",
+                items: [
+                  "Klick auf der Seite des Switches neben „VLANs am Switch gelesen“ auf „Von selbst übernehmen“, oder im VLAN-Abgleich auf „Vorschau ansehen“. Bis du unten umstellst, ändert sich nichts.",
+                  "Wähl die Switches. Wo etwas anderes eingetragen ist als am Switch, entscheidest du je Anschluss: „Vom Switch nehmen“ oder „Festhalten“. Was bisher „bewusst so gelassen“ war, ist zum Festhalten vorgewählt.",
+                  "Verbindungen zu Switches und Firewalls sind ebenfalls zum Festhalten vorgewählt.",
+                  "Trag ein, an welchen Anschlüssen RADIUS das VLAN vergibt, z. B. „1-24, 30“, und stell um.",
+                ],
+              },
+              { kind: "heading", text: "Woher ein Anschluss seine VLANs hat" },
+              {
+                kind: "terms",
+                items: [
+                  [
+                    "Vom Switch",
+                    "Was gelesen ist, steht da. Ändert es sich, steht im Verlauf „vom Switch gelesen“ mit der Zeit, in der die Änderung geschehen ist. Wer sie gemacht hat, ist nicht bekannt.",
+                  ],
+                  [
+                    "Festgehalten (Schloss)",
+                    "Die VLANs bleiben, wie sie sind. Ist der Switch anders eingestellt, steht das oben auf der Seite, in deinen Aufgaben und in der Glocke. Mit „Klären“ sagst du, was stimmt. Selbst ändern kannst du die VLANs nur an solchen Anschlüssen.",
+                  ],
+                  [
+                    "Vergibt RADIUS (R)",
+                    "Das VLAN wechselt dort mit dem Gerät. Du siehst das zuletzt gelesene, im Verlauf stehen die Wechsel nicht.",
+                  ],
+                  [
+                    "Von Hand",
+                    "Der Switch meldet diesen Anschluss nicht. Du trägst die VLANs selbst ein.",
+                  ],
+                ],
+              },
+              {
+                kind: "text",
+                text: "Klick auf einen Anschluss, um das zu ändern, oder nutz „Mehrere wählen“. Wechselt ein Anschluss in 7 Tagen dreimal das VLAN, fragt die Werkbank, ob dort RADIUS das VLAN vergibt.",
+              },
+              { kind: "heading", text: "Häufige Fragen" },
+              {
+                kind: "faq",
+                items: [
+                  [
+                    "Warum steht eine Nummer gestrichelt da?",
+                    "Dieses VLAN gibt es in der Werkbank noch nicht. Leg es mit „Anlegen“ oben auf der Seite an, dann steht es ohne weiteren Schritt mit Namen am Anschluss.",
+                  ],
+                  [
+                    "Was ist, wenn der Switch nicht erreichbar ist?",
+                    "Dann ändert sich nichts. Übernommen wird nur, was vollständig gelesen und höchstens einen Tag alt ist.",
+                  ],
+                  [
+                    "Wie komme ich zurück zur Pflege von Hand?",
+                    "Wähl bei den „Geräteinfos“ unter „VLANs lesen aus“ eine andere Quelle oder „Nichts lesen“. Was an den Anschlüssen steht, bleibt.",
+                  ],
+                  [
+                    "Und die Liste „Anschlüsse“ als CSV?",
+                    "Dort lassen sich VLANs nur an festgehaltenen Anschlüssen ändern und an solchen, die von Hand gepflegt werden.",
+                  ],
+                ],
+              },
+            ],
+            links: [{ to: "/bestand/netz/vlans/umstellen", label: "Zur Vorschau" }],
           },
           {
             id: "netz-bereiche",

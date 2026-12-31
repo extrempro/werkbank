@@ -325,6 +325,14 @@ class FirewallIn(Placement):
     items: list[FirewallPick] = Field(min_length=1, max_length=LIST_ROWS_MAX)
 
 
+def _to_ports(db: Session) -> None:
+    """Neue VLANs stehen gleich an den Anschlüssen, an denen ihre Nummer schon gelesen ist.
+    `lock_nets` hält der Aufrufer."""
+    from werkbank.modules.racks.vlan_auto import fill_open
+
+    fill_open(db)
+
+
 def _apply_picks(
     ip: str | None,
     body: FirewallIn,
@@ -349,6 +357,7 @@ def _apply_picks(
         numbers.get(pick.number, body.site_id, body.area_id, body.department_id, name)
     lines = [f"{row.id}: {vlan_text(row)}" for row in numbers.added]
     _audit_many(db, user, ip, f"netz_vlan.aus_{source}", OBJECT, {}, lines)
+    _to_ports(db)
     return len(lines)
 
 
@@ -519,6 +528,7 @@ def create_vlan(request: Request, body: VlanIn, user: Reader, db: DbDep) -> dict
     _flush(db, "Diese Nummer gibt es schon.")
     details = _audit_values(_facts(db, row))
     _audit(db, user, _ip(request), "netz_vlan.angelegt", OBJECT, str(row.id), details)
+    _to_ports(db)
     db.commit()
     return {"id": row.id}
 

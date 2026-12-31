@@ -9,7 +9,7 @@ import { ShowMore, useShowMore } from "../../components/ShowMore";
 import { TodoPill } from "../../components/TodoPanel";
 import { useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
-import { VlanTag, VlanTags } from "../network/VlanTag";
+import { OpenVlan, VlanTag, VlanTags } from "../network/VlanTag";
 import { vlanText } from "../network/vlansApi";
 import type { DeviceDetail, Port, PortVlan } from "./api";
 import {
@@ -21,7 +21,9 @@ import {
   vlanPorts,
   vlanUses,
 } from "./portVlans";
-import type { Deviation } from "./vlanCheckApi";
+import type { Deviation, SwitchVlansDetail } from "./vlanCheckApi";
+import { originOf } from "./vlanOrigin";
+import { OriginMark } from "./VlanOrigin";
 import { sideText } from "./vlanSide";
 
 const VIEWS = [
@@ -53,6 +55,8 @@ const portText = (port: Port, vlans: readonly PortVlan[]) =>
       ...vlans
         .filter((vlan) => vlan.id === port.vlan || port.tagged.includes(vlan.id))
         .map(vlanText),
+      port.open_vlan,
+      ...port.open_tagged,
     ].join(" "),
   );
 
@@ -74,7 +78,13 @@ function Net({
   return (
     <>
       <td data-label="Untagged">
-        {untagged ? <VlanTag vlan={untagged} /> : none}
+        {untagged ? (
+          <VlanTag vlan={untagged} />
+        ) : port.open_vlan !== null ? (
+          <OpenVlan number={port.open_vlan} />
+        ) : (
+          none
+        )}
         {offer && <div className="cell-sub">Gelesen: {sideText(offer.found)}</div>}
         {off && (
           <div className="cell-sub vlan-differs">
@@ -83,7 +93,11 @@ function Net({
         )}
       </td>
       <td data-label="Tagged">
-        {port.vlan_all ? "alle" : <VlanTags vlans={taggedOf(port, vlans)} limit={limit} />}
+        {port.vlan_all ? (
+          "alle"
+        ) : (
+          <VlanTags vlans={taggedOf(port, vlans)} limit={limit} open={port.open_tagged} />
+        )}
       </td>
     </>
   );
@@ -95,6 +109,7 @@ export function VlanOverview({
   highlight,
   deviations,
   offers,
+  read,
   onPort,
   onEdit,
   onHighlight,
@@ -106,6 +121,8 @@ export function VlanOverview({
   deviations: readonly Deviation[];
   /** Gelesen, aber noch nicht eingetragen */
   offers: readonly Deviation[];
+  /** null: Hier wird nichts gelesen, oder es fehlt das Recht */
+  read: SwitchVlansDetail | null;
   onPort: (port: Port) => void;
   onEdit: (ports: Port[]) => void;
   onHighlight: (vlan: number | null) => void;
@@ -137,6 +154,20 @@ export function VlanOverview({
   const elsewhere = vlans.filter((vlan) => vlan.elsewhere);
   const offOf = (port: Port) => deviations.find((row) => row.id === port.id);
   const offerOf = (port: Port) => offers.find((row) => row.id === port.id);
+  const originAt = (port: Port) => originOf(read, port.id);
+  // Kommen die VLANs vom Switch, steht die Herkunft da; ändern geht dort in der Blase
+  const auto = read?.auto ?? false;
+  const last = (entries: Port[]) => {
+    const origin = entries[0] && originAt(entries[0]);
+    if (origin) {
+      return (
+        <td data-label="Herkunft">
+          <OriginMark origin={origin} />
+        </td>
+      );
+    }
+    return edit(entries);
+  };
   const edit = (entries: Port[]) =>
     canEdit && (
       <td data-label="Aktionen">
@@ -152,7 +183,7 @@ export function VlanOverview({
         </div>
       </td>
     );
-  const actions = canEdit ? ["Aktionen"] : [];
+  const actions = auto ? ["Herkunft"] : canEdit ? ["Aktionen"] : [];
   const tables: Record<View, { head: string[]; rows: ReactNode }> = {
     anschluss: {
       head: ["Anschluss", "Steckt an", "Untagged", "Tagged", ...actions],
@@ -194,7 +225,7 @@ export function VlanOverview({
               )}
             </td>
             <Net port={port} vlans={vlans} limit={TAGGED_MAX} off={off} offer={offer} />
-            {edit([port])}
+            {last([port])}
           </tr>
         );
       }),
@@ -218,7 +249,7 @@ export function VlanOverview({
     },
     gleiche: {
       head: ["Anschlüsse", "Untagged", "Tagged", ...actions],
-      rows: vlanUses(shown).map(({ key, ports: same }) => {
+      rows: vlanUses(shown, (port) => originAt(port) ?? "").map(({ key, ports: same }) => {
         const [first] = same;
         const off = same.filter(offOf).length;
         return (
@@ -233,7 +264,7 @@ export function VlanOverview({
                 )}
               </th>
               <Net port={first} vlans={vlans} />
-              {edit(same)}
+              {last(same)}
             </tr>
           )
         );

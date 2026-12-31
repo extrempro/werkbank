@@ -164,6 +164,8 @@ const group = (ids: number[], used: number[] = [], kind = "LWL"): PortGroup => (
     vlan: null,
     tagged: [],
     vlan_all: false,
+    open_vlan: null,
+    open_tagged: [],
   })),
 });
 

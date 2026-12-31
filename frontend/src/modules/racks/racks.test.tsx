@@ -226,6 +226,8 @@ const detail: DeviceDetail = {
           vlan: null,
           tagged: [],
           vlan_all: false,
+          open_vlan: null,
+          open_tagged: [],
         },
         {
           id: 52,
@@ -240,6 +242,8 @@ const detail: DeviceDetail = {
           vlan: null,
           tagged: [],
           vlan_all: false,
+          open_vlan: null,
+          open_tagged: [],
         },
       ],
     },
@@ -447,6 +451,8 @@ describe("Plätze im Rack", () => {
       vlan: null,
       tagged: [],
       vlan_all: false,
+      open_vlan: null,
+      open_tagged: [],
     });
     expect(numbersText([1, 2, 3, 5, 7, 8])).toBe("1-3, 5, 7-8");
     expect(

@@ -63,6 +63,7 @@ from werkbank.modules.racks.supply import (
     flow_of,
     not_at_kind,
 )
+from werkbank.modules.racks.vlan_auto import fed_ports
 
 PLUG = "Steckerform"
 ONLY_POWER = "Eine „Stromrichtung“ gibt es nur an Stromanschlüssen."
@@ -415,7 +416,33 @@ def _wanted_numbers(values: Values) -> set[int]:
     return out | ({int(values[UNTAGGED])} if values.get(UNTAGGED) else set())
 
 
+def _fed(ctx: Context) -> set[int]:
+    """Anschlüsse, deren VLANs vom Switch kommen (vlan_auto.py)"""
+    if (found := ctx.cache.get("fed-ports")) is None:
+        found = ctx.cache["fed-ports"] = {port.port.id for port in fed_ports(ctx.db)}
+    return cast(set[int], found)
+
+
+def _leave_fed(ctx: Context, item: Item) -> None:
+    """Aus NetBox bleiben die VLANs solcher Anschlüsse außen vor, in einer eigenen Datei ist ein
+    anderer Wert ein Fehler: Beim nächsten Lesen wäre er wieder weg."""
+    if item.id not in _fed(ctx):
+        return
+    texts = [item.values.pop(column, None) for column in (UNTAGGED, TAGGED)]
+    before = item.before or {}
+    differs = any(
+        text is not None and text != before.get(column, "")
+        for column, text in zip((UNTAGGED, TAGGED), texts, strict=True)
+    )
+    if differs and merged(item)["Gerät"].lower() not in ctx.own_ports:
+        raise RowError(
+            "Die VLANs dieses Anschlusses kommen vom Switch. Halte ihn am Gerät fest, wenn du sie "
+            "selbst eintragen willst."
+        )
+
+
 def _check_vlans(ctx: Context, item: Item) -> None:
+    _leave_fed(ctx, item)
     values = merged(item)
     if UNTAGGED in item.values and values.get(TAGGED, "") not in ("", ALL_VLANS):
         # Was untagged ankommt, geht nicht zugleich tagged

@@ -17,6 +17,8 @@ const port = (number: number, more: Partial<Port> = {}): Port => ({
   vlan: null,
   tagged: [],
   vlan_all: false,
+  open_vlan: null,
+  open_tagged: [],
   ...more,
 });
 const stop = (id: number, device: string, name: string): WayStop => ({

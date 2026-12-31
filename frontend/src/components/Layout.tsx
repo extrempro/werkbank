@@ -72,6 +72,7 @@ import {
   NETZ_IPS_PATH,
   NETZ_SUBNETS_PATH,
   NETZ_VLANS_CHECK_PATH,
+  NETZ_VLANS_CONVERT_PATH,
   NETZ_VLANS_PATH,
   RACK_DEVICES_PATH,
   RACK_FOUND_PATH,
@@ -176,6 +177,7 @@ import { parseSubnetPath } from "../modules/network/subnetsApi";
 import { VlanPage } from "../modules/network/VlanPage";
 import { VlansPage } from "../modules/network/VlansPage";
 import { VlanCheckPage } from "../modules/racks/VlanCheckPage";
+import { VlanConvertPage } from "../modules/racks/VlanConvertPage";
 import { parseVlanPath } from "../modules/network/vlansApi";
 import { movedRunPath, parseDevicePath, parseRoomPath, parseRunPath } from "../modules/racks/api";
 import { DevicePage } from "../modules/racks/DevicePage";
@@ -877,11 +879,11 @@ export function Layout({ me }: LayoutProps) {
   } else if (path === NETZ_VLANS_PATH && current) {
     page = <VlansPage canCheck={items.some((item) => item.path === RACK_DEVICES_PATH)} />;
   } else if (
-    path === NETZ_VLANS_CHECK_PATH &&
+    (path === NETZ_VLANS_CHECK_PATH || path === NETZ_VLANS_CONVERT_PATH) &&
     items.some((item) => item.path === NETZ_VLANS_PATH) &&
     items.some((item) => item.path === RACK_DEVICES_PATH)
   ) {
-    page = <VlanCheckPage />;
+    page = path === NETZ_VLANS_CHECK_PATH ? <VlanCheckPage /> : <VlanConvertPage />;
   } else if (vlanId !== null && items.some((item) => item.path === NETZ_VLANS_PATH)) {
     page = <VlanPage key={vlanId} id={vlanId} />;
   } else if (path === RACKS_PATH && current) {

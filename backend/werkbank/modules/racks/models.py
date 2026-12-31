@@ -341,6 +341,12 @@ class RackDevice(Base):
     # Tag, an dem die Firmware zuletzt eingetragen wurde
     firmware_on: Mapped[date | None] = mapped_column(Date)
     maintenance_until: Mapped[date | None] = mapped_column(Date)
+    # Nur Switches: Gelesene VLANs kommen von selbst an die Anschlüsse (vlan_auto.py), und bis zu
+    # welchem gelesenen Stand das geschehen ist
+    vlans_auto: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=sql_text("false")
+    )
+    vlans_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     note: Mapped[str] = mapped_column(Text, default="", server_default="")
     # Eigene Felder: Kennung des Felds (als Text) → Wert
     fields: Mapped[dict[str, str]] = mapped_column(
@@ -571,7 +577,9 @@ class RackHistory(Base):
         ForeignKey("rack_devices.id", ondelete="CASCADE"), index=True
     )
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    # „angelegt“, „geaendert“, „kabel“ (Kabel und feste Leitungen)
+    # „gelesen“ (vom Switch): die Änderung liegt zwischen `read_from` und `at`
+    read_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # „angelegt“, „geaendert“, „kabel“ (Kabel und feste Leitungen), „gelesen“
     action: Mapped[str] = mapped_column(String(20))
     # [{"feld": "Platz", "vorher": "…", "nachher": "…"}]
     changes: Mapped[list[dict[str, str]]] = mapped_column(JSONB, default=list)
