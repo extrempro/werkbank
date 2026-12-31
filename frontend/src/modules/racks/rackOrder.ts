@@ -1,4 +1,5 @@
-import type { Rack } from "./api";
+import type { Rack, TechRoom } from "./api";
+import { roomsBySite } from "./roomList";
 
 /** Liste mit `id` an Stelle `index`; über den Rand hinaus bleibt es am Rand. */
 export function moved(ids: readonly number[], id: number, index: number): number[] {
@@ -17,3 +18,15 @@ export const byPlace = (left: Rack, right: Rack) =>
   left.room.name.localeCompare(right.room.name, "de", { numeric: true }) ||
   left.room.id - right.room.id ||
   (left.position ?? LAST) - (right.position ?? LAST);
+
+/** Stelle jedes Raums in der Reihenfolge der Übersicht: Standort, Serverräume, Abschnitt, Etage */
+export const roomRanks = (rooms: TechRoom[]): ReadonlyMap<number, number> =>
+  new Map(
+    roomsBySite(rooms)
+      .flatMap((site) => site.rooms)
+      .map((room, index) => [room.id, index]),
+  );
+
+/** Wie `byPlace`, die Räume aber in der Reihenfolge der Übersicht */
+export const byRank = (ranks: ReadonlyMap<number, number>) => (left: Rack, right: Rack) =>
+  (ranks.get(left.room.id) ?? LAST) - (ranks.get(right.room.id) ?? LAST) || byPlace(left, right);

@@ -1468,9 +1468,16 @@ test("Viele Räume: auf der Seite „Racks“ finden, über den Titel wechseln, 
   await expectNoA11yViolations(page);
   await page.getByRole("button", { name: "Tabelle" }).click();
   await expect(page.getByText(/^2 von \d+ Racks$/)).toBeVisible();
+  // Nach Standort gruppiert: ein Kopf für beide Räume, der Raum steht am Rack
+  await expect(page.locator("tr.group-head")).toHaveCount(1);
+  await expect(
+    page.locator(".when-narrow:visible, td[data-label='Raum']:visible", {
+      hasText: rooms[0],
+    }),
+  ).toHaveCount(1);
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
-  await page.getByRole("button", { name: "Übersicht" }).click();
+  await page.getByRole("button", { name: "Übersicht", exact: true }).click();
   await cards
     .filter({ hasText: rooms[0] })
     .getByRole("link", { name: rooms[0] })

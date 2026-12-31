@@ -4386,7 +4386,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Racks“ stehen alle Serverräume und Etagenverteiler nach Standort, jeder mit seinen Racks als kleine Zeichnung. Ein Klick auf ein Rack öffnet es in seinem Raum. „Tabelle“ zeigt dieselben Racks als Liste, zum Sortieren, Ändern und Exportieren.",
+                text: "Unter „Racks“ stehen alle Serverräume und Etagenverteiler nach Standort, jeder mit seinen Racks als kleine Zeichnung. Ein Klick auf ein Rack öffnet es in seinem Raum. „Tabelle“ zeigt dieselben Racks als Liste je Standort, zum Sortieren, Ändern und Exportieren.",
               },
               {
                 kind: "terms",
