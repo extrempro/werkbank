@@ -73,6 +73,7 @@ class _Search:
         self.groups = _Groups()
         self.ways: dict[Node, dict[int, UplinkWay]] = defaultdict(dict)
         self.real: set[Node] = set()
+        self.silent: set[Node] = set()
 
     def run(self, start: Iterable[SwitchState]) -> None:
         todo = [state for state in start if state.on_default]
@@ -123,9 +124,7 @@ class _Search:
         )
         ends = uplinks(self.db, cabled)
         self._load({end.device_id for end in ends.values() if end.device_kind == WITH_VLANS})
-        numbers = self._numbers(
-            (end, plain[key][0].device.area_id) for key, end in ends.items() if key in plain
-        )
+        numbers, entered = self._numbers(end for key, end in ends.items() if key in plain)
         further = []
         for port_id, end in ends.items():
             if port_id in tagged:
@@ -137,21 +136,30 @@ class _Search:
             if end.device_kind in GATEWAYS:
                 self.real.add(node)
             number = numbers.get(end.id)
+            if number is None and end.device_kind == WITH_VLANS:
+                self.silent.add(node)
             if number == DEFAULT_VLAN:
                 far = self.states[end.device_id]
                 self.groups.join(node, _node(far.device))
                 further.append(far)
             elif number is not None:
                 self.ways[node][port_id] = UplinkWay(
-                    port_id, state.device.id, state.device.name, port.name, end.title, number
+                    port_id,
+                    state.device.id,
+                    state.device.name,
+                    port.name,
+                    end.title,
+                    number,
+                    end.id in entered,
+                    self.states[end.device_id].device.area_id,
                 )
         return further
 
-    def _numbers(self, ends: Iterable[tuple[PortRef, int | None]]) -> dict[int, int]:
-        """Anschluss am anderen Ende → VLAN untagged: gelesen, sonst eingetragen. Eingetragenes
-        zählt nur im selben Pflegebereich, sonst änderte jemand so fremde Anschlüsse."""
+    def _numbers(self, ends: Iterable[PortRef]) -> tuple[dict[int, int], set[int]]:
+        """Anschluss am anderen Ende → VLAN untagged: gelesen, sonst eingetragen; dazu, wo es nur
+        eingetragen ist"""
         out, rest = dict[int, int](), set[int]()
-        for end, area_id in ends:
+        for end in ends:
             far = self.states.get(end.device_id)
             if far is None:
                 continue
@@ -159,7 +167,10 @@ class _Search:
             if far.usable and read is not None and not read.read.skip:
                 if read.found.untagged is not None:
                     out[end.id] = read.found.untagged
-            elif far.device.area_id == area_id:
+            elif read is not None and read.found.untagged == DEFAULT_VLAN:
+                # Zuletzt stand auch dort VLAN 1: Was eingetragen ist, kam von weiter oben
+                out[end.id] = DEFAULT_VLAN
+            else:
                 rest.add(end.id)
         for port_id, item in stored(self.db, rest).items() if rest else ():
             row = self.vlans.rows.get(item.untagged or 0)
@@ -169,7 +180,7 @@ class _Search:
                 number = DEFAULT_VLAN
             if number is not None:
                 out[port_id] = number
-        return out
+        return out, rest
 
     def result(self, state: SwitchState) -> Uplink:
         group = self.groups.of(_node(state.device))
@@ -179,9 +190,13 @@ class _Search:
             if self.groups.of(node) == group
             for way in found.values()
         ]
+        # Eingetragenes zählt nur im eigenen Pflegebereich: So ändert niemand fremde Anschlüsse
+        own = [way for way in ways if not way.entered or way.area_id == state.device.area_id]
         return Uplink(
             # Die eigenen zuerst
-            tuple(sorted(ways, key=lambda way: (way.device_id != state.device.id, way.port_id))),
+            tuple(sorted(own, key=lambda way: (way.device_id != state.device.id, way.port_id))),
+            len(own) < len(ways),
+            any(self.groups.of(node) == group for node in self.silent),
             any(self.groups.of(node) == group for node in self.real),
         )
 

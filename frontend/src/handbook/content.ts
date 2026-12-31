@@ -4293,7 +4293,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Uplink unklar",
-                    "Es fehlt das Kabel zum Switch darüber, oder zwei Wege führen in verschiedene VLANs. Trag das Kabel ein oder prüf die Wege. Fällt der Switch darüber aus oder ist sein Kabel entfernt, steht es ebenfalls da. So lange bleiben die eingetragenen VLANs, wie sie sind, und ein noch nicht umgestellter Switch lässt sich nicht umstellen.",
+                    "Es fehlt das Kabel zum Switch darüber, oder zwei Wege führen in verschiedene VLANs. Trag das Kabel ein oder prüf die Wege. Oder der Switch darüber wird gerade nicht gelesen. Der Hinweis nennt den Grund. So lange bleiben die eingetragenen VLANs, wie sie sind, und ein noch nicht umgestellter Switch lässt sich nicht umstellen.",
                   ],
                 ],
               },

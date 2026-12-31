@@ -403,7 +403,7 @@ describe("Ein VLAN", () => {
     render(<VlanPage id={41} />);
     const table = await screen.findByRole("table", { name: "Anschlüsse" });
     const row = within(table).getAllByRole("row")[1] as HTMLElement;
-    expect(row.textContent).toBe("switch-011-24SFP 1");
+    expect(row.textContent).toBe("switch-011-24Am Switch VLAN 1, über Uplink: 1-20SFP 1");
     expect(screen.getByRole("link", { name: "switch-02" }).getAttribute("href")).toBe(
       "/bestand/racks/geraete/8?vlan=41",
     );

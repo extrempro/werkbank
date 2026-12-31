@@ -103,6 +103,9 @@ export type UplinkState = "vlan1" | "unklar";
 /** An diesem Switch ist VLAN 1 gelesen; so geht es über den Uplink weiter */
 export interface DefaultVlan {
   state: UplinkState;
+  /** Woran es bei „unklar“ liegt: verschiedene Wege, kein Kabel, nur eingetragen in einem anderen
+   *  Bereich, das VLAN am anderen Ende ist unbekannt, oder VLAN 1 endet an einer Firewall */
+  reason: "" | "wege" | "kabel" | "bereich" | "firewall" | "stand";
   /** Wenn es eindeutig ist: 20 und „20 Clients“ */
   number: number | null;
   vlan: string;

@@ -267,12 +267,16 @@ class UplinkWayOut(BaseModel):
 
 
 UplinkState = Literal["", "vlan1", "unklar"]
+UnclearReason = Literal["", "wege", "kabel", "bereich", "firewall", "stand"]
 
 
 class DefaultVlanOut(BaseModel):
     """An diesem Switch steht VLAN 1; so geht es über den Uplink weiter"""
 
     state: UplinkState
+    # Bei „unklar“: „wege“ (verschiedene VLANs), „kabel“ (fehlt), „bereich“ (nur eingetragen, in
+    # einem anderen Pflegebereich), „firewall“ (dort endet VLAN 1 jetzt) oder „stand“ (unbekannt)
+    reason: UnclearReason
     # Wenn es eindeutig ist: 20 und „20 Clients“
     number: int | None
     vlan: str
@@ -541,6 +545,7 @@ def _uplink(state: SwitchState, labels: Labels) -> DefaultVlanOut | None:
     number = state.uplink.number
     return DefaultVlanOut(
         state=cast(UplinkState, state.uplink_state),
+        reason=cast(UnclearReason, state.why_unclear),
         number=number,
         vlan=labels.one(number, state.site_id) if number is not None else "",
         ways=[

@@ -5,7 +5,7 @@ import { TodoPanel } from "../../components/TodoPanel";
 import { OpenVlan, VlanTag } from "../network/VlanTag";
 import type { Port, PortVlan } from "./api";
 import { portCount, portSpan, untaggedOf } from "./portVlans";
-import type { SwitchVlansDetail, UplinkState } from "./vlanCheckApi";
+import type { DefaultVlan, SwitchVlansDetail, UplinkState } from "./vlanCheckApi";
 
 /** Am Switch steht VLAN 1: Kommt das eingetragene VLAN über den Uplink, oder ist das unklar? */
 export function overUplink(
@@ -83,6 +83,22 @@ export function UplinkLegend() {
 
 const KEEPS = "Eingetragene VLANs bleiben so lange, wie sie sind.";
 
+/** Warum unklar ist, wohin VLAN 1 führt, wenn es nicht am Kabel und nicht an mehreren Wegen liegt */
+const REASONS: Partial<Record<DefaultVlan["reason"], readonly [string, string]>> = {
+  bereich: [
+    "Uplink unklar: Der Switch darüber gehört zu einem anderen Bereich.",
+    `Dort zählt nur, was am Switch gelesen ist, nicht, was jemand eingetragen hat. ${KEEPS}`,
+  ],
+  stand: [
+    "Uplink unklar: Das VLAN am anderen Ende ist nicht bekannt.",
+    `Am verbundenen Switch ist es weder eingetragen noch in den letzten 24 Stunden gelesen. Führt dieses Kabel nicht nach oben, fehlt noch das zum Switch darüber. ${KEEPS}`,
+  ],
+  firewall: [
+    "Uplink unklar: VLAN 1 geht jetzt an eine Firewall oder einen Router.",
+    "Die VLANs stammen noch vom früheren Uplink und bleiben stehen. Gelten sie nicht mehr, halt die Anschlüsse fest und trag das richtige VLAN ein.",
+  ],
+};
+
 /** Oben am Switch, einmal statt an jedem Anschluss: Das VLAN ist dort noch nicht eingestellt. */
 export function UplinkHint({
   read,
@@ -121,7 +137,7 @@ export function UplinkHint({
   // Uplinks sitzen meist ganz hinten
   const likely = free[free.length - 1];
   const missing = `Zum Switch darüber ist kein passendes Kabel eingetragen. Trag es ein, dann zeigt die Werkbank, wohin VLAN 1 führt. ${KEEPS}`;
-  if (uplink.ways.length === 0 && read.can_edit && likely) {
+  if (uplink.reason === "kabel" && read.can_edit && likely) {
     return (
       <TodoPanel
         title="Uplink unklar: Es fehlt ein Kabel"
@@ -137,6 +153,7 @@ export function UplinkHint({
       />
     );
   }
+  const [title, text] = REASONS[uplink.reason] ?? ["Uplink unklar: Es fehlt ein Kabel.", ""];
   return (
     <div className="hint-box hint-warn vlan-uplink">
       {uplink.ways.length > 0 ? (
@@ -159,7 +176,7 @@ export function UplinkHint({
         </>
       ) : (
         <p>
-          <strong>Uplink unklar: Es fehlt ein Kabel.</strong> Betrifft {where}. {missing}
+          <strong>{title}</strong> Betrifft {where}. {uplink.reason === "kabel" ? missing : text}
         </p>
       )}
     </div>

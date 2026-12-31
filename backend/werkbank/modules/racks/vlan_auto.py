@@ -86,15 +86,22 @@ def wanted_at(port: PortState, state: SwitchState, vlans: Vlans) -> PortVlans:
     nur die aus der VLAN-Liste des Switches, „1-4094“ hieße sonst Tausende."""
     if not port.differs and not _elsewhere(port.stored, state, vlans):
         # Führt VLAN 1 gerade nirgends hin, bleibt auch eine Nummer ohne VLAN stehen
-        own = port.stored.open_untagged if port.unclear else None
+        own, untagged = None, port.stored.untagged
+        if port.unclear:
+            untagged = taken(port, state, vlans).wanted.untagged
+            own = port.stored.open_untagged if untagged is None else None
         return replace(
-            port.stored, open_untagged=own, open_tagged=frozenset(), uplink=_from_uplink(port)
+            port.stored,
+            untagged=untagged,
+            open_untagged=own,
+            open_tagged=frozenset(),
+            uplink=_from_uplink(port),
         )
     take = taken(port, state, vlans)
     unknown = {*take.missing, *take.unclear}
     own = port.found.net if port.found.net in unknown else None
     if port.unclear:
-        own = port.stored.open_untagged
+        own = port.stored.open_untagged if take.wanted.untagged is None else None
     tagged = frozenset() if take.wanted.everything else port.found.tagged
     return PortVlans(
         untagged=take.wanted.untagged,

@@ -106,7 +106,8 @@ def set_vlans(
         raise invalid("Das sind zu viele VLANs auf einmal. Wähl weniger Anschlüsse oder „alle“.")
     check_vlans(db, device, tagged | ({body.untagged} if body.untagged is not None else set()))
     wanted = PortVlans(body.untagged, tagged, body.everything)
-    if all(state == wanted for state in stored(db, chosen).values()):
+    # Kam dasselbe über den Uplink, ist es ab jetzt eine Angabe dieser Person
+    if all(state == wanted and not state.uplink for state in stored(db, chosen).values()):
         return {"id": device_id}
     before = {
         **device_values(db, device),
