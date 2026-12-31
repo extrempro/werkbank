@@ -49,15 +49,15 @@ export const RELEASES: readonly Release[] = [
         area: "IT-Bestand",
         entries: [
           "Die „Tabelle“ ist jetzt nach Standort gruppiert statt nach Raum. Raum, Haus und Etage stehen direkt am Rack.",
-          "Sortieren vergleicht damit alle Racks eines Standorts, zum Beispiel nach „Platz am Stück“. „nach Raum“ kannst du weiter wählen; hast du schon etwas gewählt, bleibt es dabei.",
-          "Am Handy braucht ein Rack in der Tabelle nur noch einen kurzen Eintrag. Zuständige und die Zahl der Geräte siehst du, wenn du das Rack öffnest.",
+          "Sortieren vergleicht damit alle Racks eines Standorts, zum Beispiel nach „Platz am Stück“. „nach Raum“ kannst du weiter wählen; hast du die Liste schon einmal umgestellt, bleibt deine Ansicht. „Gruppieren“ stellt sie um.",
+          "Am Handy braucht ein Rack in der Tabelle nur noch einen kurzen Eintrag. Zuständige und Geräte siehst du, wenn du das Rack öffnest.",
           "In der „Übersicht“ haben Räume mit nur einem Rack schmale Kacheln, am Handy stehen zwei nebeneinander.",
         ],
         images: [
           {
             file: "0.466.0-racks-vorher.webp",
             label: "Vorher",
-            alt: "Tabelle der Racks nach Raum gruppiert: Fast jedes Rack steht unter einer eigenen Überschrift.",
+            alt: "Tabelle der Racks nach Raum gruppiert: Viele Racks stehen einzeln unter einer eigenen Überschrift.",
           },
           {
             file: "0.466.0-racks-nachher.webp",
@@ -66,7 +66,7 @@ export const RELEASES: readonly Release[] = [
           },
           {
             file: "0.466.0-racks-uebersicht.webp",
-            alt: "Übersicht mit schmalen Kacheln für Räume mit einem Rack, sechs davon in einer Reihe.",
+            alt: "Übersicht: ein Serverraum mit vier Racks als breite Kachel, daneben und darunter schmale Kacheln für Räume mit einem Rack.",
             caption: "Schmale Kacheln in der „Übersicht“",
           },
         ],

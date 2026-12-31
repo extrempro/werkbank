@@ -1477,7 +1477,7 @@ test("Viele Räume: auf der Seite „Racks“ finden, über den Titel wechseln, 
   ).toHaveCount(1);
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
-  await page.getByRole("button", { name: "Übersicht" }).click();
+  await page.getByRole("button", { name: "Übersicht", exact: true }).click();
   await cards
     .filter({ hasText: rooms[0] })
     .getByRole("link", { name: rooms[0] })

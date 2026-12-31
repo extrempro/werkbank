@@ -34547,6 +34547,10 @@ tr[data-art="uebergeordnet"] > th {
   background: var(--farbe-primaer);
 }
 
+.card-word {
+  display: none;
+}
+
 .room-tile[data-breite] {
   grid-column: 1 / -1;
 }
@@ -34570,25 +34574,34 @@ tr[data-art="uebergeordnet"] > th {
 /* Kompakte Karten am Handy: links Name und Ort, rechts Belegung und Platz */
 @container (max-width: 760px) {
   .cards-compact tr:not(.card-group) {
-    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: [pick] 24px [name] minmax(0, 1fr) [value] minmax(0, 1fr) [end];
     gap: var(--abstand-1) var(--abstand-3);
     padding: var(--abstand-2) var(--abstand-3);
   }
 
+  .cards-compact tr:not(.card-group, :has(> .col-pick)) {
+    grid-template-columns: [name] minmax(0, 1fr) [value] minmax(0, 1fr) [end];
+  }
+
   .cards-compact .col-pick {
     grid-row: 1 / span 2;
+    grid-column: pick;
+  }
+
+  .cards-compact .card-word {
+    display: inline;
   }
 
   .cards-compact th[scope="row"] {
     display: block;
     grid-row: 1 / span 2;
-    grid-column: 2;
+    grid-column: name;
     padding: 0;
     border: 0;
   }
 
   .cards-compact td:not(.col-pick) {
-    grid-column: 3;
+    grid-column: value;
   }
 
   .cards-compact td[data-label]:not(:has(.rack-fill)) {
@@ -34621,7 +34634,7 @@ tr[data-art="uebergeordnet"] > th {
   }
 
   .cards-compact td.no-card:not(.col-pick) {
-    grid-column: 2 / -1;
+    grid-column: name / end;
   }
 }
 

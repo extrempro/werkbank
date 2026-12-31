@@ -188,7 +188,11 @@ function RackTable({
           sort: "belegung",
           cell: (rack) => (
             <div className="rack-fill">
-              {heText(rack.used)} von {rack.units} HE
+              <div>
+                {heText(rack.used)} von {rack.units} HE
+                {/* In der kurzen Karte fehlt die Spaltenüberschrift */}
+                <span className="card-word"> belegt</span>
+              </div>
               <span aria-hidden="true">
                 <i style={{ width: `${share(rack) * 100}%` }} />
               </span>
