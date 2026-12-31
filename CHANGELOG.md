@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.458.0] – 2026-12-31
+
+### Neu
+
+- **Startseite, Fristen und Eigenes einzeln:** Verträge, Zugangsdaten, Eintritte, Policies, Tickets, NetBird-Änderungen, Kommentare und Geräte stehen selbst da, Fristen aus allen Bereichen nach Datum (`entries` je Aufgabe in `GET /api/tasks`).
+- **Startseite, „Stand der Systeme“:** Microsoft-365-Dienste, Zabbix, FortiGate, NetBird, DNS-Abgleich und Abruf der M365-Konfiguration, nur mit dem Recht der jeweiligen Seite (`GET /api/start/systems`). Eine laufende Störung steht zusätzlich ganz oben. Ersetzt „Bereiche im Blick“.
+
+## [0.457.0] – 2026-12-31
+
+### Geändert
+
+- **Startseite neu gegliedert:** ein Satz, was ansteht, statt des Überblicks mit vier Zahlen; vor jeder Zeile das Symbol des Bereichs wie in der Bereichsleiste (`components/AreaIcon.tsx`); „Zum Abarbeiten“ kompakt in zwei Spalten.
+- **Neuigkeiten im Klartext:** „Neu seit …“ nennt die fünf dringendsten Einträge seit dem letzten Besuch, den Rest als Zahl, und bietet „Alles gesehen“ (`highlights` und `info_modules` in `GET /api/catchup/summary`). Es ersetzt „Seit deinem letzten Besuch“ mit Zahlen je Bereich.
+
 ### Dokumentation
 
 - **README und `docs/` auf dem Stand von 0.456.0:** alle Bereiche in der README, Spec (Deployment, Rollen, Datenmodell, Screens, Phasen, offene Punkte), Wegweiser der Module, Inbetriebnahme, Deployment, Entra-Einrichtung, E2E-Tests und Beschreibung des Repositorys.

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from werkbank.config import Settings
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
-from werkbank.core.tasks import TaskItem, counted
+from werkbank.core.tasks import TaskEntry, TaskItem, counted, first_entries
 from werkbank.modules.budget.contracts import NOTICE_WARN_DAYS, is_running, notice_deadline
 from werkbank.modules.budget.models import BudgetContract, BudgetImport, BudgetInvoice
 
@@ -21,7 +21,7 @@ def budget_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Tas
     if not user.has_any_role(Role.BUDGET_EDITOR, Role.BUDGET_MANAGER):
         return []
     today = now_utc().date()
-    soon = 0
+    due: list[TaskEntry] = []
     for contract in db.scalars(select(BudgetContract)).all():
         deadline = notice_deadline(contract, today)
         if (
@@ -29,7 +29,14 @@ def budget_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Tas
             and is_running(contract, today)
             and 0 <= (deadline - today).days <= NOTICE_WARN_DAYS
         ):
-            soon += 1
+            due.append(
+                TaskEntry(
+                    title=f"Vertrag „{contract.title}“ verlängern oder kündigen",
+                    link=f"{CONTRACTS_LINK}/{contract.id}",
+                    due=deadline,
+                )
+            )
+    soon = len(due)
     tasks = []
     if user.has_any_role(Role.BUDGET_MANAGER):
         waiting = db.scalar(
@@ -74,5 +81,6 @@ def budget_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Tas
             link=f"{CONTRACTS_LINK}?ansicht=bald",
             count=soon,
             group="frist",
+            entries=first_entries(due),
         ),
     ]

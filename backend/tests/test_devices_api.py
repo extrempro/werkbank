@@ -165,6 +165,7 @@ def test_send_for_approval_and_approve_by_other_person(db: Session) -> None:
     assert any(
         task["title"] in ("Gerät freigeben", "Geräte freigeben")
         and task["area"] == "Gerätezuordnung"
+        and [entry["note"] for entry in task["entries"]] == ["Seriennummer SNWAIT1"]
         for task in tasks
     )
 

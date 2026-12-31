@@ -445,6 +445,15 @@ def test_input_limits(db: Session) -> None:
         assert response.status_code == 422, wrong
     late = create(db, spot.id, first_day=(today - timedelta(days=20)).isoformat())
     assert {item["due"] for item in late["tasks"]} == {today.isoformat()}
+    # Startseite: einzeln mit Frist, ohne den Namen; nur Aufgaben des eigenen Bereichs
+    tasks = client("Lizenzen.Verwaltung").get("/api/tasks").json()["tasks"]
+    (task,) = [t for t in tasks if t["area"] == "Eintritte" and t["group"] == "frist"]
+    (row,) = task["entries"]
+    assert row["due"] == today.isoformat() and row["link"].endswith(f"?auswahl={late['id']}")
+    assert row["title"].endswith("Konto in Entra anlegen")
+    assert "Ina" not in str(row) and "Beispiel" not in str(row)
+    tasks = client("Software.Manager").get("/api/tasks").json()["tasks"]
+    assert not any(t["area"] == "Eintritte" for t in tasks)
 
 
 # --- Rechte -------------------------------------------------------------------------------

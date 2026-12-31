@@ -40,6 +40,62 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.458.0",
+    date: "2026-12-31",
+    summary: "Die Startseite nennt jede Frist mit Datum und zeigt, wie es den Systemen geht.",
+    sections: [
+      {
+        area: "Startseite",
+        entries: [
+          "„Mit Frist“ zeigt jede Frist einzeln mit Datum und wie lange noch Zeit ist, die früheste zuerst. Ein Klick führt direkt zum Eintrag.",
+          "„Für dich“ nennt deine Tickets, Kommentare und Bestätigungen einzeln, statt sie nur zu zählen.",
+          "„Stand der Systeme“ zeigt auf einen Blick, wo etwas nicht stimmt. Alles ohne Befund ist eingeklappt. Das ersetzt „Bereiche im Blick“.",
+          "Läuft gerade eine Störung bei Microsoft, steht sie ganz oben.",
+        ],
+        images: [
+          {
+            file: "0.458.0-startseite-vorher.webp",
+            label: "Vorher",
+            alt: "Startseite, auf der Fristen und eigene Einträge nur als Zahl je Aufgabe stehen, rechts „Bereiche im Blick“.",
+          },
+          {
+            file: "0.458.0-startseite-nachher.webp",
+            label: "Nachher",
+            alt: "Startseite mit rotem Hinweis auf eine Störung, einzelnen Fristen mit Datum und rechts dem Stand der Systeme.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.457.0",
+    date: "2026-12-31",
+    summary: "Die Startseite sagt dir im Klartext, was ansteht und was neu ist.",
+    sections: [
+      {
+        area: "Startseite",
+        entries: [
+          "Unter der Begrüßung steht in einem Satz, was ansteht. Die vier Zahlen darunter sind weg.",
+          "Vor jeder Zeile zeigt ein Symbol, zu welchem Bereich sie gehört, dasselbe wie links in der Leiste.",
+          "„Neu seit …“ nennt die wichtigsten Neuigkeiten seit deinem letzten Besuch einzeln, statt sie nur zu zählen. Ein Klick führt direkt hin.",
+          "Mit „Alles gesehen“ zählt Neues ab jetzt. Das geht nun auch auf der Startseite.",
+        ],
+        images: [
+          {
+            file: "0.457.0-startseite-vorher.webp",
+            label: "Vorher",
+            alt: "Startseite mit vier Zahlen im Überblick, darunter Aufgaben als lange Liste und rechts „Bereiche im Blick“.",
+          },
+          {
+            file: "0.457.0-startseite-nachher.webp",
+            label: "Nachher",
+            alt: "Startseite mit einem Satz unter der Begrüßung, Aufgaben mit den Symbolen ihrer Bereiche und rechts den Neuigkeiten im Klartext.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.456.0",
     date: "2026-12-30",
     summary: "Die Statistik zeigt den ganzen IT-Bestand auf einen Blick.",

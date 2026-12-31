@@ -6,12 +6,12 @@ from sqlalchemy.orm import Session
 from werkbank.config import Settings
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
-from werkbank.core.tasks import TaskItem, counted
+from werkbank.core.tasks import TaskEntry, TaskItem, counted, first_entries
 from werkbank.modules.inventory.entries import due_of, local_day, ready_tasks
 from werkbank.modules.inventory.entries_api import EDIT as ENTRY_EDIT
 from werkbank.modules.inventory.entries_api import allowed, visible_entries
 from werkbank.modules.inventory.exits_api import EDIT, visible_exits
-from werkbank.modules.inventory.models import InventoryCase
+from werkbank.modules.inventory.models import InventoryCase, InventoryEntry, InventoryEntryTask
 from werkbank.modules.inventory.sync import OPEN_STATES
 
 MODULE_LABEL = "IT-Bestand"
@@ -39,30 +39,47 @@ def exit_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskI
     ]
 
 
+def _entry_row(entry: InventoryEntry, late: list[InventoryEntryTask]) -> TaskEntry:
+    """Ein Eintritt mit seiner dringendsten Aufgabe, ohne den Namen der neuen Person."""
+    first = min(late, key=lambda task: (due_of(entry, task), task.id))
+    more = len(late) - 1
+    return TaskEntry(
+        title=f"Eintritt zum {entry.first_day:%d.%m.%Y}: {first.title}",
+        link=f"{ENTRIES_LINK}?auswahl={entry.id}",
+        due=due_of(entry, first),
+        note=f"und {counted(more, 'eine weitere Aufgabe', f'{more} weitere Aufgaben')}"
+        if more
+        else None,
+    )
+
+
 def entry_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskItem]:
     """Eintritte, in denen die Person jetzt etwas erledigen kann; Fälliges getrennt."""
     areas = allowed(user, ENTRY_EDIT)
     if not areas:
         return []
     today = local_day(now_utc())
-    late = later = 0
+    due: list[TaskEntry] = []
+    later = 0
     for entry in visible_entries(db, user):
         ready = ready_tasks(entry, areas)
-        if any(due_of(entry, task) <= today for task in ready):
-            late += 1
+        late = [task for task in ready if due_of(entry, task) <= today]
+        if late:
+            due.append(_entry_row(entry, late))
         elif ready:
             later += 1
     items = []
-    if late:
+    if due:
         items.append(
             TaskItem(
                 module=MODULE_LABEL,
                 area="Eintritte",
-                title=counted(late, "Eintritt vorbereiten", "Eintritte vorbereiten"),
+                title=counted(len(due), "Eintritt vorbereiten", "Eintritte vorbereiten"),
                 subtitle="Eine Aufgabe deines Bereichs ist heute fällig oder überfällig",
                 link=f"{ENTRIES_LINK}?ansicht=dein",
-                count=late,
+                count=len(due),
                 group="frist",
+                entries=first_entries(due),
             )
         )
     if later:

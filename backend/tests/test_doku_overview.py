@@ -114,6 +114,10 @@ def test_doku_tasks_and_catchup_changes(db: Session, space: int) -> None:  # noq
     )
     # Lea: offener Kommentar mit Beteiligung als Aufgabe auf der Startseite
     tasks_lea = [t for t in lea.get("/api/tasks").json()["tasks"] if t["module"] == "Dokumentation"]
+    # Einzeln: die Seite und der Sprung zum Kommentar
+    (entry,) = tasks_lea[0].pop("entries")
+    assert entry["title"] == "Kommentar auf „Drucker“ beantworten"
+    assert entry["link"].startswith(f"/doku/seite/{drucker['id']}?kommentar=")
     assert tasks_lea == [
         {
             "module": "Dokumentation",

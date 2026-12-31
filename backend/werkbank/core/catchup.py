@@ -40,6 +40,8 @@ VISIT_GAP = timedelta(hours=2)
 FIRST_VISIT = timedelta(days=7)
 MAX_BACK = timedelta(days=30)
 ITEMS_MAX = 10
+# Einträge im Klartext auf der Startseite
+HIGHLIGHTS_MAX = 5
 ROWS_MAX = 2000
 
 LEVEL_LABELS: dict[str, str] = {
@@ -154,12 +156,25 @@ class CatchupOut(BaseModel):
     modules: list[ModuleCount]
 
 
+class Highlight(BaseModel):
+    level: Level
+    module: str
+    label: str
+    title: str
+    link: str
+    at: datetime
+
+
 class SummaryOut(BaseModel):
     since: datetime
     total: int
     needs_you: int
     important: int
     modules: list[ModuleCount]
+    # Die neuesten Einträge im Klartext: erst „Braucht dich“, dann „Wichtig“
+    highlights: list[Highlight]
+    # Bereiche, aus denen es Einträge „Zur Info“ gibt
+    info_modules: list[str]
 
 
 class PeriodIn(BaseModel):
@@ -365,6 +380,26 @@ def module_counts(entries: list[tuple[Level, CatchupEntry]]) -> list[ModuleCount
     return sorted(counts.values(), key=lambda m: (-m.needs_you, -m.important, -m.total, m.module))
 
 
+def highlights(entries: list[tuple[Level, CatchupEntry]]) -> list[Highlight]:
+    """Was auf der Startseite einzeln steht: „Braucht dich“ vor „Wichtig“, je das Neueste zuerst."""
+    found = [
+        Highlight(
+            level=level,
+            module=entry.module,
+            label=entry.label,
+            title=item.title,
+            link=item.link,
+            at=item.at,
+        )
+        for level, entry in entries
+        if level != "info"
+        for item in entry.items
+    ]
+    found.sort(key=lambda item: item.at, reverse=True)
+    found.sort(key=lambda item: item.level != "braucht_dich")
+    return found[:HIGHLIGHTS_MAX]
+
+
 router = APIRouter(prefix="/api/catchup")
 
 
@@ -414,13 +449,16 @@ def summary(user: CurrentUserDep, db: DbDep) -> SummaryOut:
     touch_visit(row, now)
     db.commit()
     since = visit_since(row, now)
-    modules = module_counts(collect(db, user, since))
+    entries = collect(db, user, since)
+    modules = module_counts(entries)
     return SummaryOut(
         since=since,
         total=sum(m.total for m in modules),
         needs_you=sum(m.needs_you for m in modules),
         important=sum(m.important for m in modules),
         modules=modules,
+        highlights=highlights(entries),
+        info_modules=sorted({entry.module for level, entry in entries if level == "info"}),
     )
 
 

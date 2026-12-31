@@ -4,8 +4,9 @@ Die Aufgaben werden bei jeder Abfrage aus dem aktuellen Stand der Module ermitte
 gespeichert. Eine Tabelle für einzeln zugewiesene Aufgaben kommt mit der Workflow-Engine.
 """
 
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import asdict, dataclass
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Request
@@ -37,6 +38,32 @@ def counted(count: int, one: str, many: str) -> str:
     return one if count == 1 else many
 
 
+# So viele Einträge nennt eine Aufgabe höchstens einzeln; der Rest steht in der Liste dahinter
+ENTRIES_MAX = 20
+
+
+@dataclass(frozen=True)
+class TaskEntry:
+    """Ein einzelner Eintrag hinter einer Aufgabe, für „Mit Frist“ und „Für dich“ (Startseite).
+
+    Der Titel nennt den Eintrag und was zu tun ist; Namen von Personen setzt das Modul nicht
+    ein (Betreff oder Titel aus dem Eintrag selbst können welche enthalten). due ist der Tag,
+    an dem es fällig ist; note die Unterzeile; badge ein kurzes Kennzeichen (z. B. „Hoch“).
+    """
+
+    title: str
+    link: str
+    due: date | None = None
+    note: str | None = None
+    badge: str | None = None
+
+
+def first_entries(entries: Iterable[TaskEntry]) -> tuple[TaskEntry, ...]:
+    """Die ersten Einträge: Fälliges zuerst, ohne Frist in der gegebenen Reihenfolge danach."""
+    ordered = sorted(entries, key=lambda entry: (entry.due is None, entry.due or date.max))
+    return tuple(ordered[:ENTRIES_MAX])
+
+
 @dataclass(frozen=True)
 class TaskItem:
     """Eine Aufgabe für Startseite und Aufgaben-Fenster. count: wie viele Dinge dahinter stehen.
@@ -47,6 +74,8 @@ class TaskItem:
     group ordnet sie ein: „frist“ (ein echter Termin rückt näher oder ist vorbei), „dich“ (dir
     zugewiesen oder nur von dir zu bestätigen), „stapel“ (zum Abarbeiten). Fehler eines Systems
     sind keine Aufgabe, sondern Glocke und Hinweis auf der Seite.
+    entries nennt die Dinge dahinter einzeln („frist“ und „dich“), höchstens ``ENTRIES_MAX`` und
+    nur, was die Person auch in der Liste sieht.
     """
 
     module: str
@@ -56,11 +85,20 @@ class TaskItem:
     count: int = 1
     group: TaskGroup = "stapel"
     area: str | None = None
+    entries: tuple[TaskEntry, ...] = ()
 
 
 TaskProvider = Callable[[Session, CurrentUser, Settings], list[TaskItem]]
 
 router = APIRouter(prefix="/api")
+
+
+class TaskEntryOut(BaseModel):
+    title: str
+    link: str
+    due: date | None
+    note: str | None
+    badge: str | None
 
 
 class TaskOut(BaseModel):
@@ -72,6 +110,8 @@ class TaskOut(BaseModel):
     link: str
     count: int
     group: TaskGroup
+    # Die Einträge einzeln (höchstens ENTRIES_MAX); leer: nur die Zahl
+    entries: list[TaskEntryOut]
 
 
 class TasksOut(BaseModel):
@@ -96,6 +136,7 @@ def list_tasks(
                 link=item.link,
                 count=item.count,
                 group=item.group,
+                entries=[TaskEntryOut(**asdict(entry)) for entry in item.entries],
             )
             for item in items
         ],
