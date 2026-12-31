@@ -157,9 +157,12 @@ def test_excel_hint() -> None:
 
 
 def _clean_all(db: Session) -> None:
-    _clean(db)
+    # Vor den Standorten: Öffentliche Blöcke können an einem hängen
+    db.rollback()
     for table in (NetIpAddress, NetIpBlock, NetRecord, NetZone):
         db.execute(delete(table))
+    db.commit()
+    _clean(db)
     db.commit()
 
 
@@ -232,7 +235,7 @@ SUBNETS = (
     "10.0.0.0/24;Server;10;10.0.0.100;10.0.0.200;Standort A\n"
 )
 HOSTS = "Adresse;Name;Art\n10.0.0.1;Router;gateway\n10.0.0.10;SRV-1;\n"
-BLOCKS = "Block;Bezeichnung\n192.0.2.0/28;Haupt\n"
+BLOCKS = "Block;Bezeichnung;Standort\n192.0.2.0/28;Haupt;Standort A\n"
 PUBLIC = "Adresse;Zweck;Dienst\n192.0.2.10;nat;Web\n"
 MODELS = (
     f"Modell;Art;Höhe (HE);Anschlüsse\n{PREFIX} Switch;Switch;1;24 Kupfer; 4 LWL (SFP)\n".replace(
@@ -599,6 +602,24 @@ def test_scope(ex: Exchange) -> None:
             key in {"zonen", "dns-eintraege", "oeffentliche-bloecke", "oeffentliche-ips", "modelle"}
         )
         assert len(ex.lines(key, template=True)) == 1
+
+
+@pytest.mark.db
+def test_site_of_public_blocks(ex: Exchange) -> None:
+    ex.login(ALL)
+    ex.apply(*EVERYTHING)
+    header, row = (line.split(";") for line in ex.lines("oeffentliche-bloecke"))
+    assert row[header.index("Standort")].startswith("Standort A")
+    # Ohne die Spalte bleibt der Standort, ein leeres Feld nimmt ihn heraus
+    ex.apply("Block;Anbieter\n192.0.2.0/28;Anbieter A\n")
+    ex.db.rollback()
+    block = ex.db.scalars(select(NetIpBlock)).one()
+    assert block.provider == "Anbieter A" and block.site_id is not None
+    wrong = ex.preview("Block;Standort\n192.0.2.0/28;Gibt es nicht\n")
+    assert [item["status"] for item in wrong["rows"]] == ["fehler"]
+    ex.apply("Block;Standort\n192.0.2.0/28;\n")
+    ex.db.rollback()
+    assert ex.db.scalars(select(NetIpBlock.site_id)).all() == [None]
 
 
 @pytest.mark.db

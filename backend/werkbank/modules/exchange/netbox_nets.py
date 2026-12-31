@@ -46,7 +46,7 @@ from werkbank.modules.network.models import (
     NetSubnet,
     NetVlan,
 )
-from werkbank.modules.network.subnets import _site_names
+from werkbank.modules.network.sites import site_names
 from werkbank.modules.racks.common import rack_access
 from werkbank.modules.racks.models import RackDevice
 
@@ -114,7 +114,7 @@ def load_here(db: Session, user: CurrentUser) -> Here:
             out.addresses.add(address)
             if device_id is not None:
                 out.linked.add(address)
-    sites = _site_names(db)
+    sites = site_names(db)
     for number, site_id in db.execute(select(NetVlan.number, NetVlan.site_id)):
         site = sites.get(site_id or 0, "").rsplit(", ", 1)[0].casefold()
         out.vlans.setdefault(number, set()).add(site)

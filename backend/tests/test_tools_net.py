@@ -79,7 +79,10 @@ def fresh_bootstrap() -> None:
 def test_names_and_dns_query() -> None:
     assert valid_name(" Example.COM. ") == "example.com"
     assert valid_name("_dmarc.example.com") == "_dmarc.example.com"
-    for bad in ("", "a..b", "-a.example.com", "a b", "x" * 64 + ".example.com", "ex/am.ple"):
+    for bad in (
+        *("", "a..b", "-a.example.com", "a b", "x" * 64 + ".example.com", "ex/am.ple"),
+        "example.com\n.",
+    ):
         with pytest.raises(NetError):
             valid_name(bad)
     query = build_query("example.com", "MX")
@@ -87,6 +90,29 @@ def test_names_and_dns_query() -> None:
     assert query[12:] == b"\x07example\x03com\x00\x00\x0f\x00\x01"
     with pytest.raises(NetError):
         build_query("example.com", "ANY")
+
+
+def test_wildcard_only_in_dns_queries_and_only_in_front() -> None:
+    query = build_query(" *.Example.com. ", "CNAME")
+    assert query[12:] == b"\x01*\x07example\x03com\x00\x00\x05\x00\x01"
+    assert build_query("*." + "a." * 125 + "b", "A")
+    for bad in (
+        *("*", "*.", "*.*.example.com", "a.*.example.com", "*a.example.com", "a*.example.com"),
+        *("**.example.com", "*..example.com", "*. example.com", "*.\nexample.com", "*.ex/am.ple"),
+        "*.example.com\n.",
+        "*." + "a." * 126 + "b",
+    ):
+        with pytest.raises(NetError):
+            build_query(bad, "CNAME")
+    # Überall sonst (RDAP, crt.sh, SPF) bleibt der Stern verboten
+    net = FakeNet({})
+    with pytest.raises(NetError):
+        valid_name("*.example.com")
+    with pytest.raises(NetError):
+        valid_rdap("domain", "*.example.com")
+    with pytest.raises(NetError):
+        crtsh_names(net, "*.example.com")
+    assert net.calls == []
 
 
 def test_dns_query_uses_fixed_resolver() -> None:
@@ -276,14 +302,19 @@ def test_api_needs_role_and_answers(clean: Session) -> None:
         f"{BASE}/dns",
         json={
             "resolver": "cloudflare",
-            "queries": [{"name": "example.com", "type": "a"}, {"name": "a b", "type": "A"}],
+            "queries": [
+                {"name": "example.com", "type": "a"},
+                {"name": "a b", "type": "A"},
+                {"name": "*.example.com", "type": "CNAME"},
+            ],
         },
         headers=HEADERS,
     )
     assert answers.status_code == 200, answers.text
-    first, second = answers.json()
+    first, second, wildcard = answers.json()
     assert (first["type"], base64.b64decode(first["wire"])) == ("A", wire)
     assert second["wire"] is None and "DNS-Name" in second["error"]
+    assert wildcard["wire"] is not None and wildcard["error"] is None
     assert (
         client.post(
             f"{BASE}/dns",

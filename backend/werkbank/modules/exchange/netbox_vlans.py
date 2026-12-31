@@ -25,7 +25,7 @@ from werkbank.modules.exchange.netbox_client import (
 )
 from werkbank.modules.exchange.tables import Context
 from werkbank.modules.network.models import VLAN_MAX, NetVlan
-from werkbank.modules.network.subnets import _site_names
+from werkbank.modules.network.sites import site_names
 
 VLAN_HEADER = ["Nummer", "Name", "Standort", "Notiz"]
 FETCH_HEADER = ["ID", "VID", "Name", "Site", "Status", "Description", "Comments"]
@@ -135,7 +135,7 @@ class VlanPlaces:
 
     def __init__(self, ctx: Context, site: Callable[[str], str]) -> None:
         self.site = site
-        names = _site_names(ctx.db)
+        names = site_names(ctx.db)
         self.places: dict[int, set[str]] = defaultdict(set)
         # Wie das VLAN einer Nummer an einem Ort heißt, klein geschrieben
         self.names: dict[tuple[int, str], set[str]] = defaultdict(set)

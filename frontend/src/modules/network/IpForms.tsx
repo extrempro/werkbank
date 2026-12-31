@@ -7,6 +7,7 @@ import { FormDialog } from "../../components/FormDialog";
 import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
 import { ListChoice } from "../../components/ListChoice";
+import type { SiteOption } from "../../components/SiteTag";
 import { fetchContractChoices, type ContractChoice } from "./api";
 import { DeviceLinkField, linkInput, linkOf } from "./DeviceLinkField";
 import {
@@ -27,12 +28,14 @@ const ADDRESS_RE = /^[0-9a-fA-F:.]+$/;
 /** Block anlegen oder ändern (im Fenster). */
 export function BlockForm({
   block,
+  sites,
   canPickContract,
   onSaved,
   onCancel,
   onDelete,
 }: {
   block: IpBlock | null;
+  sites: readonly SiteOption[];
   canPickContract: boolean;
   onSaved: (text: string) => void;
   onCancel: () => void;
@@ -48,7 +51,8 @@ export function BlockForm({
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const dirty = useDirty([cidr, label, provider, contract, note]);
+  const [site, setSite] = useState(block?.site ? String(block.site.id) : "");
+  const dirty = useDirty([cidr, label, provider, contract, note, site]);
 
   useEffect(() => {
     if (!canPickContract) {
@@ -84,6 +88,7 @@ export function BlockForm({
       provider: provider.trim(),
       // Ohne Recht im IT-Budget lässt der Server den Vertrag, wie er ist
       contract_id: canPickContract && contract ? Number(contract) : null,
+      site_id: site ? Number(site) : null,
       note,
     };
     setBusy(true);
@@ -149,6 +154,15 @@ export function BlockForm({
           />
         )}
       </Field>
+      {(sites.length > 0 || site !== "") && (
+        <ListChoice
+          label="Standort (freiwillig)"
+          unit="Standorte"
+          options={sites.map((entry) => ({ id: entry.id, label: entry.name }))}
+          value={site}
+          onChange={setSite}
+        />
+      )}
       <Field label="Bezeichnung (freiwillig)" hint="z. B. die Leitung, zu der der Block gehört.">
         {(control) => (
           <input

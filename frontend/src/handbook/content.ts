@@ -3409,6 +3409,7 @@ export const AREAS: readonly Area[] = [
                   "Räume rasten an ihren Nachbarn ein; „Einrasten“ schaltet das aus. Jede Änderung ist sofort gespeichert, „Rückgängig“ nimmt sie zurück, solange du die Räume bearbeitest.",
                   "Verschiebst du einen Raum, wandern seine Arbeitsplätze mit. Änderst du nur die Größe, bleiben sie stehen, und ein Hinweis sagt dir, wenn einer danach außerhalb liegt.",
                   "Nutzung und Art änderst du am Raum neben dem Grundriss, Name und Reihenfolge der Etage unter „Etage bearbeiten“. Stadt, Standort und Abschnitt benennst du dort um, wo du sie geöffnet hast.",
+                  "Jeder Standort hat eine Farbe. An ihr erkennst du ihn bei IP-Adressen, VLANs und Öffentlichen IPs. Die Werkbank sucht sie aus; ändern kannst du sie am Standort unter „Name und Farbe ändern“.",
                   "Löschen lässt sich nur, was leer ist: ein Raum ohne Geräte, eine Etage ohne Räume und so weiter.",
                 ],
               },
@@ -3975,7 +3976,8 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Oben steht unter „Punkte zu klären“, was nicht zusammenpasst, mit einem Knopf direkt zur Adresse.",
-                  "Das Suchfeld findet Netze und einzelne Adressen, auch nach dem Namen im DNS. Dazu filterst du nach Standort, „Zu klären“ und „Fast voll“.",
+                  "Das Suchfeld findet Netze und einzelne Adressen, auch nach dem Namen im DNS. Dazu filterst du nach „Zu klären“ und „Fast voll“.",
+                  "Über der Liste stehen die Standorte mit der Zahl ihrer Netze. Ein Klick zeigt nur diesen Standort, ein zweiter wieder alle. Auf dem Handy und bei vielen Standorten ist es eine Auswahl.",
                   "Über die Kästchen änderst du Bereich, Standort, VLAN oder Abteilung mehrerer Netze oder Art und Zweck mehrerer Adressen. „Excel-Export“ enthält Netze und Adressen.",
                   "Zu jeder Adresse stehen die Namen aus den DNS-Zonen. Wer DNS pflegt, legt beim Vergeben gleich einen Eintrag in einer internen Zone an. Auf dem DNS-Server ändert sich nichts.",
                   "„Adresse freigeben“ entfernt nur den Eintrag in der Werkbank. Einträge im DNS bleiben stehen, der Verlauf bleibt, bis das Netz gelöscht wird.",
@@ -4084,6 +4086,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "„VLAN anlegen“: Nummer, Name und zuständige Abteilung genügen. Wähl einen Standort, wenn es nur dort gilt; ohne Standort gilt es überall. Die Farbe sucht die Werkbank aus, wenn du keine wählst.",
+                  "Über der Liste wählst du einen Standort. Was überall gilt, steht an jedem Standort mit dabei; an seinen Netzen siehst du, wo sie liegen.",
                   "„Aus der Firewall übernehmen“ im Menü daneben bietet die VLANs aus dem letzten FortiGate-Abruf an, auch solche ohne eigenes Netz. Wähl zuerst den Standort, hak an und prüf die Namen. Den Eintrag siehst du, wenn du auch „FortiGate: Lesen“ hast.",
                   "Das Netz dazu trägst du am Netz ein: „Netz bearbeiten“, „VLAN“. Für mehrere: unter IP-Adressen ankreuzen, „Bearbeiten“, „VLAN“.",
                 ],
@@ -4309,7 +4312,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   [
                     "Block",
-                    "ein Netz vom Provider, z. B. 203.0.113.8/29, mit Bezeichnung, Provider und Vertrag",
+                    "ein Netz vom Provider, z. B. 203.0.113.8/29, mit Bezeichnung, Provider, Standort und Vertrag",
                   ],
                   ["vergeben", "die Adresse ist mit Zweck eingetragen"],
                   ["frei", "die Adresse ist nicht eingetragen"],
@@ -4328,6 +4331,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Oben steht unter „Punkte zu klären“, was nicht zusammenpasst, mit einem Knopf direkt zur Adresse.",
                   "Jeder Block hat seine eigene Tabelle. Ein Klick auf eine Adresse öffnet sie als Blatt von rechts. Kleine IPv4-Blöcke (bis 256 Adressen) zeigen auch die freien Bereiche; „Eintragen“ beginnt mit der ersten freien Adresse.",
+                  "Den Standort eines Blocks wählst du mit „Standort wählen“ oder unter „Block bearbeiten“. Er ist freiwillig. Über den Blöcken zeigst du mit einem Klick nur einen Standort.",
                   "Mehrere Adressen hintereinander: „Adresse eintragen“ und dann „Eintragen und nächste erfassen“.",
                   "Im Blatt siehst du, welche Namen mit A oder AAAA hierher zeigen, welche per CNAME dazukommen und was der Reverse-Eintrag (PTR) sagt. Den PTR liest die Werkbank nur, wenn du die passende Reverse-Zone unter DNS-Zonen pflegst.",
                   "Mit Suche oder anderer Sortierung stehen nur die eingetragenen und die genutzten Adressen da. Über die Kästchen änderst du den Zweck mehrerer Adressen, exportierst sie nach Excel oder gibst sie frei.",

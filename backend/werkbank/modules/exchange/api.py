@@ -42,7 +42,8 @@ from werkbank.modules.monitoring.admin import netbox_config
 from werkbank.modules.network.areas import OwnAreaRef, access_of
 from werkbank.modules.network.ips import ID_MAX
 from werkbank.modules.network.responsible import Ref, department_names
-from werkbank.modules.network.subnets import READ_ROLES, _site_names
+from werkbank.modules.network.sites import site_names
+from werkbank.modules.network.subnets import READ_ROLES
 from werkbank.modules.racks.common import RACK_ROLES, DbId, rack_access, room_refs
 
 MODULE = "austausch"
@@ -141,7 +142,7 @@ def overview(request: Request, user: Reader, db: DbDep, settings: SettingsDep) -
             for table in _readable(user)
         ],
         areas=_refs(netz.areas),
-        sites=_refs(_site_names(db)),
+        sites=_refs(site_names(db)),
         own_areas=netz.own_areas({key: name for key, name in netz.areas.items() if key in may}),
         departments=_refs(department_names(db)),
         netbox=may_fetch and connected,

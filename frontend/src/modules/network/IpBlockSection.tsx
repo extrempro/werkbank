@@ -1,8 +1,10 @@
 import type { Selection } from "../../components/Bulk";
+import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
 import { NAME_TABLE_LIMIT, NameList } from "../../components/NameList";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
+import { siteMark, SiteTag, type SiteOption } from "../../components/SiteTag";
 import { SortHeader, type SortGroup } from "../../components/SortGroup";
 import { TodoPill } from "../../components/TodoPanel";
 import {
@@ -78,6 +80,7 @@ export function IpBlockSection({
   resetKey,
   sort,
   purposes,
+  sites,
   canEdit,
   selection,
   selected,
@@ -93,6 +96,7 @@ export function IpBlockSection({
   resetKey: string;
   sort: SortGroup<IpSort, "keine">;
   purposes: Record<Purpose, string>;
+  sites: readonly SiteOption[];
   canEdit: boolean;
   selection: Selection;
   selected: number | null;
@@ -113,9 +117,24 @@ export function IpBlockSection({
     <section className="panel ip-block" aria-labelledby={`ip-block-${block.id}`}>
       <div className="ip-block-head">
         <div>
-          <h2 id={`ip-block-${block.id}`} className="mono dns-wrap">
-            {block.cidr}
-          </h2>
+          <div className="ip-block-title">
+            <h2 id={`ip-block-${block.id}`} className="mono dns-wrap">
+              {block.cidr}
+            </h2>
+            {block.site || !canEdit || sites.length === 0 ? (
+              <SiteTag site={siteMark(sites, block.site)} />
+            ) : (
+              <button
+                type="button"
+                className="button button-ghost button-dense with-icon"
+                aria-label={`Standort wählen, ${block.cidr}`}
+                onClick={() => onOpen(`block-${block.id}`)}
+              >
+                <Icon name="ort-standort" small />
+                Standort wählen
+              </button>
+            )}
+          </div>
           <p className="small budget-muted">
             {[block.label, block.provider].filter(Boolean).join(" · ") || "ohne Bezeichnung"}
             {contract && " · "}
