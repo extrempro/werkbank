@@ -10,7 +10,7 @@ from werkbank.modules.monitoring import dns_authority
 from werkbank.modules.monitoring.compare import PublicAnswer
 from werkbank.modules.monitoring.dns_authority import Authority, is_public, public_transport
 from werkbank.modules.monitoring.dns_check import CheckResult, DnsCheckConfig, Soll, run_check
-from werkbank.modules.tools.net import NetError
+from werkbank.modules.tools.net import Fetched, NetError
 
 NAME = "www.example.com"
 # Öffentliche Adressen bekannter Resolver; in diesen Tests geht nichts ins Netz
@@ -223,3 +223,57 @@ def test_internal_zone_never_reaches_public_servers(monkeypatch: pytest.MonkeyPa
     answers = Nameservers({"10.0.0.10": 300}, authoritative=False)
     result = run_check(config, soll(3600, source="intern"), transport=answers, authority=never)
     assert result.rows[0].status == "ok"
+
+
+# --- Wildcard-Einträge --------------------------------------------------------------------------
+
+
+def query_name(query: bytes) -> str:
+    labels, pos = [], 12
+    while query[pos]:
+        labels.append(query[pos + 1 : pos + 1 + query[pos]].decode())
+        pos += query[pos] + 1
+    return ".".join(labels)
+
+
+def cname_answer(query: bytes, *, authoritative: bool = False) -> bytes:
+    name = query_name(query)
+    wire = bytearray(response(name, "CNAME", [(name, "CNAME", 300, "ziel.example.net")]))
+    wire[0:2] = query[0:2]
+    if authoritative:
+        wire[2] |= 0x04
+    return bytes(wire)
+
+
+@pytest.mark.parametrize("source", ["oeffentlich", "intern"])
+@pytest.mark.parametrize("name", ["*", "*.dev"])
+def test_run_compares_wildcards(source: str, name: str) -> None:
+    asked: list[str] = []
+
+    def fetch(_method: str, _url: str, body: bytes | None, *_rest: Any) -> Fetched:
+        assert body is not None
+        asked.append(query_name(body))
+        # Nameserver der Zone gibt es hier nicht; dann zählt die Restzeit des Resolvers
+        if body[-4:-2] == b"\x00\x02":
+            return Fetched(200, {}, response(query_name(body), "NS", []))
+        return Fetched(200, {}, cname_answer(body))
+
+    def intern(_server: str, query: bytes) -> bytes:
+        asked.append(query_name(query))
+        return cname_answer(query, authoritative=True)
+
+    config = DnsCheckConfig("cloudflare", compare_ttl=True, internal_servers=("10.0.0.10",))
+    for value, status in (("ziel.example.net.", "ok"), ("alt.example.net.", "abweichend")):
+        wanted = soll(300, source=source, kind="CNAME", name=name)
+        wanted.records[0]["value"] = value
+        row = run_check(config, wanted, fetch=fetch, transport=intern).rows[0]
+        assert (row.key, row.status) == (f"{name}.example.com|CNAME", status)
+        assert row.public == ["ziel.example.net."]
+    assert f"{name}.example.com" in asked
+
+
+def test_nameserver_tells_the_ttl_of_a_wildcard() -> None:
+    authority = Authority(lookup, lambda _server, query: cname_answer(query, authoritative=True))
+    authority.prepare(["example.com"])
+    exact_ttl = authority.ttl("example.com", "*.example.com", "CNAME", 3600)
+    assert exact_ttl is not None and exact_ttl.ttl == 300

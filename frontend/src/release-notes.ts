@@ -40,6 +40,23 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.458.1",
+    date: "2026-12-31",
+    summary: "Der DNS-Abgleich prüft jetzt auch Einträge mit Stern.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im DNS-Abgleich stehen Einträge mit Stern wie „*.example.com“ nicht mehr immer auf „Fehler“, sondern werden geprüft wie alle anderen. Deshalb können dort neue Abweichungen auftauchen.",
+        ],
+      },
+      {
+        area: "IT-Tools",
+        entries: ["Die DNS-Abfrage beantwortet jetzt auch Namen mit Stern am Anfang."],
+      },
+    ],
+  },
+  {
     version: "0.458.0",
     date: "2026-12-31",
     summary: "Die Startseite nennt jede Frist mit Datum und zeigt, wie es den Systemen geht.",
