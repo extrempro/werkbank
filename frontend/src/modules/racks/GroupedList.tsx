@@ -44,7 +44,7 @@ export interface Column<T, S extends string> {
   /** Nebenspalte: verschwindet, wenn die Tabelle schmal ist */
   wide?: boolean;
   /** Entfällt bei dieser Gruppierung, weil der Kopf der Gruppe es schon sagt */
-  notBy?: string;
+  notBy?: string | readonly string[];
   cell: (row: T) => ReactNode;
 }
 
@@ -295,7 +295,7 @@ export function GroupedList<
     ),
   );
   const sortGroup = useSortGroup<S, G>({ storageKey, sorts, groups, ...start });
-  const columns = allColumns.filter(({ notBy }) => notBy !== sortGroup.group);
+  const columns = allColumns.filter(({ notBy = [] }) => ![notBy].flat().includes(sortGroup.group));
   const groupsOpen = useClosedGroups(sortGroup.group);
   const [picked, setPicked] = useState("");
   // Gibt es die gewählte Möglichkeit nicht mehr (z. B. trägt kein Gerät die Rolle), gilt „alle“

@@ -34136,6 +34136,14 @@ tr[data-art="uebergeordnet"] > th {
   min-height: 44px;
 }
 
+/* Raum und Standort im Kopf einer Gruppe */
+.rack-room-head {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+}
+
 /* Belegung eines Racks als Balken */
 .rack-fill {
   display: grid;

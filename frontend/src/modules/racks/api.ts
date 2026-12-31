@@ -1,3 +1,4 @@
+import type { SiteOption } from "../../components/SiteTag";
 import type { PaletteColor } from "../../palette";
 import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
@@ -114,6 +115,8 @@ export interface Rights {
 export interface RacksData extends Rights {
   racks: ListedRack[];
   rooms: TechRoom[];
+  /** Kurzname und Farbe je Standort */
+  sites: SiteOption[];
 }
 
 /** Rolle mit ihrer Farbe (Schlüssel aus palette.ts) */

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PHONE_QUERY } from "../../components/FilterBar";
 import { Link } from "../../components/Link";
+import { siteMark, SiteTag, type SiteOption } from "../../components/SiteTag";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
 import { roomPath, type ListedRack, type TechRoom } from "./api";
 import { heText } from "./layout";
@@ -126,7 +127,13 @@ const tileWidth = (count: number) => (count > 4 ? "voll" : count > 2 ? "doppelt"
  * Alle Technikräume je Standort, jeder mit seinen Racks als kleine Zeichnung: Man sieht, wie voll
  * sie sind, wo ein gesuchtes Gerät steckt und (mit „Platz für“) wo noch etwas hinpasst.
  */
-export function RacksOverview({ filter }: { filter: RackFilter }) {
+export function RacksOverview({
+  filter,
+  sites: options,
+}: {
+  filter: RackFilter;
+  sites: readonly SiteOption[];
+}) {
   const { near, hits, rooms, need, search, filtered, status } = filter;
   // Am Handy zuerst die Standorte, sonst rollt man durch alle Räume
   const [closed, setClosed] = useState<readonly number[]>(() => {
@@ -158,7 +165,7 @@ export function RacksOverview({ filter }: { filter: RackFilter }) {
     return (
       <section key={site.id} className="room-tiles-site" aria-label={site.name}>
         <SiteToggle
-          name={site.name}
+          name={<SiteTag site={siteMark(options, site)} />}
           open={open}
           note={siteNote(
             site.rooms.length,

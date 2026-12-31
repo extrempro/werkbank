@@ -10,13 +10,11 @@ import { roomCount } from "./RoomPicker";
 
 /** Suche und Filter über beiden Ansichten der Seite „Racks“ */
 export function RackFilterBar({
-  data,
   filter,
   fields,
   changed = false,
   onReset,
 }: {
-  data: RacksData;
   filter: RackFilter;
   /** Sortieren und Gruppieren, nur in der Tabelle */
   fields?: ReactNode;
@@ -24,10 +22,6 @@ export function RackFilterBar({
   changed?: boolean;
   onReset?: () => void;
 }) {
-  const sites = [...new Map(data.rooms.map((room) => [room.site_id, room.site]))].map(
-    ([id, name]) => ({ value: String(id), label: name }),
-  );
-  const active = [filter.site, filter.area, filter.need || ""].filter((value) => value !== "");
   return (
     <FilterBar<string>
       search={{
@@ -43,7 +37,7 @@ export function RackFilterBar({
         options: filter.statuses,
       }}
       extra={fields}
-      moreActive={active.length}
+      moreActive={(filter.area ? 1 : 0) + (filter.need ? 1 : 0)}
       more={
         <>
           <PickField
@@ -55,12 +49,6 @@ export function RackFilterBar({
               label: `${units} HE am Stück`,
             }))}
             onChange={filter.setSpace}
-          />
-          <PickField
-            label="Standort"
-            value={filter.site}
-            options={sites}
-            onChange={filter.setSite}
           />
           {(filter.areas.length > 0 || filter.area !== "") && (
             <PickField

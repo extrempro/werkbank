@@ -70,6 +70,10 @@ let runsStatus = 200;
 beforeEach(() => {
   runsStatus = 200;
   data = {
+    sites: [
+      { id: 1, name: "Standort A, Beispielstadt", short: "Standort A", color: "blau" },
+      { id: 2, name: "Standort B, Beispielstadt", short: "Standort B", color: "petrol" },
+    ],
     areas: [],
     own_areas: [],
     departments: [],
@@ -270,6 +274,25 @@ describe("Seite „Racks“", () => {
     expect(within(region).queryByRole("link")).toBeNull();
     fireEvent.click(within(region).getByRole("button", { name: /Standort A/ }));
     expect(within(region).getByRole("link", { name: "Serverraum 0.01" })).toBeInTheDocument();
+  });
+
+  it("wählt über die Leiste einen Standort, in beiden Ansichten", async () => {
+    render(<RacksPage />);
+    await site();
+    const bar = () => screen.getByRole("group", { name: "Standort" });
+    expect(within(bar()).getByRole("button", { name: "Standort A 4" })).toBeInTheDocument();
+    fireEvent.click(within(bar()).getByRole("button", { name: "Standort B 1" }));
+    expect(window.location.search).toBe("?standort=2");
+    expect(screen.getByText("1 von 5 Räumen, 1 Rack")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tabelle" }));
+    expect(within(bar()).getByRole("button", { name: "Standort A 4" })).toBeInTheDocument();
+    expect(screen.getByText("1 von 5 Racks")).toBeInTheDocument();
+    // Die Marke steht im Kopf der Gruppe; ohne Gruppen hat sie ihre Spalte
+    expect(screen.queryByRole("columnheader", { name: "Standort" })).toBeNull();
+    pick("Gruppieren", "keine");
+    expect(screen.getByRole("columnheader", { name: "Standort" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
+    expect(window.location.search).not.toContain("standort");
   });
 
   it("findet Geräte im Rack und öffnet sie dort", async () => {

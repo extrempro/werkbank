@@ -1,3 +1,4 @@
+import { SiteBar, siteMark, SiteTag } from "../../components/SiteTag";
 import { useEffect, useState, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { leaveMessage } from "../../components/nextMessage";
@@ -70,9 +71,19 @@ const SORTS: SortDef<ListedRack, Sort>[] = [
     compare: (left, right) => left.created_at.localeCompare(right.created_at),
   },
 ];
-const GROUPS: GroupDef<ListedRack, Group>[] = [
-  { key: "raum", label: "nach Raum", of: (rack) => `${rack.room.name}, ${roomPlace(rack.room)}` },
-  { key: "standort", label: "nach Standort", of: (rack) => rack.room.site },
+/** Köpfe nach Raum und Standort tragen die Marke, dafür fehlt die Spalte „Standort“ */
+const groupsWith = (tag: (rack: ListedRack) => ReactNode): GroupDef<ListedRack, Group>[] => [
+  {
+    key: "raum",
+    label: "nach Raum",
+    of: (rack) => `${rack.room.name}, ${roomPlace(rack.room)}`,
+    head: (rack) => (
+      <span className="rack-room-head">
+        {rack.room.name} · {rack.room.section} › {rack.room.floor} {tag(rack)}
+      </span>
+    ),
+  },
+  { key: "standort", label: "nach Standort", of: (rack) => rack.room.site, head: tag },
   { key: "bereich", label: "nach Bereich", of: (rack) => rack.area?.name ?? "Ohne Bereich" },
   {
     key: "zustaendig",
@@ -121,6 +132,9 @@ function RackTable({
   onMessage: (message: FeedbackMessage) => void;
   onDone: () => void;
 }) {
+  const tag = ({ room }: ListedRack, small = false) => (
+    <SiteTag site={siteMark(data.sites, { id: room.site_id, name: room.site })} small={small} />
+  );
   return (
     <GroupedList<ListedRack, Sort, Group>
       rows={filter.hits}
@@ -128,30 +142,25 @@ function RackTable({
       storageKey="werkbank-racks-ansicht"
       frame={{
         bar: ({ fields, changed, reset }) => (
-          <RackFilterBar
-            data={data}
-            filter={filter}
-            fields={fields}
-            changed={changed}
-            onReset={reset}
-          />
+          <RackFilterBar filter={filter} fields={fields} changed={changed} onReset={reset} />
         ),
         lead: views,
         filtered: filter.filtered,
       }}
       sorts={SORTS}
-      groups={GROUPS}
+      groups={groupsWith((rack) => tag(rack, true))}
       start={{ sort: { key: "platz", up: true }, group: "raum" }}
       title={{ label: "Rack", sort: "name" }}
       sub={(rack, _inStack, group) =>
         group !== "raum" && (
           <div className="cell-sub when-narrow dns-wrap">
-            {rack.room.name}, {rack.room.floor}
+            {rack.room.name}, {rack.room.floor} {group !== "standort" && tag(rack, true)}
           </div>
         )
       }
       target={(rack) => ({ to: roomPath(rack.room.id, { rack: rack.id }) })}
       columns={[
+        { label: "Standort", wide: true, notBy: ["raum", "standort"], cell: (rack) => tag(rack) },
         {
           label: "Raum",
           wide: true,
@@ -160,7 +169,7 @@ function RackTable({
             <>
               {rack.room.name}
               <div className="cell-sub">
-                {ROOM_KINDS[rack.room.kind]}, {roomPlace(rack.room)}
+                {ROOM_KINDS[rack.room.kind]}, {rack.room.section} › {rack.room.floor}
               </div>
             </>
           ),
@@ -340,11 +349,19 @@ export function RacksPage() {
           Es ist noch kein Rack eingetragen.{canCreate && " Leg das erste an."}
         </p>
       )}
+      {data && data.rooms.length > 0 && (
+        <SiteBar
+          value={filter.site}
+          onChange={filter.setSite}
+          sites={filter.sites}
+          total={filter.total}
+        />
+      )}
       {data && data.rooms.length > 0 && !table && (
         <>
-          <RackFilterBar data={data} filter={filter} />
+          <RackFilterBar filter={filter} />
           {views}
-          <RacksOverview filter={filter} />
+          <RacksOverview filter={filter} sites={data.sites} />
         </>
       )}
       {data && table && (

@@ -1,4 +1,5 @@
 import { AREA_PARAM, SITE_PARAM, usePick } from "../../components/PickFilter";
+import { countedSites } from "../../components/SiteTag";
 import { useKept, viewParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { lacksDepartment, responsibleWords } from "../network/Responsible";
@@ -146,9 +147,17 @@ export function useRackFilter(data: RacksData | null, view: PageView) {
     return new Set(found.map((rack) => rack.room.id)).size + empty.length;
   };
 
+  const entries = view === "racks" ? racks.map((rack) => rack.room) : (data?.rooms ?? []);
   return {
     search,
     setSearch,
+    /** Standorte mit der Zahl ihrer Räume bzw. Racks */
+    sites: countedSites(
+      data?.sites ?? [],
+      site,
+      (id) => entries.filter((room) => room.site_id === id).length,
+    ),
+    total: entries.length,
     status,
     setStatus,
     statuses: defs

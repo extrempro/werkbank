@@ -36,6 +36,7 @@ from werkbank.modules.network.responsible import (
     responsible_text,
 )
 from werkbank.modules.network.service import plain_text
+from werkbank.modules.network.sites import SiteRef, site_refs
 from werkbank.modules.racks.activity import panel_media, passive_ids
 from werkbank.modules.racks.cable_view import WiringOut, wiring_of
 from werkbank.modules.racks.cables import cables_leaving
@@ -127,6 +128,8 @@ class RacksOut(BaseModel):
     racks: list[ListedRack]
     # Technikräume, in die ein Rack kann (auch ohne Rack)
     rooms: list[RoomRef]
+    # Kurzname und Farbe der Standorte, an denen es solche Räume gibt
+    sites: list[SiteRef]
     areas: list[Ref]
     own_areas: list[OwnAreaRef]
     # Zur Auswahl für „Zuständig“
@@ -211,10 +214,12 @@ def list_racks(user: Reader, db: DbDep) -> RacksOut:
     labels = labels_for(db, user)
     access = labels.access
     inside = _devices(db)
+    used = {room.site_id for room in rooms.values()}
     racks = _racks_out(db, list(db.scalars(select(Rack))), rooms, labels, inside)
     return RacksOut(
         racks=_listed(db, racks, inside),
         rooms=list(rooms.values()),
+        sites=[site for site in site_refs(db) if site.id in used],
         areas=refs(access.areas),
         own_areas=access.own_areas(),
         departments=refs(labels.departments),

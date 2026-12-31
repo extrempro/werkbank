@@ -438,7 +438,12 @@ def test_list_shows_the_space(world: World) -> None:
     panel = world.device("PF-1", "patchfeld", place=place)
     world.device("SRV-2")
     world.login(READER, "rack-leser")
-    full, empty = sorted(world.send("get", "/api/racks")["racks"], key=lambda row: row["name"])
+    data = world.send("get", "/api/racks")
+    full, empty = sorted(data["racks"], key=lambda row: str(row["name"]))
+    # Farbe und Kurzname stehen einmal je Standort, die Räume verweisen darauf
+    [site] = data["sites"]
+    assert site["short"] == "Standort A" and site["color"]
+    assert {room["site_id"] for room in data["rooms"]} == {site["id"]}
     assert (full["gap"], full["used"]) == (4, 2)
     assert sorted(full["slots"], key=lambda slot: str(slot["name"])) == [
         {"id": panel, "name": "PF-1", "unit": 8, "units": 1, "active": False},

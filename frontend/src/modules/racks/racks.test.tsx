@@ -132,6 +132,7 @@ const racksData: RacksData = {
     listed,
     { ...listed, id: 12, name: "B2", can_edit: false, area: null, responsible: null },
   ],
+  sites: [{ id: 7, name: "Standort A, Beispielstadt", short: "Standort A", color: "blau" }],
   rooms: [room, closet],
 };
 const roomData: RoomData = {
