@@ -12,7 +12,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Geändert
 
-- **Quelle der gelesenen VLANs:** Kommt ein Switch in einen Stack und meldet seine Zabbix-Quelle den ganzen Stack, gilt sie von selbst für alle Mitglieder. Endet der Stack, bleibt eine von Hand gewählte Quelle beim Master.
+- **Quelle der gelesenen VLANs:** Kommt ein Switch in einen Stack und meldet seine Zabbix-Quelle den ganzen Stack, gilt sie von selbst für alle Mitglieder. Endet der Stack, bleibt eine von Hand gewählte Quelle an einem Mitglied, meist am Master.
 
 ### Behoben
 

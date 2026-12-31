@@ -178,10 +178,8 @@ def _change(
         _share_source(db, user, ip, stack)
         return
     stack.name = name
-    if not wanted:
-        # Mit dem Stack ginge sonst auch seine Quelle
-        first = min(rows.values(), key=lambda row: (not row.stack_master, row.stack_no or 0))
-        hand_back(db, stack.id, first.id)
+    # Mit dem Stack ginge sonst auch seine Quelle
+    keeper = hand_back(db, stack.id, list(rows.values())) if not wanted else None
     # Erst alle lösen: Zwei Mitglieder dürfen ihre Nummern tauschen
     for row in changed:
         row.stack_id, row.stack_no, row.stack_master = None, None, False
@@ -198,6 +196,8 @@ def _change(
         "vorher": [f"{row.id}: {row.name}: {before[row.id]}" for row in changed],
         "nachher": [f"{row.id}: {row.name}: {after[row.id]}" for row in changed],
     }
+    if keeper is not None:
+        details["quelle_bleibt_an"] = f"{keeper.id}: {keeper.name}"
     audit(db, user, ip, f"rack_stack.{action}", "rack_stack", stack.id, details)
     _share_source(db, user, ip, stack)
 

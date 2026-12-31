@@ -5,7 +5,7 @@ Verwaltungsadresse oder Name, macht sie einen Vorschlag, den eine Person bestät
 gehört ein Host aus Zabbix zum ganzen Stack, ein Switch einer FortiGate immer zu einem Gerät.
 """
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
@@ -246,10 +246,15 @@ def _said(target: Target, kind: str) -> str:
 
 
 def names_slots(db: Session, device_id: int) -> bool:
-    """Tragen die Anschlüsse hier mehrere Nummern davor („1/“, „2/“)? Dann sind es Einschübe des
-    Switches und keine Mitglieder."""
-    prefixes = db.scalars(select(RackPortGroup.prefix).where(RackPortGroup.device_id == device_id))
-    return len({member_of(f"{prefix}1") for prefix in prefixes} - {None}) > 1
+    """Tragen die Anschlüsse hier mehrere Nummern davor („1/“, „2/“), in der Bezeichnung oder der
+    Beschriftung? Dann sind es Einschübe des Switches und keine Mitglieder."""
+    rows = db.execute(
+        select(RackPortGroup.prefix, RackPort.number, RackPort.label)
+        .join(RackPort, RackPort.group_id == RackPortGroup.id)
+        .where(RackPortGroup.device_id == device_id)
+    ).all()
+    names = {name for prefix, number, label in rows for name in (f"{prefix}{number}", label or "")}
+    return len({member_of(name) for name in names} - {None}) > 1
 
 
 def stack_to_share(db: Session, stack_id: int) -> tuple[RackVlanSource, RackVlanReading] | None:
@@ -276,9 +281,11 @@ def stack_to_share(db: Session, stack_id: int) -> tuple[RackVlanSource, RackVlan
     return (source, reading) if len(reported & set(numbers.values())) > 1 else None
 
 
-def hand_back(db: Session, stack_id: int, device_id: int) -> None:
-    """Vor dem Ende eines Stacks: Die von Hand gewählte Quelle bleibt an diesem Mitglied, samt der
-    Zuordnungen seiner Anschlüsse. Was über die Seriennummer kam, findet der Abgleich selbst."""
+def hand_back(db: Session, stack_id: int, rows: list[RackDevice]) -> RackDevice | None:
+    """Vor dem Ende eines Stacks: Die von Hand gewählte Quelle bleibt an einem Mitglied, samt der
+    Zuordnungen seiner Anschlüsse. Was über die Seriennummer kam, findet der Abgleich selbst.
+    `rows`: die bisherigen Mitglieder. Es bekommt sie, wer am meisten daran hängen hat (von selbst
+    übernommene VLANs, dann Zuordnungen), sonst der Master."""
     source = db.scalars(
         select(RackVlanSource).where(
             RackVlanSource.stack_id == stack_id,
@@ -286,21 +293,41 @@ def hand_back(db: Session, stack_id: int, device_id: int) -> None:
             RackVlanSource.auto.is_(False),
         )
     ).first()
-    own = db.scalar(select(RackVlanSource.id).where(RackVlanSource.device_id == device_id))
-    if source is None or own is not None:
-        return
+    ids = {row.id for row in rows}
+    own = set(db.scalars(select(RackVlanSource.device_id).where(RackVlanSource.device_id.in_(ids))))
+    free = [row for row in rows if row.id not in own]
+    if source is None or not free:
+        return None
+    links = Counter(
+        db.scalars(
+            select(RackPortGroup.device_id)
+            .join(RackPort, RackPort.group_id == RackPortGroup.id)
+            .join(RackVlanPortLink, RackVlanPortLink.port_id == RackPort.id)
+            .where(RackVlanPortLink.source_id == source.id)
+        )
+    )
+    keeper = min(
+        free,
+        key=lambda row: (
+            not row.vlans_auto,
+            -links[row.id],
+            not row.stack_master,
+            row.stack_no or 0,
+        ),
+    )
     ports = (
         select(RackPort.id)
         .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
-        .where(RackPortGroup.device_id == device_id)
+        .where(RackPortGroup.device_id == keeper.id)
     )
     db.execute(
         delete(RackVlanPortLink).where(
             RackVlanPortLink.source_id == source.id, RackVlanPortLink.port_id.not_in(ports)
         )
     )
-    source.device_id, source.stack_id = device_id, None
+    source.device_id, source.stack_id = keeper.id, None
     db.flush()
+    return keeper
 
 
 # --- Vorschläge -------------------------------------------------------------------------------

@@ -35,7 +35,7 @@ from werkbank.modules.monitoring.zabbix.client import (
 from werkbank.modules.monitoring.zabbix.collector import run_vlans
 from werkbank.modules.monitoring.zabbix.models import ZbxHost, ZbxStatus
 from werkbank.modules.racks import vlan_check_api, vlan_sync
-from werkbank.modules.racks.models import RackDevice, RackPortGroup
+from werkbank.modules.racks.models import RackDevice, RackPort, RackPortGroup
 from werkbank.modules.racks.vlan_match import OwnPort, ReadPort, match_ports
 from werkbank.modules.racks.vlan_models import (
     RackVlanDecision,
@@ -1280,12 +1280,38 @@ def test_the_source_survives_the_end_of_the_stack(net: World) -> None:
 
 
 @pytest.mark.db
+def test_the_source_goes_back_to_where_it_was_used(net: World) -> None:
+    """Auch wenn ein anderer der Master ist"""
+    (first, second), ports, reading = _pair(net, ("1/1", "2/1", "2/49"))
+    link = {"read_port": "2/49", "port_id": ports[0][4]}
+    net.send("put", f"{CHECK}/geraete/{first}/zuordnung", link)
+    stack = _join(net, [second, first])
+    assert net.send("get", f"{CHECK}/geraete/{second}")["source"]["stack"]
+    net.send("delete", f"/stack/{stack}")
+    seen = net.send("get", f"{CHECK}/geraete/{first}")
+    assert seen["source"]["id"] == reading and seen["by_hand"] == {"2/49": ports[0][4]}
+
+
+@pytest.mark.db
+def test_slots_in_the_labels_are_no_members(net: World) -> None:
+    (first, _), ports, _ = _pair(net, ("1/1", "2/1", "Trk1"))
+    for key, label in zip(ports[0], ("1/1", "2/1"), strict=False):
+        net.db.execute(update(RackPort).where(RackPort.id == key).values(label=label))
+    net.db.commit()
+    seen = net.send("get", f"{CHECK}/geraete/{first}")
+    assert [row["name"] for row in seen["loose"]] == ["Trk1"] and seen["stack_members"] == []
+
+
+@pytest.mark.db
 def test_slots_are_no_members(net: World) -> None:
     (first, second), _, _ = _pair(net, ("1/1", "2/1", "3/1"))
     group = net.db.scalars(select(RackPortGroup).where(RackPortGroup.device_id == first)).first()
     assert group is not None
     group.prefix = "1/"
-    net.db.add(RackPortGroup(device_id=first, kind="kupfer", prefix="2/", side="vorn", rows=1))
+    more = RackPortGroup(device_id=first, kind="kupfer", prefix="2/", side="vorn", rows=1)
+    net.db.add(more)
+    net.db.flush()
+    net.db.add(RackPort(group_id=more.id, number=1))
     net.db.commit()
     seen = net.send("get", f"{CHECK}/geraete/{first}")
     assert seen["loose"] and seen["stack_members"] == []
