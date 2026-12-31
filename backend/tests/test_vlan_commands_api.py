@@ -7,12 +7,13 @@ import pytest
 from sqlalchemy import update
 
 from tests.test_rack_port_vlans import _switch, _vlan
-from tests.test_racks import READER, World
+from tests.test_racks import PREFIX, READER, World
 from tests.test_racks import world as world
 from tests.test_vlan_auto import detail
 from tests.test_vlan_auto import net as net
 from tests.test_vlan_check import CHECK, SOURCES, host, linked, port, read, sync
 from tests.test_vlan_uplink import above, cable
+from werkbank.modules.inventory.models import InventoryMaker, InventoryModel
 from werkbank.modules.monitoring.zabbix.models import ZbxHost
 from werkbank.modules.racks.models import RackDevice
 
@@ -137,6 +138,44 @@ def test_a_stack_is_one_switch(net: World) -> None:
     net.db.commit()
     net.login([*READER, "Netz.Reader", *SOURCES], "rack-a")
     assert "nicht pflegst" in problem(net, device)
+
+
+def test_a_missing_member_and_a_second_way_up(net: World) -> None:
+    rows = [port("1", 1), port("49", 1, "30")]
+    device, ports = floor(net, rows, "49")
+    cable(net, ports[4], above(net)[4])
+    seen = commands(net, device)["commands"]
+    assert (seen["uplink"], seen["uplink_to"], seen["switches"]) == ("49", "SW-2, SFP 1", [])
+    # Ein weiterer Switch in VLAN 1 wird genannt, ein Weg zur Firewall beendet es
+    below, others = _switch(net, "SW-3", 7)
+    cable(net, ports[0], others[0])
+    assert commands(net, device)["commands"]["switches"] == ["1 zu SW-3, Anschluss 1"]
+    net.db.execute(update(RackDevice).where(RackDevice.id == below).values(kind="firewall"))
+    net.db.commit()
+    assert "Firewall" in problem(net, device)
+    read(net, "9901", [port("1/1", 1), port("1/49", 1, "30"), port("2/1", 1)])
+    assert problem(net, device)
+
+
+def test_the_model_from_the_inventory_stays_hidden(net: World) -> None:
+    device, ports = floor(net, [port("1", 1), port("49", 1, "30")], "49", "")
+    maker = InventoryMaker(name=PREFIX)
+    net.db.add(maker)
+    net.db.flush()
+    stocked = InventoryModel(maker_id=maker.id, name="Aruba 2930F")
+    net.db.add(stocked)
+    net.db.flush()
+    row = net.hardware("SW", model_id=stocked.id)
+    net.db.execute(update(RackDevice).where(RackDevice.id == device).values(hardware_id=row.id))
+    net.db.commit()
+    cable(net, ports[4], above(net)[4])
+    seen = commands(net, device)["commands"]
+    assert seen["family"] == "aos-s" and seen["model"] == ""
+    net.db.execute(update(RackDevice).where(RackDevice.id == device).values(hardware_id=None))
+    net.db.delete(row)
+    net.db.flush()
+    net.db.delete(maker)
+    net.db.commit()
 
 
 def test_only_for_those_who_maintain_the_switch(net: World) -> None:

@@ -14,6 +14,11 @@ const commands: NonNullable<Data["commands"]> = {
   change: ["configure terminal", "vlan 20", "   untagged 1-11", "   untagged Trk1", "   end"],
   keep: ["no reload", "write memory"],
   back: ["configure terminal", "vlan 1"],
+  uplink: "Trk1",
+  uplink_to: "switch-02, SFP 2",
+  switches: ["5 zu switch-03, Anschluss 1"],
+  was_tagged: ["33"],
+  default_tagged: ["34"],
   bundle: "Trk1",
   bundle_ports: ["49", "50"],
   tagged: ["50 WLAN", "99 Management"],
@@ -50,6 +55,10 @@ describe("Befehle zum Umstellen", () => {
     expect(dialog.getByText(/49 und 50 bilden/)).toBeTruthy();
     expect(dialog.getByText(/50 WLAN, 99 Management/)).toBeTruthy();
     expect(dialog.getByText("12 (VLAN 40)")).toBeTruthy();
+    expect(dialog.getByText(/zu switch-02, SFP 2 muss der Weg/)).toBeTruthy();
+    for (const name of ["5 zu switch-03, Anschluss 1", "33", "34"]) {
+      expect(dialog.getByText(name)).toBeTruthy();
+    }
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });

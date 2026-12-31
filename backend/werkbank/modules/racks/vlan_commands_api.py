@@ -19,6 +19,7 @@ from werkbank.modules.inventory.models import InventoryHardware, InventoryModel
 from werkbank.modules.monitoring.zabbix.models import ZbxHost
 from werkbank.modules.racks.common import DbId, rack_access
 from werkbank.modules.racks.models import RackDevice
+from werkbank.modules.racks.port_vlans import WITH_VLANS
 from werkbank.modules.racks.vlan_check_api import BothReader, Labels, mates_of, own_switch
 from werkbank.modules.racks.vlan_commands import (
     Family,
@@ -27,15 +28,17 @@ from werkbank.modules.racks.vlan_commands import (
     family_of,
 )
 from werkbank.modules.racks.vlan_compare import SwitchState, Vlans, switch_states
-from werkbank.modules.racks.vlan_match import read_ports
+from werkbank.modules.racks.vlan_match import ReadPort, member_of, read_ports
 from werkbank.modules.racks.vlan_models import FORTIGATE, RackVlanReading
+from werkbank.modules.racks.vlan_uplink import GATEWAYS
+from werkbank.modules.racks.way_ends import uplinks
 
 router = APIRouter(prefix="/api/racks/vlan-abgleich")
 
 
 class CommandsOut(BaseModel):
     family: Family
-    # Wie am Gerät eingetragen; leer: nur Zabbix kennt es
+    # Wie am Gerät eingetragen; leer: steht nur im Bestand oder in Zabbix
     model: str
     # „20 Clients“
     vlan: str
@@ -48,6 +51,13 @@ class CommandsOut(BaseModel):
     back: list[str]
     bundle: str
     bundle_ports: list[str]
+    # So heißt der Uplink in den Befehlen, und dorthin führt er: „SW-2, SFP 1“
+    uplink: str
+    uplink_to: str
+    # Kabel zu weiteren Switches, an denen hier VLAN 1 steht: „5 zu SW-3, 1“
+    switches: list[str]
+    was_tagged: list[str]
+    default_tagged: list[str]
     tagged: list[str]
     count: int
     # „12 (VLAN 40)“
@@ -86,24 +96,29 @@ def _commands(db: Session, device: RackDevice, mates: list[RackDevice]) -> Comma
     # Alle, die derselbe Stand beschreibt: der Switch allein oder sein Stack
     whole = [row for row in states if row.reading is not None and row.reading.id == reading.id]
     reads = read_ports(reading.data or {})
+    _check_members(whole, reads)
     models = _models(db, [row.device for row in whole])
     family = family_of([*models, _reported(db, reading)], [read.name for read in reads])
     if family is None:
         raise NoCommandsError(
             "Die Werkbank erkennt am Modell nicht, ob der Switch mit AOS-CX oder AOS-S läuft."
-            " Trag am Gerät das genaue Modell ein."
+            " Trag am Gerät das genaue Modell mit Hersteller ein, z. B. „Aruba 2930F“."
         )
     labels, rows = Labels(vlans), vlans.at(number, state.site_id)
+    ups = _uplink_ports(state, whole)
     found = commands_for(
         family,
         reads,
-        _uplink_ports(state, whole),
+        set(ups.values()),
         number,
         rows[0].name if len(rows) == 1 else "",
-        known=number in state.on_switch,
+        # Ohne Liste der VLANs ist offen, ob es dort schon einen Namen hat
+        known=number in state.on_switch or not state.on_switch,
     )
     more: dict[str, Any] = asdict(found) | {
-        "model": next(iter(models), ""),
+        "model": device.model,
+        "uplink_to": next(way.to for way in state.uplink.ways if way.port_id in ups),
+        "switches": _other_switches(db, whole, ups),
         "vlan": labels.one(number, state.site_id),
         "read_at": reading.read_at,
         "tagged": [labels.one(tagged, state.site_id) for tagged in found.tagged],
@@ -112,11 +127,11 @@ def _commands(db: Session, device: RackDevice, mates: list[RackDevice]) -> Comma
     return CommandsOut(**more)
 
 
-def _uplink_ports(state: SwitchState, whole: list[SwitchState]) -> set[str]:
-    """Namen der Anschlüsse nach oben, wie der Switch sie meldet"""
+def _uplink_ports(state: SwitchState, whole: list[SwitchState]) -> dict[int, str]:
+    """Anschlüsse nach oben mit dem Namen, den der Switch meldet"""
     ways = state.uplink.ways if state.uplink is not None else ()
     names = {port.port.id: port.read.name for row in whole for port in row.ports}
-    own = {names[way.port_id] for way in ways if way.port_id in names}
+    own = {way.port_id: names[way.port_id] for way in ways if way.port_id in names}
     if not own and ways:
         # Hier zuerst umzustellen träfe auf VLAN 1 am anderen Ende
         raise NoCommandsError(
@@ -124,6 +139,38 @@ def _uplink_ports(state: SwitchState, whole: list[SwitchState]) -> set[str]:
             " Stell zuerst diesen Switch um."
         )
     return own
+
+
+def _check_members(whole: list[SwitchState], reads: list[ReadPort]) -> None:
+    """Meldet der Stack ein Mitglied, das hier fehlt, weiß niemand, wer es pflegt"""
+    members = {member_of(read.name) for read in reads} - {None}
+    if len(members) > 1 and members - {row.device.stack_no for row in whole}:
+        raise NoCommandsError(
+            "Der Switch meldet Mitglieder eines Stacks, die in der Werkbank nicht dazugehören."
+            " Leg den Stack vollständig an."
+        )
+
+
+def _other_switches(db: Session, whole: list[SwitchState], ups: dict[int, str]) -> list[str]:
+    """Kabel zu weiteren Switches in VLAN 1. Meist führen sie nach unten; wissen kann das nur, wer
+    das Netz kennt. Zu einer Firewall oder einem Router geht es sicher nach oben."""
+    ports = {
+        port.port.id: port.read.name
+        for row in whole
+        for port in row.on_default
+        if port.port.id not in ups
+    }
+    ends = uplinks(db, ports.keys())
+    if any(end.device_kind in GATEWAYS for end in ends.values()):
+        raise NoCommandsError(
+            "Ein weiterer Anschluss mit VLAN 1 führt zu einer Firewall oder einem Router."
+            " Welcher der Uplink ist, steht damit nicht fest."
+        )
+    return [
+        f"{ports[port_id]} zu {end.title}"
+        for port_id, end in ends.items()
+        if end.device_kind == WITH_VLANS
+    ]
 
 
 def _models(db: Session, devices: list[RackDevice]) -> list[str]:

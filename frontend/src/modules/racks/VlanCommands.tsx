@@ -151,7 +151,8 @@ export function CommandsDialog({
                 {block(commands.keep, "Befehle zum Behalten")}
                 <p className="small">
                   Beim nächsten Lesen sieht die Werkbank das neue VLAN, und der Hinweis am Switch
-                  verschwindet.
+                  verschwindet. Kopier dir vorher die Befehle für den Rückweg, falls du sie später
+                  noch brauchst.
                 </p>
               </li>
             </ol>
@@ -185,6 +186,18 @@ function Checks({ commands }: { commands: Commands }) {
   return (
     <ul>
       <li>
+        <strong>Uplink:</strong> <code>{commands.uplink}</code> zu {commands.uplink_to} muss der Weg
+        nach oben sein. Kabel, die nicht eingetragen sind, kennt die Werkbank nicht. Führt noch ein
+        anderer Anschluss nach oben, brich hier ab.
+        {commands.switches.length > 0 && (
+          <>
+            {" "}
+            Das gilt auch für diese Kabel zu anderen Switches:
+            <NameList names={commands.switches} open={false} label="Kabel zu anderen Switches" />
+          </>
+        )}
+      </li>
+      <li>
         <strong>Management:</strong> Am Uplink bleiben getaggt: {commands.tagged.join(", ")}. Dein
         Management-VLAN muss dabei sein, sonst sperrst du dich aus.
       </li>
@@ -213,6 +226,29 @@ function Checks({ commands }: { commands: Commands }) {
         <strong>Einstellungen an VLAN 1:</strong> DHCP-Snooping, IGMP und Ähnliches ziehen nicht mit
         um. Richte sie für das neue VLAN selbst ein.
       </li>
+      {commands.was_tagged.length > 0 && (
+        <li>
+          <strong>Schon getaggt:</strong> Hier kommt das neue VLAN bisher getaggt an, danach ohne
+          Kennzeichnung. Prüf, ob das Gerät am anderen Ende damit zurechtkommt, z. B. das WLAN eines
+          Access Points.
+          <NameList
+            names={commands.was_tagged}
+            open={false}
+            label="Anschlüsse, an denen das neue VLAN schon getaggt ist"
+          />
+        </li>
+      )}
+      {commands.default_tagged.length > 0 && (
+        <li>
+          <strong>VLAN 1 getaggt:</strong> Diese Anschlüsse geben VLAN 1 getaggt weiter. Was
+          dahinter VLAN 1 nutzt, ist nach dem Umstellen ohne Netz.
+          <NameList
+            names={commands.default_tagged}
+            open={false}
+            label="Anschlüsse mit VLAN 1 getaggt"
+          />
+        </li>
+      )}
       {commands.others.length > 0 && (
         <li>
           <strong>Andere VLANs:</strong> Diese Anschlüsse bleiben, wie sie sind. Vergibt RADIUS ihr

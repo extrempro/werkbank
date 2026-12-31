@@ -364,6 +364,15 @@ export interface VlanCommands {
     back: string[];
     bundle: string;
     bundle_ports: string[];
+    /** Name in den Befehlen, und wohin er führt, z. B. „switch-02, SFP 2“ */
+    uplink: string;
+    uplink_to: string;
+    /** Kabel zu weiteren Switches, an denen hier VLAN 1 steht */
+    switches: string[];
+    /** Hier kommt das neue VLAN bisher getaggt an */
+    was_tagged: string[];
+    /** Diese Anschlüsse geben VLAN 1 getaggt weiter */
+    default_tagged: string[];
     /** VLANs, die am Uplink getaggt bleiben */
     tagged: string[];
     count: number;

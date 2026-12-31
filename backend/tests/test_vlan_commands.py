@@ -95,6 +95,25 @@ def test_a_bundle_is_changed_as_a_whole() -> None:
     assert out.change[-3:] == ["   untagged Trk2", "   untagged Trk1", "   end"]
 
 
+def test_the_new_vlan_was_tagged_before() -> None:
+    reads = [*switch(), ReadPort("51", 1, frozenset({20, 50})), ReadPort("52", 99, frozenset({1}))]
+    out = made("aos-s", reads, "49")
+    assert (out.was_tagged, out.default_tagged, out.uplink) == (["51"], ["52"], "49")
+    # Der Rückweg stellt auch das wieder her
+    assert out.back[-4:] == ["vlan 20", "   tagged 51", "   end", "write memory"]
+    assert made("aos-s", [*switch()[:-1], ReadPort("49", 1, UP | {20})], "49").tagged == [
+        50,
+        60,
+        99,
+    ]
+
+
+def test_a_list_too_long_for_one_command() -> None:
+    many = frozenset(range(100, 600, 2))
+    with pytest.raises(NoCommandsError, match="zu viele"):
+        made("aos-cx", [ReadPort("1/1/1", 1), ReadPort("1/1/49", 1, many)], "1/1/49")
+
+
 def test_the_name_stays_when_the_switch_knows_the_vlan() -> None:
     assert not any("name" in line for line in made("aos-s", switch(), "49", known=True).change)
 
@@ -104,7 +123,14 @@ def test_nothing_unclear_gets_commands() -> None:
     two = [*switch(), ReadPort("50", 1, UP)]
     mixed = [*switch(lag="Trk1")[:-1], ReadPort("50", 1, AP, lag="Trk1")]
     for reads, up, words in (
-        (plain, ["49"], "kein VLAN getaggt"),
+        (plain, ["49"], "kein anderes VLAN getaggt"),
+        ([*plain[:-1], ReadPort("49", 1, frozenset({20}))], ["49"], "kein anderes VLAN getaggt"),
+        ([*switch(), ReadPort("51", 1, frozenset({70}))], ["49"], "eigentliche Uplink"),
+        ([*switch(), ReadPort("05", 40)], ["49"], "mehrfach"),
+        ([*switch(lag="Trk1"), ReadPort("Trk1", 1, AP)], ["49"], "verschiedene VLANs"),
+        ([*switch(), ReadPort("Trk2", 1)], ["49"], "zu Trk2 gehören"),
+        (switch(lag="Dyn1"), ["49"], "dynamisches LACP"),
+        (switch(lag="Trk0"), ["49"], "nicht versteht"),
         (two, ["49", "50"], "Mehrere Kabel"),
         (switch(), ["77"], "meldet den Anschluss"),
         (mixed, ["49"], "verschiedene VLANs"),
@@ -137,7 +163,9 @@ def test_long_lists_are_split() -> None:
     ("model", "names", "family"),
     [
         ("Aruba CX 6200F 48G", ["1/1/1"], "aos-cx"),
-        ("6300M", ["1/1/1"], "aos-cx"),
+        ("JL663A 6300M", ["1/1/1"], "aos-cx"),
+        ("Beispiel 6300", ["1/1/1"], None),
+        ("Aruba Instant-On 6000", ["1/1/1"], None),
         ("Aruba 2930F-48G", ["1"], "aos-s"),
         ("HP 5406R", ["A1"], "aos-s"),
         # Modell und Namen widersprechen sich
