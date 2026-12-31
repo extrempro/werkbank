@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { VlanCommands as Data } from "./vlanCheckApi";
+import type { SwitchVlansDetail, VlanCommands as Data } from "./vlanCheckApi";
 import { CommandsOffer } from "./VlanCommands";
 
 const commands: NonNullable<Data["commands"]> = {
@@ -20,6 +20,7 @@ const commands: NonNullable<Data["commands"]> = {
   count: 13,
   others: ["12 (VLAN 40)"],
 };
+const read = { id: 7, name: "switch-01", stack: null } as unknown as SwitchVlansDetail;
 const answer = (data: Data) =>
   vi.stubGlobal(
     "fetch",
@@ -27,7 +28,7 @@ const answer = (data: Data) =>
   );
 const open = async (more: Partial<typeof commands> = {}) => {
   answer({ problem: "", commands: { ...commands, ...more } });
-  render(<CommandsOffer device={7} name="switch-01" />);
+  render(<CommandsOffer read={read} />);
   fireEvent.click(await screen.findByRole("button", { name: "Befehle anzeigen" }));
   return within(screen.getByRole("dialog", { name: "switch-01 auf VLAN 20 Clients umstellen" }));
 };
@@ -68,7 +69,7 @@ describe("Befehle zum Umstellen", () => {
 
   it("nennt den Grund, wenn es keine Befehle gibt", async () => {
     answer({ problem: "Die Werkbank erkennt das Modell nicht.", commands: null });
-    render(<CommandsOffer device={7} name="switch-01" />);
+    render(<CommandsOffer read={read} />);
     expect(await screen.findByText(/erkennt das Modell nicht/)).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });

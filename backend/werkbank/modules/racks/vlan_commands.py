@@ -162,7 +162,8 @@ def _units(
             single.append(_Unit(lag, members[0].tagged, bundle=True))
     if len(up) != 1:
         raise NoCommandsError(
-            "Mehrere Kabel führen nach oben, und der Switch meldet kein gemeinsames Bündel."
+            "Mehrere Kabel führen in dieses VLAN, und der Switch meldet kein gemeinsames Bündel."
+            " Welches davon der Uplink ist, steht damit nicht fest."
             if up
             else "Der Switch meldet den Anschluss des Uplinks nicht."
         )

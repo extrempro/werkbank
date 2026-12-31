@@ -6,7 +6,7 @@ import { IconButton } from "../../components/IconButton";
 import { NameList } from "../../components/NameList";
 import { useModal } from "../../components/nav/useModal";
 import { ScriptBlock } from "../../components/ScriptBlock";
-import { fetchVlanCommands, type VlanCommands } from "./vlanCheckApi";
+import { fetchVlanCommands, type SwitchVlansDetail, type VlanCommands } from "./vlanCheckApi";
 
 type Commands = NonNullable<VlanCommands["commands"]>;
 
@@ -14,22 +14,14 @@ const SYSTEMS: Record<Commands["family"], string> = { "aos-cx": "AOS-CX", "aos-s
 const MINUTES = [5, 10, 20, 30];
 
 /** Im Hinweis „VLAN am Switch noch nicht eingestellt“: der Knopf zu den Befehlen oder der Grund,
- *  warum es keine gibt. `round` lädt neu, wenn sich am Switch etwas geändert hat. */
-export function CommandsOffer({
-  device,
-  name,
-  round = 0,
-}: {
-  device: number;
-  name: string;
-  round?: number;
-}) {
+ *  warum es keine gibt. Lädt neu, sobald die Seite einen neuen Stand vom Switch hat. */
+export function CommandsOffer({ read }: { read: SwitchVlansDetail }) {
   const [data, setData] = useState<VlanCommands | null>(null);
   const [failed, setFailed] = useState("");
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let active = true;
-    fetchVlanCommands(device).then(
+    fetchVlanCommands(read.id).then(
       (next) => {
         if (active) {
           setData(next);
@@ -42,7 +34,7 @@ export function CommandsOffer({
     return () => {
       active = false;
     };
-  }, [device, round]);
+  }, [read]);
   if (failed) {
     return <p>{failed}</p>;
   }
@@ -62,7 +54,11 @@ export function CommandsOffer({
         Befehle anzeigen
       </button>
       {open && (
-        <CommandsDialog name={name} commands={data.commands} onClose={() => setOpen(false)} />
+        <CommandsDialog
+          name={read.stack?.name ?? read.name}
+          commands={data.commands}
+          onClose={() => setOpen(false)}
+        />
       )}
     </div>
   );
@@ -104,7 +100,8 @@ export function CommandsDialog({
               {name} auf VLAN {commands.vlan} umstellen
             </h2>
             <p className="small">
-              {commands.model}, {system}
+              {commands.model && `${commands.model}, `}
+              {system}
               {commands.stack && ", Stack"}. VLANs gelesen am {formatDateTime(commands.read_at)}.
             </p>
           </div>
