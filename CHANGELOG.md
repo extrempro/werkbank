@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.462.0] – 2026-12-31
+
+### Neu
+
+- **Seite „Racks“, Übersicht mit gezeichneten Racks:** je Technikraum seine Racks maßstäblich mit freien Höheneinheiten (`RacksOverview.tsx`), Räume ohne Rack in einer Zeile je Standort. Ersetzt die Karten der Räume.
+- **„Platz für“:** zeigt Racks mit einer Lücke von so vielen Höheneinheiten am Stück, in der Übersicht grün. `GET /api/racks` liefert dafür je Rack `gap` und `slots`.
+- **Suche nach Geräten auf der Seite „Racks“:** Der Treffer ist in der Zeichnung hervorgehoben, ein Klick öffnet ihn.
+
+### Geändert
+
+- **Suche und Filter gelten für beide Ansichten**, „Übersicht“ und „Tabelle“ (bisher „Räume“ und „Alle Racks“). Den Standort wählt die Leiste darüber, wie bei den Netz-Listen.
+- **Tabelle und Excel-Export:** neu „Platz am Stück“. Wonach gruppiert ist, steht nicht mehr in jeder Zeile.
+
 ## [0.461.0] – 2026-12-31
 
 ### Geändert

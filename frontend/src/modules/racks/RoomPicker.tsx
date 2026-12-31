@@ -134,7 +134,7 @@ export function SiteToggle({
   note,
   onToggle,
 }: {
-  name: string;
+  name: ReactNode;
   open: boolean;
   note: string;
   onToggle: () => void;

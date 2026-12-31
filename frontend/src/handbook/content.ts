@@ -4385,7 +4385,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Racks“ stehen alle Serverräume und Etagenverteiler nach Standort. Ein Klick öffnet den Raum mit seinen Racks von vorn oder von hinten. „Alle Racks“ zeigt die Racks als Liste, mit Belegung und zuständiger Abteilung.",
+                text: "Unter „Racks“ stehen alle Serverräume und Etagenverteiler nach Standort, jeder mit seinen Racks als kleine Zeichnung. Ein Klick auf ein Rack öffnet es in seinem Raum. „Tabelle“ zeigt dieselben Racks als Liste, zum Sortieren, Ändern und Exportieren.",
               },
               {
                 kind: "terms",
@@ -4431,15 +4431,23 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Zum Umsetzen ziehst du ein Gerät an einen anderen Platz, auch in ein anderes Rack im selben Raum. Mit dem Finger ziehst du am Griff links. „Rückgängig“ in der Meldung setzt es zurück.",
                   "„Racks ordnen“ unter „…“ legt fest, wie die Racks von links nach rechts stehen: ziehen oder die Pfeile nehmen, dann speichern. Das gilt für alle. Du siehst es ab zwei Racks und nur, wenn du alle im Raum pflegst.",
-                  "In „Alle Racks“ änderst du über die Kästchen Bereich oder Abteilung mehrerer Racks. „Excel-Export“ gibt es für alle oder die Auswahl.",
+                  "In der Ansicht „Tabelle“ änderst du über die Kästchen Bereich oder Abteilung mehrerer Racks. „Excel-Export“ gibt es für alle oder die Auswahl.",
                   "Löschen lässt sich ein Rack erst, wenn es leer ist. Niedriger wird es nur, wenn oben nichts mehr sitzt.",
                 ],
               },
-              { kind: "heading", text: "Raum finden und wechseln" },
+              { kind: "heading", text: "Platz finden" },
               {
                 kind: "list",
                 items: [
-                  "Such auf der Seite „Racks“ nach Raum, Haus, Etage oder Standort, z. B. „haus b 1.09“. „Ohne Rack“ zeigt Räume, in denen noch keins steht.",
+                  "„Platz für“ zeigt, wo ein Gerät noch hinpasst: Wähl, wie viele Höheneinheiten es braucht. Passende Lücken sind grün, zu volle Racks im selben Raum bleiben blass daneben.",
+                  "Gezählt wird nur, was am Stück und vorn wie hinten frei ist. Ein Gerät halber Tiefe passt oft auch dort, wo eine Seite schon belegt ist.",
+                ],
+              },
+              { kind: "heading", text: "Raum oder Gerät finden und wechseln" },
+              {
+                kind: "list",
+                items: [
+                  "Such auf der Seite „Racks“ nach Raum, Haus, Etage oder Standort, z. B. „haus b 1.09“. Auch Geräte im Rack findest du so, der Treffer ist in der Zeichnung hervorgehoben. „Ohne Rack“ zeigt Räume, in denen noch keins steht.",
                   "Bist du schon in einem Raum, klick auf seinen Namen. Ganz oben stehen die Räume, zu denen eine feste Leitung führt, darunter alle nach Standort. „Racks“, „Kabel“ oder „3D“ bleibt beim Wechsel eingestellt.",
                 ],
               },
