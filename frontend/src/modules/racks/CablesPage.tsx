@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Feedback } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { usePageMessage } from "../../components/nextMessage";
 import { Tabs, tabIds } from "../../components/Tabs";
 import { RACK_DEVICES_PATH } from "../../navigation";
@@ -128,7 +129,7 @@ export function CablesPage() {
           Die Kabel konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && (
         <>
           <Tabs<Tab>

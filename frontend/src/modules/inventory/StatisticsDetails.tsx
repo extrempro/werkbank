@@ -9,6 +9,7 @@ import {
   type StatFilterKey,
   type StatFilters,
 } from "./api";
+import { Loading } from "../../components/Loading";
 
 type ChartForm = "balken" | "tabelle";
 /** Der Standort steht über allen Reitern */
@@ -206,7 +207,7 @@ export function StatisticsDetails({
     );
   }
   if (!data) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading page />;
   }
   return (
     <>

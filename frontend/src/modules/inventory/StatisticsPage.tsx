@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
+import { Loading } from "../../components/Loading";
 import {
   AREA_PARAM,
   areaPicks,
@@ -138,7 +139,7 @@ export function InventoryStatisticsPage({ roles }: { roles: readonly string[] })
           {failed}
         </p>
       )}
-      {!overview && !failed && <p role="status">Wird geladen …</p>}
+      {!overview && !failed && <Loading page />}
 
       {overview && (
         <>

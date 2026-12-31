@@ -8,6 +8,7 @@ import { ROOM_KINDS, roomPath, type FROM_LOCATIONS, type RoomKind, type TechRoom
 import { MOST_ROOMS, useRoomList, type RoomLists } from "./cableRooms";
 import { racks, roomLabel } from "./parts";
 import { linkedRooms, matchesRoom, rackCounts, roomsBySite, runCount } from "./roomList";
+import { Loading } from "../../components/Loading";
 
 /** Darstellung auf der Seite eines Raums */
 export type Display = "racks" | "kabel" | "3d";
@@ -195,10 +196,12 @@ function RoomPicker(props: PickerProps) {
       </div>
       {lists ? (
         <PickerList {...props} lists={lists} search={search.trim()} kind={kind} />
-      ) : (
-        <p role={failed ? "alert" : "status"} className="room-picker-note">
-          {failed ? "Die Räume konnten nicht geladen werden." : "Wird geladen …"}
+      ) : failed ? (
+        <p role="alert" className="room-picker-note">
+          Die Räume konnten nicht geladen werden.
         </p>
+      ) : (
+        <Loading className="loading-inset" />
       )}
     </div>
   );

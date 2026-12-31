@@ -1,6 +1,7 @@
 import { SiteBar, siteMark, SiteTag } from "../../components/SiteTag";
 import { useEffect, useState, type ReactNode } from "react";
 import { errorText } from "../../api";
+import { Loading } from "../../components/Loading";
 import { leaveMessage } from "../../components/nextMessage";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
@@ -329,7 +330,7 @@ export function RacksPage() {
           Die Racks konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && data.areas.length > 0 && !data.can_manage && (
         <p className="small">
           {data.own_areas.length > 0

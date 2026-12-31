@@ -635,7 +635,8 @@ test("Standorte: Leiste filtert VLANs, Netze und Blöcke, Block bekommt einen St
       "Standorte.Reader",
       "Standorte.Admin",
     ],
-    "Nele Netz",
+    // Eigenes Konto: Die Rechte unterscheiden sich von denen der anderen Tests
+    "Nele Standort",
   );
   const headers = { Origin: ORIGIN };
   const index = ["desktop", "tablet", "handy"].indexOf(testInfo.project.name);

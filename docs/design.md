@@ -326,6 +326,15 @@ Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detail
 - **Ohne Filter:** sagen, dass es noch nichts gibt („Noch keine Geräte im Bestand.“, „Keine offenen Änderungen.“), und, wo es keinen Knopf im Kopf der Seite gibt, den nächsten Schritt als Knopf daneben. Denselben Knopf nicht doppelt zeigen.
 - **Nicht eingerichtet** ist kein leerer Zustand: dann ein Hinweis mit Link zur Stelle, an der es eingerichtet wird (z. B. Verwaltung › Verbindungen), und auf Übersichten kein grünes „alles geprüft“.
 
+### Ladeanzeige
+
+- **Ein Baustein:** Was lädt, zeigt überall `components/Loading.tsx`: Einschübe fallen ins Rack wie im Spiel, daneben oder darunter „Wird geladen …“. Keine eigenen Sätze, Balken oder Kreise je Seite; der Test in `components/Loading.test.tsx` hält es fest.
+- **Groß (`page`)** in der Mitte für ganze Seiten, Reiter und Hauptlisten. **Klein**, eine Zeile, für Kästen, Fenster, Blätter und Felder.
+- **Nur Text** in Knöpfen, Auswahlfeldern, Trefferlisten und Tabellenzellen, mitten im Satz und in Vorschauen, die sich beim Tippen neu rechnen. Bleibt eine Maske beim Warten bedienbar, steht die kleine Fassung in der Knopfleiste (z. B. „Aus NetBox holen“).
+- **Text:** „Wird geladen …“, bei einem Teil der Seite mit Namen („Anschlüsse werden geladen …“). Bekannte lange Wartezeiten nennt der Satz.
+- **Zeit:** Die Anzeige erscheint nach 0,4 Sekunden, damit kurzes Laden nicht flackert. Groß steht nach acht Sekunden dabei, dass es länger dauert.
+- **Ansage und Bewegung:** `role="status"`, das Bild ist nur Schmuck (`aria-hidden`). Laden mehrere Kästen zugleich, meldet sich einer (`silent` an den übrigen). Bei „Bewegung reduzieren“ steht das Bild still.
+
 ### Angaben zum Nachlesen (dichte Liste)
 
 - **Wofür:** viele kurze, nur lesende Angaben zu einem Ding, etwa technische Daten, Garantie oder Kenndaten aus einem anderen System. Für wenige, wichtige Angaben bleibt die normale Liste `dl.facts` (Name klein über dem Wert).

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { openPdf, renderPage, type OpenedPdf } from "../tools/image-convert/pdfread";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
+import { Loading } from "./Loading";
 
 /** Auflösung der gezeichneten Seite: auch vergrößert noch scharf */
 const PREVIEW_DPI = 200;
@@ -149,9 +150,7 @@ function PdfPages({ source, name }: { source: File | string; name: string }) {
           />
         </div>
       ) : (
-        <p role="status" className="small">
-          Vorschau wird geladen …
-        </p>
+        <Loading text="Vorschau wird geladen …" />
       )}
       <div className="pdf-preview-page" role="region" aria-label="Vorschau des Belegs" tabIndex={0}>
         <div ref={sheet} style={{ width: `${ZOOMS[zoom]}%` }} />

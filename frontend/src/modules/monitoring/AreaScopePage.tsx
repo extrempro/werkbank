@@ -7,6 +7,7 @@ import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Field } from "../../components/Field";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import type { HelpKey } from "../../help/terms";
 import { PrefixEditor } from "./AreasAdminPage";
 import type { AreaChoice, AreaChoices } from "./AreaPicker";
@@ -232,7 +233,7 @@ export function AreaScopePage({ config }: { config: AreaScopeConfig }) {
           </div>
         </div>
       )}
-      {current !== null && scope?.id !== current && !error && <p role="status">Wird geladen …</p>}
+      {current !== null && scope?.id !== current && !error && <Loading page />}
       {scope && draft && scope.id === current && (
         <section className="panel" aria-labelledby={`${config.idPrefix}-title`}>
           <div className="panel-head">

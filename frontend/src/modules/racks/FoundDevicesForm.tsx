@@ -6,6 +6,7 @@ import { FormStep } from "../../components/FormStep";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
+import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import { INVENTORY_LOCATIONS_PATH, RACKS_PATH } from "../../navigation";
 import { setLeaveGuard } from "../../router";
@@ -98,7 +99,7 @@ export function FoundDevicesForm(props: FormProps) {
         onSubmit={(event) => event.preventDefault()}
         actions={null}
       >
-        {!failed && <p role="status">Wird geladen …</p>}
+        {!failed && <Loading />}
       </FormDialog>
     );
   }

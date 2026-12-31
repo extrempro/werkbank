@@ -10,6 +10,7 @@ import { AreaIcon } from "../components/AreaIcon";
 import { Feedback, type FeedbackMessage } from "../components/Feedback";
 import { InfoTip } from "../components/InfoTip";
 import { Link } from "../components/Link";
+import { Loading } from "../components/Loading";
 import { safeLink } from "../notifications";
 
 const entries = (count: number): string => (count === 1 ? "1 Eintrag" : `${count} Einträge`);
@@ -92,7 +93,7 @@ export function StartNews({
       </div>
       {summary === undefined && (
         // Ohne role="status": Die Aufgaben daneben melden das Laden schon.
-        <p className="panel-empty">Wird geladen …</p>
+        <Loading silent />
       )}
       {summary === null && <p className="panel-empty">Konnte nicht geladen werden.</p>}
       {summary && total === 0 && <p className="panel-empty">Nichts Neues.</p>}

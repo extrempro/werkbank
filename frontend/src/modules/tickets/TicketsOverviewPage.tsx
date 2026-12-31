@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import type { HelpKey } from "../../help/terms";
 import {
   fetchStats,
@@ -216,7 +217,7 @@ export function TicketsOverviewPage({ access }: { access: TicketAccess }) {
           {failed}
         </p>
       )}
-      {!data && !failed && <p role="status">Wird geladen …</p>}
+      {!data && !failed && <Loading page />}
 
       {data && (
         <>

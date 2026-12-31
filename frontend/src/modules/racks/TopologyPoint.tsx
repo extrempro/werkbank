@@ -3,6 +3,7 @@ import { errorText, formatDateTime } from "../../api";
 import { Field } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { ReviewDialog, WindowActions, type ReviewChoice } from "../../components/ReviewDialog";
 import type { ReviewSelection } from "../../components/ReviewSheet";
@@ -376,7 +377,7 @@ export function PointDialog({
           {failed}
         </p>
       ) : (
-        !detail && <p role="status">Wird geladen …</p>
+        !detail && <Loading />
       )}
     </ReviewDialog>
   );

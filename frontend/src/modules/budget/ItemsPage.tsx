@@ -8,6 +8,7 @@ import {
 } from "../../components/Bulk";
 import { BulkDialog } from "../../components/BulkDialog";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
+import { Loading } from "../../components/Loading";
 import { rowLink } from "../../components/rowLink";
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../api";
@@ -587,7 +588,7 @@ export function ItemsPage({
           Die Budgetposten konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !overview && <p role="status">Wird geladen …</p>}
+      {!failed && !overview && <Loading page />}
       {overview && accounts.length === 0 && (
         <p className="panel panel-empty">
           Es sind noch keine Konten angelegt. Budgetposten gehören zu einem Konto.{" "}

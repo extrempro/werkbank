@@ -1,6 +1,7 @@
 import { BackLink } from "../../components/BackLink";
 import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { ChangedBy } from "./ChangeDetail";
 import { useEffect, useState } from "react";
@@ -82,7 +83,7 @@ export function SettingDetailPage({ id, me }: SettingDetailPageProps) {
           <p className="module-label">M365-Konfiguration</p>
           <h1>Einstellung</h1>
         </header>
-        {status === "loading" && <p role="status">Wird geladen …</p>}
+        {status === "loading" && <Loading page />}
         {status === "missing" && <p>Diese Einstellung gibt es nicht.</p>}
         {status === "error" && <p role="alert">Die Einstellung konnte nicht geladen werden.</p>}
       </div>

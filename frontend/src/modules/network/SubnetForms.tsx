@@ -12,6 +12,7 @@ import {
 import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
+import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
 import { DeviceLinkField, linkInput, linkOf } from "./DeviceLinkField";
@@ -984,7 +985,7 @@ export function FirewallImport({
       <ErrorSummary problems={problems} />
       <section className="field-wide" aria-labelledby="fw-netze">
         <h3 id="fw-netze">Netze</h3>
-        {!nets && !failed && <p role="status">Wird geladen …</p>}
+        {!nets && !failed && <Loading />}
         {nets && open.length === 0 && (
           <p className="small">
             {nets.length === 0

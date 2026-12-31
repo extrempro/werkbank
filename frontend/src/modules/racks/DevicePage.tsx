@@ -8,6 +8,7 @@ import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
 import { DetailSheet } from "../../components/DetailSheet";
+import { Loading } from "../../components/Loading";
 import { useReviewSelection } from "../../components/ReviewSheet";
 import { tabIds, Tabs, type TabItem } from "../../components/Tabs";
 import { RACK_DEVICES_PATH } from "../../navigation";
@@ -457,7 +458,7 @@ export function DevicePage({ id }: { id: number }) {
               : "Das Gerät konnte nicht geladen werden."}
           </p>
         ) : (
-          <p role="status">Wird geladen …</p>
+          <Loading page />
         )}
       </div>
     );

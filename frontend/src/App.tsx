@@ -3,6 +3,7 @@ import { AUTH_EVENT, fetchMe, type AuthProblem, type Me } from "./api";
 import { setPersonalColorTheme } from "./colorTheme";
 import { AuthBanner } from "./components/AuthBanner";
 import { Layout } from "./components/Layout";
+import { Loading } from "./components/Loading";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { parseConfirmPath } from "./modules/inventory/issuesApi";
 import { ConfirmIssuePage } from "./pages/ConfirmIssuePage";
@@ -88,11 +89,7 @@ function SignedInApp() {
     <>
       <UpdateBanner releaseNotes={state.status === "ready" && state.me.release_notes !== false} />
       {state.status === "ready" && <AuthBanner />}
-      {state.status === "loading" && (
-        <p className="page-message" role="status">
-          Werkbank wird geladen …
-        </p>
-      )}
+      {state.status === "loading" && <Loading page text="Werkbank wird geladen …" />}
       {state.status === "error" && (
         <main className="page-message">
           <h1>Werkbank nicht erreichbar</h1>

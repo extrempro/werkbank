@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Loading } from "../../components/Loading";
 import { MailLink } from "../../components/MailLink";
 import { createPortal } from "react-dom";
 import { errorText } from "../../api";
@@ -294,7 +295,7 @@ export function PartnerContacts({
           Die Ansprechpartner konnten nicht geladen werden.
         </p>
       )}
-      {contacts === null && !failed && <p role="status">Wird geladen …</p>}
+      {contacts === null && !failed && <Loading />}
       {contacts && current.length === 0 && (
         <p className="small">
           Noch keine Ansprechpartner. Trag ein, wen du bei diesem Partner wofür erreichst.

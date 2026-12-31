@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { Facts } from "../inventory/AccessPointPanel";
 import {
@@ -303,7 +304,7 @@ export function AccessPointWlan({
     return <p role="alert">{failed}</p>;
   }
   if (wlan === undefined) {
-    return <p role="status">SSIDs werden geladen …</p>;
+    return <Loading text="SSIDs werden geladen …" />;
   }
   if (wlan === null) {
     return <p className="small">Zu den SSIDs hat die FortiGate bisher nichts gemeldet.</p>;

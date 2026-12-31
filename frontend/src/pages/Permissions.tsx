@@ -2,6 +2,7 @@ import { BackLink } from "../components/BackLink";
 import { Icon } from "../components/Icon";
 import { IconButton } from "../components/IconButton";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Loading } from "../components/Loading";
 import { rowLink } from "../components/rowLink";
 import { downloadFile, errorText, formatDateTime, getJson, postJson, putJson } from "../api";
 import { Avatar } from "../components/Avatar";
@@ -179,7 +180,7 @@ export function Permissions() {
     return <p role="alert">{failed}</p>;
   }
   if (!data) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading page />;
   }
 
   const setView = (next: View) => {
