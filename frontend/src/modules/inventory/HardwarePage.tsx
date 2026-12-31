@@ -59,7 +59,7 @@ import {
   formatDay,
   hardwarePath,
   INVENTORY_EDITOR_ROLE,
-  modelLabel,
+  deviceSub,
   previewHardwareBulk,
   SOURCE_LABELS,
   today,
@@ -540,7 +540,7 @@ function DeviceRow({
           <input
             type="checkbox"
             className="check"
-            aria-label={`${device.name} auswählen`}
+            aria-label={`${device.label} auswählen`}
             checked={pick.checked}
             onChange={(event) => pick.toggle(event.target.checked)}
           />
@@ -550,10 +550,10 @@ function DeviceRow({
         <span className="with-kind">
           <KindSign kind={device.kind} />
           <span>
-            <Link to={hardwarePath(device.id)}>{device.name}</Link>
+            <Link to={hardwarePath(device.id)}>{device.label}</Link>
             <span className="fg-sub">
-              {[modelLabel(device), device.hostname]
-                .filter((part) => part && part !== "–")
+              {[deviceSub(device), device.hostname === device.label ? "" : device.hostname]
+                .filter(Boolean)
                 .join(" · ") || device.kind}
             </span>
             {device.todo.map((entry) => (
@@ -818,7 +818,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
               navigate(hardwarePath(device.id));
               return;
             }
-            setCreating({ round: creating.round + 1, notice: `${device.name} ist angelegt.` });
+            setCreating({ round: creating.round + 1, notice: `${device.label} ist angelegt.` });
             setRound((current) => current + 1);
           }}
           onCancel={() => setCreating(null)}
@@ -863,8 +863,8 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
             onChange: setQuery,
             hits: (shown ?? []).map((device) => ({
               key: device.id,
-              title: device.name,
-              extra: [device.kind, device.people[0]?.name, device.where]
+              title: device.label,
+              extra: [device.kind, deviceSub(device), device.people[0]?.name, device.where]
                 .filter(Boolean)
                 .join(" · "),
               meta: device.inventory_no ?? device.serial ?? undefined,

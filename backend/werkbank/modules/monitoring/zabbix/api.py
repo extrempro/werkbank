@@ -130,13 +130,16 @@ class DeviceRef(BaseModel):
     kind: str
 
 
-def _devices(db: Session, ids: set[int]) -> dict[int, DeviceRef]:
+def _devices(db: Session, user: CurrentUser, ids: set[int]) -> dict[int, DeviceRef]:
+    """Geräte aus dem IT-Bestand; Hostnamen von PCs und Notebooks nur mit Rolle dort."""
     if not ids:
         return {}
+    stock = user.has_any_role(Role.INVENTORY_READER, Role.INVENTORY_EDITOR)
+    shown = InventoryHardware.label if stock else InventoryHardware.name
     rows = db.execute(
         select(
             InventoryHardware.id,
-            InventoryHardware.name,
+            shown,
             InventoryHardware.inventory_no,
             InventoryHardware.serial,
             InventoryKind.name,
@@ -592,7 +595,7 @@ def hosts_list(user: ReaderUser, db: DbDep, bereich: AreaQuery = "") -> list[Hos
     scope = scope_for(db, user, bereich, ROLE_READ)
     sites = _site_names(db)
     matched = match_inventory(db)
-    devices = _devices(db, {device for device, _ in matched.linked.values()})
+    devices = _devices(db, user, {device for device, _ in matched.linked.values()})
     counts: dict[str, list[int]] = {}
     for problem in db.scalars(select(ZbxProblem).where(ZbxProblem.suppressed.is_(False))):
         if problem.hostid:
@@ -666,7 +669,7 @@ def host_detail(hostid: str, user: ReaderUser, db: DbDep) -> HostDetail:
         raise HTTPException(status_code=404, detail="Diesen Host gibt es nicht (mehr).")
     sites = _site_names(db)
     matched = match_inventory(db)
-    devices = _devices(db, {device for device, _ in matched.linked.values()})
+    devices = _devices(db, user, {device for device, _ in matched.linked.values()})
     maintenance = db.get(ZbxMaintenance, host.maintenanceid) if host.maintenanceid else None
     problems = db.scalars(
         select(ZbxProblem)
@@ -951,7 +954,7 @@ def unmonitored(user: ReaderUser, db: DbDep) -> UnmonitoredOut:
     if not scope_for(db, user, "", ROLE_READ).all_hosts:
         return UnmonitoredOut(missing=[], excluded=[], kinds_set=bool(load_options(db).kind_ids))
     matched = match_inventory(db)
-    devices = _devices(db, set(matched.unmonitored) | set(matched.excluded))
+    devices = _devices(db, user, set(matched.unmonitored) | set(matched.excluded))
     return UnmonitoredOut(
         missing=[
             UnmonitoredRow(**devices[device_id].model_dump(), reason=None)

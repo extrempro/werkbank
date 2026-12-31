@@ -119,7 +119,7 @@ def reporter_inventory(db: Session, mail: str) -> ReporterInventory:
                     InventoryHardware.workplace_id.in_(place_ids),
                 ),
             )
-            .order_by(InventoryHardware.name)
+            .order_by(InventoryHardware.label)
             .limit(DEVICES_MAX)
         ).all()
         positions.append(
@@ -134,7 +134,7 @@ def reporter_inventory(db: Session, mail: str) -> ReporterInventory:
                 devices=[
                     LinkedDevice(
                         id=hw.id,
-                        name=hw.name,
+                        name=hw.label,
                         kind=kinds.get(hw.kind_id, ""),
                         inventory_no=hw.inventory_no or "",
                     )

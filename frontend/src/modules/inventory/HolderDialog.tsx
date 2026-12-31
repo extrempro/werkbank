@@ -61,7 +61,7 @@ export function HolderDialog({
   return (
     <FormDialog
       title={device.holder_ref ? "Zuordnung ändern" : "Gerät zuordnen"}
-      sub={`${device.name}, bisher ${device.holder_ref?.label ?? "niemandem zugeordnet"}`}
+      sub={`${device.label}, bisher ${device.holder_ref?.label ?? "niemandem zugeordnet"}`}
       narrow
       dirty={holder !== null || room !== before || goal !== (device.holder_ref?.kind ?? "stelle")}
       busy={busy}

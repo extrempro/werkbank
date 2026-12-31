@@ -696,7 +696,7 @@ def _hardware_of(db: Session, **where: int) -> list[HardwareSummary]:
         .where(
             getattr(InventoryHardware, column) == value, InventoryHardware.status == STATUS_ACTIVE
         )
-        .order_by(func.lower(InventoryHardware.name), InventoryHardware.id)
+        .order_by(func.lower(InventoryHardware.label), InventoryHardware.id)
     ).all()
     return _device_summaries(db, list(rows))
 

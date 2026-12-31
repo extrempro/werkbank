@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 31.12.2026 | 0.468.0 | PCs und Notebooks mit dem Hostnamen als Anzeigename | `backend/werkbank/modules/inventory/issues.py`, `backend/werkbank/modules/inventory/locations.py` (Anzeigename, Suche), Versionsdateien | unabhängiger Prüfer (Rechte je Rolle, Ausgaben, Suche); `tests/test_inventory_label.py`, `tests/test_monitoring_zabbix.py`, `inventory.test.tsx`, `bestand.spec.ts` |
 | 31.12.2026 | 0.467.0 | Gelesene VLANs von selbst an den Anschlüssen, Umstellen je Switch, Festhalten | `backend/migrations/versions/0216_vlans_automatisch.py`, `backend/werkbank/main.py` (Router), Versionsdateien | unabhängiger Prüfer (Rechte je Rolle und Bereich, Eingaben, gleichzeitige Änderungen, Migration); `tests/test_vlan_auto.py`, `tests/test_migration_0216.py`, `vlan-abgleich.spec.ts` |
 | 31.12.2026 | 0.466.0 | Seite „Racks“: Tabelle nach Standort, kurze Einträge am Handy, schmale Kacheln | nur Versionsdateien | unabhängiger Prüfer; `rooms.test.tsx`, `racks.spec.ts` |
 | 31.12.2026 | 0.465.0 | Standorte: Bedienung über dem Grundriss, Raumliste mit Personen und Objekt-ID | `backend/werkbank/modules/inventory/locations.py` (Antwort der Etage), Versionsdateien | unabhängiger Prüfer; `tests/test_inventory_staff.py`, `tests/test_racks.py`, `bestand.spec.ts` |

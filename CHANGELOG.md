@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.468.0] – 2026-12-31
+
+### Geändert
+
+- **PCs und Notebooks heißen nach ihrem Hostnamen:** in Listen, auf der Geräteseite, in Suche, Auswahlfeldern, Tickets, Doku und Monitoring; das Modell steht darunter. Ohne Hostname und bei anderen Arten bleibt die Bezeichnung. Berechnet (`InventoryHardware.label`), keine Migration; `label` neu in den Antworten zu Hardware.
+- **Ausgabe, Rückgabe, Verleih und Geräte beim Personenwechsel** zeigen Hostname und Bezeichnung zusammen; die Suche dort findet auch den Hostnamen.
+- Hardware: „Gerät“ sortiert nach dem angezeigten Namen. Der Excel-Export behält Bezeichnung und Hostname als eigene Spalten.
+
 ## [0.467.0] – 2026-12-31
 
 ### Neu

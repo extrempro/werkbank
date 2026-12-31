@@ -67,7 +67,14 @@ const newCase: Case = {
   decision_label: "",
   closed_at: null,
   hardware: null,
-  hint: { id: 7, name: "Altes Notebook", hostname: "NB-0163", serial: "ALT", status: "aktiv" },
+  hint: {
+    id: 7,
+    name: "Altes Notebook",
+    label: "NB-0163",
+    hostname: "NB-0163",
+    serial: "ALT",
+    status: "aktiv",
+  },
   events: [
     {
       occurred_at: "2026-11-20T10:00:00Z",
@@ -262,6 +269,7 @@ describe("Vorgänge: Gerät fehlt", () => {
     hardware: {
       id: 7,
       name: "Altes Notebook",
+      label: "NB-0163",
       hostname: "NB-0163",
       serial: "ALT",
       status: "aktiv",
@@ -285,9 +293,7 @@ describe("Vorgänge: Gerät fehlt", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
     fireEvent.click(screen.getByLabelText(/Der Datenträger ist gelöscht/));
     fireEvent.click(screen.getByRole("button", { name: "Ausmustern" }));
-    expect(
-      await screen.findByRole("alertdialog", { name: "„Altes Notebook“ ausmustern?" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("alertdialog", { name: "„NB-0163“ ausmustern?" })).toBeTruthy();
     expect(calls.some((call) => call.url.endsWith("/decide"))).toBe(false);
     await confirmDecision("Ausmustern");
     await vi.waitFor(() =>
