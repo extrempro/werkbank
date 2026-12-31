@@ -29,6 +29,7 @@ from werkbank.modules.racks.models import (
     RackPort,
     RackPortGroup,
     RackPortVlan,
+    device_room,
 )
 from werkbank.modules.racks.poe import ports_text
 from werkbank.modules.racks.ports import PortGroupOut, PortOut, groups_of, port_name
@@ -71,13 +72,13 @@ class PortVlans:
 
 
 def sites_of(db: Session, device_ids: Collection[int]) -> dict[int, int]:
-    """Gerät → Standort seines Racks; ohne Rack fehlt es"""
+    """Gerät → Standort, an dem es steht; ohne Rack und Raum fehlt es"""
     return {
         device_id: site_id
         for device_id, site_id in db.execute(
             select(RackDevice.id, InventorySection.site_id)
-            .join(Rack, Rack.id == RackDevice.rack_id)
-            .join(InventoryRoom, InventoryRoom.id == Rack.room_id)
+            .outerjoin(Rack, Rack.id == RackDevice.rack_id)
+            .join(InventoryRoom, InventoryRoom.id == device_room)
             .join(InventoryFloor, InventoryFloor.id == InventoryRoom.floor_id)
             .join(InventorySection, InventorySection.id == InventoryFloor.section_id)
             .where(RackDevice.id.in_(device_ids))

@@ -224,7 +224,10 @@ def _check_port(db: Session, row: PlanPlace, port_id: int | None) -> None:
             "Wähl einen Netzwerkanschluss am Patchfeld, hinter dem keine feste Leitung liegt."
         )
     if ref.room_id is None:
-        raise invalid("Dieses Patchfeld ist nicht eingebaut. Bau es zuerst in ein Rack ein.")
+        raise invalid(
+            "Dieses Patchfeld ist nicht eingebaut. Bau es zuerst in ein Rack ein oder gib seinen "
+            "Raum an."
+        )
     if ref.plan_place_id is not None:
         raise conflict(f"An „{ref.title}“ ist schon {ref.plan_place} aufgelegt.")
 

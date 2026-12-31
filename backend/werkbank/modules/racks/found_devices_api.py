@@ -34,7 +34,14 @@ from werkbank.modules.racks.common import (
     rack_access,
     request_ip,
 )
-from werkbank.modules.racks.devices import PlaceIn, add_device, device_of, link_hardware
+from werkbank.modules.racks.devices import (
+    AnyPlaceIn,
+    PlaceIn,
+    RoomPlaceIn,
+    add_device,
+    device_of,
+    link_hardware,
+)
 from werkbank.modules.racks.found_devices import (
     NAME_MAX,
     SWITCH,
@@ -254,8 +261,10 @@ class ItemIn(BaseModel):
 
 class CreateIn(DepartmentIn):
     area_id: DbId | None = None
-    # None: noch nicht einbauen
+    # Beides None: noch nicht einbauen
     rack_id: DbId | None = None
+    # Ohne Rack in diesem Raum
+    room_id: DbId | None = None
     side: Side = "vorn"
     types: list[TypeIn] = Field(min_length=1, max_length=DEVICES_MAX)
     devices: list[ItemIn] = Field(min_length=1, max_length=DEVICES_MAX)
@@ -270,6 +279,8 @@ class CreateIn(DepartmentIn):
             raise ValueError("Zwei Geräte haben denselben Namen.")
         if any((row.unit is None) != (self.rack_id is None) for row in self.devices):
             raise ValueError("Mit Rack braucht jedes Gerät eine Höheneinheit.")
+        if self.rack_id is not None and self.room_id is not None:
+            raise ValueError("Bitte entweder ein Rack oder einen Raum wählen.")
         return self
 
 
@@ -367,11 +378,11 @@ def create_found(request: Request, body: CreateIn, user: Finder, db: DbDep) -> C
         model = models[found.kind, found.type]
         row = device_of(model, item.name, body.area_id, body.department_id)
         link_hardware(db, row, _hardware(db, found.key), found.serial)
-        place = (
-            PlaceIn(rack_id=body.rack_id, unit=item.unit, side=body.side)
-            if body.rack_id is not None
-            else None
-        )
+        place: AnyPlaceIn | None = None
+        if body.rack_id is not None:
+            place = PlaceIn(rack_id=body.rack_id, unit=item.unit, side=body.side)
+        elif body.room_id is not None:
+            place = RoomPlaceIn(room_id=body.room_id)
         try:
             add_device(db, user, ip, row, model, place)
         except HTTPException as problem:

@@ -61,7 +61,7 @@ class ModelDevicesOut(BaseModel):
 
 def _place(rack: Rack | None, row: RackDevice) -> str:
     if rack is None:
-        return "nicht eingebaut"
+        return "ohne Rack" if row.room_id is not None else "nicht eingebaut"
     return f"{rack.name}, HE {row.unit:g}".replace(".", ",") if row.unit else rack.name
 
 

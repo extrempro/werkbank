@@ -10,7 +10,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.sessions import now_utc
@@ -208,7 +208,8 @@ def _in_racks(db: Session) -> set[int]:
         row
         for row in db.scalars(
             select(RackDevice.hardware_id).where(
-                RackDevice.hardware_id.is_not(None), RackDevice.rack_id.is_not(None)
+                RackDevice.hardware_id.is_not(None),
+                or_(RackDevice.rack_id.is_not(None), RackDevice.room_id.is_not(None)),
             )
         )
         if row is not None

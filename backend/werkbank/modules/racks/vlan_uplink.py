@@ -15,7 +15,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.sessions import now_utc
@@ -118,7 +118,8 @@ class _Search:
         cabled = set(
             self.db.scalars(
                 select(RackPort.id).where(
-                    RackPort.id.in_({*plain, *tagged}), RackPort.cable_id.is_not(None)
+                    RackPort.id.in_({*plain, *tagged}),
+                    or_(RackPort.cable_id.is_not(None), RackPort.panel_port_id.is_not(None)),
                 )
             )
         )

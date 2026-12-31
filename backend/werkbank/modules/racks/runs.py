@@ -16,7 +16,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from werkbank.config import Settings
 from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
@@ -38,6 +38,7 @@ from werkbank.modules.racks.common import (
     area_ids,
     audit,
     conflict,
+    device_rooms,
     invalid,
     lock_racks,
     log,
@@ -45,7 +46,6 @@ from werkbank.modules.racks.common import (
     none_own,
     rack_access,
     request_ip,
-    room_refs,
 )
 from werkbank.modules.racks.models import (
     PORTS_MAX,
@@ -58,6 +58,7 @@ from werkbank.modules.racks.models import (
 from werkbank.modules.racks.places import seat_text
 from werkbank.modules.racks.plan_models import PlanPlace
 from werkbank.modules.racks.ports import kind_text
+from werkbank.modules.racks.room_names import room_title
 
 router = APIRouter(prefix="/api/racks/strecken")
 NAME_TAKEN = "Eine feste Leitung mit diesem Namen gibt es schon."
@@ -100,6 +101,17 @@ class RunsOut(BaseModel):
     can_create: bool
 
 
+def room_of(device: RackDevice, rack: Rack | None, rooms: dict[int, RoomRef]) -> RoomRef | None:
+    return rooms.get((rack.room_id if rack else device.room_id) or 0)
+
+
+def seat_of(device: RackDevice, rack: Rack | None, rooms: dict[int, RoomRef]) -> str:
+    if rack is not None:
+        return seat_text(rack.name, device.unit, device.side, device.edge, facing=False)
+    room = room_of(device, None, rooms)
+    return f"{room_title(room.name)}, ohne Rack" if room else "nicht eingebaut"
+
+
 def _mine(access: NetAccess, devices: Collection[RackDevice]) -> bool:
     return any(access.may_edit(device.area_id) for device in devices)
 
@@ -112,7 +124,7 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
     if not runs:
         return []
     access = rack_access(db, user)
-    rooms = room_refs(db)
+    rooms = device_rooms(db)
     device_ids = {device_id for run in runs for device_id in (run.a_device_id, run.b_device_id)}
     found = {
         device.id: (device, rack)
@@ -137,10 +149,8 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
         return RunEnd(
             device_id=device.id,
             device=device.name,
-            place=seat_text(rack.name, device.unit, device.side, device.edge, facing=False)
-            if rack
-            else "nicht eingebaut",
-            room=rooms.get(rack.room_id) if rack else None,
+            place=seat_of(device, rack, rooms),
+            room=room_of(device, rack, rooms),
         )
 
     return [
@@ -206,16 +216,18 @@ class PanelOut(BaseModel):
 def list_panels(user: Reader, db: DbDep) -> list[PanelOut]:
     """Eingebaute Patchfelder mit freien Anschlüssen für eine neue feste Leitung."""
     access = maintainer(db, user)
-    rooms = room_refs(db)
+    rooms = device_rooms(db)
+    line = aliased(RackPort)
     rows = db.execute(
         select(RackDevice, Rack, func.count(RackPort.id))
-        .join(Rack, Rack.id == RackDevice.rack_id)
+        .outerjoin(Rack, Rack.id == RackDevice.rack_id)
         .join(RackPortGroup, RackPortGroup.device_id == RackDevice.id)
         .join(RackPort, RackPort.group_id == RackPortGroup.id)
         .where(
             RackDevice.kind == PATCH,
             RackPort.run_id.is_(None),
             RackPort.id.not_in(select(PlanPlace.port_id).where(PlanPlace.port_id.is_not(None))),
+            RackPort.id.not_in(select(line.panel_port_id).where(line.panel_port_id.is_not(None))),
         )
         .group_by(RackDevice.id, Rack.id)
         .order_by(func.lower(RackDevice.name))
@@ -224,14 +236,14 @@ def list_panels(user: Reader, db: DbDep) -> list[PanelOut]:
         PanelOut(
             id=device.id,
             name=device.name,
-            place=seat_text(rack.name, device.unit, device.side, device.edge, facing=False),
-            room=rooms[rack.room_id].name,
-            site=rooms[rack.room_id].site,
+            place=seat_of(device, rack, rooms),
+            room=room.name,
+            site=room.site,
             free=int(free),
             can_edit=access.may_edit(device.area_id),
         )
         for device, rack, free in rows
-        if rack.room_id in rooms
+        if (room := room_of(device, rack, rooms)) is not None
     ]
 
 
@@ -306,14 +318,17 @@ def _slice(db: Session, device: RackDevice, port_id: int, count: int) -> list[Po
         raise conflict(
             f"{device.name} ist kein Patchfeld. Feste Leitungen enden nur an Patchfeldern."
         )
-    if device.rack_id is None:
-        raise conflict(f"{device.name} ist nicht eingebaut. Bau es zuerst in ein Rack ein.")
+    if device.rack_id is None and device.room_id is None:
+        raise conflict(
+            f"{device.name} ist nicht eingebaut. Bau es zuerst in ein Rack ein oder gib seinen "
+            "Raum an."
+        )
     refs = port_refs(db, RackDevice.id == device.id)
     start = next(index for index, ref in enumerate(refs) if ref.id == port_id)
     chosen = refs[start : start + count]
     free = 0
     for ref in chosen:
-        used = ref.run_id is not None or ref.plan_place_id is not None
+        used = any((ref.run_id, ref.plan_place_id, ref.line_port_id))
         if used or ref.kind.lower() != chosen[0].kind.lower():
             break
         free += 1

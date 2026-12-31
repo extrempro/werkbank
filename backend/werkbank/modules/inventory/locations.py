@@ -1019,6 +1019,14 @@ def _racks_in(db: Session, room_id: int) -> int:
     return db.scalar(select(func.count()).select_from(Rack).where(Rack.room_id == room_id)) or 0
 
 
+def _loose_devices_in(db: Session, room_id: int) -> int:
+    """Rack-Geräte, die ohne Rack in diesem Raum stehen"""
+    from werkbank.modules.racks.models import RackDevice
+
+    query = select(func.count()).select_from(RackDevice).where(RackDevice.room_id == room_id)
+    return db.scalar(query) or 0
+
+
 def _rect(body: RoomIn) -> dict[str, float]:
     return {key: round(getattr(body, key), 2) for key in ("x", "y", "w", "h")}
 
@@ -1210,6 +1218,8 @@ def delete_room(request: Request, room_id: ObjectId, user: Keeper, db: DbDep) ->
         raise _conflict("In diesem Raum gibt es noch Arbeitsplätze.")
     if _racks_in(db, row.id):
         raise _conflict("In diesem Raum stehen noch Racks.")
+    if _loose_devices_in(db, row.id):
+        raise _conflict("In diesem Raum stehen noch Rack-Geräte ohne Rack.")
     floor_id = row.floor_id
     details = {
         "name": row.name,

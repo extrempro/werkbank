@@ -168,6 +168,8 @@ class PortOut(BaseModel):
     run: RunRef | None = None
     # Name des Access Points, dessen Dose hinten aufgelegt ist
     access_point: str = ""
+    # Gerät in einem Raum, dessen Leitung hinten aufgelegt ist, z. B. „SW-9, Anschluss 8“
+    line: str = ""
     # Kennungen der VLANs; nur mit Recht „Netz“ (port_vlans.py)
     vlan: int | None = None
     tagged: list[int] = []
@@ -299,7 +301,12 @@ def _check_change(
     on_plan = select(PlanPlace.name).where(PlanPlace.port_id.in_([port.id for port in ports]))
     if name := db.scalars(on_plan.order_by(PlanPlace.name)).first():
         raise conflict(f"Die Art lässt sich nicht ändern, solange dort {name} hängt.")
-    if any(port.cable_id or port.run_id for port in ports):
+    ids = [port.id for port in ports]
+    lines = select(RackPort.id).where(RackPort.panel_port_id.in_(ids)).limit(1)
+    if (
+        any(port.cable_id or port.run_id or port.panel_port_id for port in ports)
+        or db.scalar(lines) is not None
+    ):
         raise conflict(
             "Die Art lässt sich nicht ändern, solange dort Kabel oder feste Leitungen hängen."
         )

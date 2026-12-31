@@ -236,7 +236,9 @@ def model_change(
             for item in wanted
             if item.id is not None and by_id[item.id].prefix != item.prefix
         ],
-        cuts=[f"{port.name} zu {port.connected}" for port in gone if port.connected],
+        cuts=[
+            f"{port.name} zu {far}" for port in gone for far in (port.connected, port.line) if far
+        ],
         access_points=[port.access_point for port in gone if port.access_point],
         gone=[port.id for port in gone],
         problem=RUN_BEHIND if any(port.run for port in gone) else "",

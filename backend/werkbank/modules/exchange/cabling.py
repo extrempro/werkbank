@@ -32,7 +32,7 @@ from werkbank.modules.exchange.tables import (
 )
 from werkbank.modules.network.models import VLAN_MAX, NetVlan
 from werkbank.modules.network.vlans import same_place
-from werkbank.modules.racks import cables, devices, runs
+from werkbank.modules.racks import cables, devices, room_lines, runs
 from werkbank.modules.racks.cables import PortRef, by_cable, port_refs
 from werkbank.modules.racks.common import NETZ_ROLES
 from werkbank.modules.racks.models import (
@@ -670,7 +670,9 @@ class Cables(RackTable):
     columns = (
         Column("Von Gerät", "Name", required=True),
         Column("Von Anschluss", "z. B. 5 oder SFP 1", required=True),
-        Column("Nach Gerät", "im selben Raum", required=True),
+        Column(
+            "Nach Gerät", "im selben Raum; Geräte ohne Rack auch am selben Standort", required=True
+        ),
         Column("Nach Anschluss", "", required=True),
         Column("Bezeichnung", "Was auf dem Kabel steht"),
     )
@@ -739,6 +741,80 @@ class Cables(RackTable):
         ]
         connect = cables.ConnectIn(port_id=ends[0], other_id=ends[1], label=label)
         return cables.plug_in(ctx.request, connect, ctx.user, ctx.db, unique=False).id
+
+
+# --- Leitungen in Räume -----------------------------------------------------------------------
+
+LINE_ENDS = Ends(("Gerät ohne Rack", "Anschluss"), ("Patchfeld", "Anschluss am Patchfeld"))
+
+
+class Lines(RackTable):
+    """Leitung vom Gerät ohne Rack hinten an ein Patchfeld (room_lines.py). Die Kennung ist die des
+    Anschlusses am Gerät: Einen eigenen Eintrag hat die Leitung nicht."""
+
+    key = "raumleitungen"
+    title = "Leitungen in Räume"
+    file = "leitungen-in-raeume"
+    prefix = "L"
+    columns = (
+        Column("Gerät ohne Rack", "Name; es steht in einem Raum", required=True),
+        Column("Anschluss", "z. B. 5 oder SFP 1", required=True),
+        Column("Patchfeld", "Name, am selben Standort", required=True),
+        Column("Anschluss am Patchfeld", "hinten aufgelegt", required=True),
+    )
+
+    def _starts(self, ctx: Context, ids: Collection[int] | None) -> list[PortRef]:
+        where = [RackPort.id.in_(ids)] if ids is not None else []
+        return port_refs(ctx.db, RackPort.panel_port_id.is_not(None), *where)
+
+    def load(self, ctx: Context, ids: Collection[int] | None) -> dict[int, Values]:
+        starts = self._starts(ctx, ids)
+        ends = {ref.panel_port_id for ref in starts}
+        panels = {ref.id: ref for ref in port_refs(ctx.db, RackPort.id.in_(ends))}
+        return {
+            ref.id: {
+                "Gerät ohne Rack": ref.device,
+                "Anschluss": ref.name,
+                "Patchfeld": panel.device,
+                "Anschluss am Patchfeld": panel.name,
+            }
+            for ref in starts
+            if (panel := panels.get(ref.panel_port_id or 0)) is not None
+        }
+
+    def in_scope(self, ctx: Context, scope: Scope) -> set[int] | None:
+        inside = DEVICES.in_scope(ctx, scope)
+        if inside is None:
+            return None
+        return {ref.id for ref in self._starts(ctx, None) if ref.device_id in inside}
+
+    def key_of(self, values: Values) -> Hashable:
+        return port_key(values["Gerät ohne Rack"], values["Anschluss"])
+
+    def title_of(self, values: Values) -> str:
+        return (
+            f"{values['Gerät ohne Rack']}, {values['Anschluss']} zu "
+            f"{values['Patchfeld']}, {values['Anschluss am Patchfeld']}"
+        )
+
+    def clean(self, ctx: Context, column: str, text: str) -> str:
+        return line(text, 40 if column.startswith("Anschluss") else 80, column)
+
+    def prepare(self, ctx: Context, item: Item) -> None:
+        _resolve_ends(ctx, item, LINE_ENDS)
+        if item.before is not None and not _same_ends(item, LINE_ENDS):
+            raise RowError(
+                "An diesem Anschluss liegt schon eine andere Leitung. Lös sie zuerst am Gerät."
+            )
+
+    def save_one(self, ctx: Context, item: Item) -> int:
+        values = merged(item)
+        start, panel = (
+            find_port(ctx, values[device], values[port]).id
+            for device, port in (LINE_ENDS.a, LINE_ENDS.b)
+        )
+        body = room_lines.LineIn(port_id=start, panel_port_id=panel)
+        return room_lines.lay_line(ctx.request, body, ctx.user, ctx.db)["id"]
 
 
 # --- Feste Leitungen --------------------------------------------------------------------------
@@ -825,4 +901,4 @@ class Runs(RackTable):
         return runs.create_run(ctx.request, body, ctx.user, ctx.db)["id"]
 
 
-RACK_TABLES: tuple[Table, ...] = (MODELS, RACKS, DEVICES, PORTS, Cables(), Runs())
+RACK_TABLES: tuple[Table, ...] = (MODELS, RACKS, DEVICES, PORTS, Lines(), Cables(), Runs())

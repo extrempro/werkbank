@@ -54,7 +54,7 @@ class Known:
     serials: dict[str, str] = field(default_factory=dict)
     # Name (klein geschrieben) → Rack ohne Nummer, in dem das Gerät steht
     inside: dict[str, tuple[str, int]] = field(default_factory=dict)
-    # Namen (klein geschrieben) der Geräte, die in keinem Rack stehen
+    # Namen (klein geschrieben) der Geräte, die weder in einem Rack noch in einem Raum stehen
     unplaced: set[str] = field(default_factory=set)
     # Name (klein geschrieben) → Art des Geräts, wie sie in der Werkbank heißt
     kinds: dict[str, str] = field(default_factory=dict)
@@ -71,7 +71,7 @@ class Known:
         return self.devices.get(number, "").casefold() in self.unplaced
 
     def has_no_rack(self, number: int, name: str) -> bool:
-        """Gibt es hier, aber in keinem Rack; ohne Nummer aus NetBox zählt der Name"""
+        """Gibt es hier, aber ohne Platz; ohne Nummer aus NetBox zählt der Name"""
         if number in self.devices:
             return self.is_unplaced(number)
         return name.casefold() in self.unnumbered & self.unplaced
@@ -80,11 +80,17 @@ class Known:
 def load_known(db: Session) -> Known:
     out = Known()
     racks = {row.id: row for row in db.scalars(select(Rack))}
-    for number, name, serial, rack_id in db.execute(
-        select(RackDevice.netbox_id, RackDevice.name, RackDevice.serial, RackDevice.rack_id)
+    for number, name, serial, rack_id, room_id in db.execute(
+        select(
+            RackDevice.netbox_id,
+            RackDevice.name,
+            RackDevice.serial,
+            RackDevice.rack_id,
+            RackDevice.room_id,
+        )
     ):
         rack = racks.get(rack_id or 0)
-        if rack is None:
+        if rack is None and room_id is None:
             out.unplaced.add(name.casefold())
         if rack is not None and rack.netbox_id is None:
             out.inside[name.casefold()] = (rack.name, rack.room_id)

@@ -16,7 +16,7 @@ from functools import cached_property
 from typing import Any, Literal
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.people import oid_of, user_oids
@@ -27,7 +27,13 @@ from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.racks import topology_graph as graphs
 from werkbank.modules.racks.cables import PATCH, PortRef, port_refs
 from werkbank.modules.racks.clusters import Clusters, clusters_of, read_members
-from werkbank.modules.racks.common import NETZ_ROLES, RoomRef, _name_order, rack_access, room_refs
+from werkbank.modules.racks.common import (
+    NETZ_ROLES,
+    RoomRef,
+    _name_order,
+    device_rooms,
+    rack_access,
+)
 from werkbank.modules.racks.exits import ExitOut, exits_of
 from werkbank.modules.racks.models import (
     Rack,
@@ -35,6 +41,7 @@ from werkbank.modules.racks.models import (
     RackPort,
     RackPortGroup,
     RackStack,
+    device_room,
 )
 from werkbank.modules.racks.neighbor_models import (
     RackNeighborDecision,
@@ -263,7 +270,7 @@ def units_of(db: Session) -> dict[int, Unit]:
     out: dict[int, Unit] = {}
     stacks = {row.id: row.name for row in db.scalars(select(RackStack))}
     rows = db.execute(
-        select(RackDevice, Rack.room_id, InventoryHardware.serial)
+        select(RackDevice, device_room, InventoryHardware.serial)
         .outerjoin(Rack, Rack.id == RackDevice.rack_id)
         .outerjoin(InventoryHardware, InventoryHardware.id == RackDevice.hardware_id)
         .where(RackDevice.kind.in_(NODES))
@@ -365,7 +372,7 @@ def _cabled(db: Session, unit_of: dict[int, int]) -> _Cabled:
             db,
             RackDevice.kind.in_(NODES),
             RackPortGroup.kind != POWER,
-            RackPort.cable_id.is_not(None),
+            or_(RackPort.cable_id.is_not(None), RackPort.panel_port_id.is_not(None)),
         )
         if ref.device_id in unit_of
     }
@@ -933,7 +940,7 @@ def read_state(db: Session, user: CurrentUser, now: datetime) -> State:
     visible = visible_for(db, user)
     decided = _decided(db)
     sites = _Sites(
-        {key: room.site_id for key, room in room_refs(db).items()},
+        {key: room.site_id for key, room in device_rooms(db).items()},
         {key: row.action for key, row in decided.items()},
     )
     read = _read(reported, _Lookup(db, units, reported), cabled, units, visible.sees, sites)
@@ -1092,7 +1099,7 @@ def _unit_rows(
 ) -> list[UnitOut]:
     """Geräte ohne Verbindungen nach oben und Tunnel; beides trägt `topology` ein"""
     access, offsets, graph = rack_access(db, user), _offsets(db), fold.graph
-    rooms = room_refs(db)
+    rooms = device_rooms(db)
     floors = select(InventoryFloor.id, InventoryFloor.position)
     levels = {floor: position for floor, position in db.execute(floors)}
     ha = fold.ha_out(rooms, sees_tunnels(user), now)

@@ -2,24 +2,28 @@
 
 Ein Kabel steckt zwischen zwei Anschlüssen derselben Art im selben Raum. In andere Räume geht es
 über feste Leitungen (runs.py): Vorn am Patchfeld steckt das Kabel, hinten liegt die Leitung auf.
+Nur ein Gerät, das ohne Rack in einem Raum steht, reicht mit einem Netzwerkkabel auch in andere
+Räume seines Standorts, direkt oder hinten aufgelegt an einem Patchfeld (room_lines.py).
 Verbinden und trennen darf, wer mindestens eins der beiden Geräte pflegt.
 """
 
 from collections.abc import Collection, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal, cast
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import ColumnElement, delete, func, or_, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy import ColumnElement, Select, and_, delete, func, or_, select, true, update
+from sqlalchemy.orm import Session, aliased
 
 from werkbank.core.deps import DbDep
 from werkbank.core.sessions import CurrentUser
+from werkbank.modules.inventory.models import InventoryFloor, InventoryRoom, InventorySection
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.network.responsible import Ref
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.racks import cable_numbers, cassette_link, supply
+from werkbank.modules.racks.activity import NETWORK
 from werkbank.modules.racks.cassette_link import CassetteRef, FrameOut
 from werkbank.modules.racks.common import (
     CABLES,
@@ -28,6 +32,7 @@ from werkbank.modules.racks.common import (
     RoomRef,
     audit,
     conflict,
+    device_rooms,
     invalid,
     lock_racks,
     log,
@@ -35,7 +40,6 @@ from werkbank.modules.racks.common import (
     none_own,
     rack_access,
     request_ip,
-    room_refs,
 )
 from werkbank.modules.racks.models import (
     KINDS,
@@ -46,11 +50,13 @@ from werkbank.modules.racks.models import (
     RackPort,
     RackPortGroup,
     RackRun,
+    device_room,
 )
 from werkbank.modules.racks.places import seat_text
 from werkbank.modules.racks.plan_models import PlanPlace
 from werkbank.modules.racks.poe import GIVES, NEEDS, mismatch, poe_text, strongest
 from werkbank.modules.racks.ports import PortGroupOut, RunRef, kind_text, port_name
+from werkbank.modules.racks.room_names import room_title, shown_name
 
 router = APIRouter(prefix="/api/racks")
 router.add_api_route("/kabelnummern", cable_numbers.numbers, methods=["GET"])
@@ -59,7 +65,11 @@ PATCH = "patchfeld"
 # So viele Stationen zeigt der Weg in jede Richtung; mehr hat kein echtes Kabel
 MAX_STOPS = 40
 NOT_YOUR_FRAME = "Die Nummer gehört zur Kassette, und ihr Rahmen gehört nicht zu deinen Bereichen."
-NOT_MOUNTED = "Bau das Gerät zuerst in ein Rack ein, dann lässt es sich verbinden."
+NOT_MOUNTED = (
+    "Bau das Gerät zuerst in ein Rack ein oder gib seinen Raum an, dann lässt es sich verbinden."
+)
+# Anschluss am Gerät, dessen Leitung hinten an diesem Patchfeld-Anschluss aufgelegt ist
+_Line = aliased(RackPort)
 
 
 # --- Anschlüsse mit ihrem Ort -----------------------------------------------------------------
@@ -94,6 +104,31 @@ class PortRef:
     plan_place: str | None
     plan_needs_poe: bool | None
     plan_floor_id: int | None
+    # Steht ohne Rack in diesem Raum; sonst None
+    own_room_id: int | None
+    room_name: str | None
+    room_kind: str | None
+    # Leitung aus dem Raum (room_lines.py): am Gerät der Anschluss am Patchfeld, am Patchfeld der
+    # am Gerät
+    panel_port_id: int | None
+    line_port_id: int | None
+
+    @property
+    def loose(self) -> bool:
+        """Steht ohne Rack in einem Raum"""
+        return self.own_room_id is not None
+
+    @property
+    def taken(self) -> bool:
+        """Vorn steckt schon etwas"""
+        return self.cable_id is not None or self.panel_port_id is not None
+
+    @property
+    def room_text(self) -> str:
+        """„Raum 2.14“; leer, wenn es weder eingebaut ist noch in einem Raum steht"""
+        if self.room_id is None:
+            return ""
+        return room_title(shown_name(self.room_name or "", self.room_kind or ""))
 
     @property
     def name(self) -> str:
@@ -106,6 +141,8 @@ class PortRef:
 
     @property
     def place(self) -> str:
+        if self.loose:
+            return f"{self.room_text}, ohne Rack"
         if self.rack is None:
             return "nicht eingebaut"
         return seat_text(self.rack, self.unit, self.side, self.edge, facing=False)
@@ -133,16 +170,23 @@ def port_refs(db: Session, *where: ColumnElement[bool]) -> list[PortRef]:
             RackDevice.side,
             RackDevice.edge,
             Rack.id,
-            Rack.room_id,
+            device_room,
             PlanPlace.id,
             PlanPlace.name,
             PlanPlace.needs_poe,
             PlanPlace.floor_id,
+            RackDevice.room_id,
+            InventoryRoom.name,
+            InventoryRoom.kind,
+            RackPort.panel_port_id,
+            _Line.id,
         )
         .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
         .join(RackDevice, RackDevice.id == RackPortGroup.device_id)
         .outerjoin(Rack, Rack.id == RackDevice.rack_id)
+        .outerjoin(InventoryRoom, InventoryRoom.id == device_room)
         .outerjoin(PlanPlace, PlanPlace.port_id == RackPort.id)
+        .outerjoin(_Line, _Line.panel_port_id == RackPort.id)
         .where(*where)
         .order_by(
             func.lower(RackDevice.name), RackPortGroup.sort, RackPortGroup.id, RackPort.number
@@ -179,8 +223,12 @@ def mark_connections(db: Session, groups: list[PortGroupOut]) -> None:
         run.id: run
         for run in db.scalars(select(RackRun).where(RackRun.id.in_({ref.run_id for ref in own})))
     }
+    far_ids = {far for ref in own for far in (ref.panel_port_id, ref.line_port_id) if far}
+    lines = {ref.id: ref.title for ref in port_refs(db, RackPort.id.in_(far_ids))}
     for ref in own:
         port = ports[ref.id]
+        port.connected = lines.get(ref.panel_port_id or 0, "")
+        port.line = lines.get(ref.line_port_id or 0, "")
         for end in ends.get(ref.cable_id or 0, []):
             if end.id != ref.id:
                 port.connected = end.title
@@ -194,9 +242,10 @@ def mark_connections(db: Session, groups: list[PortGroupOut]) -> None:
 
 
 class ViaOut(BaseModel):
-    """Womit es zur Station geht: ein gestecktes Kabel oder die Nummer einer festen Leitung."""
+    """Womit es zur Station geht: ein gestecktes Kabel, die Nummer einer festen Leitung oder die
+    Leitung aus einem Raum zum Patchfeld (dann ist `id` der Anschluss am Gerät)."""
 
-    type: Literal["kabel", "strecke"]
+    type: Literal["kabel", "strecke", "leitung"]
     id: int
     # Bezeichnung des Kabels (darf fehlen) oder Name der festen Leitung
     name: str
@@ -242,6 +291,16 @@ class CableOut(BaseModel):
     cassette: CassetteRef | None
 
 
+class LineOut(BaseModel):
+    """Leitung aus einem Raum, die hinten am Patchfeld aufgelegt ist"""
+
+    # Anschluss am Gerät im Raum; damit wird sie gelöst
+    port_id: int
+    # Anderes Ende, z. B. „PF-1, Anschluss 5“
+    other: str
+    can_edit: bool
+
+
 class RouteOut(BaseModel):
     """Vom Verbraucher zur Quelle. `via` leer: weiter durch dasselbe Gerät, z. B. von der Dose zum
     Eingang der Leiste."""
@@ -267,6 +326,7 @@ class WayOut(BaseModel):
     device: str
     can_label: bool
     cable: CableOut | None
+    line: LineOut | None
     stops: list[StopOut]
     # Patchfeld am Ende des Wegs, an dem vorn noch nichts steckt
     open_ends: list[int]
@@ -282,14 +342,21 @@ class WayOut(BaseModel):
 
 @dataclass
 class _Walk:
-    """Stationen in eine Richtung: abwechselnd vorn (Kabel) und hinten (feste Leitung)."""
+    """Stationen in eine Richtung: abwechselnd vorn (Kabel) und hinten (feste Leitung). Die Leitung
+    eines Geräts ohne Rack geht vorn ab und kommt hinten am Patchfeld an."""
 
     stops: list[tuple[PortRef, ViaOut]]
     ring: bool = False
     cut: bool = False
 
 
-def _next(db: Session, ref: PortRef, front: bool) -> tuple[PortRef, ViaOut] | None:
+def _next(db: Session, ref: PortRef, front: bool) -> tuple[PortRef, ViaOut, bool] | None:
+    """Nächste Station, die Verbindung dorthin und ob es dort vorn weitergeht"""
+    if (line := ref.panel_port_id if front else ref.line_port_id) is not None:
+        found = port_refs(db, RackPort.id == line)
+        own = ref.id if front else line
+        via = ViaOut(type="leitung", id=own, name="", no=None, kind=ref.kind)
+        return (found[0], via, front) if found else None
     if front:
         cable = db.get(RackCable, ref.cable_id) if ref.cable_id is not None else None
         if cable is None:
@@ -304,7 +371,7 @@ def _next(db: Session, ref: PortRef, front: bool) -> tuple[PortRef, ViaOut] | No
             db, RackPort.run_id == run.id, RackPort.run_no == ref.run_no, RackPort.id != ref.id
         )
         via = ViaOut(type="strecke", id=run.id, name=run.name, no=ref.run_no, kind=ref.kind)
-    return (found[0], via) if found else None
+    return (found[0], via, not front) if found else None
 
 
 def _walk(db: Session, start: PortRef, front: bool, seen: Collection[int] = frozenset()) -> _Walk:
@@ -318,8 +385,8 @@ def _walk(db: Session, start: PortRef, front: bool, seen: Collection[int] = froz
         if len(walk.stops) == MAX_STOPS:
             walk.cut = True
             break
-        walk.stops.append(step)
-        ref, front = step[0], not front
+        walk.stops.append(step[:2])
+        ref, front = step[0], step[2]
     return walk
 
 
@@ -407,6 +474,18 @@ def _supply(db: Session, start: PortRef, rooms: dict[int, RoomRef]) -> SupplyOut
     )
 
 
+def _line_out(db: Session, access: NetAccess, start: PortRef) -> LineOut | None:
+    far_id = start.panel_port_id or start.line_port_id
+    found = port_refs(db, RackPort.id == far_id) if far_id is not None else []
+    if not found:
+        return None
+    return LineOut(
+        port_id=start.id if start.panel_port_id is not None else found[0].id,
+        other=found[0].title,
+        can_edit=any_own(access, [start, found[0]]),
+    )
+
+
 @router.get("/anschluesse/{port_id}")
 def read_way(port_id: DbId, user: Reader, db: DbDep) -> WayOut:
     """Wohin führt der Anschluss? Alle Stationen, durch Patchfelder und feste Leitungen hindurch."""
@@ -417,7 +496,7 @@ def read_way(port_id: DbId, user: Reader, db: DbDep) -> WayOut:
     seen = {ref.id for ref, _ in right.stops}
     left = _Walk([]) if right.ring else _walk(db, start, front=False, seen=seen)
     _name_cassettes(db, [*left.stops, *right.stops])
-    rooms = room_refs(db)
+    rooms = device_rooms(db)
     # Links steht der Weg umgekehrt: Jede Station bekommt die Verbindung von ihrer linken Seite
     chain = [ref for ref, _ in reversed(left.stops)] + [start] + [ref for ref, _ in right.stops]
     vias: list[ViaOut | None] = [None]
@@ -447,6 +526,7 @@ def read_way(port_id: DbId, user: Reader, db: DbDep) -> WayOut:
         )
         if cable is not None
         else None,
+        line=_line_out(db, access, start),
         stops=[_stop(ref, via, rooms) for ref, via in zip(chain, vias, strict=True)],
         open_ends=[ref.id for ref in ends.values() if ref.device_kind == PATCH and not ref.cable_id]
         if len(chain) > 1
@@ -494,7 +574,7 @@ class PowerOut(BaseModel):
 def read_power(device_id: DbId, user: Reader, db: DbDep) -> PowerOut:
     """Woher ein Gerät seinen Strom hat und was an ihm hängt, soweit Kabel eingetragen sind."""
     found = db.execute(
-        select(RackDevice.kind, Rack.room_id)
+        select(RackDevice.kind, device_room)
         .outerjoin(Rack, Rack.id == RackDevice.rack_id)
         .where(RackDevice.id == device_id)
     ).first()
@@ -533,7 +613,9 @@ def read_power(device_id: DbId, user: Reader, db: DbDep) -> PowerOut:
             id=row.id,
             name=row.name,
             kind_text=KINDS.get(row.kind, row.kind),
-            place=seat_text(rack, row.unit, row.side, row.edge, facing=False) if rack else "",
+            place=seat_text(rack, row.unit, row.side, row.edge, facing=False)
+            if rack
+            else "ohne Rack",
             via=names(loads[row.id]),
             ups=names(ups[row.id]),
             safety=safety(row.id),
@@ -577,6 +659,8 @@ class FreeDevice(BaseModel):
     name: str
     kind_text: str
     place: str
+    # Nur, wenn es in einem anderen Raum ist, z. B. „Raum 2.02“
+    room: str
     # Für die Strecke bis zur Kassette; leer: sitzt seitlich
     rack_id: int | None
     unit: float | None
@@ -598,7 +682,10 @@ class FreeOut(BaseModel):
 
 
 def leads_to(db: Session, refs: Iterable[PortRef], rooms: dict[int, RoomRef]) -> dict[int, str]:
-    """Je Anschluss mit fester Leitung: wohin sie führt, z. B. „Serverraum 2 (S1)“."""
+    """Je Anschluss mit einer Leitung dahinter: wohin sie führt, z. B. „Serverraum 2 (S1)“ oder
+    „Raum 2.14 (SW-9, Anschluss 8)“."""
+    refs = list(refs)
+    far_ids = {ref.line_port_id: ref.id for ref in refs if ref.line_port_id is not None}
     refs = [ref for ref in refs if ref.run_id is not None]
     runs = {
         run.id: run
@@ -610,13 +697,16 @@ def leads_to(db: Session, refs: Iterable[PortRef], rooms: dict[int, RoomRef]) ->
     places = {
         device_id: rooms[room_id].name
         for device_id, room_id in db.execute(
-            select(RackDevice.id, Rack.room_id)
-            .join(Rack, Rack.id == RackDevice.rack_id)
+            select(RackDevice.id, device_room)
+            .outerjoin(Rack, Rack.id == RackDevice.rack_id)
             .where(RackDevice.id.in_(devices))
         ).all()
         if room_id in rooms
     }
-    out = {}
+    out = {
+        far_ids[ref.id]: f"{ref.room_text} ({ref.title})"
+        for ref in port_refs(db, RackPort.id.in_(far_ids))
+    }
     for ref in refs:
         run = runs.get(ref.run_id or 0)
         if run is not None:
@@ -625,25 +715,56 @@ def leads_to(db: Session, refs: Iterable[PortRef], rooms: dict[int, RoomRef]) ->
     return out
 
 
+def same_kind(kind: str) -> ColumnElement[bool]:
+    # Gleich geschrieben zählt immer: Datenbank und Python wandeln seltene Buchstaben
+    # verschieden in Kleinbuchstaben um
+    return or_(RackPortGroup.kind == kind, func.lower(RackPortGroup.kind) == kind.lower())
+
+
+def at_site_of(room_id: int) -> ColumnElement[bool]:
+    """Das Gerät steht am Standort dieses Raums"""
+
+    def rooms(*where: ColumnElement[bool]) -> Select[int, int]:
+        return (
+            select(InventoryRoom.id, InventorySection.site_id)
+            .join(InventoryFloor, InventoryFloor.id == InventoryRoom.floor_id)
+            .join(InventorySection, InventorySection.id == InventoryFloor.section_id)
+            .where(*where)
+        )
+
+    own = rooms(InventoryRoom.id == room_id).with_only_columns(InventorySection.site_id)
+    return device_room.in_(
+        rooms(InventorySection.site_id == own.scalar_subquery()).with_only_columns(InventoryRoom.id)
+    )
+
+
+def in_reach(kind: str, room_id: int | None, loose: bool) -> ColumnElement[bool]:
+    """Wohin ein Kabel aus diesem Raum reicht (`apart` ist dieselbe Regel für zwei Enden)."""
+    here = device_room == room_id
+    if room_id is None or kind not in NETWORK:
+        return here
+    without_rack = true() if loose else RackDevice.room_id.is_not(None)
+    return or_(here, and_(without_rack, at_site_of(room_id)))
+
+
 def _goes_with(start: PortRef) -> list[ColumnElement[bool]]:
-    """Womit sich ein Anschluss verbinden lässt: gleiche Art, gleicher Raum. Zwei Anschlüsse
+    """Womit sich ein Anschluss verbinden lässt: gleiche Art, in Reichweite. Zwei Anschlüsse
     desselben Geräts nur am Patchfeld, um zwei feste Leitungen aneinanderzuhängen."""
     return [
         RackPort.id != start.id,
-        # Gleich geschrieben zählt immer: Datenbank und Python wandeln seltene Buchstaben
-        # verschieden in Kleinbuchstaben um
-        or_(
-            RackPortGroup.kind == start.kind,
-            func.lower(RackPortGroup.kind) == start.kind.lower(),
-        ),
-        Rack.room_id == start.room_id,
+        same_kind(start.kind),
+        in_reach(start.kind, start.room_id, start.loose),
         or_(RackDevice.id != start.device_id, RackDevice.kind == PATCH),
     ]
 
 
+# Vorn steckt nichts
+FREE = (RackPort.cable_id.is_(None), RackPort.panel_port_id.is_(None))
+
+
 def free_for(db: Session, start: PortRef, *where: ColumnElement[bool]) -> list[PortRef]:
-    """Freie Anschlüsse, die zu diesem passen: gleiche Art, gleicher Raum"""
-    return port_refs(db, RackPort.cable_id.is_(None), *_goes_with(start), *where)
+    """Freie Anschlüsse, die zu diesem passen: gleiche Art, in Reichweite"""
+    return port_refs(db, *FREE, *_goes_with(start), *where)
 
 
 @router.get("/anschluesse/{port_id}/freie")
@@ -653,7 +774,7 @@ def free_ports(port_id: DbId, user: Reader, db: DbDep) -> FreeOut:
     start = _port(db, port_id)
     if start.room_id is None:
         raise conflict(NOT_MOUNTED)
-    rooms = room_refs(db)
+    rooms = device_rooms(db)
     own = access.may_edit(start.area_id)
     refs = [ref for ref in free_for(db, start) if own or access.may_edit(ref.area_id)]
     room = rooms.get(start.room_id)
@@ -662,15 +783,17 @@ def free_ports(port_id: DbId, user: Reader, db: DbDep) -> FreeOut:
         kind_text=kind_text(start.kind),
         room=room.name if room else "",
         number=cable_numbers.next_number(db, start.kind),
-        devices=free_devices(db, refs, rooms),
+        devices=free_devices(db, refs, rooms, start.room_id),
         rack_id=start.rack_id,
         unit=start.unit,
         frames=cassette_link.frames_for(db, start.kind, start.room_id),
     )
 
 
-def free_devices(db: Session, refs: list[PortRef], rooms: dict[int, RoomRef]) -> list[FreeDevice]:
-    """Freie Anschlüsse nach Gerät, mit dem Ziel der festen Leitung dahinter"""
+def free_devices(
+    db: Session, refs: list[PortRef], rooms: dict[int, RoomRef], room_id: int | None
+) -> list[FreeDevice]:
+    """Freie Anschlüsse nach Gerät, mit dem Ziel der Leitung dahinter. `room_id`: von wo aus"""
     leads = leads_to(db, refs, rooms)
     devices: dict[int, FreeDevice] = {}
     for ref in refs:
@@ -681,6 +804,7 @@ def free_devices(db: Session, refs: list[PortRef], rooms: dict[int, RoomRef]) ->
                 name=ref.device,
                 kind_text=KINDS.get(ref.device_kind, ref.device_kind),
                 place=ref.place,
+                room="" if ref.room_id == room_id else ref.room_text,
                 rack_id=ref.rack_id,
                 unit=ref.unit,
                 ports=[],
@@ -802,13 +926,16 @@ def plug_in(
     if problem := join_problem(db, start, other):
         raise conflict(problem)
     cassette: RackCassette | None
+    across = start.room_id != other.room_id
     if body.cassette_id is not None:
+        if across:
+            raise conflict(CASSETTE_STAYS)
         cassette, _ = cassette_link.check_seat(db, body.cassette_id, start.kind, start.room_id)
     else:
         # Eine Datei kennt nur die Nummer
         cassette = (
             None
-            if unique
+            if unique or across
             else cassette_link.by_label(db, body.label or "", start.kind, start.room_id)
         )
     if cassette is not None:
@@ -825,23 +952,27 @@ def plug_in(
         cassette.cable_id = cable.id
         db.flush()
         cassette_link.log_plugged(db, user, {cable.id: [start.title, other.title]})
-    _audit(db, request, user, "verbunden", cable, [start, other])
+    audit_cable(db, request, user, "verbunden", cable, [start, other])
     db.commit()
     return ConnectOut(id=cable.id, label=cable.label)
+
+
+CASSETTE_STAYS = "Ein Kabel aus einer Kassette reicht nicht in einen anderen Raum."
 
 
 def join_problem(db: Session, start: PortRef, other: PortRef, free: Collection[int] = ()) -> str:
     """Warum sich zwei Anschlüsse nicht verbinden lassen; leer: Es geht. `free`: Kabel, die vorher
     getrennt werden."""
     for ref in (start, other):
-        if ref.cable_id is not None and ref.cable_id not in free:
+        if ref.panel_port_id is not None or (ref.cable_id is not None and ref.cable_id not in free):
             return f"An „{ref.title}“ steckt inzwischen ein Kabel."
     if start.room_id is None or other.room_id is None:
         return NOT_MOUNTED
     if not port_refs(db, RackPort.id == other.id, *_goes_with(start)):
         return (
             "Verbinden lassen sich nur Anschlüsse derselben Art an zwei Geräten im selben Raum. "
-            "In andere Räume geht es über ein Patchfeld."
+            "In andere Räume geht es über ein Patchfeld. Nur ein Gerät ohne Rack erreicht mit "
+            "einem Netzwerkkabel auch andere Räume am selben Standort."
         )
     return ""
 
@@ -859,7 +990,7 @@ def lay_cable(
     return cable
 
 
-def _audit(
+def audit_cable(
     db: Session,
     request: Request,
     user: CurrentUser,
@@ -915,7 +1046,9 @@ def set_label(
         # Kassetten sind auch beim Einlesen nie doppelt: Ihre Nummer ist ein Etikett
         if unique or frames:
             cable_numbers.check_number(db, body.label, cable.id)
-        elif seat := cassette_link.by_label(db, body.label, ends[0].kind, ends[0].room_id):
+        elif len({ref.room_id for ref in ends}) == 1 and (
+            seat := cassette_link.by_label(db, body.label, ends[0].kind, ends[0].room_id)
+        ):
             seat.cable_id = cable.id
             db.flush()
             cassette_link.log_plugged(db, user, {cable.id: [ref.title for ref in ends]})
@@ -923,7 +1056,7 @@ def set_label(
         if frames:
             cassette_link.rename(db, user, cable.id, body.label)
         log_ends(db, user, [(ends, before, body.label)])
-        _audit(db, request, user, "geaendert", cable, ends, vorher=before)
+        audit_cable(db, request, user, "geaendert", cable, ends, vorher=before)
         db.commit()
     return {"id": cable.id}
 
@@ -932,7 +1065,7 @@ def set_label(
 def disconnect(request: Request, cable_id: DbId, user: Reader, db: DbDep) -> dict[str, bool]:
     cable, ends = _own_cable(db, user, cable_id)
     log_ends(db, user, [(ends, cable.label, None)])
-    _audit(db, request, user, "getrennt", cable, ends)
+    audit_cable(db, request, user, "getrennt", cable, ends)
     log_unplugged(db, user, {cable.id: ends})
     remove_cables(db, [cable.id])
     db.commit()
@@ -953,7 +1086,7 @@ def remove_cables(db: Session, cable_ids: Collection[int]) -> None:
 # --- Wenn sich Geräte ändern ------------------------------------------------------------------
 
 
-def _cut(
+def cut_cables(
     db: Session, user: CurrentUser, ip: str | None, cables: dict[int, list[PortRef]], reason: str
 ) -> None:
     """Trennt Kabel, weil ein Gerät oder Anschluss wegfällt oder umzieht. `lock_racks` hält der
@@ -996,7 +1129,7 @@ def cut_devices(
     db: Session, user: CurrentUser, ip: str | None, device_ids: Collection[int], reason: str
 ) -> None:
     """Alle Kabel dieser Geräte, vor dem Löschen oder Ausbauen."""
-    _cut(db, user, ip, _cables_of(db, device_ids), reason)
+    cut_cables(db, user, ip, _cables_of(db, device_ids), reason)
 
 
 def cut_ports(
@@ -1005,37 +1138,69 @@ def cut_ports(
     used = db.scalars(
         select(RackPort.cable_id).where(RackPort.id.in_(port_ids), RackPort.cable_id.is_not(None))
     )
-    _cut(db, user, ip, cable_ends(db, {cable_id for cable_id in used if cable_id}), reason)
+    cut_cables(db, user, ip, cable_ends(db, {cable_id for cable_id in used if cable_id}), reason)
+
+
+def sites_of_rooms(db: Session, room_ids: Iterable[int | None]) -> dict[int | None, int]:
+    """Raum → Standort"""
+    return {
+        room_id: site_id
+        for room_id, site_id in db.execute(
+            select(InventoryRoom.id, InventorySection.site_id)
+            .join(InventoryFloor, InventoryFloor.id == InventoryRoom.floor_id)
+            .join(InventorySection, InventorySection.id == InventoryFloor.section_id)
+            .where(InventoryRoom.id.in_({room_id for room_id in room_ids if room_id is not None}))
+        ).all()
+    }
+
+
+def apart(ends: Collection[PortRef], sites: dict[int | None, int]) -> bool:
+    """Liegen die Enden so, dass kein Kabel dazwischen stecken kann? Dieselbe Regel wie
+    `in_reach`."""
+    rooms = {ref.room_id for ref in ends}
+    if None in rooms:
+        return True
+    if len(rooms) == 1:
+        return False
+    return (
+        not any(ref.loose for ref in ends)
+        or any(ref.kind not in NETWORK for ref in ends)
+        or len({sites.get(room_id) for room_id in rooms}) > 1
+    )
 
 
 def cut_other_rooms(
     db: Session, user: CurrentUser, ip: str | None, device_id: int, reason: str
 ) -> None:
-    """Nach dem Umsetzen: Kabel, deren Enden oder deren Kassette jetzt in verschiedenen Räumen
-    liegen."""
+    """Nach dem Umsetzen: Kabel, deren Enden zu weit auseinanderliegen oder deren Kassette in
+    einem anderen Raum sitzt als eins davon."""
     cables = _cables_of(db, [device_id])
     frames = cassette_link.frame_rooms(db, cables.keys())
-    apart = {}
-    for key, ends in cables.items():
-        rooms = {ref.room_id for ref in ends}
-        if key in frames:
-            rooms.add(frames[key][1])
-        if len(rooms) > 1:
-            apart[key] = ends
-    _cut(db, user, ip, apart, reason)
+    sites = sites_of_rooms(db, (ref.room_id for ends in cables.values() for ref in ends))
+    gone = {
+        key: ends
+        for key, ends in cables.items()
+        if apart(ends, sites)
+        or (key in frames and {ref.room_id for ref in ends} != {frames[key][1]})
+    }
+    cut_cables(db, user, ip, gone, reason)
 
 
-def cables_leaving(db: Session, device_ids: Collection[int]) -> int:
-    """Kabel, die nicht ganz bei diesen Geräten bleiben: Ein Ende steckt woanders, oder die
-    Kassette sitzt in einem anderen Rack."""
+def cables_leaving(db: Session, device_ids: Collection[int], room_id: int) -> int:
+    """Kabel, die nicht mehr stecken könnten, wenn diese Geräte in ihrem Rack in den Raum
+    umziehen: Ein Ende bleibt zurück, oder die Kassette sitzt in einem anderen Rack."""
     inside = set(device_ids)
     cables = _cables_of(db, inside)
     frames = cassette_link.frame_rooms(db, cables.keys())
-    return sum(
-        any(ref.device_id not in inside for ref in ends)
-        or (key in frames and frames[key][0] not in inside)
-        for key, ends in cables.items()
-    )
+    sites = sites_of_rooms(db, [room_id, *(ref.room_id for e in cables.values() for ref in e)])
+    count = 0
+    for key, ends in cables.items():
+        after = [replace(ref, room_id=room_id) if ref.device_id in inside else ref for ref in ends]
+        stays = any(ref.device_id not in inside for ref in ends)
+        count += (stays and apart(after, sites)) or (
+            key in frames and (stays or frames[key][0] not in inside)
+        )
+    return count
 
 
 def cable_counts(db: Session, device_ids: Collection[int]) -> dict[int, int]:
@@ -1067,7 +1232,14 @@ def patch_problem(db: Session, device_id: int) -> tuple[str, str] | None:
     selbst. Der Grund als Satz und kurz für die Mehrfachbearbeitung."""
     if text := _run_text(db, device_id):
         return text, "eine feste Leitung ist noch aufgelegt"
-    if any(ref.plan_place_id for ref in port_refs(db, RackDevice.id == device_id)):
+    refs = port_refs(db, RackDevice.id == device_id)
+    if any(ref.line_port_id or ref.panel_port_id for ref in refs):
+        return (
+            "Hier ist noch eine Leitung zwischen einem Raum und einem Patchfeld eingetragen. Lös "
+            "sie zuerst.",
+            "eine Leitung aus einem Raum ist noch aufgelegt",
+        )
+    if any(ref.plan_place_id for ref in refs):
         return (
             "Hier ist noch ein Access Point aufgelegt. Nimm dort den Anschluss heraus.",
             "ein Access Point ist noch aufgelegt",

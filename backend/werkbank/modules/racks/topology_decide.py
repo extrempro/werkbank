@@ -28,6 +28,7 @@ from werkbank.modules.racks.cables import (
     PATCH,
     PortRef,
     any_own,
+    apart,
     cable_ends,
     free_for,
     join_problem,
@@ -36,6 +37,7 @@ from werkbank.modules.racks.cables import (
     log_unplugged,
     port_refs,
     remove_cables,
+    sites_of_rooms,
 )
 from werkbank.modules.racks.clusters import Clusters
 from werkbank.modules.racks.common import (
@@ -44,11 +46,11 @@ from werkbank.modules.racks.common import (
     Reader,
     audit,
     conflict,
+    device_rooms,
     lock_racks,
     maintainer,
     rack_access,
     request_ip,
-    room_refs,
 )
 from werkbank.modules.racks.models import RackCable, RackDevice, RackPort
 from werkbank.modules.racks.neighbor_models import (
@@ -98,6 +100,7 @@ NO_GATE = (
 OTHER_ROOM = (
     "Die Geräte stehen in verschiedenen Räumen. Dort trägst du den Weg über die Patchfelder ein."
 )
+THROUGH_PANEL = "Der eingetragene Weg führt über ein Patchfeld. Ändere ihn dort, wo er steckt."
 
 
 # --- Anschlüsse und Kabel ---------------------------------------------------------------------
@@ -169,22 +172,24 @@ def _join(
     if not any_own(access, [a, b]):
         out.problem = "Beide Geräte gehören zu Bereichen, die du nicht pflegst."
         return out
+    if replace and any(ref.panel_port_id is not None for ref in (a, b)):
+        out.problem = THROUGH_PANEL
+        return out
     if replace:
         out.removes = cable_ends(db, {ref.cable_id for ref in (a, b) if ref.cable_id is not None})
         for ends in out.removes.values():
             if any(end.device_kind == PATCH for end in ends):
-                out.problem = (
-                    "Der eingetragene Weg führt über ein Patchfeld. Ändere ihn dort, wo er steckt."
-                )
+                out.problem = THROUGH_PANEL
                 return out
             if not any_own(access, ends):
                 titles = " und ".join(end.title for end in ends)
                 out.problem = f"Das Kabel zwischen {titles} {FOREIGN}."
                 return out
-    if a.room_id is not None and b.room_id is not None and a.room_id != b.room_id:
+    placed = a.room_id is not None and b.room_id is not None
+    if placed and apart([a, b], sites_of_rooms(db, [a.room_id, b.room_id])):
         out.problem, out.apart = OTHER_ROOM, True
         return out
-    if taken := next((ref for ref in (a, b) if ref.cable_id is not None and not replace), None):
+    if taken := next((ref for ref in (a, b) if ref.taken and not replace), None):
         out.problem = f"An „{taken.title}“ steckt schon ein Kabel."
         return out
     out.problem = join_problem(db, a, b, out.removes)
@@ -266,7 +271,7 @@ def _gates(
     if near is None:
         title = ports.title(point.near)
         return None, [], f"„{title}“ gibt es in der Werkbank nicht als Anschluss."
-    if near.cable_id is not None:
+    if near.taken:
         text = f"An „{near.title}“ steckt laut Werkbank schon ein Kabel. Ändere es am Anschluss."
         return near, [], text
     free = free_for(db, near, RackDevice.kind.in_(GATES)) if near.room_id is not None else []
@@ -530,7 +535,7 @@ def _offers(
             for plug in plugs
             if any(ref and ref.device_id == device_id for ref in map(ports.ref, (plug.a, plug.b)))
         ]
-    rooms = room_refs(db)
+    rooms = device_rooms(db)
     out = []
     good = 0
     for plug in plugs:

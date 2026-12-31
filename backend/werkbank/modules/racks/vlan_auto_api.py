@@ -11,7 +11,7 @@ from typing import Any, Literal, Self
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from werkbank.core.deps import DbDep
@@ -22,11 +22,11 @@ from werkbank.modules.racks.common import (
     DbId,
     audit,
     conflict,
+    device_rooms,
     invalid,
     maintainer,
     rack_access,
     request_ip,
-    room_refs,
 )
 from werkbank.modules.racks.models import PORTS_MAX, Rack, RackPort
 from werkbank.modules.racks.port_vlans import ROWS_MAX, names_text
@@ -126,7 +126,12 @@ def _far_ends(db: Session, states: list[SwitchState]) -> dict[int, str]:
     """Anschluss → Switch, Router oder Firewall am anderen Ende, auch über Patchfelder"""
     ids = {port.id for state in states for port in state.own_ports}
     cabled = set(
-        db.scalars(select(RackPort.id).where(RackPort.id.in_(ids), RackPort.cable_id.is_not(None)))
+        db.scalars(
+            select(RackPort.id).where(
+                RackPort.id.in_(ids),
+                or_(RackPort.cable_id.is_not(None), RackPort.panel_port_id.is_not(None)),
+            )
+        )
     )
     return {
         port_id: far.title
@@ -145,17 +150,23 @@ def read_plan(user: BothReader, db: DbDep) -> list[ConvertOut]:
         if not state.auto and access.may_edit(state.device.area_id)
     ]
     far, labels = _far_ends(db, states), Labels(vlans)
-    rooms, racks = room_refs(db), {row.id: row for row in db.scalars(select(Rack))}
+    rooms, racks = device_rooms(db), {row.id: row for row in db.scalars(select(Rack))}
     out = []
     for state in states:
         rack = racks.get(state.device.rack_id or 0)
-        room = rooms.get(rack.room_id) if rack is not None else None
+        room = rooms.get((rack.room_id if rack else state.device.room_id) or 0)
         out.append(
             ConvertOut(
                 id=state.device.id,
                 name=state.device.name,
                 place=", ".join(
-                    filter(None, [room.name if room else "", rack.name if rack else ""])
+                    filter(
+                        None,
+                        [
+                            room.name if room else "",
+                            rack.name if rack else "ohne Rack" if room else "",
+                        ],
+                    )
                 ),
                 kind=state.reading.kind if state.reading is not None else "",
                 state=state.state,

@@ -49,6 +49,7 @@ from werkbank.modules.racks.port_vlans import WITH_VLANS
 from werkbank.modules.racks.ports import gives_supply
 from werkbank.modules.racks.racks import rack_values
 from werkbank.modules.racks.roles import check_role, role_name
+from werkbank.modules.racks.room_lines import cut_device_lines
 from werkbank.modules.racks.stack_view import drop_empty_stacks, stack_text
 
 router = APIRouter(prefix="/api/racks")
@@ -184,7 +185,7 @@ def _device_plan(db: Session, access: NetAccess, body: DeviceBulk) -> tuple[Plan
                 plan.add_change(row.id, row.name, _day(row.maintenance_until), target)
         elif body.kind is not None:
             _plan_kind(plan, db, row, body.kind, body.passive)
-        elif body.action == "ausbauen" and row.rack_id is None:
+        elif body.action == "ausbauen" and row.rack_id is None and row.room_id is None:
             plan.same.append(row.id)
         else:
             count = cables.get(row.id, 0)
@@ -247,6 +248,7 @@ def _run[T: (Rack, RackDevice)](
     if body.action in ("ausbauen", "loeschen") and devices:
         reason = "Geräte ausgebaut" if body.action == "ausbauen" else "Geräte gelöscht"
         cut_devices(db, user, ip, devices, reason)
+        cut_device_lines(db, user, ip, devices, reason)
         release_devices(db, user, ip, devices, reason)
     lines = []
     if body.action == "loeschen":

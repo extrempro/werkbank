@@ -27,6 +27,7 @@ from werkbank.modules.racks.models import (
     Rack,
     RackDevice,
 )
+from werkbank.modules.racks.room_names import room_title, shown_name
 
 
 def edge_text(side: str, edge: str) -> str:
@@ -42,7 +43,15 @@ def seat_text(rack: str, unit: float | None, side: str, edge: str, *, facing: bo
     return f"Rack {rack}, HE {he_text(unit or 0)}{f' {SIDES[side]}' if facing else ''}"
 
 
+def standing_text(room: InventoryRoom | None, spot: str = "") -> str:
+    """„Raum 2.14, ohne Rack (Regal links)“; von Büros nur die Nummer"""
+    title = room_title(shown_name(room.name, room.kind)) if room else "Raum unbekannt"
+    return f"{title}, ohne Rack{f' ({spot})' if spot else ''}"
+
+
 def place_text(db: Session, row: RackDevice) -> str:
+    if row.room_id is not None:
+        return standing_text(db.get(InventoryRoom, row.room_id), row.spot)
     rack = db.get(Rack, row.rack_id) if row.rack_id is not None else None
     if rack is None:
         return "nicht eingebaut"
@@ -150,6 +159,7 @@ def check_edge(db: Session, rack: Rack, device: RackDevice, side: str, edge: str
 def take_out(device: RackDevice) -> None:
     """Ausbauen; die Seite bleibt als Vorschlag für das nächste Mal."""
     device.rack_id, device.unit, device.edge = None, None, ""
+    device.room_id, device.spot = None, ""
 
 
 def unassigned(db: Session, row: InventoryHardware) -> bool:
@@ -173,8 +183,21 @@ def free_hardware(db: Session, hardware_id: int) -> InventoryHardware | None:
     return row if row is not None and unassigned(db, row) else None
 
 
+def built_in(rack: Rack) -> str:
+    """Grund für `sync_hardware_room`"""
+    return f"In Rack {rack.name} eingebaut"
+
+
+STANDS_FREE = "Als Rack-Gerät ohne Rack in den Raum gestellt"
+
+
 def sync_hardware_room(
-    db: Session, user: CurrentUser, ip: str | None, device: RackDevice, rack: Rack
+    db: Session,
+    user: CurrentUser,
+    ip: str | None,
+    device: RackDevice,
+    room_id: int,
+    reason: str,
 ) -> None:
     """Steht das Gerät auch im IT-Bestand, gilt dort derselbe Raum (mit Verlauf), wenn die Person
     den Bestand bearbeiten darf. Sonst, und wenn es dort inzwischen jemandem zugeordnet oder
@@ -182,15 +205,15 @@ def sync_hardware_room(
     if device.hardware_id is None or not user.has_any_role(Role.INVENTORY_EDITOR):
         return
     row = db.get(InventoryHardware, device.hardware_id)
-    if row is None or row.room_id == rack.room_id:
+    if row is None or row.room_id == room_id:
         return
     row = free_hardware(db, device.hardware_id)
-    if row is None or row.room_id == rack.room_id:
+    if row is None or row.room_id == room_id:
         return
     before = place_label(room_place(db, row.room_id))
-    row.room_id = rack.room_id
-    after = place_label(room_place(db, rack.room_id))
-    add_event(db, row.id, user, f"In Rack {rack.name} eingebaut. Standort: {before} → {after}")
+    row.room_id = room_id
+    after = place_label(room_place(db, room_id))
+    add_event(db, row.id, user, f"{reason}. Standort: {before} → {after}")
     details = {"name": row.name, "vorher": {"standort": before}, "nachher": {"standort": after}}
     write_audit(
         db,
@@ -200,5 +223,5 @@ def sync_hardware_room(
         object_type="geraet",
         object_id=str(row.id),
         ip=ip,
-        details={**details, "grund": f"In Rack {rack.name} eingebaut"},
+        details={**details, "grund": reason},
     )

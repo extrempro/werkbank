@@ -28,10 +28,12 @@ from werkbank.modules.racks.models import (
     RackModelName,
     RackRun,
     RackStack,
+    device_room,
 )
-from werkbank.modules.racks.places import seat_text
+from werkbank.modules.racks.places import seat_text, standing_text
 from werkbank.modules.racks.plan_models import MISSING, PlanDevice, PlanPlace
-from werkbank.modules.racks.plans import LOCATION_ROLES, NO_NUMBER, tree_room
+from werkbank.modules.racks.plans import LOCATION_ROLES, tree_room
+from werkbank.modules.racks.room_names import room_title
 
 MODULE = "Racks & Kabel"
 
@@ -157,9 +159,9 @@ def _devices(ctx: SearchContext) -> list[SearchHit]:
         .scalar_subquery()
     )
     rows = ctx.db.execute(
-        select(RackDevice, Rack.name, InventoryRoom.name, InventoryRackRole.name)
+        select(RackDevice, Rack.name, InventoryRoom, InventoryRackRole.name)
         .outerjoin(Rack, Rack.id == RackDevice.rack_id)
-        .outerjoin(InventoryRoom, InventoryRoom.id == Rack.room_id)
+        .outerjoin(InventoryRoom, InventoryRoom.id == device_room)
         .outerjoin(RackStack, RackStack.id == RackDevice.stack_id)
         .outerjoin(InventoryRackRole, InventoryRackRole.id == RackDevice.role_id)
         .where(
@@ -168,6 +170,7 @@ def _devices(ctx: SearchContext) -> list[SearchHit]:
                 RackDevice.model,
                 RackDevice.serial,
                 RackDevice.note,
+                RackDevice.spot,
                 case(KINDS, value=RackDevice.kind, else_=""),
                 fields,
                 RackStack.name,
@@ -189,9 +192,11 @@ def _devices(ctx: SearchContext) -> list[SearchHit]:
                     KINDS.get(device.kind, device.kind),
                     role,
                     device.model,
-                    f"Raum {room}, "
+                    f"Raum {room.name}, "
                     + seat_text(rack, device.unit, device.side, device.edge, facing=False)
-                    if rack
+                    if rack and room
+                    else standing_text(room)
+                    if room
                     else "nicht eingebaut",
                 )
                 if part
@@ -317,7 +322,7 @@ def _rooms(ctx: SearchContext) -> list[SearchHit]:
         SearchHit(
             module="IT-Bestand",
             kind="Raum",
-            title=room.name if room.name == NO_NUMBER else f"Raum {room.name}",
+            title=room_title(room.name),
             subtitle=" · ".join(part for part in (room.description, site, floor) if part),
             link=f"/bestand/standorte/etage/{floor_id}/raum/{room.id}",
         )

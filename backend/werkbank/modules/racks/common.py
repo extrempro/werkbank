@@ -7,14 +7,15 @@ Freigaben sind dieselben; ob sie hier wirken, entscheidet das Recht „Racks & K
 
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
+from itertools import groupby
 from typing import Annotated, Any, Protocol
 from unicodedata import combining
 
 from fastapi import Depends, HTTPException, Request
 from pydantic import AfterValidator, BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, case, func, or_, select, true
 from sqlalchemy.orm import Session
 
 from werkbank.core.admin_settings import client_ip
@@ -45,6 +46,7 @@ from werkbank.modules.network.responsible import (
 )
 from werkbank.modules.network.subnets import INVENTORY_ROLES, READ_ROLES
 from werkbank.modules.racks.models import UNITS_MAX, Rack, RackDevice, RackHistory
+from werkbank.modules.racks.room_names import shown_name
 
 MODULE = "racks"
 RACK_ROLES = (Role.RACKS_READER, Role.RACKS_EDITOR, Role.RACKS_ADMIN)
@@ -134,12 +136,13 @@ def check_area(db: Session, access: NetAccess, area_id: int | None) -> None:
 
 
 class RoomRef(BaseModel):
-    """Technikraum mit seinem Ort; ohne Personen und Arbeitsplätze."""
+    """Raum mit seinem Ort; ohne Personen und Arbeitsplätze. Von allem, was kein Technikraum ist,
+    nur die Nummer (room_names.py)."""
 
     id: int
     name: str
     description: str
-    # serverraum oder verteiler
+    # serverraum, verteiler oder leer
     kind: str
     floor_id: int
     floor: str
@@ -151,6 +154,20 @@ class RoomRef(BaseModel):
 
 def room_refs(db: Session) -> dict[int, RoomRef]:
     """Alle Technikräume, sortiert nach Ort. Racks stehen nur dort (locations.py hält das ein)."""
+    return _room_refs(db, InventoryRoom.kind != "")
+
+
+def device_rooms(db: Session) -> dict[int, RoomRef]:
+    """Alle Technikräume und jeder andere Raum, in dem ein Gerät ohne Rack steht"""
+    used = select(RackDevice.room_id).where(RackDevice.room_id.is_not(None))
+    return _room_refs(db, or_(InventoryRoom.kind != "", InventoryRoom.id.in_(used)))
+
+
+def all_rooms(db: Session, ids: Collection[int] | None = None) -> dict[int, RoomRef]:
+    return _room_refs(db, InventoryRoom.id.in_(ids) if ids is not None else true())
+
+
+def _room_refs(db: Session, where: ColumnElement[bool]) -> dict[int, RoomRef]:
     rows = db.execute(
         select(
             InventoryRoom,
@@ -164,21 +181,25 @@ def room_refs(db: Session) -> dict[int, RoomRef]:
         .join(InventorySection, InventorySection.id == InventoryFloor.section_id)
         .join(InventorySite, InventorySite.id == InventorySection.site_id)
         .join(InventoryCity, InventoryCity.id == InventorySite.city_id)
-        .where(InventoryRoom.kind != "")
+        .where(where)
         .order_by(
             func.lower(InventorySite.name),
             InventorySite.id,
             func.lower(InventorySection.name),
             InventoryFloor.position,
-            func.lower(InventoryRoom.name),
+            InventoryFloor.id,
+            # Die übrigen folgen unten nach ihrer Nummer: Die Reihenfolge des ganzen Namens
+            # verriete seinen Anfang
+            case((InventoryRoom.kind != "", 0), else_=1),
+            case((InventoryRoom.kind != "", func.lower(InventoryRoom.name)), else_=""),
             InventoryRoom.id,
         )
     ).all()
-    return {
-        room.id: RoomRef(
+    found = [
+        RoomRef(
             id=room.id,
-            name=room.name,
-            description=room.description,
+            name=shown_name(room.name, room.kind),
+            description=room.description if room.kind else "",
             kind=room.kind,
             floor_id=room.floor_id,
             floor=floor,
@@ -187,7 +208,14 @@ def room_refs(db: Session) -> dict[int, RoomRef]:
             site=f"{site}, {city}",
         )
         for room, floor, section, site_id, site, city in rows
-    }
+    ]
+    out: dict[int, RoomRef] = {}
+    for _, rooms in groupby(found, key=lambda room: (room.floor_id, bool(room.kind))):
+        listed = list(rooms)
+        if not listed[0].kind:
+            listed.sort(key=lambda room: (_name_order(room.name), room.id))
+        out.update((room.id, room) for room in listed)
+    return out
 
 
 def _name_order(name: str) -> list[str | int]:

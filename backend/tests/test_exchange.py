@@ -245,11 +245,12 @@ MODELS = (
 )
 RACK_ROWS = "Rack;Raum;Höhe (HE)\nA1;Server;42\nB1;Verteiler;24\n"
 DEVICES = (
-    "Gerät;Modell;Rack;Unterste HE;Wartung bis;Notiz\n"
-    f"SW-1;{PREFIX} Switch;A1;40;31.12.2030;Hallo\n"
-    f"SW-2;{PREFIX} Switch;A1;39;;\n"
-    f"PF-1;{PREFIX} Feld;A1;38;;\n"
-    f"PF-2;{PREFIX} Feld;B1;20;;\n"
+    "Gerät;Modell;Rack;Raum;Unterste HE;Wartung bis;Notiz\n"
+    f"SW-1;{PREFIX} Switch;A1;;40;31.12.2030;Hallo\n"
+    f"SW-2;{PREFIX} Switch;A1;;39;;\n"
+    f"PF-1;{PREFIX} Feld;A1;;38;;\n"
+    f"PF-2;{PREFIX} Feld;B1;;20;;\n"
+    f"SW-3;{PREFIX} Switch;;Server;;;\n"
 )
 PORTS = (
     "Gerät;Anschluss;Art;Beschriftung;PoE\n"
@@ -262,6 +263,7 @@ CABLES = (
     "SW-1;SFP 1;SW-2;sfp 1;L-1\n"
     "SW-1;25;SW-2;1;\n"
 )
+LINES = "Gerät ohne Rack;Anschluss;Patchfeld;Anschluss am Patchfeld\nSW-3;SFP 1;PF-2;20\n"
 RUNS = (
     "Feste Leitung;Von Patchfeld;Von Anschluss;Nach Patchfeld;Nach Anschluss;Anzahl\n"
     "S-1;PF-1;1;PF-2;1;12\n"
@@ -279,6 +281,7 @@ EVERYTHING = (
     RACK_ROWS,
     DEVICES,
     PORTS,
+    LINES,
     CABLES,
     RUNS,
 )
@@ -313,7 +316,7 @@ def test_everything_at_once(ex: Exchange) -> None:
 
     result = ex.apply(*EVERYTHING)
     assert [row for row in result["rows"] if row["status"] == "fehler"] == []
-    assert [ex.count(table) for table in COUNTED] == [2, 2, 2, 1, 1, 2, 1, 1, 2, 4, 2, 1]
+    assert [ex.count(table) for table in COUNTED] == [2, 2, 2, 1, 1, 2, 1, 1, 2, 5, 2, 1]
 
     # Dieselben Dateien noch einmal: alles unverändert, ohne Kennung erkannt
     again = ex.preview(*EVERYTHING)
@@ -340,7 +343,7 @@ def test_everything_at_once(ex: Exchange) -> None:
     assert all(name.endswith("(Import)") for name in names) and names
     log = _audit(ex, "austausch.importiert")
     assert log[-1].details is not None
-    assert log[-1].details["listen"]["geraete"] == {"neu": 4, "geaendert": 0, "fehler": 0}
+    assert log[-1].details["listen"]["geraete"] == {"neu": 5, "geaendert": 0, "fehler": 0}
 
 
 @pytest.mark.db
@@ -361,7 +364,7 @@ def test_change_by_ident(ex: Exchange) -> None:
     # Leere Zelle leert, fehlende Spalte lässt stehen; ausbauen über das leere Rack
     ex.apply("Gerät;Wartung bis\nSW-1;\n")
     row = next(line for line in ex.lines("geraete") if ";SW-1;" in line)
-    assert row.endswith(";40;vorn;;;;;;;;;Hallo")
+    assert row.endswith(";40;vorn;;;;;;;;;Hallo;")
 
 
 @pytest.mark.db
@@ -429,7 +432,7 @@ def test_skip_and_stale(ex: Exchange) -> None:
     result = ex.apply(*files, skip=(a1["key"],))
     failed = [row for row in result["rows"] if row["status"] == "fehler"]
     assert len(failed) == 3 and all("A1" in row["reason"] for row in failed)
-    assert ex.count(Rack) == 1 and ex.count(RackDevice) == 1
+    assert ex.count(Rack) == 1 and ex.count(RackDevice) == 2
     # Inzwischen geändert: Die Zeile bleibt weg
     old = {row["key"]: row["digest"] for row in preview}
     result = ex.post(
@@ -499,7 +502,8 @@ def test_rights(ex: Exchange) -> None:
     keys = {
         table["key"]: table["can_import"] for table in ex.send("get", "/api/austausch")["tables"]
     }
-    assert set(keys) == {"modelle", "racks", "geraete", "anschluesse", "kabel", "strecken"}
+    own = {"modelle", "racks", "geraete", "anschluesse", "raumleitungen", "kabel", "strecken"}
+    assert set(keys) == own
     assert not any(keys.values())
     ex.post("/export", {"tables": ["netze"]}, 403)
     ex.post("/export", {"tables": ["gibt-es-nicht"]}, 403)

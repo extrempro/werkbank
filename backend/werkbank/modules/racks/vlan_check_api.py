@@ -39,13 +39,13 @@ from werkbank.modules.racks.common import (
     Reader,
     audit,
     conflict,
+    device_rooms,
     invalid,
     lock_racks,
     log,
     maintainer,
     rack_access,
     request_ip,
-    room_refs,
     touch,
 )
 from werkbank.modules.racks.models import Rack, RackDevice, RackPort, RackPortGroup, RackStack
@@ -437,7 +437,7 @@ def _switches(
 ) -> list[SwitchOut]:
     visible = visible_for(db, user)
     free = suggestions(db, visible)
-    rooms, racks = room_refs(db), {row.id: row for row in db.scalars(select(Rack))}
+    rooms, racks = device_rooms(db), {row.id: row for row in db.scalars(select(Rack))}
     stacks = {row.id: row.name for row in db.scalars(select(RackStack))}
     mates: dict[int, list[RackDevice]] = {}
     for device in db.scalars(select(RackDevice).where(RackDevice.stack_id.is_not(None))):
@@ -449,7 +449,7 @@ def _switches(
     for state in states:
         device = state.device
         rack = racks.get(device.rack_id or 0)
-        room = rooms.get(rack.room_id) if rack is not None else None
+        room = rooms.get((rack.room_id if rack else device.room_id) or 0)
         hint = None
         if state.source is None:
             hint = free.match(mates.get(device.stack_id or 0) or [device])
@@ -459,7 +459,13 @@ def _switches(
                 id=device.id,
                 name=device.name,
                 place=", ".join(
-                    filter(None, [room.name if room else "", rack.name if rack else ""])
+                    filter(
+                        None,
+                        [
+                            room.name if room else "",
+                            rack.name if rack else "ohne Rack" if room else "",
+                        ],
+                    )
                 ),
                 site=Ref(id=room.site_id, name=room.site) if room else None,
                 stack=Ref(id=device.stack_id, name=stacks[device.stack_id])
@@ -1316,9 +1322,9 @@ def read_offer(
     groups = _groups(found, vlans)
     wanted = {number for group in groups for number in group.missing}
     names = {vlan[0]: vlan[1] or "" for vlan in (found.reading.data or {}).get("vlans") or []}
-    rooms, racks = room_refs(db), {row.id: row for row in db.scalars(select(Rack))}
+    rooms, racks = device_rooms(db), {row.id: row for row in db.scalars(select(Rack))}
     rack = racks.get(device.rack_id or 0)
-    room = rooms.get(rack.room_id) if rack is not None else None
+    room = rooms.get((rack.room_id if rack else device.room_id) or 0)
     stack = db.get(RackStack, device.stack_id) if found.whole and device.stack_id else None
     can_create = net_access(db, user).any
     own = (
