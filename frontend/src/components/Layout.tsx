@@ -309,6 +309,7 @@ import { CATEGORY_LABELS, findTool, type ToolCategory } from "../tools";
 import { ToolPage, TOOLS_PATH, ToolsOverviewPage } from "../tools/ToolsPage";
 import { ToolsHistoryPage } from "../tools/ToolsHistoryPage";
 import { navigate, usePath } from "../router";
+import { usePagePosition } from "./usePagePosition";
 import { headerLogo, useBranding } from "../branding";
 import { BrandMark } from "./Brand";
 import { Icon } from "./Icon";
@@ -1053,13 +1054,13 @@ export function Layout({ me }: LayoutProps) {
     page = <AchievementsPage />;
   } else if (path === DOKU_PATH && current) {
     page = (
-      <Suspense fallback={<Loading page />}>
+      <Suspense key="doku" fallback={<Loading page />}>
         <DokuStartPage />
       </Suspense>
     );
   } else if (dokuPage !== null && dokuAllowed) {
     page = (
-      <Suspense fallback={<Loading page />}>
+      <Suspense key={dokuPage} fallback={<Loading page />}>
         <DokuPageView key={dokuPage} pageId={dokuPage} />
       </Suspense>
     );
@@ -1070,6 +1071,8 @@ export function Layout({ me }: LayoutProps) {
   } else {
     page = <NotFoundPage />;
   }
+  // Hier teilen sich Liste und Eintrag eine Komponente, es sind trotzdem verschiedene Seiten
+  usePagePosition(page, path, evergreenRoute !== null || licenseId !== null ? path : undefined);
   // Lizenz-Leser sehen die Lizenzverwaltung nur zum Lesen.
   if (path.startsWith(LICENSING_PATH)) {
     page = (

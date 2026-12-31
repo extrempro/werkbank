@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
-import { navigate, navigateBack, originNow } from "../router";
+import { asReturn, navigate, navigateBack, originNow } from "../router";
 import { Icon } from "./Icon";
 
 interface BackLinkProps {
@@ -48,13 +48,15 @@ export function BackLink({
     }
     event.preventDefault();
     if (onBack) {
-      onBack();
+      asReturn(onBack);
       return;
     }
     if (origin && (same || !exact)) {
       navigateBack(origin, to);
-    } else {
+    } else if (exact) {
       navigate(to);
+    } else {
+      asReturn(() => navigate(to));
     }
     document.getElementById("inhalt")?.focus();
   };

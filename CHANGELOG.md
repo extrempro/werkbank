@@ -18,6 +18,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Befehle zum Umstellen:** „Stack“ steht jetzt auch bei AOS-CX dabei. Bei AOS-S gibt es in jedem Stack keinen geplanten Neustart als Rücknahme mehr, auch wenn der Switch die Mitglieder nicht nennt.
 
+## [0.470.1] – 2026-12-31
+
+### Behoben
+
+- **Andere Seiten öffnen immer oben:** Der Browser übernahm beim Seitenwechsel die Scrollposition der vorigen Seite, ein Gerät aus einer langen Liste stand deshalb unten (`components/usePagePosition.ts`). „Zurück“ führt weiter an die alte Stelle, jetzt über eine gemerkte Position je Eintrag im Verlauf (`router.ts`). Reiter, Auswahl neben einer Liste und gezielte Sprünge bleiben unverändert.
+
 ## [0.470.0] – 2026-12-31
 
 ### Neu

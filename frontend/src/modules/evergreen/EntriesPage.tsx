@@ -17,7 +17,7 @@ import {
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { FixedChoice } from "../../components/ListChoice";
-import { navigate, viewParam } from "../../router";
+import { asReturn, navigate, viewParam } from "../../router";
 import { useDebounced } from "../inventory/paged";
 import {
   ENTRY_FILTERS,
@@ -371,7 +371,7 @@ export function EntriesPage({
   const data = list?.data ?? null;
   const entries = list && list.key === key ? list.data.entries : null;
   const listPath = entriesPath();
-  const backToList = () => navigate(listPath);
+  const backToList = () => asReturn(() => navigate(listPath));
   const name = SOFTWARE[software] ?? software;
   const counts: Record<EntryFilter, number | null> = {
     offen: data ? data.open : null,
@@ -453,7 +453,9 @@ export function EntriesPage({
         <nav aria-label="Pfad" className="loc-crumbs small ev-crumbs">
           <span>{name}</span>
           {" › "}
-          <Link to={listPath}>Neuerungen</Link>
+          <Link to={listPath} returns>
+            Neuerungen
+          </Link>
           {" › "}
           <span>{label}</span>
           {listed && (

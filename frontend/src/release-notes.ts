@@ -61,6 +61,20 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.470.1",
+    date: "2026-12-31",
+    summary: "Seiten öffnen wieder immer oben.",
+    sections: [
+      {
+        area: "Überall",
+        entries: [
+          "Öffnest du etwas aus einer langen Liste, zum Beispiel einen Switch, beginnt die Seite jetzt immer oben. Bisher stand sie manchmal weiter unten.",
+          "„Zurück“ bringt dich wieder an die Stelle in der Liste, an der du warst.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.470.0",
     date: "2026-12-31",
     summary:
