@@ -2653,6 +2653,122 @@ section + section {
   border-top: 0;
 }
 
+/* „Mit Frist“: vorn der Tag, rechts, wie lange noch */
+.start-rows .start-due {
+  grid-template-columns: 58px 34px minmax(0, 1fr) auto;
+}
+
+.start-due-date {
+  display: flex;
+  flex-direction: column;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.start-due-date strong {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.start-due-date span {
+  font-size: 0.8125rem;
+  color: var(--farbe-text-leise);
+}
+
+.start-due-inline {
+  display: none;
+}
+
+.start-more {
+  padding: var(--abstand-0) 6px;
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+/* Laufende Störung ganz oben; das ganze Feld führt hin */
+.start-outage {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--abstand-3);
+  padding: var(--abstand-3) var(--abstand-4);
+  border-radius: 12px;
+  background: var(--farbe-bad-flaeche);
+  color: var(--farbe-bad-text);
+}
+
+.start-outage > .icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+}
+
+.start-outage > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.start-outage a {
+  color: inherit;
+  font-weight: 700;
+}
+
+.start-outage a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.start-incomplete {
+  margin: 0;
+  padding: var(--abstand-2) 18px;
+}
+
+/* Systeme ohne Befund, eingeklappt */
+.start-fine {
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.panel-head + .start-fine {
+  border-top: 0;
+}
+
+.start-fine summary {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-height: 48px;
+  padding: 0 18px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--farbe-text-mittel);
+}
+
+.start-fine summary::-webkit-details-marker {
+  display: none;
+}
+
+.start-fine summary > span {
+  flex: 1;
+}
+
+.start-fine summary .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--farbe-text-leise);
+}
+
+.start-fine summary .icon:first-child {
+  color: var(--farbe-ok-text);
+}
+
+.start-fine[open] summary .icon:last-child {
+  transform: rotate(180deg);
+}
+
 .start-group-count {
   margin-left: 4px;
   font-variant-numeric: tabular-nums;
@@ -2738,7 +2854,7 @@ section + section {
   color: var(--farbe-text-leise);
 }
 
-/* Bereiche im Blick */
+/* Stand der Systeme */
 .start-watch-list {
   margin: 0;
   padding: 0 18px var(--abstand-2);
@@ -2792,6 +2908,23 @@ section + section {
 
   .start-task-group .tasks .icon {
     display: none;
+  }
+
+  .start-rows .start-due {
+    grid-template-columns: 34px minmax(0, 1fr);
+  }
+
+  .start-due .start-due-date {
+    display: none;
+  }
+
+  .start-due .start-due-inline {
+    display: inline;
+  }
+
+  .start-due > :last-child {
+    grid-column: 2;
+    justify-self: start;
   }
 }
 

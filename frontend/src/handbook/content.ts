@@ -158,11 +158,15 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Unter der Begrüßung steht in einem Satz, was ansteht. Vor jeder Zeile zeigt ein Symbol, zu welchem Bereich sie gehört, dasselbe wie links in der Leiste. „Bereiche im Blick“ zeigt den Stand der Bereiche, die du sehen darfst. Angeheftete und zuletzt besuchte Seiten findest du links im Menü unter Start.",
+                text: "Unter der Begrüßung steht in einem Satz, was ansteht. Vor jeder Zeile zeigt ein Symbol, zu welchem Bereich sie gehört, dasselbe wie links in der Leiste. „Mit Frist“ nennt jede Frist einzeln mit Datum, die früheste zuerst, „Für dich“ alles, was dir zugewiesen ist. Mehr klappst du darunter auf. Angeheftete und zuletzt besuchte Seiten findest du links im Menü unter Start.",
               },
               {
                 kind: "text",
                 text: "Aufgaben werden nicht abgehakt. Sie verschwinden von selbst, sobald die Sache erledigt ist. Die Zähler laden bei jedem Seitenwechsel, nach jeder Änderung und alle fünf Minuten neu. Oben rechts öffnet „Meine Aufgaben“ ein kleines Fenster mit allen Aufgaben, so wie die Glocke, ohne dass du die Seite verlässt; am Handy öffnet „Aufgaben“ in der Leiste unten dasselbe als Blatt. Jede Aufgabe nennt ihren Bereich, sagt, was zu tun ist, und führt mit einem Klick genau zu den betroffenen Einträgen, schon passend gefiltert. „Mit Frist“ heißt: Ein Termin rückt näher oder ist vorbei. „Für dich“ heißt: Es ist dir zugewiesen oder nur du kannst es bestätigen. Alles andere steht unter „Zum Abarbeiten“. Fehler eines Systems, etwa ein fehlgeschlagener Abruf, sind keine Aufgabe; sie meldet die Glocke.",
+              },
+              {
+                kind: "text",
+                text: "„Stand der Systeme“ zeigt, wie es den angebundenen Systemen beim letzten Abruf ging, zum Beispiel Zabbix oder den Diensten von Microsoft 365. Was du dir ansehen solltest, steht oben, alles ohne Befund ist eingeklappt. Du siehst nur Systeme, die du auch öffnen darfst. Bei einer laufenden Störung steht zusätzlich ein roter Hinweis ganz oben.",
               },
               {
                 kind: "text",

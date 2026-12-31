@@ -682,8 +682,12 @@ def test_contracts_bind_budget_and_raise_tasks(db: Session) -> None:
         (1, "/budget/vertraege?ansicht=bald")
     ]
     assert (tasks[0]["title"], tasks[0]["area"]) == ("Kündigungstermin prüfen", "Verträge")
-    # Ein Termin: auf der Startseite unter „Mit Frist“
+    # Ein Termin: auf der Startseite unter „Mit Frist“, einzeln mit Datum und Ziel
     assert tasks[0]["group"] == "frist"
+    (entry,) = tasks[0]["entries"]
+    assert entry["link"] == f"/budget/vertraege/{first['id']}"
+    assert entry["title"].endswith("verlängern oder kündigen")
+    assert entry["due"] == first["notice_deadline"]
 
     # Gekündigt: kein Termin mehr, keine Aufgabe, Kosten nur bis zum Kündigungstag.
     url = f"{BASE}/contracts/{first['id']}"

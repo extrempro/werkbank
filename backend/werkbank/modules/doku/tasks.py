@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.sessions import CurrentUser
-from werkbank.core.tasks import TaskItem, counted
+from werkbank.core.tasks import TaskEntry, TaskItem, counted, first_entries
 from werkbank.modules.doku.access import load_access
 from werkbank.modules.doku.overview_api import open_threads, readable_pages
 
@@ -22,6 +22,7 @@ def doku_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskI
     if not threads:
         return []
     pages = len({thread.page_id for thread in threads})
+    threads.sort(key=lambda thread: thread.created_at, reverse=True)
     return [
         TaskItem(
             module=MODULE_LABEL,
@@ -31,5 +32,12 @@ def doku_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskI
             link=DOKU_LINK,
             count=len(threads),
             group="dich",
+            entries=first_entries(
+                TaskEntry(
+                    title=f"Kommentar auf „{visible[thread.page_id].title}“ beantworten",
+                    link=f"/doku/seite/{thread.page_id}?kommentar={thread.id}",
+                )
+                for thread in threads
+            ),
         )
     ]

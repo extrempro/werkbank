@@ -6,13 +6,23 @@ from sqlalchemy.orm import Session
 from werkbank.config import Settings
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
-from werkbank.core.tasks import TaskItem, counted
+from werkbank.core.tasks import TaskEntry, TaskItem, counted, first_entries
 from werkbank.modules.monitoring.netbird.areas import confirm_scope
 from werkbank.modules.monitoring.netbird.collector import latest_state
 from werkbank.modules.monitoring.netbird.models import NbChange
-from werkbank.modules.monitoring.netbird.notifications import CHANGES_LINK
+from werkbank.modules.monitoring.netbird.notifications import CHANGES_LINK, change_link
 
 MODULE_LABEL = "IT-Monitoring"
+
+
+def _entry(change: NbChange) -> TaskEntry:
+    kind = "Gruppe" if change.kind == "group" else "Policy"
+    return TaskEntry(
+        title=f"{kind} „{change.object_name}“: Änderung bestätigen",
+        link=change_link(change.id),
+        note=change.summary,
+        badge="Kritisch" if change.critical else None,
+    )
 
 
 def netbird_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[TaskItem]:
@@ -26,7 +36,11 @@ def netbird_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Ta
         return []
     changes = [
         change
-        for change in db.scalars(select(NbChange).where(NbChange.status == "offen"))
+        for change in db.scalars(
+            select(NbChange)
+            .where(NbChange.status == "offen")
+            .order_by(NbChange.critical.desc(), NbChange.detected_at.desc())
+        )
         if scope.has_change(change)
     ]
     total = len(changes)
@@ -36,6 +50,8 @@ def netbird_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Ta
     subtitle = "Gruppen und Policies"
     if critical:
         subtitle += f", davon {critical} kritisch"
+    # Einzelheiten nur mit dem Recht der Seite dahinter, sonst bleibt es bei der Zahl
+    entries = first_entries(map(_entry, changes)) if user.has_any_role(Role.NETBIRD_READER) else ()
     return [
         TaskItem(
             module=MODULE_LABEL,
@@ -47,5 +63,6 @@ def netbird_tasks(db: Session, user: CurrentUser, settings: Settings) -> list[Ta
             link=CHANGES_LINK,
             count=total,
             group="dich",
+            entries=entries,
         )
     ]

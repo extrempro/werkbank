@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import HEADERS, settings_with_key
@@ -22,7 +22,7 @@ from werkbank.core.app_settings import encrypt_secret
 from werkbank.core.models import AppSetting, AuditLog, User
 from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring.fortigate import collector, rulestate, sample
-from werkbank.modules.monitoring.fortigate.models import FgDevice, FgRuleState
+from werkbank.modules.monitoring.fortigate.models import FgDevice, FgRuleState, FgRun
 from werkbank.modules.monitoring.fortigate.notifications import fortigate_notifications
 from werkbank.modules.monitoring.fortigate.rulebook import RULEBOOK_KEY
 from werkbank.modules.monitoring.fortigate.rulestate import local_today, track_rules
@@ -208,6 +208,18 @@ def test_assign_with_due_date(env: tuple[Session, Settings]) -> None:
     # Aufgabe bei der Person, mit naher Frist
     task = next(t for t in other.get("/api/tasks").json()["tasks"] if "zustaendig=ich" in t["link"])
     assert task["group"] == "frist" and task["count"] == 1
+    (entry,) = task["entries"]
+    assert entry["due"] == due and entry["link"].endswith(f"&auswahl={key}")
+    assert entry["title"] == f"Policy „{row['title']}“ ans Regelwerk anpassen"
+    # Stand der Systeme: nur mit dem Recht auf FortiGate, die Admin-Gruppe allein nicht
+    admin = as_user(settings, ["Werkbank.Admin"], "fg-regel-nur-admin")
+    assert admin.get("/api/start/systems").json()["systems"] == []
+    (system,) = other.get("/api/start/systems").json()["systems"]
+    assert (system["name"], system["state"]) == ("FortiGate", "ok")
+    db.execute(update(FgRun).values(ok=False, error="keine Antwort"))
+    db.commit()
+    (system,) = other.get("/api/start/systems").json()["systems"]
+    assert (system["text"], system["note"]) == ("Abruf fehlgeschlagen", "fw-edge")
     # Falsche Angaben
     for wrong in (
         {"owner_oid": "gibt-es-nicht"},

@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.458.0] – 2026-12-31
+
+### Neu
+
+- **Startseite, Fristen und Eigenes einzeln:** Verträge, Zugangsdaten, Eintritte, Policies, Tickets, NetBird-Änderungen, Kommentare und Geräte stehen selbst da, Fristen aus allen Bereichen nach Datum (`entries` je Aufgabe in `GET /api/tasks`).
+- **Startseite, „Stand der Systeme“:** Microsoft-365-Dienste, Zabbix, FortiGate, NetBird, DNS-Abgleich und Abruf der M365-Konfiguration, nur mit dem Recht der jeweiligen Seite (`GET /api/start/systems`). Eine laufende Störung steht zusätzlich ganz oben. Ersetzt „Bereiche im Blick“.
+
 ## [0.457.0] – 2026-12-31
 
 ### Geändert

@@ -218,6 +218,17 @@ export function deleteJson<T>(url: string, options?: SendOptions): Promise<T> {
 /** Einordnung auf der Startseite: Termin, dir zugewiesen, zum Abarbeiten. */
 export type TaskGroup = "frist" | "dich" | "stapel";
 
+/** Ein einzelner Eintrag hinter einer Aufgabe */
+export interface TaskEntry {
+  title: string;
+  link: string;
+  /** Tag, an dem es fällig ist (JJJJ-MM-TT) */
+  due: string | null;
+  note: string | null;
+  /** Kurzes Kennzeichen, z. B. „Hoch“ */
+  badge: string | null;
+}
+
 export interface Task {
   /** Bereich wie im Menü, z. B. „Microsoft 365“ */
   module: string;
@@ -229,6 +240,8 @@ export interface Task {
   count: number;
   /** Ältere Antworten ohne Angabe gelten als „stapel“. */
   group?: TaskGroup;
+  /** Die Einträge einzeln (höchstens 20); fehlt oder leer: nur die Zahl */
+  entries?: TaskEntry[];
 }
 
 /** Aufgaben der angemeldeten Person. Bei einem Fehler oder unerwarteter Antwort: keine. */

@@ -3,9 +3,11 @@ import type { Me, Task } from "../api";
 import { fetchCatchupSummary, type CatchupSummary } from "../catchup";
 import { taskGroupOf } from "../components/TaskList";
 import { firstName, greeting } from "../user";
-import { AreaWatch, useModuleTiles } from "./ModuleTiles";
 import { StartNews } from "./StartNews";
-import { StartTasks, sumOf } from "./StartTasks";
+import { StartTasks } from "./StartTasks";
+import { OutageBanner, SystemStatus } from "./SystemStatus";
+import { daysUntil, deadlines, ownEntries, sumOf } from "./startRows";
+import { fetchSystems, type Systems } from "./systems";
 
 interface StartPageProps {
   me: Me;
@@ -15,14 +17,24 @@ interface StartPageProps {
   now?: Date;
 }
 
+/** So viele Tage voraus nennt der Satz Fristen eigens. */
+const SOON_DAYS = 14;
+
 /** Ein Satz unter der Begrüßung: nur, was zutrifft, das Dringendste zuerst. */
-export function leadText(tasks: readonly Task[]): string {
-  const count = (group: string) => sumOf(tasks.filter((task) => taskGroupOf(task) === group));
-  const due = count("frist");
-  const you = count("dich");
-  const stack = count("stapel");
+export function leadText(tasks: readonly Task[], now: Date): string {
+  const { rows, count: due } = deadlines(tasks);
+  const you = ownEntries(tasks).count;
+  const stack = sumOf(tasks.filter((task) => taskGroupOf(task) === "stapel"));
+  const days = rows.flatMap((row) => (row.due ? [daysUntil(row.due, now)] : []));
+  const late = days.filter((day) => day < 0).length;
+  const soon = days.filter((day) => day >= 0 && day <= SOON_DAYS).length;
+  const extra = late > 0 ? "weitere " : "";
   const parts = [
-    due > 0 && (due === 1 ? "1 Frist steht an." : `${due} Fristen stehen an.`),
+    late > 0 && (late === 1 ? "1 Frist ist überfällig." : `${late} Fristen sind überfällig.`),
+    soon > 0 &&
+      `${soon} ${extra}${soon === 1 ? "Frist" : "Fristen"} in den nächsten ${SOON_DAYS} Tagen.`,
+    // Nur später Fälliges: Es steht an, drängt aber nicht
+    late + soon === 0 && due > 0 && (due === 1 ? "1 Frist steht an." : `${due} Fristen stehen an.`),
     you > 0 && (you === 1 ? "1 Eintrag wartet auf dich." : `${you} Einträge warten auf dich.`),
     // Die Stapel nur, wenn sonst nichts drängt
     due + you === 0 && stack > 0 && `Nichts Dringendes, ${stack} zum Abarbeiten.`,
@@ -33,8 +45,13 @@ export function leadText(tasks: readonly Task[]): string {
 export function StartPage({ me, tasks, now = new Date() }: StartPageProps) {
   // undefined: lädt noch, null: nicht abrufbar
   const [catchup, setCatchup] = useState<CatchupSummary | null | undefined>(undefined);
+  const [systems, setSystems] = useState<Systems | null | undefined>(undefined);
   useEffect(() => {
     let active = true;
+    fetchSystems().then(
+      (result) => active && setSystems(result),
+      () => active && setSystems(null),
+    );
     fetchCatchupSummary().then(
       (result) => active && setCatchup(result),
       () => active && setCatchup(null),
@@ -59,7 +76,7 @@ export function StartPage({ me, tasks, now = new Date() }: StartPageProps) {
     month: "long",
     year: "numeric",
   });
-  const tiles = useModuleTiles(me.roles);
+  const outages = (systems?.systems ?? []).flatMap((system) => system.outages);
   return (
     <div className="start">
       <header className="page-head">
@@ -67,13 +84,14 @@ export function StartPage({ me, tasks, now = new Date() }: StartPageProps) {
         <h1>
           {greeting(now)}, {firstName(me.display_name)}
         </h1>
-        {tasks !== null && <p className="page-sub">{leadText(tasks)}</p>}
+        {tasks !== null && <p className="page-sub">{leadText(tasks, now)}</p>}
       </header>
+      <OutageBanner outages={outages} now={now} />
       <div className="start-columns">
-        <StartTasks tasks={tasks} />
+        <StartTasks tasks={tasks} now={now} />
         {/* Angeheftet und Zuletzt besucht stehen im Menü (Bereich Start), nicht noch einmal hier. */}
         <div className="start-side">
-          <AreaWatch tiles={tiles} />
+          {systems !== undefined && <SystemStatus data={systems} now={now} />}
           <StartNews summary={catchup} now={now} onSeen={onSeen} />
         </div>
       </div>

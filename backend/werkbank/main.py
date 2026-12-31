@@ -32,6 +32,7 @@ from werkbank.core.security_events import BUFFER as SECURITY_BUFFER
 from werkbank.core.security_events import SecurityCounterMiddleware
 from werkbank.core.security_events import flush as flush_security_counts
 from werkbank.core.security_events import router as metrics_router
+from werkbank.core.systems import router as systems_router
 from werkbank.core.tasks import router as tasks_router
 from werkbank.core.validation import validation_error_handler
 from werkbank.core.views import router as views_router
@@ -110,6 +111,7 @@ from werkbank.modules.m365_config.recommendations_api import router as recommend
 from werkbank.modules.m365_config.search import m365_config_search
 from werkbank.modules.m365_config.settings_bulk_api import router as m365_settings_bulk_router
 from werkbank.modules.m365_config.snapshots_api import router as m365_snapshots_router
+from werkbank.modules.m365_config.systems import m365_config_systems
 from werkbank.modules.m365_config.tasks import m365_config_tasks
 from werkbank.modules.monitoring.admin import router as monitoring_admin_router
 from werkbank.modules.monitoring.fortigate.admin import router as fortigate_admin_router
@@ -123,6 +125,11 @@ from werkbank.modules.monitoring.netbird.areas_api import area_tasks as netbird_
 from werkbank.modules.monitoring.netbird.areas_api import router as netbird_areas_router
 from werkbank.modules.monitoring.netbird.tasks import netbird_tasks
 from werkbank.modules.monitoring.search import monitoring_search
+from werkbank.modules.monitoring.systems import (
+    fortigate_systems,
+    netbird_systems,
+    zabbix_systems,
+)
 from werkbank.modules.monitoring.zabbix.admin import router as zabbix_admin_router
 from werkbank.modules.monitoring.zabbix.api import router as zabbix_router
 from werkbank.modules.monitoring.zabbix.areas_api import area_tasks
@@ -133,6 +140,7 @@ from werkbank.modules.network.api import router as network_router
 from werkbank.modules.network.check_api import router as network_check_router
 from werkbank.modules.network.parent_api import router as network_parent_router
 from werkbank.modules.network.search import network_search
+from werkbank.modules.network.systems import dns_systems
 from werkbank.modules.network.vlan_api import router as network_vlan_router
 from werkbank.modules.people.api import router as people_router
 from werkbank.modules.projects.api import router as projects_router
@@ -178,6 +186,7 @@ from werkbank.modules.software.tasks import software_tasks
 from werkbank.modules.software.tickets_api import router as software_tickets_router
 from werkbank.modules.tenant.api import router as tenant_router
 from werkbank.modules.tenant.search import tenant_search
+from werkbank.modules.tenant.systems import tenant_systems
 from werkbank.modules.tenant.tasks import tenant_tasks
 from werkbank.modules.tenant.usage_api import router as tenant_usage_router
 from werkbank.modules.tickets.achievements_api import router as tickets_achievements_router
@@ -262,6 +271,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         area_tasks,
         netbird_area_tasks,
     ]
+    # Module, die den Stand ihrer Systeme für die Startseite melden
+    app.state.system_providers = [
+        tenant_systems,
+        zabbix_systems,
+        fortigate_systems,
+        netbird_systems,
+        dns_systems,
+        m365_config_systems,
+    ]
     # Module, die Treffer für die Suche liefern
     app.state.search_providers = [
         m365_config_search,
@@ -311,6 +329,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(views_router)
     app.include_router(filters_router)
     app.include_router(tasks_router)
+    app.include_router(systems_router)
     app.include_router(push_router)
     app.include_router(notifications_router)
     app.include_router(software_router)
