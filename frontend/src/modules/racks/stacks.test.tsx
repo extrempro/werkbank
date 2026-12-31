@@ -86,6 +86,7 @@ const refOf = (number: number, master = false) => ({
   count: 3,
 });
 const detailOf = (own: Stack | null): DeviceDetail => ({
+  site_ref: null,
   device: device(2, own && refOf(2)),
   active: true,
   serial: "",

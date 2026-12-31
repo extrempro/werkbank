@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 31.12.2026 | 0.464.0 | Standort-Marke bei Hardware, Arbeitsplätzen, Rack-Geräten und im Standortbaum | nur Versionsdateien | unabhängiger Prüfer (Rechte je Rolle und Endpunkt); `tests/test_network_sites.py`, `tests/test_racks.py`, `standort-marke.spec.ts` |
 | 31.12.2026 | 0.463.0 | Liste der Access Points neu gestaltet, Farbe der Standorte in der Liste | nur Versionsdateien | unabhängiger Prüfer (Rechte, Ausgaben, Export); `tests/test_access_point_sites.py`, `tests/test_access_points.py`, `tests/test_access_point_wlan.py` |
 | 31.12.2026 | 0.462.0 | Seite „Racks“ mit gezeichneten Racks, „Platz für“ und Suche nach Geräten | nur Versionsdateien | unabhängiger Prüfer (Rechte je Rolle, Eingaben aus der Adresse, Export und Auswahl); `tests/test_racks.py`, `rooms.test.tsx`, `racks.spec.ts` |
 | 31.12.2026 | 0.461.0 | DNS-Abgleich als Reiter der DNS-Zonen | nur Versionsdateien | unabhängiger Prüfer an laufender Instanz; `ZonePages.test.tsx`, `CheckPage.test.tsx`, `tests/test_network_check.py` |

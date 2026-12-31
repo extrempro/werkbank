@@ -190,9 +190,11 @@ Für Listen, in denen Einträge einzeln geprüft und entschieden werden: Abweich
 
 ### Standorte anzeigen
 
-Ein Standort steht in den Netz-Listen und auf der Seite „Racks“ immer als Marke (`components/SiteTag.tsx`, `SiteTag`): Gebäude-Symbol, Name und Farbe (`palette.ts`, unter „Standorte“ einstellbar). Die Farbe ist nur Zusatz und wiederholt sich ab dem neunten Standort, darum fehlt der Name nie. Der Name steht ohne Stadt, solange es ihn nur einmal gibt (`short`, vom Server). Ohne Standort ist die Marke gestrichelt und sagt, was gilt („ohne Standort“, „überall“). Neben anderem in einer Zeile steht sie kleiner (`small`). Farbe und Kurzname liefert der Server einmal in der Liste der Standorte, `siteMark` sucht sie zum Verweis heraus.
+Ein Standort steht in Listen und Angaben zu Netz, Racks, Rack-Geräten, Hardware und Arbeitsplätzen immer als Marke (`components/SiteTag.tsx`, `SiteTag`): Gebäude-Symbol, Name und Farbe (`palette.ts`, unter „Standorte“ einstellbar). Die Farbe ist nur Zusatz und wiederholt sich ab dem neunten Standort, darum fehlt der Name nie. Der Name steht ohne Stadt, solange es ihn nur einmal gibt (`short`, vom Server). Ohne Standort ist die Marke gestrichelt und sagt, was gilt („ohne Standort“, „überall“). Neben anderem in einer Zeile steht sie kleiner (`small`). Farbe und Kurzname liefert der Server einmal in der Liste der Standorte, `siteMark` sucht sie zum Verweis heraus.
 
 Über der Liste steht die Leiste der Standorte (`SiteBar`) statt eines Filters „Standort“ in der Filterleiste: je Standort Name und Anzahl, dazu „Alle“ und „Ohne Standort“. Ein zweiter Klick hebt die Wahl auf. Am Handy und bei mehr als sechs Möglichkeiten wird sie zur Auswahl. Die Wahl steht in der Adresse (`?standort=`), „Filter aufheben“ setzt sie zurück. Zählt etwas an mehreren Standorten mit, sagt das ein Hinweis daneben.
+
+Steht der Standort nur bei einer Angabe zum Ort (Hardware, Arbeitsplätze, Rack-Geräte), kommt die kleine Marke unter Raum und Etage (`RoomLines` in `modules/inventory/devices.tsx`), auf der Seite des Eintrags neben sie. Diese Listen behalten den Filter „Standort“ und haben keine Leiste. Im Baum der Standorte trägt nur das Gebäude-Symbol die Farbe. Wo Farben schon einen Zustand zeigen (IT-Monitoring), gibt es keine farbige Marke.
 
 ### VLANs anzeigen
 

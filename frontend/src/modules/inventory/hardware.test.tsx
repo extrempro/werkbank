@@ -78,6 +78,9 @@ const shared: HardwareSummary = {
   use: "zugeordnet",
   holder: "AP-002 · Raum 1.12",
   where: "1.12 · Gebäude A, 1. OG",
+  room: "1.12",
+  floor: "1. OG",
+  site_id: 7,
   people: ["Ina", "Alex", "Kim", "Uli", "Toni"].map(person),
 };
 const late: HardwareSummary = {
@@ -107,6 +110,7 @@ const list = {
   total: 4,
   kinds: [],
   ids: [1, 2, 3, 4],
+  sites: [{ id: 7, name: "Gebäude A, Musterstadt", short: "Gebäude A", color: "petrol" }],
   counts: { aktiv: 34, zugeordnet: 2, frei: 1, verliehen: 1, ausgemustert: 7, alle: 41 },
   todo: {
     total: 30,
@@ -141,7 +145,11 @@ describe("Hardware-Liste: bei wem", () => {
     expect(many).toHaveTextContent("AP-002");
     // In klickbaren Zeilen ist der Name kein eigener Link
     expect(within(many).queryByRole("link")).toBeNull();
-    expect(cellOf("Monitor B", "Standort")).toHaveTextContent("1.12Gebäude A, 1. OG");
+    expect(cellOf("Monitor B", "Standort")).toHaveTextContent("1.121. OGGebäude A");
+    // Standort als Marke in seiner Farbe
+    expect(cellOf("Monitor B", "Standort").querySelector(".site-tag")).toHaveClass(
+      "bereich-petrol",
+    );
     expect(cellOf("Notebook C", "Bei wem")).toHaveTextContent("Paul Exempel");
     expect(cellOf("Notebook C", "Bei wem")).toHaveTextContent("verliehen bis 01.11.2026");
     expect(cellOf("Telefon D", "Bei wem")).toHaveTextContent("unbesetzt");

@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.464.0] – 2026-12-31
+
+### Geändert
+
+- **Standort-Marke bei Hardware, Arbeitsplätzen und Rack-Geräten:** Raum, Etage und Standort stehen einzeln, der Standort als farbige Marke, in der Liste und auf der Seite des Eintrags (`room`, `floor`, `site_id` je Eintrag, `sites` je Liste, `site_ref` auf der einzelnen Seite).
+- **Standorte:** Das Gebäude-Symbol im Baum hat die Farbe des Standorts.
+
+### Behoben
+
+- **Arbeitsplätze nach Standort gruppiert:** Gleichnamige Standorte aus verschiedenen Städten stehen in getrennten Gruppen.
+
 ## [0.463.0] – 2026-12-31
 
 ### Geändert

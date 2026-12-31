@@ -17,7 +17,16 @@ from tests.test_network_subnets import EDITOR, READER, _clean, net, send, vlan
 from tests.xlsx_util import sheet_rows
 from werkbank.core.models import AuditLog
 from werkbank.core.palette import PALETTE
-from werkbank.modules.inventory.models import InventoryCity, InventorySite
+from werkbank.modules.inventory.models import (
+    InventoryCity,
+    InventoryFloor,
+    InventoryHardware,
+    InventoryKind,
+    InventoryRoom,
+    InventorySection,
+    InventorySite,
+    InventoryWorkplace,
+)
 from werkbank.modules.network.models import NetIpBlock
 
 pytestmark = pytest.mark.db
@@ -218,3 +227,107 @@ def test_change_while_deleted(client: TestClient, sites: tuple[int, int, int]) -
         assert reply.status_code == 404
     finally:
         engine.dispose()
+
+
+def test_workplaces_group_same_named_sites_apart(
+    db: Session, client: TestClient, sites: tuple[int, int, int]
+) -> None:
+    """Zwei Städte, je ein „Haus A“: getrennte Gruppen, jede mit ihrer Marke"""
+    town = InventoryCity(name="Marken-Zweitstadt")
+    db.add(town)
+    db.flush()
+    twin = InventorySite(city_id=town.id, name="Haus A")
+    db.add(twin)
+    db.flush()
+    chain: list[Any] = []
+    for number, site_id in (("MARKEN-1", sites[0]), ("MARKEN-2", twin.id)):
+        section = InventorySection(site_id=site_id, name="Bauteil")
+        db.add(section)
+        db.flush()
+        floor = InventoryFloor(section_id=section.id, name="EG")
+        db.add(floor)
+        db.flush()
+        room = InventoryRoom(floor_id=floor.id, name="0.1", x=1, y=1, w=9, h=9)
+        db.add(room)
+        db.flush()
+        place = InventoryWorkplace(number=number, room_id=room.id)
+        db.add(place)
+        db.flush()
+        chain += [section, floor, room, place]
+    db.commit()
+    try:
+        login_as(client, ["Bestand.Reader"], oid="marken-bestand")
+        query = {"q": "MARKEN-", "group": "standort"}
+        listed = client.get("/api/inventory/workplaces", params=query).json()
+        assert {(group["key"], group["count"]) for group in listed["groups"]} == {
+            (f"Haus A #{sites[0]}", 1),
+            (f"Haus A #{twin.id}", 1),
+        }
+    finally:
+        db.rollback()
+        for row in [*reversed(chain), twin, town]:
+            db.delete(row)
+            db.flush()
+        db.commit()
+
+
+def test_stock_and_racks_name_the_site(
+    db: Session, client: TestClient, sites: tuple[int, int, int]
+) -> None:
+    """Hardware, Arbeitsplätze und Rack-Geräte: Raum, Etage und Standort einzeln, mit Farbe"""
+    a, b, _ = sites
+    section = InventorySection(site_id=a, name="Bauteil")
+    db.add(section)
+    db.flush()
+    floor = InventoryFloor(section_id=section.id, name="EG")
+    kind = InventoryKind(name="Marken-Art")
+    db.add_all([floor, kind])
+    db.flush()
+    room = InventoryRoom(floor_id=floor.id, name="0.1", description="Lager", x=1, y=1, w=9, h=9)
+    db.add(room)
+    db.flush()
+    place = InventoryWorkplace(number="MARKEN-AP", room_id=room.id)
+    db.add(place)
+    db.flush()
+    # Steht nur über den Arbeitsplatz in einem Raum
+    device = InventoryHardware(kind_id=kind.id, name="Marken-Gerät", workplace_id=place.id)
+    loose = InventoryHardware(kind_id=kind.id, name="Marken-Gerät ohne Raum")
+    db.add_all([device, loose])
+    db.commit()
+    keys = ("room", "floor", "site_id")
+    try:
+        login_as(client, ["Bestand.Reader", "Racks.Reader"], oid="marken-bestand")
+        mark = {"id": a, "name": "Haus A, Marken-Stadt", "short": "Haus A", "color": "petrol"}
+
+        listed = client.get("/api/inventory/hardware", params={"q": "Marken-Gerät"}).json()
+        rows = {row["id"]: tuple(row[key] for key in keys) for row in listed["items"]}
+        assert rows == {device.id: ("0.1 Lager", "EG", a), loose.id: (None, None, None)}
+        # Nur Standorte, an denen etwas steht
+        assert mark in listed["sites"] and b not in {site["id"] for site in listed["sites"]}
+        one = client.get(f"/api/inventory/hardware/{device.id}").json()
+        assert tuple(one[key] for key in keys) == ("0.1 Lager", "EG", a)
+        assert one["site_ref"] == mark
+        assert client.get(f"/api/inventory/hardware/{loose.id}").json()["site_ref"] is None
+
+        listed = client.get("/api/inventory/workplaces", params={"q": "MARKEN-AP"}).json()
+        assert tuple(listed["items"][0][key] for key in keys) == ("0.1 Lager", "EG", a)
+        assert mark in listed["sites"]
+        assert client.get(f"/api/inventory/workplaces/{place.id}").json()["site_ref"] == mark
+
+        assert mark in client.get("/api/racks/geraete").json()["sites"]
+        tree = client.get("/api/racks/standorte").json()
+        colors = {site["id"]: site["color"] for city in tree["cities"] for site in city["sites"]}
+        assert colors[a] == "petrol" and colors[b] == "orange"
+    finally:
+        db.rollback()
+        for model, row_id in (
+            (InventoryHardware, device.id),
+            (InventoryHardware, loose.id),
+            (InventoryWorkplace, place.id),
+            (InventoryRoom, room.id),
+            (InventoryFloor, floor.id),
+            (InventorySection, section.id),
+            (InventoryKind, kind.id),
+        ):
+            db.execute(delete(model).where(model.id == row_id))
+        db.commit()

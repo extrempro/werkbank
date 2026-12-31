@@ -14,6 +14,7 @@ import { DayHistory } from "../../components/DayHistory";
 import { Icon } from "../../components/Icon";
 import { MenuButton, type MenuAction } from "../../components/MenuButton";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
+import { SiteTag } from "../../components/SiteTag";
 import { TodoPanel, type TodoItem } from "../../components/TodoPanel";
 import { AllOf, DEVICE_REASONS, KindSign, UsePill } from "./devices";
 import { HolderDialog } from "./HolderDialog";
@@ -644,6 +645,7 @@ function DeviceFacts({ device }: { device: Hardware }) {
     ["Seriennummer", device.serial, "Seriennummer kopieren"],
     ["Hostname", device.hostname, "Hostname kopieren"],
   ];
+  const where = device.room ? `${device.room}, ${device.floor}` : device.where;
   return (
     <dl className="asset-facts">
       <div>
@@ -682,11 +684,12 @@ function DeviceFacts({ device }: { device: Hardware }) {
           <dd>
             {device.location ? (
               <Link to={locationPath(device.location.floor_id, device.location.room_id)}>
-                {device.where}
+                {where}
               </Link>
             ) : (
-              device.where
+              where
             )}
+            {device.site_ref && <SiteTag site={device.site_ref} small />}
           </dd>
         </div>
       )}

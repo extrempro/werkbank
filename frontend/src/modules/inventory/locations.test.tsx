@@ -647,6 +647,23 @@ describe("Standorte: Aufbau", () => {
     );
   });
 
+  it("zeigt im Baum das Gebäude in der Farbe des Standorts, sonst nichts farbig", async () => {
+    stubFetch({
+      "GET /api/inventory/locations": {
+        cities: tree.cities.map((city) => ({
+          ...city,
+          sites: city.sites.map((site) => ({ ...site, color: "violett" })),
+        })),
+      },
+      "GET /api/inventory/floors/4": floor,
+    });
+    render(<LocationsPage floorId={4} roomId={null} roles={["Bestand.Reader"]} />);
+    const nav = await screen.findByRole("navigation", { name: "Standorte" });
+    const site = await within(nav).findByRole("link", { name: /^Haus Nord/ });
+    expect(site.querySelector(".lt-color")).toHaveClass("bereich-violett");
+    expect(nav.querySelectorAll(".lt-color")).toHaveLength(1);
+  });
+
   it("ändert Name und Farbe eines Standorts, an der Stadt nur den Namen", async () => {
     const colored: Locations = {
       cities: tree.cities.map((city) => ({

@@ -9950,6 +9950,16 @@ td > .budget-row-actions {
   color: var(--farbe-text-leise);
 }
 
+/* Gebäude in der Farbe des Standorts, auch wenn die Zeile gewählt ist */
+.lt-color {
+  display: inline-flex;
+}
+
+.lt-open .lt-color .icon,
+.lt-open[aria-current="page"] .lt-color .icon {
+  color: var(--bereich);
+}
+
 .lt-name {
   flex: 1;
   min-width: 0;
@@ -36882,6 +36892,18 @@ a.vlan-tag .vlan-number:last-child {
   background: none;
   color: var(--farbe-text-leise);
   font-weight: 400;
+}
+
+/* Marke unter Raum oder Platz in einer Liste */
+.site-tag-line {
+  display: block;
+  margin-top: var(--abstand-1);
+}
+
+/* Neben Text in den Angaben einer Seite: auf einer Höhe */
+.asset-facts dd .site-tag {
+  align-self: center;
+  vertical-align: middle;
 }
 
 .site-tag.is-small {

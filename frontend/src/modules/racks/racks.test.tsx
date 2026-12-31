@@ -165,8 +165,10 @@ const device: Device = {
   poe_needs: 0,
   stack: null,
 };
+const site = { id: 7, name: room.site, short: "Standort A", color: "petrol" };
 const devicesData: DevicesData = {
   ...rights,
+  sites: [site],
   found_devices: 0,
   roles: [
     { id: 71, name: "Backup-Server", color: "gruen" },
@@ -176,6 +178,7 @@ const devicesData: DevicesData = {
   devices: [device, { ...device, id: 23, name: "alt-01", place: null, hints: [], can_edit: false }],
 };
 const detail: DeviceDetail = {
+  site_ref: site,
   photos: noPhotos,
   device,
   active: true,
@@ -1473,6 +1476,22 @@ describe("Pflicht zum Bereich", () => {
     render(<RacksPage />);
     expect(await screen.findByRole("link", { name: "A1" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Ohne Abteilung/ })).toBeNull();
+  });
+});
+
+describe("Rack-Geräte: Standort", () => {
+  it("zeigt ihn als Marke am Platz und oben am Gerät", async () => {
+    serve({ "GET /api/racks/geraete": devicesData, "GET /api/racks/geraete/21": detail });
+    const view = render(<DevicesPage />);
+    const row = (await screen.findByRole("link", { name: "server-01" })).closest("tr")!;
+    expect(row.querySelector(".site-tag")).toHaveClass("bereich-petrol");
+    expect(row.querySelector(".site-tag")).toHaveTextContent(/^Standort A$/);
+    const loose = screen.getByText("alt-01").closest("tr")!;
+    expect(loose.querySelector(".site-tag")).toBeNull();
+    view.unmount();
+    render(<DevicePage id={21} />);
+    const label = await screen.findByText("Standort", { selector: "dt" });
+    expect(label.nextElementSibling).toHaveTextContent("Standort A");
   });
 });
 

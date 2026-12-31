@@ -3409,7 +3409,7 @@ export const AREAS: readonly Area[] = [
                   "Räume rasten an ihren Nachbarn ein; „Einrasten“ schaltet das aus. Jede Änderung ist sofort gespeichert, „Rückgängig“ nimmt sie zurück, solange du die Räume bearbeitest.",
                   "Verschiebst du einen Raum, wandern seine Arbeitsplätze mit. Änderst du nur die Größe, bleiben sie stehen, und ein Hinweis sagt dir, wenn einer danach außerhalb liegt.",
                   "Nutzung und Art änderst du am Raum neben dem Grundriss, Name und Reihenfolge der Etage unter „Etage bearbeiten“. Stadt, Standort und Abschnitt benennst du dort um, wo du sie geöffnet hast.",
-                  "Jeder Standort hat eine Farbe. An ihr erkennst du ihn bei IP-Adressen, VLANs und Öffentlichen IPs. Die Werkbank sucht sie aus; ändern kannst du sie am Standort unter „Name und Farbe ändern“.",
+                  "Jeder Standort hat eine Farbe. An ihr erkennst du ihn im Baum der Standorte, bei Hardware, Arbeitsplätzen, Racks, Rack-Geräten, Access Points, IP-Adressen, VLANs und Öffentlichen IPs. Die Werkbank sucht sie aus; ändern kannst du sie am Standort unter „Name und Farbe ändern“.",
                   "Löschen lässt sich nur, was leer ist: ein Raum ohne Geräte, eine Etage ohne Räume und so weiter.",
                 ],
               },

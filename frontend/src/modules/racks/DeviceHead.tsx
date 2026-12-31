@@ -1,6 +1,7 @@
 import { formatDateTime } from "../../api";
 import { CopyButton } from "../../components/CopyButton";
 import { Link } from "../../components/Link";
+import { SiteTag } from "../../components/SiteTag";
 import { Responsible } from "../network/Responsible";
 import type { DeviceDetail } from "./api";
 import { besidePath } from "./DeviceStack";
@@ -54,6 +55,14 @@ export function DeviceHead({
           <dd>
             <span className="mono dns-wrap">{main.address}</span>
             <CopyButton value={main.address} label={`${main.address} kopieren`} />
+          </dd>
+        </div>
+      )}
+      {detail.site_ref && (
+        <div>
+          <dt>Standort</dt>
+          <dd>
+            <SiteTag site={detail.site_ref} />
           </dd>
         </div>
       )}

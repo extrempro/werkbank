@@ -240,6 +240,18 @@ def world(migrated_db: None, db_session: Session, tmp_path: Path) -> Iterator[Wo
 
 
 @pytest.mark.db
+def test_device_names_its_site(world: World) -> None:
+    """Für die Marke am Gerät; ohne Platz im Rack gibt es keinen Standort"""
+    world.login(ADMIN)
+    mounted = world.device("SRV-1", place={"rack_id": world.rack(), "unit": 1})
+    loose = world.device("SRV-2")
+    site = world.send("get", f"/geraete/{mounted}")["site_ref"]
+    assert site["name"] == f"Standort A, {PREFIX}" and site["color"]
+    assert site in world.send("get", "/geraete")["sites"]
+    assert world.send("get", f"/geraete/{loose}")["site_ref"] is None
+
+
+@pytest.mark.db
 def test_who_may_what(world: World) -> None:
     world.login(ADMIN)
     rack = world.rack()

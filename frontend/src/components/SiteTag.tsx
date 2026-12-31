@@ -29,6 +29,12 @@ export function siteMark(
   return ref ? (sites?.find((site) => site.id === ref.id) ?? ref) : null;
 }
 
+/** Marke zu einer ID; null ohne Standort */
+export const siteById = (
+  sites: readonly SiteOption[] | undefined,
+  id: number | null | undefined,
+): SiteMark | null => sites?.find((site) => site.id === id) ?? null;
+
 /**
  * Ein Standort: Gebäude, Name und Farbe, überall gleich (docs/design.md, „Standorte anzeigen“).
  * Der Name steht immer dabei, die Farbe ist nur Zusatz.

@@ -2,6 +2,7 @@
    Geräts, kurze Aufzählung in einer Zelle. */
 import { useState, type ReactNode } from "react";
 import { Icon, type IconName } from "../../components/Icon";
+import { SiteTag, type SiteMark } from "../../components/SiteTag";
 import { formatDay, type DeviceReason, type DeviceUse, type HardwareSummary } from "./api";
 
 /** Wörter im Namen der Art (in den Stammdaten frei wählbar) und das passende Symbol */
@@ -95,16 +96,28 @@ export function AllOf({ items }: { items: readonly ReactNode[] }) {
   );
 }
 
-/** Raum und darunter Standort mit Etage, aus „1.12 · Haus Nord, 1. OG“ */
-export function RoomLines({ where }: { where: string | null }) {
-  if (!where) {
+/** Raum, darunter Etage und Standort als Marke */
+export function RoomLines({
+  room,
+  floor,
+  site,
+}: {
+  room: string | null | undefined;
+  floor: string | null | undefined;
+  site: SiteMark | null;
+}) {
+  if (!room) {
     return <span className="fg-sub">unbekannt</span>;
   }
-  const [room, ...rest] = where.split(" · ");
   return (
     <>
       {room}
-      {rest.length > 0 && <span className="fg-sub">{rest.join(" · ")}</span>}
+      {floor && <span className="fg-sub">{floor}</span>}
+      {site && (
+        <span className="site-tag-line">
+          <SiteTag site={site} small />
+        </span>
+      )}
     </>
   );
 }

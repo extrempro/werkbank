@@ -37,6 +37,10 @@ def site_refs(db: Session) -> list[SiteRef]:
     ]
 
 
+def site_ref(db: Session, site_id: int | None) -> SiteRef | None:
+    return next((site for site in site_refs(db) if site.id == site_id), None)
+
+
 def site_names(db: Session) -> dict[int, str]:
     return {site.id: site.name for site in site_refs(db)}
 

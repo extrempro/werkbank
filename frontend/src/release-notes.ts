@@ -40,6 +40,49 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.464.0",
+    date: "2026-12-31",
+    summary:
+      "Auch bei Hardware, Arbeitsplätzen und Rack-Geräten erkennst du den Standort an seiner Farbe.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Bei Hardware, Arbeitsplätzen und Rack-Geräten steht der Standort als farbige Marke unter Raum und Etage, auch auf der Seite des einzelnen Eintrags.",
+          "Unter „Standorte“ hat das Gebäude-Symbol im Baum dieselbe Farbe.",
+          "Gruppierst du Arbeitsplätze nach Standort, stehen gleichnamige Standorte aus verschiedenen Städten jetzt getrennt.",
+        ],
+        images: [
+          {
+            file: "0.464.0-hardware-vorher.webp",
+            label: "Vorher",
+            alt: "Liste der Hardware, in der Standort und Etage klein und grau unter dem Raum stehen.",
+          },
+          {
+            file: "0.464.0-hardware-nachher.webp",
+            label: "Nachher",
+            alt: "Liste der Hardware: Unter Raum und Etage steht der Standort als farbige Marke mit Gebäude-Symbol.",
+          },
+          {
+            file: "0.464.0-arbeitsplaetze-nachher.webp",
+            alt: "Liste der Arbeitsplätze mit farbiger Standort-Marke unter Raum und Etage.",
+            caption: "Arbeitsplätze",
+          },
+          {
+            file: "0.464.0-rack-geraete-nachher.webp",
+            alt: "Liste der Rack-Geräte mit farbiger Standort-Marke unter Rack und Raum.",
+            caption: "Rack-Geräte",
+          },
+          {
+            file: "0.464.0-standorte-nachher.webp",
+            alt: "Baum der Standorte: Jedes Gebäude-Symbol hat die Farbe seines Standorts.",
+            caption: "Standorte",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.463.0",
     date: "2026-12-31",
     summary: "Die Liste der Access Points zeigt auf einen Blick, was läuft und was zu klären ist.",

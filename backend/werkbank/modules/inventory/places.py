@@ -25,6 +25,7 @@ class RoomPlace:
     section: str
     site: str
     city: str
+    site_id: int
 
 
 def room_place(db: Session, room_id: int | None) -> RoomPlace | None:
@@ -39,6 +40,7 @@ def room_place(db: Session, room_id: int | None) -> RoomPlace | None:
             InventorySection.name,
             InventorySite.name,
             InventoryCity.name,
+            InventorySite.id,
         )
         .join(InventoryFloor, InventoryFloor.id == InventoryRoom.floor_id)
         .join(InventorySection, InventorySection.id == InventoryFloor.section_id)
@@ -60,6 +62,34 @@ def site_of_room(db: Session) -> dict[int, int]:
             .join(InventorySection, InventorySection.id == InventoryFloor.section_id)
         ).all()
     )
+
+
+@dataclass(frozen=True)
+class RoomSpot:
+    """Ein Raum in einer Liste, je Angabe einzeln: Der Standort steht dort als Marke."""
+
+    # Name mit Beschreibung, z. B. „1.12 Besprechung“
+    room: str
+    floor: str
+    site_id: int
+
+
+def room_spots(db: Session) -> dict[int, RoomSpot]:
+    rows = db.execute(
+        select(
+            InventoryRoom.id,
+            InventoryRoom.name,
+            InventoryRoom.description,
+            InventoryFloor.name,
+            InventorySection.site_id,
+        )
+        .join(InventoryFloor, InventoryFloor.id == InventoryRoom.floor_id)
+        .join(InventorySection, InventorySection.id == InventoryFloor.section_id)
+    ).all()
+    return {
+        room_id: RoomSpot(room=f"{name} {description}".strip(), floor=floor, site_id=site_id)
+        for room_id, name, description, floor, site_id in rows
+    }
 
 
 def site_names(db: Session) -> dict[int, str]:
