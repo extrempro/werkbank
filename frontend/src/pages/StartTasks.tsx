@@ -5,6 +5,7 @@ import { PHONE_QUERY, useMediaQuery } from "../components/FilterBar";
 import { InfoTip } from "../components/InfoTip";
 import { Link } from "../components/Link";
 import { taskGroupOf } from "../components/TaskList";
+import { Loading } from "../components/Loading";
 import { safeLink } from "../notifications";
 import {
   daysUntil,
@@ -183,11 +184,7 @@ export function StartTasks({ tasks, now }: { tasks: Task[] | null; now: Date }) 
           Braucht dich <InfoTip term="start.braucht_dich" />
         </h2>
       </div>
-      {tasks === null && (
-        <p role="status" className="panel-empty">
-          Wird geladen …
-        </p>
-      )}
+      {tasks === null && <Loading />}
       {tasks !== null && tasks.length === 0 && (
         <p className="panel-empty">Keine offenen Aufgaben.</p>
       )}

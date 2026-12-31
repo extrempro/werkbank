@@ -22,6 +22,7 @@ import {
   type NbWatchPreview,
   type NbWatchSettings,
 } from "./api";
+import { Loading } from "../../../components/Loading";
 
 /* Verwaltung › NetBird: Management-URL, API-Token, Ping, Verbindungstest; CrowdSec. */
 
@@ -71,7 +72,7 @@ export function NetbirdAdminPage() {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Wird geladen …</p>}
+      {!data && !error && <Loading page />}
       {data && (
         <AccessForm
           key={JSON.stringify([

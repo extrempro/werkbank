@@ -1,6 +1,7 @@
 import { BackLink, OriginLink } from "../../components/BackLink";
 import { Field } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
@@ -213,7 +214,7 @@ function NewLoanForm({ onCreated }: { onCreated: (loan: Loan) => void }) {
               />
             )}
           </Field>
-          {!devices && !error && <p role="status">Geräte werden geladen …</p>}
+          {!devices && !error && <Loading text="Geräte werden geladen …" />}
           {devices && devices.length === 0 && (
             <p className="empty">
               Kein Gerät frei. Verleihen kannst du Geräte, die keiner Stelle und keinem Arbeitsplatz
@@ -319,7 +320,7 @@ function LoanDetail({
     return <ErrorText text={failed} />;
   }
   if (!loan || loan.id !== loanId) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading />;
   }
 
   const update = (next: Loan, text: string) => {
@@ -714,7 +715,7 @@ export function LoansPage({
             />
           )}
           <div className="case-scroll">
-            {!loans && !failed && <p role="status">Wird geladen …</p>}
+            {!loans && !failed && <Loading page />}
             {loans && loans.length === 0 && (
               <p className="empty">
                 {query.trim() ? "Kein Verleih passt zur Suche." : "Keine Verleihe in dieser Liste."}

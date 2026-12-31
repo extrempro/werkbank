@@ -1,5 +1,6 @@
 import { Field, RequiredNote } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { errorText, formatDateTime } from "../../api";
 import type { FeedbackMessage } from "../../components/Feedback";
@@ -104,7 +105,7 @@ export function VersionsPanel({
             Aktuellen Stand benennen
           </button>
         ))}
-      {versions === null && <p role="status">Wird geladen …</p>}
+      {versions === null && <Loading />}
       {versions?.length === 0 && <p className="small">Noch keine Versionen.</p>}
       {versions && versions.length > 0 && (
         <ol className="doku-versions">

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
 import { FormDialog } from "../../components/FormDialog";
+import { Loading } from "../../components/Loading";
 import { setLeaveGuard } from "../../router";
 import { fetchOffers, OFFERS_MAX, offerKey, takeOffers, type CableOffer } from "./topology";
 import { PortLinks } from "./TopologyPoint";
@@ -167,7 +168,7 @@ export function CablesDialog({
         </button>
       }
     >
-      {!offers && !error && <p role="status">Wird geladen …</p>}
+      {!offers && !error && <Loading />}
       {offers?.length === 0 && <p>Es gibt nichts zu übernehmen.</p>}
       <Rows
         title="Im selben Raum"

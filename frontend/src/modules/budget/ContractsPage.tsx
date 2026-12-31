@@ -1,5 +1,6 @@
 import { BackLink } from "../../components/BackLink";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { rowLink } from "../../components/rowLink";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { errorText } from "../../api";
@@ -941,7 +942,7 @@ export function ContractsPage({
           Die Verträge konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && all.length > 0 && (
         <dl className="budget-cards">
           <div className="panel budget-card">

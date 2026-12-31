@@ -4,6 +4,7 @@ import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
 import { BulkDialog } from "../../components/BulkDialog";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback } from "../../components/Feedback";
+import { Loading } from "../../components/Loading";
 import { leaveMessage, usePageMessage } from "../../components/nextMessage";
 import { Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
@@ -595,7 +596,7 @@ export function SubnetsPage() {
           Die Netze konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && hasAreas && !data.can_manage && (
         <p className="small">
           {data.own_areas.length > 0

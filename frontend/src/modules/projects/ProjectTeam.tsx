@@ -5,6 +5,7 @@ import { Feedback } from "../../components/Feedback";
 import { Segmented } from "../../components/Field";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { announceProjectsChanged } from "../../navProjects";
 import {
@@ -121,11 +122,7 @@ export function TeamSection({ projectId, onSaved }: { projectId: number; onSaved
   }, [projectId]);
 
   if (modules === null) {
-    return message ? (
-      <Feedback message={message} onClose={() => setMessage(null)} />
-    ) : (
-      <p role="status">Wird geladen …</p>
-    );
+    return message ? <Feedback message={message} onClose={() => setMessage(null)} /> : <Loading />;
   }
 
   const toggle = (id: ProjectModule, on: boolean) =>

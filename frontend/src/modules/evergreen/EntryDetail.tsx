@@ -1,6 +1,7 @@
 import { IconButton } from "../../components/IconButton";
 import { Field } from "../../components/Field";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
@@ -1004,7 +1005,7 @@ export function EntryDetail({
     );
   }
   if (!entry) {
-    return <p role="status">Wird geladen …</p>;
+    return <Loading />;
   }
   const update = (updated: Entry) => {
     setEntry(updated);

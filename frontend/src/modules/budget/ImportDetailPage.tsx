@@ -4,6 +4,7 @@ import { ConfirmButton } from "../../components/ConfirmDialog";
 import { FilterBar } from "../../components/FilterBar";
 import { errorText } from "../../api";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { BUDGET_IMPORT_PATH } from "../../navigation";
 import {
   euroInput,
@@ -545,7 +546,7 @@ export function ImportDetailPage({ importId }: { importId: number }) {
     return (
       <div className="page">
         {head}
-        <p role="status">Wird geladen …</p>
+        <Loading page />
       </div>
     );
   }

@@ -7,6 +7,7 @@ import { Field, RequiredNote } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { rowLink } from "../../components/rowLink";
 import {
   GroupHead,
@@ -232,7 +233,7 @@ export function AnnualPlanPage({ roles }: { roles: readonly string[] }) {
           Die Jahresplanung konnte nicht geladen werden.
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && (
         <>
           <section className="panel budget-annual-sums" aria-labelledby="planung-summen">

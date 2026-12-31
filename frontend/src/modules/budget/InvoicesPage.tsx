@@ -1,3 +1,4 @@
+import { Loading } from "../../components/Loading";
 import { rowLink } from "../../components/rowLink";
 import { PersonName } from "../../components/PersonName";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
@@ -557,7 +558,7 @@ export function InvoicesPage({
           Die Rechnungen konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && entries.length > 0 && (
         <FilterBar<InvoiceFilter>
           search={{

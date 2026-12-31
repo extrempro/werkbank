@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../api";
 import { FormDialog } from "../../components/FormDialog";
 import { Icon } from "../../components/Icon";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { applyAdopt, previewAdopt, type AdoptPreview } from "./api";
 
@@ -114,7 +115,7 @@ export function AdoptDialog({
           : undefined
       }
     >
-      {!preview && !error && <p role="status">Wird berechnet …</p>}
+      {!preview && !error && <Loading text="Wird berechnet …" />}
       {preview && lines.length > 0 && (
         <section className="adopt-part" aria-labelledby="adopt-lines">
           <h3 id="adopt-lines">Das ändert sich im Plan</h3>

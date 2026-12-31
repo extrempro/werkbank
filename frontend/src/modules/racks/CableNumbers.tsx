@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { problemFor, RequiredNote, ErrorSummary, type Problem } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { FixedChoice } from "../../components/ListChoice";
+import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import {
   fetchCableNumbers,
@@ -228,7 +229,7 @@ export function CableNumbersSection({
         )}
       </div>
       {failed && <p role="alert">Die Kabelnummern konnten nicht geladen werden.</p>}
-      {!failed && !numbers && <p role="status">Wird geladen …</p>}
+      {!failed && !numbers && <Loading />}
       {numbers && (
         <ul className="rack-fields">
           {numbers.ranges.map((row) => (

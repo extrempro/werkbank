@@ -1,5 +1,6 @@
 import { Field } from "../../components/Field";
 import { useEffect, useState } from "react";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { FileDrop } from "../../components/FileDrop";
 import { rowLink } from "../../components/rowLink";
@@ -295,7 +296,7 @@ export function ImportsPage() {
               Rech.Nr., Firma, Kosten, Datum, RE, Bezeichnung, den Kontospalten und „Jährlich“ und
               darunter die Konten mit ihrem Budget. Die Datei selbst wird nicht gespeichert.
             </p>
-            {busy && <p role="status">Die Datei wird gelesen …</p>}
+            {busy && <Loading text="Die Datei wird gelesen …" />}
             <Feedback
               message={message ? { kind: "alert", text: message } : null}
               onClose={() => setMessage(null)}
@@ -336,11 +337,7 @@ export function ImportsPage() {
             Die Vorgänge konnten nicht geladen werden.
           </p>
         )}
-        {!failed && !imports && (
-          <p role="status" className="detail-body">
-            Wird geladen …
-          </p>
-        )}
+        {!failed && !imports && <Loading />}
         {imports && shown.length === 0 && (
           <p className="detail-body small">Keine Vorgänge für diese Auswahl.</p>
         )}

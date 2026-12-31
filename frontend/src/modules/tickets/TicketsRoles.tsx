@@ -14,6 +14,7 @@ import {
   type AuditEntry,
   type TicketSettings,
 } from "./api";
+import { Loading } from "../../components/Loading";
 
 const ROLES: AreaRole[] = ["admin", "edit"];
 
@@ -148,11 +149,7 @@ export function AuditLog({ areas }: { areas: AreaSettings[] }) {
             </label>
           </div>
         )}
-        {!current && !failed && (
-          <p className="detail-body" role="status">
-            Wird geladen …
-          </p>
-        )}
+        {!current && !failed && <Loading />}
         {current && current.items.length === 0 && (
           <p className="detail-body empty">Noch keine Einträge.</p>
         )}

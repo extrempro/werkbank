@@ -5,6 +5,7 @@ import { Segmented } from "../../components/Field";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { useReviewSelection } from "../../components/ReviewSheet";
 import { SearchField } from "../../components/SearchField";
 import { TodoPanel } from "../../components/TodoPanel";
@@ -321,7 +322,7 @@ export function TopologyPage() {
           Die Topologie konnte nicht geladen werden.
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && data.missing > 0 && <Missing count={data.missing} />}
       {data?.units.length === 0 && (
         <p className="panel panel-empty">
@@ -460,7 +461,7 @@ export function TopologyPage() {
               />
             </>
           ) : view === "3d" ? (
-            <Suspense fallback={<p role="status">3D-Ansicht wird geladen …</p>}>
+            <Suspense fallback={<Loading text="3D-Ansicht wird geladen …" />}>
               <NetStage
                 net={net}
                 selected={selected}

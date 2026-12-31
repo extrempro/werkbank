@@ -16,6 +16,7 @@ import {
   type Workplace,
 } from "./api";
 import { planSpots, PlanView, type PlanSpot } from "./PlanView";
+import { Loading } from "../../components/Loading";
 
 function usePlaceInfo(kind: PlaceKind, id: number, reload: number) {
   const [state, setState] = useState<{ key: string; data: PlaceInfo } | null>(null);
@@ -320,7 +321,7 @@ export function LocationPanel({
             {failed}
           </p>
         )}
-        {!data && !failed && <p role="status">Wird geladen …</p>}
+        {!data && !failed && <Loading />}
         {data && merged.length === 0 && <p>{emptyText}</p>}
         {data && data.floors.length === 0 && merged.length > 0 && (
           <p className="small">
@@ -388,7 +389,7 @@ export function LocationPanel({
             {floorFailed}
           </p>
         )}
-        {places && !floorFailed && !shown && <p role="status">Grundriss wird geladen …</p>}
+        {places && !floorFailed && !shown && <Loading text="Grundriss wird geladen …" />}
         {places && shown && (
           <>
             <PlanView

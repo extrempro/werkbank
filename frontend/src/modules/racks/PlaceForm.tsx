@@ -11,6 +11,7 @@ import {
 import { FormDialog } from "../../components/FormDialog";
 import { Icon } from "../../components/Icon";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
+import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
 import type { Ref } from "../network/subnetsApi";
@@ -143,7 +144,7 @@ export function PlaceForm({
         onSubmit={(event) => event.preventDefault()}
         actions={null}
       >
-        {!failed && <p role="status">Wird geladen …</p>}
+        {!failed && <Loading />}
       </FormDialog>
     );
   }

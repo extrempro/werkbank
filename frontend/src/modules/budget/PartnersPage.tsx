@@ -6,6 +6,7 @@ import {
   type Problem,
 } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
+import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import { setLeaveGuard } from "../../router";
 import { useEffect, useState, type FormEvent } from "react";
@@ -393,7 +394,7 @@ export function PartnersPage({ roles }: { roles: readonly string[] }) {
           Die Partner konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !partners && <p role="status">Wird geladen …</p>}
+      {!failed && !partners && <Loading page />}
       {partners && partners.length === 0 && (
         <p className="panel panel-empty">Es sind noch keine Partner angelegt.</p>
       )}

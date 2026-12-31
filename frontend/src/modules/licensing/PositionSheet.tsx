@@ -5,6 +5,7 @@ import { DetailSheet, type SheetPaging } from "../../components/DetailSheet";
 import type { FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { LICENSING_DEVIATIONS_PATH } from "../../navigation";
 import { positionPath } from "../inventory/api";
@@ -135,7 +136,7 @@ export function PositionSheet({
             {failed}
           </p>
         )}
-        {!detail && !failed && <p role="status">Wird geladen …</p>}
+        {!detail && !failed && <Loading />}
         {detail && <PositionBody detail={detail} canEdit={canEdit} heading={heading} />}
       </div>
     </DetailSheet>

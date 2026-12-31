@@ -4,6 +4,7 @@ import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { AREA_PARAM, areaPicks, NO_SITE, OWN_AREAS, SITE_PARAM } from "../../components/PickFilter";
 import { INVENTORY_LOCATIONS_PATH } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
@@ -368,7 +369,7 @@ export function AccessPointsPage() {
           Die Access Points konnten nicht geladen werden.
         </p>
       )}
-      {!failed && !points && <p role="status">Wird geladen …</p>}
+      {!failed && !points && <Loading page />}
       {points?.length === 0 && (
         <p className="panel panel-empty">
           Es ist noch kein Access Point eingetragen. Du zeichnest sie unter{" "}

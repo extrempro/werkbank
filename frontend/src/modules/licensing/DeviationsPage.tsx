@@ -7,6 +7,7 @@ import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
+import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { ReviewDialog, WindowActions, type ReviewChoice } from "../../components/ReviewDialog";
 import { useReviewSelection, type ReviewSelection } from "../../components/ReviewSheet";
@@ -234,7 +235,7 @@ export function DeviationsPage() {
           Der Abgleich konnte nicht geladen werden.
         </p>
       )}
-      {!failed && !data && <p role="status">Wird geladen …</p>}
+      {!failed && !data && <Loading page />}
       {data && (
         <p className="small fg-count">
           {data.fetched_at
