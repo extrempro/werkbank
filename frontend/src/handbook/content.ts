@@ -3061,7 +3061,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Hardware“ steht zu jedem Gerät, bei wem es ist, wo es steht und bis wann die Garantie läuft. Ein Symbol zeigt die Art. Die Suche findet Geräte über Bezeichnung, Person, Stelle, Arbeitsplatz, Raum, Seriennummer, Inventurnummer, Hostname, Art und Modell. Neben der Suche filterst du nach Garantie und Art. Es werden zuerst 50 Geräte gezeigt, darunter kommst du mit „Weitere anzeigen“ zu den nächsten; die Suche durchsucht immer den ganzen Bestand.",
+                text: "Unter „Hardware“ steht zu jedem Gerät, bei wem es ist, wo es steht und bis wann die Garantie läuft. PCs und Notebooks heißen nach ihrem Hostnamen, das Modell steht darunter. Ist kein Hostname eingetragen, steht dort die Bezeichnung, wie bei allen anderen Geräten. Ein Symbol zeigt die Art. Die Suche findet Geräte über Bezeichnung, Person, Stelle, Arbeitsplatz, Raum, Seriennummer, Inventurnummer, Hostname, Art und Modell. Neben der Suche filterst du nach Garantie und Art. Es werden zuerst 50 Geräte gezeigt, darunter kommst du mit „Weitere anzeigen“ zu den nächsten; die Suche durchsucht immer den ganzen Bestand.",
               },
               {
                 kind: "text",
@@ -3099,7 +3099,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Tippe unter „Hardware“ auf „Gerät erfassen“. Die Maske öffnet sich als Fenster.",
-                  "Trag Bezeichnung und Art ein, auf Wunsch Hersteller und Modell, Seriennummer, Hostname und eine Notiz.",
+                  "Trag Bezeichnung und Art ein, auf Wunsch Hersteller und Modell, Seriennummer, Hostname und eine Notiz. Ein PC oder Notebook heißt danach in allen Listen nach seinem Hostnamen.",
                   "Hat das Gerät schon einen Aufkleber mit Inventurnummer, trag sie gleich mit ein.",
                   "Den Raum und bei „Zugeordnet zu“ eine Stelle oder einen Arbeitsplatz wählst du über die Suche: Tippe Nummer, Name, Person oder Raum und wähle aus der Liste. Beides ist freiwillig.",
                   "Vergleiche die Inventurnummer mit dem Aufkleber und tippe auf „Gerät anlegen“. Hast du mehrere, nimm „Anlegen und nächstes erfassen“; das Fenster bleibt dann offen. Später lässt sich die Nummer nur mit einer Rückfrage ändern.",

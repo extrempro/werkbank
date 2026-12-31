@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   formatDay,
   hardwarePath,
+  deviceSub,
   modelLabel,
   parseHardwarePath,
   today,
@@ -60,6 +61,7 @@ const master: MasterData = {
 const notebook: HardwareSummary = {
   id: 7,
   name: "Notebook 14 Zoll",
+  label: "NB-0142",
   kind_id: 1,
   kind: "Notebook",
   maker: "Hersteller A",
@@ -88,6 +90,7 @@ const monitor: HardwareSummary = {
   ...notebook,
   id: 8,
   name: "Monitor 27 Zoll",
+  label: "Monitor 27 Zoll",
   kind_id: 2,
   kind: "Monitor",
   maker: null,
@@ -140,6 +143,10 @@ describe("Hilfsfunktionen", () => {
   it("formatiert Modell und Datum", () => {
     expect(modelLabel(notebook)).toBe("Hersteller A Notebook 14 G10");
     expect(modelLabel(monitor)).toBe("–");
+    // Unter dem Hostnamen steht das Modell, ohne Modell die Bezeichnung
+    expect(deviceSub(notebook)).toBe("Hersteller A Notebook 14 G10");
+    expect(deviceSub({ ...notebook, model: null })).toBe("Notebook 14 Zoll");
+    expect(deviceSub(monitor)).toBe("");
     expect(formatDay("2026-11-20")).toBe("20.11.2026");
     expect(formatDay(null)).toBe("–");
     expect(today(new Date(2026, 0, 5))).toBe("2026-01-05");
@@ -163,7 +170,8 @@ describe("Hardware-Liste", () => {
       "GET /api/inventory/master-data": master,
     });
     render(<HardwarePage roles={["Bestand.Reader"]} />);
-    expect(await screen.findByRole("link", { name: "Notebook 14 Zoll" })).toBeTruthy();
+    const title = await screen.findByRole("link", { name: "NB-0142" });
+    expect(title.nextElementSibling?.textContent).toBe("Hersteller A Notebook 14 G10");
     expect(screen.getByText("2 von 2")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Gerät erfassen" })).toBeNull();
     // Jede Zelle trägt ihren Spaltennamen für die Kartenansicht.
@@ -181,7 +189,7 @@ describe("Hardware-Liste", () => {
       target: { value: "cn0f3" },
     });
     expect(await screen.findByText("1 von 1")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Notebook 14 Zoll" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "NB-0142" })).toBeNull();
     expect(calls.some((call) => call.url.includes("q=cn0f3"))).toBe(true);
   });
 
@@ -197,7 +205,7 @@ describe("Hardware-Liste", () => {
       "GET /api/inventory/master-data": master,
     });
     render(<HardwarePage roles={["Bestand.Reader"]} />);
-    expect(await screen.findByRole("link", { name: "Notebook 14 Zoll" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "NB-0142" })).toBeTruthy();
     const warrantyCell = screen.getByText(formatDay(soonText)).closest("td");
     expect(warrantyCell).toHaveAttribute("data-label", "Garantie bis");
     expect(within(warrantyCell!).getByText("endet in 20 Tagen")).toBeTruthy();
@@ -249,7 +257,12 @@ describe("Hardware-Liste", () => {
     const calls = stubFetch({
       "GET /api/inventory/hardware": { ...stock, items: [], total: 0, kinds: [] },
       "GET /api/inventory/master-data": master,
-      "POST /api/inventory/hardware": { ...detail, id: 11, name: "Monitor 27 Zoll" },
+      "POST /api/inventory/hardware": {
+        ...detail,
+        id: 11,
+        name: "Monitor 27 Zoll",
+        label: "Monitor 27 Zoll",
+      },
     });
     render(<HardwarePage roles={["Bestand.Editor"]} />);
     fireEvent.click(await screen.findByRole("button", { name: "Gerät erfassen" }));
@@ -503,8 +516,12 @@ describe("Gerät", () => {
     const { unmount } = render(
       <HardwareDetailPage hardwareId={7} tab="uebersicht" roles={["Bestand.Reader"]} />,
     );
-    expect(await screen.findByRole("heading", { name: "Notebook 14 Zoll" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "NB-0142" })).toBeTruthy();
     expect(screen.getByText("INV-24-0412")).toBeTruthy();
+    // Die eigene Bezeichnung bleibt sichtbar, auch wenn das Gerät nach dem Hostnamen heißt
+    expect(screen.getByText("Bezeichnung").nextElementSibling?.textContent).toBe(
+      "Notebook 14 Zoll",
+    );
     expect(screen.queryByRole("button", { name: "Ausmustern" })).toBeNull();
     unmount();
 
@@ -555,7 +572,7 @@ describe("Gerät", () => {
     fireEvent.click(screen.getByRole("radio", { name: "defekt" }));
     fireEvent.click(screen.getByRole("button", { name: "entsorgt" }));
     fireEvent.click(screen.getByRole("button", { name: "Gerät ausmustern" }));
-    const dialog = screen.getByRole("dialog", { name: "Notebook 14 Zoll ausmustern" });
+    const dialog = screen.getByRole("dialog", { name: "NB-0142 ausmustern" });
     expect(within(dialog).getAllByRole("alert")[0]).toHaveTextContent("Datenträger");
 
     fireEvent.click(screen.getByLabelText("Der Datenträger ist gelöscht oder vernichtet."));

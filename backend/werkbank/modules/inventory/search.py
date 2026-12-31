@@ -60,8 +60,8 @@ def _hardware(ctx: SearchContext) -> list[SearchHit]:
             )
         )
         .order_by(
-            ctx.order(InventoryHardware.name),
-            func.lower(InventoryHardware.name),
+            ctx.order(InventoryHardware.label),
+            func.lower(InventoryHardware.label),
             InventoryHardware.id,
         )
         .limit(FETCH_PER_KIND)
@@ -69,6 +69,8 @@ def _hardware(ctx: SearchContext) -> list[SearchHit]:
     hits: list[SearchHit] = []
     for row, kind in rows:
         parts = [kind]
+        if row.label != row.name:
+            parts.append(row.name)
         if row.inventory_no:
             parts.append(f"Inventurnummer {row.inventory_no}")
         if row.serial:
@@ -79,7 +81,7 @@ def _hardware(ctx: SearchContext) -> list[SearchHit]:
             SearchHit(
                 module=MODULE,
                 kind="Hardware",
-                title=row.name,
+                title=row.label,
                 subtitle=" · ".join(parts),
                 link=f"/bestand/hardware/{row.id}",
             )

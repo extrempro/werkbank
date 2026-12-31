@@ -282,7 +282,7 @@ def test_peer_detail_asset_hint(db: Session, tmp_path: Path) -> None:
     settings = settings_with_key(tmp_path)
     configure(db, settings)
     collector.collect(db, settings, transport=sample.sample_transport, checker=CHECKER)
-    kind = db.scalars(select(InventoryKind).limit(1)).first()
+    kind = db.scalars(select(InventoryKind).where(InventoryKind.name == "Notebook")).first()
     if kind is None:
         kind = InventoryKind(name="Notebook")
         db.add(kind)
@@ -296,7 +296,7 @@ def test_peer_detail_asset_hint(db: Session, tmp_path: Path) -> None:
     assert client.get(f"{BASE}/peers/p-07").json()["asset"] is None
     login_as(client, ["NetBird.Reader", "Bestand.Reader"], oid="nb-mit-bestand")
     asset = client.get(f"{BASE}/peers/p-07").json()["asset"]
-    assert asset["name"] == "Notebook Beispiel"
+    assert asset["name"] == "NB-PEER-07 · Notebook Beispiel"
     db.delete(hardware)
     db.commit()
 

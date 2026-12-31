@@ -42,6 +42,7 @@ function device(id: number, name: string, kind: string): HardwareSummary {
   return {
     id,
     name,
+    label: name,
     kind_id: id,
     kind,
     maker: null,

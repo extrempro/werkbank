@@ -139,7 +139,7 @@ def devices_of(db: Session, positions: Iterable[InventoryPosition]) -> list[Posi
             InventoryHardware.owner_oid.is_(None),
             InventoryHardware.status != STATUS_RETIRED,
         )
-        .order_by(InventoryKind.name, InventoryHardware.name, InventoryHardware.id)
+        .order_by(InventoryKind.name, InventoryHardware.label, InventoryHardware.id)
     ).all():
         found.setdefault(device.position_id or 0, []).append((device, kind))
     returns = in_return(db, [device.id for items in found.values() for device, _ in items])
@@ -163,7 +163,7 @@ def devices_of(db: Session, positions: Iterable[InventoryPosition]) -> list[Posi
             devices=[
                 LeavingDevice(
                     id=device.id,
-                    name=device.name,
+                    name=device.full_label,
                     kind=kind,
                     inventory_no=device.inventory_no,
                     return_number=returns.get(device.id, ""),
@@ -278,7 +278,7 @@ def change_person(
         given[device.id].person_oid.lower() != old_oid for device in pending if device.id in given
     ):
         raise _stale()
-    missing = [device.name for device in pending if device.id not in given]
+    missing = [device.label for device in pending if device.id not in given]
     if missing:
         raise HTTPException(
             status_code=422,

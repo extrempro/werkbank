@@ -33,6 +33,7 @@ import {
   INVENTORY_EDITOR_ROLE,
   loanPath,
   locationPath,
+  deviceSub,
   modelLabel,
   ninjaFactRows,
   positionPath,
@@ -127,7 +128,7 @@ function EditForm({
 
   return (
     <FormDialog
-      title={`${device.name} bearbeiten`}
+      title={`${device.label} bearbeiten`}
       dirty={dirty}
       busy={busy}
       error={error}
@@ -209,7 +210,7 @@ function InventoryNoForm({
   return (
     <FormDialog
       title="Inventurnummer ändern"
-      sub={device.name}
+      sub={device.label}
       narrow
       dirty={next !== (device.inventory_no ?? "")}
       busy={busy}
@@ -266,7 +267,7 @@ function RetireForm({
       return;
     }
     setError(null);
-    ask({ ...retireConfirm(device.name), action: "Ausmustern" }, () => {
+    ask({ ...retireConfirm(device.label), action: "Ausmustern" }, () => {
       setBusy(true);
       return retireHardware(device.id, body).then(
         (saved) => {
@@ -283,7 +284,7 @@ function RetireForm({
 
   return (
     <FormDialog
-      title={`${device.name} ausmustern`}
+      title={`${device.label} ausmustern`}
       sub="Das Gerät bleibt mit seinem Verlauf unter „Ausgemustert“."
       dirty={dirty}
       busy={busy}
@@ -482,9 +483,7 @@ function LinkedPanel({ device }: { device: Hardware }) {
         {linked.slice(0, paging.limit).map((entry) => (
           <li key={entry.id}>
             <KindSign kind={device.connected_to ? "Rechner" : "Monitor"} />
-            <Link to={hardwarePath(entry.id)}>
-              {(device.connected_to && entry.hostname) || entry.name}
-            </Link>
+            <Link to={hardwarePath(entry.id)}>{entry.label}</Link>
             {entry.serial && <span className="small mono">SN {entry.serial}</span>}
           </li>
         ))}
@@ -556,6 +555,12 @@ function DevicePanel({ device }: { device: Hardware }) {
           <dt>Hersteller und Modell</dt>
           <dd>{modelLabel(device)}</dd>
         </div>
+        {device.label !== device.name && device.name !== modelLabel(device) && (
+          <div>
+            <dt>Bezeichnung</dt>
+            <dd>{device.name}</dd>
+          </div>
+        )}
         {tech.map((row) => (
           <div key={row.label}>
             <dt>{row.label}</dt>
@@ -974,8 +979,8 @@ export function HardwareDetailPage({
             <KindSign kind={device.kind} large />
             <div className="asset-title">
               <p className="module-label">IT-Bestand · {device.kind}</p>
-              <h1>{device.name}</h1>
-              <p className="page-sub">{device.model ? modelLabel(device) : "Ohne Modell"}</p>
+              <h1>{device.label}</h1>
+              <p className="page-sub">{deviceSub(device) || "Ohne Modell"}</p>
               {RACK_ROLES.some((role) => roles.includes(role)) && (
                 <RackLink hardwareId={device.id} />
               )}

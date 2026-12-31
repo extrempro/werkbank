@@ -58,6 +58,8 @@ export interface DeviceTodo {
 export interface HardwareSummary {
   id: number;
   name: string;
+  /** Anzeigename: bei PCs und Notebooks der Hostname, sonst wie `name` */
+  label: string;
   kind_id: number;
   kind: string;
   maker: string | null;
@@ -518,6 +520,16 @@ export function saveKit(id: number | null, body: { name: string; rows: KitRow[] 
 /** Text für Hersteller und Modell, z. B. „Hersteller A Monitor 27“; ohne Modell „–“. */
 export function modelLabel(device: Pick<HardwareSummary, "maker" | "model">): string {
   return device.model ? `${device.maker ?? ""} ${device.model}`.trim() : "–";
+}
+
+/** Was unter dem Anzeigenamen steht: das Modell, ohne Modell die Bezeichnung hinter dem Hostnamen. */
+export function deviceSub(
+  device: Pick<HardwareSummary, "maker" | "model" | "name" | "label">,
+): string {
+  if (device.model) {
+    return modelLabel(device);
+  }
+  return device.label === device.name ? "" : device.name;
 }
 
 /** Suche über Bezeichnung, Art, Modell, Seriennummer, Inventurnummer, Hostname und Standort. */
@@ -1981,6 +1993,8 @@ export type CaseKind = "neu" | "weg" | "monitor" | "rueckgabe" | "ueberfaellig" 
 export interface LinkedDevice {
   id: number;
   name: string;
+  /** Anzeigename: bei PCs und Notebooks der Hostname, sonst wie `name` */
+  label: string;
   hostname: string;
   serial: string;
   status: HardwareStatus;
@@ -2001,6 +2015,8 @@ export interface CaseSummary {
 export interface HardwareRef {
   id: number;
   name: string;
+  /** Anzeigename: bei PCs und Notebooks der Hostname, sonst wie `name` */
+  label: string;
   hostname: string;
   serial: string;
   status: HardwareStatus;

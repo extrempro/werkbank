@@ -200,8 +200,13 @@ function suggestedTarget(entry: Case, decision: string): LookupItem | null {
     const hint = entry.hint;
     return {
       id: hint.id,
-      label: hint.name,
-      detail: [hint.hostname, hint.serial ? `SN ${hint.serial}` : ""].filter(Boolean).join(" · "),
+      label: hint.label,
+      detail: [
+        hint.label === hint.name ? hint.hostname : hint.name,
+        hint.serial ? `SN ${hint.serial}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
     };
   }
   const workplace = entry.facts.suggest_workplace_id;
@@ -294,7 +299,7 @@ function Decision({
       return;
     }
     const question = device
-      ? retireConfirm(device.name)
+      ? retireConfirm(device.label)
       : {
           title: `${option.label}?`,
           text: `${option.hint} Danach ist der Vorgang abgeschlossen.`,
@@ -504,7 +509,7 @@ function CaseSheet({
           {shown.hint && (
             <span className="hint-box hint-warn review-hint">
               <strong>Möglicherweise dasselbe Gerät.</strong> Der Hostname gehört schon zu{" "}
-              <Link to={hardwarePath(shown.hint.id)}>{shown.hint.name}</Link>
+              <Link to={hardwarePath(shown.hint.id)}>{shown.hint.label}</Link>
               {shown.hint.serial ? ` (SN ${shown.hint.serial})` : ""}. Eine andere Seriennummer
               kommt zum Beispiel nach einem Mainboardtausch vor.
             </span>
@@ -595,7 +600,7 @@ function CaseSheet({
                 <div>
                   <dt>Im Bestand</dt>
                   <dd>
-                    <Link to={hardwarePath(shown.hardware.id)}>{shown.hardware.name}</Link>
+                    <Link to={hardwarePath(shown.hardware.id)}>{shown.hardware.label}</Link>
                     {shown.hardware.status === "ausgemustert" ? " (ausgemustert)" : ""}
                   </dd>
                 </div>
