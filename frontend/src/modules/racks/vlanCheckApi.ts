@@ -346,3 +346,43 @@ export const savePortOrigin = (
   reason = "",
 ): Promise<{ count: number }> =>
   putJson(`${BASE}/geraete/${device}/herkunft`, { port_ids: ports, mode, reason });
+
+/** Befehle, mit denen man einen Switch selbst auf das VLAN hinter seinem Uplink umstellt */
+export interface VlanCommands {
+  /** Warum es keine gibt; leer: es gibt welche */
+  problem: string;
+  commands: {
+    family: "aos-cx" | "aos-s";
+    model: string;
+    /** „20 Clients“ */
+    vlan: string;
+    /** Der Switch ist Teil eines Stacks und nimmt die Änderung nicht von selbst zurück */
+    stack: boolean;
+    read_at: string;
+    check: string[];
+    /** Ohne die Minuten; leer: keine automatische Rücknahme */
+    timer: string;
+    change: string[];
+    keep: string[];
+    back: string[];
+    bundle: string;
+    bundle_ports: string[];
+    /** Name in den Befehlen, und wohin er führt, z. B. „switch-02, SFP 2“ */
+    uplink: string;
+    uplink_to: string;
+    /** Kabel zu weiteren Switches, an denen hier VLAN 1 steht */
+    switches: string[];
+    /** Hier kommt das neue VLAN bisher getaggt an */
+    was_tagged: string[];
+    /** Diese Anschlüsse geben VLAN 1 getaggt weiter */
+    default_tagged: string[];
+    /** VLANs, die am Uplink getaggt bleiben */
+    tagged: string[];
+    count: number;
+    /** Anschlüsse mit einem anderen VLAN, z. B. „12 (VLAN 40)“ */
+    others: string[];
+  } | null;
+}
+
+export const fetchVlanCommands = (device: number): Promise<VlanCommands> =>
+  getJson(`${BASE}/geraete/${device}/befehle`);

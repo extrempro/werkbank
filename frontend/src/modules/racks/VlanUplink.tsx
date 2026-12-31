@@ -5,6 +5,7 @@ import { TodoPanel } from "../../components/TodoPanel";
 import { OpenVlan, VlanTag } from "../network/VlanTag";
 import type { Port, PortVlan } from "./api";
 import { portCount, portSpan, untaggedOf } from "./portVlans";
+import { CommandsOffer } from "./VlanCommands";
 import type { DefaultVlan, SwitchVlansDetail, UplinkState } from "./vlanCheckApi";
 
 /** Am Switch steht VLAN 1: Kommt das eingetragene VLAN über den Uplink, oder ist das unklar? */
@@ -130,6 +131,7 @@ export function UplinkHint({
           Betrifft {where}. Die Geräte dort sind trotzdem in VLAN {uplink.vlan}. Der Hinweis
           verschwindet, sobald beide Enden zusammenpassen. <InfoTip term="racks.vlan-uplink" />
         </p>
+        {read.can_edit && <CommandsOffer read={read} />}
       </div>
     );
   }

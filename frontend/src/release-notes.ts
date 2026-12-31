@@ -40,6 +40,40 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.470.0",
+    date: "2026-12-31",
+    summary:
+      "Steht ein Switch von Aruba noch in VLAN 1, bekommst du die Befehle zum Umstellen gezeigt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Hinweis „VLAN am Switch noch nicht eingestellt“ gibt es jetzt „Befehle anzeigen“. Das Fenster führt dich in vier Schritten durch das Umstellen, passend zu AOS-CX oder AOS-S. Ausführen musst du die Befehle selbst, die Werkbank schickt nichts an den Switch.",
+          "Zuerst bestätigst du den Uplink und dein Management-VLAN. Danach startest du eine automatische Rücknahme, falls etwas schiefgeht, und der Uplink kommt zuletzt dran. Der Weg zurück zu VLAN 1 steht ganz unten.",
+          "Ist der Uplink gebündelt, stellst du das Bündel als Ganzes um.",
+          "Ist etwas nicht eindeutig, zum Beispiel das Modell, siehst du statt der Befehle den Grund. Den Knopf bekommt, wer den Switch pflegt.",
+        ],
+        images: [
+          {
+            file: "0.470.0-befehle-vorher.webp",
+            label: "Vorher",
+            alt: "Hinweis „VLAN am Switch noch nicht eingestellt“ ohne Knopf.",
+          },
+          {
+            file: "0.470.0-befehle-nachher.webp",
+            label: "Nachher",
+            alt: "Derselbe Hinweis mit dem Knopf „Befehle anzeigen“.",
+          },
+          {
+            file: "0.470.0-befehle-fenster.webp",
+            label: "Fenster",
+            alt: "Fenster mit den Schritten „Automatische Rücknahme starten“ und „Umstellen“, jeweils mit Befehlen zum Kopieren.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.469.0",
     date: "2026-12-31",
     summary:

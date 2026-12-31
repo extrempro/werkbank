@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.470.0] – 2026-12-31
+
+### Neu
+
+- **Befehle zum Umstellen von VLAN 1:** Im Hinweis „VLAN am Switch noch nicht eingestellt“ öffnet „Befehle anzeigen“ ein Fenster mit den Befehlen für AOS-CX oder AOS-S, in vier Schritten: prüfen, automatische Rücknahme starten, umstellen, testen und behalten, dazu der Rückweg (`GET /api/racks/vlan-abgleich/geraete/{id}/befehle`). Die Werkbank schickt nichts an den Switch. Gebündelte Uplinks (LACP, `Trk`, `lag`) werden als Ganzes umgestellt. Ist etwas nicht eindeutig, steht dort der Grund statt der Befehle.
+
 ## [0.469.0] – 2026-12-31
 
 ### Neu

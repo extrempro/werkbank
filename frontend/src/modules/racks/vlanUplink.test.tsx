@@ -125,6 +125,7 @@ const page = (uplink: DefaultVlan | null) => {
   serve({
     "/api/racks/geraete/7": detail,
     [`${CHECK}/geraete/7`]: reading(uplink),
+    [`${CHECK}/geraete/7/befehle`]: { problem: "Das Modell fehlt.", commands: null },
     "/api/racks/anschluesse/101": { port_id: 101, stops: [], cable: null },
     "/api/racks/anschluesse/103": { port_id: 103, stops: [], cable: null },
   });
@@ -154,6 +155,7 @@ describe("VLAN 1 über den Uplink am Switch", () => {
     expect(await screen.findByText("VLAN am Switch noch nicht eingestellt.")).toBeTruthy();
     expect(screen.getByText(/am anderen Ende \(switch-02, SFP 2\) untagged VLAN 20/)).toBeTruthy();
     expect(screen.getByText(/^Betrifft 3 Anschlüsse: 1.3\./)).toBeTruthy();
+    expect(await screen.findByText("Das Modell fehlt.")).toBeTruthy();
     expect(screen.getByText(/gezeigt wird das VLAN hinter dem Uplink/)).toBeTruthy();
     expect(
       screen.getByRole("button", { name: /^Kupfer \(RJ45\) 1 20.*VLAN 1, über Uplink/ }),
@@ -199,6 +201,19 @@ describe("VLAN 1 über den Uplink am Switch", () => {
     expect(screen.getByText(/geht jetzt an eine Firewall/)).toBeTruthy();
     rerender(hint(null));
     expect(container.textContent).toBe("");
+  });
+
+  it("bietet die Befehle nur an, wer den Switch pflegt", () => {
+    serve({});
+    render(
+      <UplinkHint
+        read={reading(clear, { can_edit: false })}
+        ports={[port(1)]}
+        onPort={() => undefined}
+      />,
+    );
+    expect(screen.getByText("VLAN am Switch noch nicht eingestellt.")).toBeTruthy();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("erkennt den Anschluss auch mit einer Nummer ohne VLAN", () => {
