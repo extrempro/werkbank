@@ -304,6 +304,10 @@ describe("Platz ohne Rack: Gerät", () => {
     const dialog = within(await screen.findByRole("dialog"));
     fireEvent.click(await dialog.findByRole("radio", { name: /^Raum 2\.14/ }));
     fireEvent.change(dialog.getByLabelText(/^Wo im Raum/), { target: { value: " Regal " } });
+    // Der Uplink ist freiwillig; erst mit der Wahl kommt der Anschluss dazu
+    expect(dialog.getByRole("button", { name: "Später eintragen", pressed: true })).toBeVisible();
+    expect(dialog.queryByText("Anschluss am Gerät")).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Über ein Patchfeld" }));
     expect(await dialog.findByRole("radio", { name: /^Anschluss 8/ })).toBeChecked();
     await dialog.findByRole("radio", { name: /^PF-1, Anschluss 14/ });
     // Ohne Ziel geht nichts hinaus
@@ -326,6 +330,16 @@ describe("Platz ohne Rack: Gerät", () => {
     });
   });
 
+  it("speichert ohne Uplink, auch wenn sich nur die Stelle ändert", async () => {
+    await show(detailOf());
+    fireEvent.click(screen.getByRole("button", { name: "Platz ändern" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.change(await dialog.findByLabelText(/^Wo im Raum/), { target: { value: "Tisch" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.body).toEqual({ place: { room_id: 9, spot: "Tisch" }, link: null });
+  });
+
   it("bietet Blenden und Rahmen nur das Rack an", async () => {
     await show(detailOf({ kind: "blende", standing: null, uplink: "" }, []), {
       "/api/racks": { ...racksData, racks: [] },
@@ -340,7 +354,11 @@ describe("Platz ohne Rack: Gerät", () => {
     expect(screen.getByText(/steht im Netzplan ohne Verbindung/)).toBeVisible();
     expect(screen.getAllByText(/Raum 2\.14/).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Uplink eintragen" }));
-    expect(await screen.findByRole("dialog", { name: "bs-1: Platz ändern" })).toBeVisible();
+    const dialog = await screen.findByRole("dialog", { name: "bs-1: Platz ändern" });
+    // Hier geht es um den Uplink, also gleich mit Patchfeld
+    expect(
+      await within(dialog).findByRole("button", { name: "Über ein Patchfeld", pressed: true }),
+    ).toBeVisible();
   });
 
   it("öffnet am Patchfeld das Kabel, das vorn noch fehlt", async () => {

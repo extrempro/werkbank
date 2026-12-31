@@ -113,9 +113,9 @@ function RoomFields({
           }
           value={link}
           options={[
+            { value: "", label: linked ? "Bleibt, wie es ist" : "Später eintragen" },
             { value: "patchfeld", label: "Über ein Patchfeld" },
             { value: "direkt", label: "Direkt an ein Gerät" },
-            { value: "", label: linked ? "Bleibt, wie es ist" : "Später eintragen" },
           ]}
           onChange={(value) => onChange({ ...seat, link: value, target: "" })}
         />

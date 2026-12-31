@@ -5178,7 +5178,7 @@ export const AREAS: readonly Area[] = [
                   "Neues Gerät: unter „Rack-Geräte“ „Gerät anlegen“. Vorhandenes Gerät: öffnen und „Einbauen“ oder „Platz ändern“.",
                   "Wähl bei „Platz“ „Im Raum, ohne Rack“ und dann den Raum. Büros erscheinen nur mit ihrer Nummer.",
                   "Schreib bei „Wo im Raum“ dazu, wo man es findet, z. B. „Regal links neben der Tür“. Bitte keine Namen von Personen.",
-                  "Sag, womit es am Netz hängt. „Über ein Patchfeld“: Die Leitung aus dem Raum endet hinten am Patchfeld im Technikraum, wähl dort den Anschluss. „Direkt an ein Gerät“: Das Kabel geht ohne Patchfeld dorthin.",
+                  "Der Uplink ist freiwillig: „Später eintragen“ ist vorgewählt, und Kabel, die bis in den neuen Raum reichen, bleiben. Weißt du schon, womit es am Netz hängt, wähl den Weg. „Über ein Patchfeld“: Die Leitung aus dem Raum endet hinten am Patchfeld im Technikraum, wähl dort den Anschluss. „Direkt an ein Gerät“: Das Kabel geht ohne Patchfeld dorthin.",
                   "Unter „Danach“ steht, was sich ändert. Dann „Speichern“ oder „Gerät anlegen“.",
                 ],
               },

@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.472.1] – 2026-12-31
+
+### Behoben
+
+- **Uplink bei Geräten ohne Rack ist freiwillig:** Beim Anlegen und unter „Platz ändern“ ist „Später eintragen“ bzw. „Bleibt, wie es ist“ vorgewählt statt „Über ein Patchfeld“. Den Anschluss verlangt die Maske erst, wenn man einen Weg wählt.
+
 ## [0.472.0] – 2026-12-31
 
 ### Neu

@@ -372,6 +372,7 @@ export function MoveForm({
   detail,
   racks,
   cables,
+  uplink = false,
   onSaved,
   onRemoved,
   onStale,
@@ -380,6 +381,8 @@ export function MoveForm({
   racks: RacksData;
   /** Kabel, die am Gerät stecken oder aus seinen Kassetten kommen */
   cables: number;
+  /** Geöffnet, um den Uplink einzutragen */
+  uplink?: boolean;
   /** Ausgebaut; `lost` nennt, was dabei getrennt wurde */
   onRemoved: (device: Device, lost: string) => void;
   /** Ausbauen ging nicht: Vielleicht sitzt das Gerät inzwischen woanders */
@@ -402,7 +405,8 @@ export function MoveForm({
     },
     room: standing ? String(standing.room.id) : "",
     spot: standing?.spot ?? "",
-    link: standing && linked ? "" : "patchfeld",
+    // Der Uplink ist freiwillig, außer jemand will genau ihn eintragen
+    link: uplink && !linked ? "patchfeld" : "",
     own: null,
     target: "",
   });

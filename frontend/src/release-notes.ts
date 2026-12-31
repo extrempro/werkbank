@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.472.1",
+    date: "2026-12-31",
+    summary: "Geräte im Raum lassen sich ohne Uplink speichern.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Stellst du ein Gerät ohne Rack in einen Raum, ist der Uplink jetzt freiwillig: „Später eintragen“ ist vorgewählt. Einen Anschluss brauchst du erst, wenn du „Über ein Patchfeld“ oder „Direkt an ein Gerät“ wählst.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.472.0",
     date: "2026-12-31",
     summary: "Kleine Switches im Büro brauchen kein Rack mehr: Gib ihnen einfach einen Raum.",
