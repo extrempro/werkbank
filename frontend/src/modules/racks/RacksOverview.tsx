@@ -120,8 +120,9 @@ function siteNote(rooms: number, own: readonly ListedRack[], need: number): stri
   return `${roomCount(rooms)} · ${racks(own.length)}${need > 0 ? " mit Platz" : ` · ${heText(free)} HE frei`}`;
 }
 
-/** Breite der Kachel nach der Zahl der Racks, damit sie nebeneinander stehen */
-const tileWidth = (count: number) => (count > 4 ? "voll" : count > 2 ? "doppelt" : undefined);
+/** Breite der Kachel nach der Zahl der Racks; ein einzelnes braucht nur eine schmale */
+const tileWidth = (count: number) =>
+  count > 4 ? "voll" : count > 2 ? "dreifach" : count > 1 ? "doppelt" : undefined;
 
 /**
  * Alle Technikräume je Standort, jeder mit seinen Racks als kleine Zeichnung: Man sieht, wie voll

@@ -45,6 +45,8 @@ export interface Column<T, S extends string> {
   wide?: boolean;
   /** Entfällt bei dieser Gruppierung, weil der Kopf der Gruppe es schon sagt */
   notBy?: string | readonly string[];
+  /** Mit `compact`: fehlt in der Karte am Handy, dort zählt das Wesentliche */
+  noCard?: boolean;
   cell: (row: T) => ReactNode;
 }
 
@@ -219,7 +221,7 @@ function ListRow<T extends { id: number; name: string }, S extends string>({
         <td
           key={column.label}
           data-label={column.label}
-          className={column.wide ? "col-wide" : undefined}
+          className={column.wide ? "col-wide" : column.noCard ? "no-card" : undefined}
         >
           {column.cell(row)}
         </td>
@@ -263,6 +265,7 @@ export function GroupedList<
   split,
   sheet,
   frame,
+  compact = false,
 }: {
   rows: readonly T[];
   /** Einzahl und Mehrzahl, z. B. „Rack“, „Racks“; dazu, wo sie sich beugt, die Mehrzahl nach
@@ -314,6 +317,8 @@ export function GroupedList<
   /** Blatt neben der Liste; bekommt die Treffer in ihrer Reihenfolge, ohne zugeklappte Gruppen */
   sheet?: (rows: readonly T[]) => ReactNode;
   frame?: FrameDef;
+  /** Karten am Handy in zwei Zeilen, ohne die Spalten mit `noCard` */
+  compact?: boolean;
 }) {
   const own = useKept("suche", new URLSearchParams(window.location.search).get("q") ?? "");
   const [search, setSearch] = frame ? (["", own[1]] as const) : (shared ?? own);
@@ -641,7 +646,7 @@ export function GroupedList<
           role="region"
           aria-label={many}
         >
-          <table className="table-cards">
+          <table className={`table-cards${compact ? " cards-compact" : ""}`}>
             <caption className="visually-hidden">{many}</caption>
             <thead>
               <tr>

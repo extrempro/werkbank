@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 31.12.2026 | 0.466.0 | Seite „Racks“: Tabelle nach Standort, kurze Einträge am Handy, schmale Kacheln | nur Versionsdateien | unabhängiger Prüfer; `rooms.test.tsx`, `racks.spec.ts` |
 | 31.12.2026 | 0.465.0 | Standorte: Bedienung über dem Grundriss, Raumliste mit Personen und Objekt-ID | `backend/werkbank/modules/inventory/locations.py` (Antwort der Etage), Versionsdateien | unabhängiger Prüfer; `tests/test_inventory_staff.py`, `tests/test_racks.py`, `bestand.spec.ts` |
 | 31.12.2026 | 0.464.0 | Standort-Marke bei Hardware, Arbeitsplätzen, Rack-Geräten und im Standortbaum | nur Versionsdateien | unabhängiger Prüfer (Rechte je Rolle und Endpunkt); `tests/test_network_sites.py`, `tests/test_racks.py`, `standort-marke.spec.ts` |
 | 31.12.2026 | 0.463.0 | Liste der Access Points neu gestaltet, Farbe der Standorte in der Liste | nur Versionsdateien | unabhängiger Prüfer (Rechte, Ausgaben, Export); `tests/test_access_point_sites.py`, `tests/test_access_points.py`, `tests/test_access_point_wlan.py` |

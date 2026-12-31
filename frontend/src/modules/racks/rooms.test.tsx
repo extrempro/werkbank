@@ -370,13 +370,35 @@ describe("Seite „Racks“", () => {
     expect(row).toHaveTextContent("4 von 10 HE");
     expect(row).toHaveTextContent("4 HE6 HE frei");
     expect(row).toHaveTextContent("server-03");
-    // Der Raum steht im Kopf der Gruppe, nicht noch einmal in jeder Zeile
-    expect(screen.queryByRole("columnheader", { name: "Raum" })).toBeNull();
-    pick("Gruppieren", "keine");
+    // Nach Raum steht er im Kopf der Gruppe, sonst in der Zeile
     expect(screen.getByRole("columnheader", { name: "Raum" })).toBeInTheDocument();
+    pick("Gruppieren", "raum");
+    expect(screen.queryByRole("columnheader", { name: "Raum" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
     expect(screen.getByText("5 Racks")).toBeInTheDocument();
-    expect(screen.getByLabelText("Gruppieren")).toHaveValue("raum");
+    expect(screen.getByLabelText("Gruppieren")).toHaveValue("standort");
+  });
+
+  it("gruppiert nach Standort, darin die Räume wie in der Übersicht; Sortieren gilt je Standort", async () => {
+    // „lonely“ liegt in der Etage unter „near“, der Name allein ergäbe eine andere Reihenfolge
+    data.rooms = [lonely, own, near, bare, far];
+    data.racks = [
+      rackIn(near, { name: "N", gap: 9 }),
+      rackIn(lonely, { name: "L", gap: 2 }),
+      rackIn(own, { name: "O", gap: 5 }),
+      rackIn(far, { name: "F", gap: 10 }),
+    ];
+    window.history.replaceState(null, "", "/?liste=racks");
+    render(<RacksPage />);
+    const names = () =>
+      screen.getAllByRole("link", { name: /^[NLOF]$/ }).map((link) => link.textContent);
+    await waitFor(() => expect(names()).toEqual(["O", "L", "N", "F"]));
+    expect(screen.getAllByRole("button", { name: /^Standort [AB] ?\d Racks?$/ })).toHaveLength(2);
+    pick("Sortieren", "luecke-ab");
+    expect(names()).toEqual(["N", "O", "L", "F"]);
+    // Räume beider Standorte stehen auch nach Raum gruppiert nicht gemischt
+    pick("Gruppieren", "raum");
+    expect(names()).toEqual(["O", "L", "N", "F"]);
   });
 
   it("merkt sich die Tabelle; die Adresse geht vor", async () => {

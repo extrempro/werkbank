@@ -22,26 +22,25 @@ import type { Chosen } from "../network/ownArea";
 import { BulkBar } from "./BulkBar";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { Responsible, responsibleGroup } from "../network/Responsible";
-import { roomPlace } from "./parts";
 import { RackForm } from "./RackForm";
 import { RackFilterBar, RackViews } from "./RackFilterBar";
 import { useRackFilter, type PageView, type RackFilter } from "./rackFilter";
 import { RacksOverview } from "./RacksOverview";
 import { freeOf, slotHits } from "./rackSpace";
-import { byPlace } from "./rackOrder";
+import { byRank, roomRanks } from "./rackOrder";
 import { heText } from "./layout";
 
 type Sort = "platz" | "name" | "belegung" | "luecke" | "eingetragen";
 type Group = "raum" | "standort" | "bereich" | "zustaendig" | "keine";
 
 const share = (rack: ListedRack) => rack.used / rack.units;
-const SORTS: SortDef<ListedRack, Sort>[] = [
+const sortsWith = (ranks: ReadonlyMap<number, number>): SortDef<ListedRack, Sort>[] => [
   {
     key: "platz",
-    label: "Platz im Raum",
-    up: "von links nach rechts",
-    down: "von rechts nach links",
-    compare: byPlace,
+    label: "Raum und Platz",
+    up: "wie in der Übersicht",
+    down: "umgekehrt",
+    compare: byRank(ranks),
   },
   {
     key: "name",
@@ -73,11 +72,15 @@ const SORTS: SortDef<ListedRack, Sort>[] = [
   },
 ];
 /** Köpfe nach Raum und Standort tragen die Marke, dafür fehlt die Spalte „Standort“ */
-const groupsWith = (tag: (rack: ListedRack) => ReactNode): GroupDef<ListedRack, Group>[] => [
+const groupsWith = (
+  ranks: ReadonlyMap<number, number>,
+  tag: (rack: ListedRack) => ReactNode,
+): GroupDef<ListedRack, Group>[] => [
   {
     key: "raum",
     label: "nach Raum",
-    of: (rack) => `${rack.room.name}, ${roomPlace(rack.room)}`,
+    // Gruppen stehen nach diesem Text: Raumnummern wiederholen sich in jedem Standort
+    of: (rack) => String(ranks.get(rack.room.id) ?? "").padStart(6, "0"),
     head: (rack) => (
       <span className="rack-room-head">
         {rack.room.name} · {rack.room.section} › {rack.room.floor} {tag(rack)}
@@ -136,6 +139,7 @@ function RackTable({
   const tag = ({ room }: ListedRack, small = false) => (
     <SiteTag site={siteMark(data.sites, { id: room.site_id, name: room.site })} small={small} />
   );
+  const ranks = roomRanks(data.rooms);
   return (
     <GroupedList<ListedRack, Sort, Group>
       rows={filter.hits}
@@ -149,14 +153,17 @@ function RackTable({
         key: filter.key,
         filtered: filter.filtered,
       }}
-      sorts={SORTS}
-      groups={groupsWith((rack) => tag(rack, true))}
-      start={{ sort: { key: "platz", up: true }, group: "raum" }}
+      sorts={sortsWith(ranks)}
+      groups={groupsWith(ranks, (rack) => tag(rack, true))}
+      // Nach Raum bekäme fast jedes Rack einen eigenen Kopf: Viele Räume haben nur eins
+      start={{ sort: { key: "platz", up: true }, group: "standort" }}
+      compact
       title={{ label: "Rack", sort: "name" }}
       sub={(rack, _inStack, group) =>
         group !== "raum" && (
           <div className="cell-sub when-narrow dns-wrap">
-            {rack.room.name}, {rack.room.floor} {group !== "standort" && tag(rack, true)}
+            {rack.room.name} · {rack.room.section} › {rack.room.floor}{" "}
+            {group !== "standort" && tag(rack, true)}
           </div>
         )
       }
@@ -203,13 +210,14 @@ function RackTable({
         },
         {
           label: "Geräte",
+          noCard: true,
           cell: (rack) => {
             const hits = slotHits(rack, filter.search);
             return (
               <>
                 {rack.devices}
                 {hits.length > 0 && (
-                  <div className="cell-sub dns-wrap">
+                  <div className="cell-sub dns-wrap rack-hits">
                     {hits
                       .slice(0, 3)
                       .map((slot) => slot.name)
@@ -221,11 +229,16 @@ function RackTable({
             );
           },
         },
-        { label: "Zuständig", cell: (rack) => <Responsible value={rack.responsible} /> },
+        {
+          label: "Zuständig",
+          noCard: true,
+          cell: (rack) => <Responsible value={rack.responsible} />,
+        },
         ...(data.areas.length > 0
           ? [
               {
                 label: "Bereich",
+                noCard: true,
                 notBy: "bereich",
                 cell: (rack: ListedRack) =>
                   rack.area?.name ?? <span className="budget-muted">–</span>,

@@ -40,6 +40,40 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.466.0",
+    date: "2026-12-31",
+    summary:
+      "Die Seite „Racks“ ist kürzer und übersichtlicher, wenn viele Räume nur ein Rack haben.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Die „Tabelle“ ist jetzt nach Standort gruppiert statt nach Raum. Raum, Haus und Etage stehen direkt am Rack.",
+          "Sortieren vergleicht damit alle Racks eines Standorts, zum Beispiel nach „Platz am Stück“. „nach Raum“ kannst du weiter wählen; hast du schon etwas gewählt, bleibt es dabei.",
+          "Am Handy braucht ein Rack in der Tabelle nur noch einen kurzen Eintrag. Zuständige und die Zahl der Geräte siehst du, wenn du das Rack öffnest.",
+          "In der „Übersicht“ haben Räume mit nur einem Rack schmale Kacheln, am Handy stehen zwei nebeneinander.",
+        ],
+        images: [
+          {
+            file: "0.466.0-racks-vorher.webp",
+            label: "Vorher",
+            alt: "Tabelle der Racks nach Raum gruppiert: Fast jedes Rack steht unter einer eigenen Überschrift.",
+          },
+          {
+            file: "0.466.0-racks-nachher.webp",
+            label: "Nachher",
+            alt: "Tabelle der Racks nach Standort gruppiert, unter jedem Namen stehen Raum, Haus und Etage.",
+          },
+          {
+            file: "0.466.0-racks-uebersicht.webp",
+            alt: "Übersicht mit schmalen Kacheln für Räume mit einem Rack, sechs davon in einer Reihe.",
+            caption: "Schmale Kacheln in der „Übersicht“",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.465.0",
     date: "2026-12-31",
     summary:
