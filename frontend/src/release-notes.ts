@@ -75,6 +75,45 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.479.0",
+    date: "2027-01-01",
+    summary:
+      "Die farbige Abteilung mit Kürzel steht jetzt auch bei Software, Eintritten, Austritten, Lizenzen und Tickets.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Software: „Kosten je Abteilung“ und die Personen an einem Kontingent zeigen die Abteilung in ihrer Farbe.",
+          "Eintritte haben eine eigene Spalte „Abteilung“. Auch beim Austritt erkennst du an der Stelle sofort, welche Abteilung es betrifft.",
+        ],
+        images: [
+          {
+            file: "0.479.0-kosten-vorher.webp",
+            label: "Vorher",
+            alt: "Software, Kosten je Abteilung: Die Abteilungen stehen als einfacher Text in der ersten Spalte.",
+          },
+          {
+            file: "0.479.0-kosten-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Tabelle: Jede Abteilung steht als farbige Marke mit Kürzel da.",
+          },
+        ],
+      },
+      {
+        area: "Lizenzverwaltung",
+        entries: [
+          "Übersicht, Vorgänge und Abgleich mit Entra zeigen die Abteilung als farbige Marke. Die Vorgänge haben dafür eine eigene Spalte, nach der du sortieren kannst.",
+        ],
+      },
+      {
+        area: "Tickets und Dokumentation",
+        entries: [
+          "Am Ticket steht neben der Stelle des Melders die Abteilung als Marke, in der Dokumentation auf der Karte eines Rack-Geräts.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.478.0",
     date: "2027-01-01",
     summary: "Die zuständige Abteilung erkennst du jetzt überall an ihrer Farbe und ihrem Kürzel.",

@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from werkbank.core.audit import write_audit
 from werkbank.core.sessions import now_utc
 from werkbank.core.validation import visible_line
+from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.inventory.entries import (
     ENTRY_OPEN,
     TAKEOVER,
@@ -30,7 +31,6 @@ from werkbank.modules.inventory.entries import (
     settle,
 )
 from werkbank.modules.inventory.models import (
-    InventoryDepartment,
     InventoryEntry,
     InventoryIssue,
     InventoryPosition,
@@ -304,7 +304,7 @@ def name_mark(name: str) -> str:
 @dataclass(frozen=True)
 class Reported:
     position: InventoryPosition
-    department: str
+    department: DepartmentRef | None
 
 
 def reported(db: Session) -> list[Reported]:
@@ -312,9 +312,8 @@ def reported(db: Session) -> list[Reported]:
     last = last_list_at(db)
     if last is None:
         return []
-    rows = db.execute(
-        select(InventoryPosition, InventoryDepartment.name)
-        .outerjoin(InventoryDepartment, InventoryDepartment.id == InventoryPosition.department_id)
+    rows = db.scalars(
+        select(InventoryPosition)
         .where(
             InventoryPosition.listed_at >= last,
             InventoryPosition.person_oid.is_(None),
@@ -323,8 +322,9 @@ def reported(db: Session) -> list[Reported]:
         .order_by(InventoryPosition.person_text, InventoryPosition.id)
     )
     taken = reserved(db)
+    departments = department_refs(db)
     return [
-        Reported(row, department or "")
-        for row, department in rows
+        Reported(row, departments.get(row.department_id or 0))
+        for row in rows
         if row.id not in taken and row.entry_declined != name_mark(row.person_text)
     ]

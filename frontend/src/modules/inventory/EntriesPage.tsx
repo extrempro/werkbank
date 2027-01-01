@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { useEffect, useRef, useState } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
@@ -288,7 +289,7 @@ export function StaffEntriesPage({ roles }: { roles: readonly string[] }) {
             </div>
           </div>
           <div
-            className="table-wrap card-wrap table-sticky"
+            className="table-wrap card-wrap table-sticky table-dept"
             role="region"
             aria-label="Liste der Eintritte"
             tabIndex={0}
@@ -303,6 +304,7 @@ export function StaffEntriesPage({ roles }: { roles: readonly string[] }) {
                     Erster Tag
                   </SortHeader>
                   <th scope="col">Stelle</th>
+                  <th scope="col">Abteilung</th>
                   <th scope="col">Noch offen</th>
                 </tr>
               </thead>
@@ -374,23 +376,24 @@ function EntryRow({ row, onOpen }: { row: EntrySummary; onOpen: () => void }) {
         {row.position ? (
           <>
             {row.position.number} {row.position.name}
-            {(row.succession || row.position.department) && (
+            {row.succession && (
               <span className="fg-sub">
-                {row.succession ? (
-                  <>
-                    Nachfolge für{" "}
-                    <PersonName
-                      oid={row.succession.replaces_oid}
-                      name={row.succession.replaces}
-                      link={false}
-                    />
-                  </>
-                ) : (
-                  row.position.department
-                )}
+                Nachfolge für{" "}
+                <PersonName
+                  oid={row.succession.replaces_oid}
+                  name={row.succession.replaces}
+                  link={false}
+                />
               </span>
             )}
           </>
+        ) : (
+          "–"
+        )}
+      </td>
+      <td data-label="Abteilung">
+        {row.position ? (
+          <DeptTag department={row.position.department_ref} none="ohne Abteilung" />
         ) : (
           "–"
         )}
@@ -636,7 +639,12 @@ function EntryFacts({ entry, roles }: { entry: Entry; roles: readonly string[] }
         <dt>Stelle</dt>
         <dd>
           {target ? <Link to={target}>{label}</Link> : label}
-          {position?.department && <span className="fg-sub">{position.department}</span>}
+          {position?.department_ref && (
+            <>
+              {" "}
+              <DeptTag department={position.department_ref} small />
+            </>
+          )}
           {entry.succession && (
             <SuccessionNote firstDay={entry.first_day} succession={entry.succession} />
           )}

@@ -12,6 +12,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - Feste Leitungen zeigen ihre beiden Enden mit einer Linie in der Kabelfarbe, Rack-Geräte die Belegung der Anschlüsse als Balken.
 - `GET /api/netz/vlans/{id}` und `/api/netz/uebergeordnet/{id}` liefern den Standort mit Farbe (`site_ref`), `GET /api/racks/strecken/{id}` die Standorte beider Enden (`sites`).
 - **Regeln** (`CLAUDE.md`, `docs/design.md`): zuständige Abteilung immer als Marke, einheitlicher Kopf für Detailseiten.
+## [0.479.0] – 2027-01-01
+
+### Geändert
+
+- **Marke der Abteilung an weiteren Stellen:** Kosten je Abteilung und Personen an Kontingenten (Software), Eintritte und Austritte, Übersicht, Vorgänge und Abgleich mit Entra (Lizenzverwaltung), Stelle des Melders am Ticket, Gerätekarte in der Dokumentation. Die Antworten liefern dafür `department_ref` neben dem Namen.
+- **Eigene Spalte „Abteilung“** statt einer Unterzeile bei Eintritten, Vorgängen der Lizenzverwaltung und Personen an Kontingenten.
+- **Paketlisten:** `starlette`, `anyio` und `@tiptap/core` stehen jetzt als direkte Abhängigkeiten in `backend/pyproject.toml` und `frontend/package.json`, weil der Code sie direkt nutzt. Installiert werden dieselben Versionen wie bisher.
 
 ## [0.478.0] – 2027-01-01
 

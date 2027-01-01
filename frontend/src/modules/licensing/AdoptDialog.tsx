@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "../../api";
 import { FormDialog } from "../../components/FormDialog";
@@ -119,7 +120,7 @@ export function AdoptDialog({
       {preview && lines.length > 0 && (
         <section className="adopt-part" aria-labelledby="adopt-lines">
           <h3 id="adopt-lines">Das ändert sich im Plan</h3>
-          <div className="table-wrap card-wrap">
+          <div className="table-wrap card-wrap table-dept">
             <table className="table-cards fg-table" aria-label="Änderungen am Plan">
               <thead>
                 <tr>
@@ -139,6 +140,7 @@ export function AdoptDialog({
                   </th>
                   <th scope="col">Person</th>
                   <th scope="col">Stelle</th>
+                  <th scope="col">Abteilung</th>
                   <th scope="col">Heute geplant</th>
                   <th scope="col">Danach geplant</th>
                 </tr>
@@ -160,9 +162,13 @@ export function AdoptDialog({
                     </th>
                     <td data-label="Stelle">
                       {line.position.number} {line.position.title}
-                      {line.position.department && (
-                        <span className="fg-sub">{line.position.department}</span>
-                      )}
+                    </td>
+                    <td data-label="Abteilung">
+                      <DeptTag
+                        department={line.position.department_ref}
+                        none="ohne Abteilung"
+                        small
+                      />
                     </td>
                     <td data-label="Heute geplant">{line.before}</td>
                     <td data-label="Danach geplant">
