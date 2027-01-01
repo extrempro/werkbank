@@ -242,7 +242,7 @@ describe("Blatt eines Access Points", () => {
     fireEvent.click(box.getByRole("button", { name: "Nächste" }));
     fireEvent.keyDown(await sheet("AP-3"), { key: "ArrowDown" });
     box = within(await sheet("neu-7"));
-    expect(box.getByText(/Noch nicht eingezeichnet/)).toBeInTheDocument();
+    expect(box.getByText(/^noch nicht eingezeichnet$/)).toBeInTheDocument();
     expect(box.queryByRole("link", { name: "Im Grundriss zeigen" })).toBeNull();
     // Ohne Platz gibt es nur nachzuladen, was die FortiGate meldet
     expect(calls.filter((call) => call.includes("-7"))).toEqual([

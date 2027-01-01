@@ -273,7 +273,7 @@ Gibt es in einer Liste Abweichungen oder Hinweise, steht über Suche und Filter 
 
 ### Detailseiten im IT-Bestand
 
-- **Kopf der Detailseiten** (`components/HeadCard.tsx`, seit 0.483.0; Netz, übergeordnetes Netz, VLAN, DNS-Zone, Rack-Gerät, feste Leitung, Hardware, Arbeitsplatz, Stelle): ein Kasten, überall gleich aufgebaut. Ohne Modul-Label, es steht im Menü und im Rücksprung.
+- **Kopf der Detailseiten** (`components/HeadCard.tsx`, seit 0.483.0; Netz, übergeordnetes Netz, VLAN, DNS-Zone, Rack-Gerät, feste Leitung, Hardware, Arbeitsplatz, Stelle; seit 0.491.0 auch Software und Partner im IT-Budget): ein Kasten, überall gleich aufgebaut. Ohne Modul-Label, es steht im Menü und im Rücksprung.
   1. Zeichen der Art (beim VLAN seine Nummer), Name, daneben leise Art und Zusatz; rechts die Knöpfe, Löschen und Selteneres hinter „…“.
   2. Kennzahlen (`HeadFigures`), nur wo man etwas nachschlägt (freie Adresse, Seriennummer), Anteile als Balken. Eine feste Leitung ist als Linie in ihrer Kabelfarbe zwischen beiden Enden gezeichnet.
   3. Graues Band mit der Verwaltung (`HeadFacts`), immer in dieser Reihenfolge: Standort als Marke mit Raum und Rack, Zuständig, Bereich, Eigenes der Seite, rechts Geändert mit Datum, Notiz in eigener Zeile. Leeres entfällt. Gehört etwas zu einer Abteilung, ohne dass sie zuständig ist (Stelle, Pool), heißt es „Abteilung“.
@@ -294,7 +294,7 @@ Das Blatt beantwortet von oben nach unten: Was ist das? Stimmt etwas nicht? Womi
 5. **Verlauf** zuletzt: die neuesten drei, der Rest auf Knopfdruck; Änderungen als vorher und nachher.
 6. **Fester Rahmen:** oben Blättern und Schließen, unten die Hauptaktion zuerst und „Löschen“ oder „Freigeben“ rechts außen (`paging`, `foot`).
 
-- **Umsetzung** über `components/EntrySheet.tsx`: `EntrySheet` (Kopf, „Zu klären“, Rahmen) und `sheetPaging` (Blättern in der Reihenfolge der Liste). Eintragen und Ändern öffnet ein Fenster darüber. Seit 0.489.0 bei Zuständigkeiten, Verträgen, Jahresplanung und Konten, seit 0.490.0 bei NetBird-Peers, Zabbix-Hosts, FortiGate-Objekten und -Policies und Rack-Modellen. Stationen auf einem Weg (Name bis Gerät, Policy von Quelle bis Ziel) über `components/WayStop.tsx`.
+- **Umsetzung** über `components/EntrySheet.tsx`: `EntrySheet` (Kopf, „Zu klären“, Rahmen) und `sheetPaging` (Blättern in der Reihenfolge der Liste). Eintragen und Ändern öffnet ein Fenster darüber. Seit 0.489.0 bei Zuständigkeiten, Verträgen, Jahresplanung und Konten, seit 0.490.0 bei NetBird-Peers, Zabbix-Hosts, FortiGate-Objekten und -Policies und Rack-Modellen, seit 0.491.0 bei Access Points, DNS-Einträgen, Verbindungen, Patchkabeln und in der Lizenzverwaltung bei Stellen, Kontingenten und Paketen. Stationen auf einem Weg (Name bis Gerät, Policy von Quelle bis Ziel) über `components/WayStop.tsx`.
 - **Farbe** nur mit Bedeutung: Standort, Abteilung, VLAN, Kabelart, Zustand. Grün, Gelb und Rot bleiben dem Zustand vorbehalten; Symbole und Linien sind neutral oder in der Primärfarbe.
 - **Am Handy** zeigt ein Kopf, der mehrfach untereinander steht, nur das Wichtigste, der Rest kommt über „Mehr“.
 - **Ausgenommen:** Fenster zum Bearbeiten und Entscheiden, Prüfblatt, Tickets, Projekte, Doku.

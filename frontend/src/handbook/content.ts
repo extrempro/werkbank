@@ -3637,7 +3637,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Die Liste zeigt je Software das Lizenzmodell und wie viele Lizenzen vergeben sind, die Verknüpfung zum IT-Budget, die Entra-Gruppen, den Abgleich und wer zuständig ist. Unter „Anzeigen“ wählst du zum Beispiel nur Software, deren Kündigungsfrist in den nächsten 90 Tagen endet, bei der Lizenzen fast voll sind (ab 95 %) oder die noch nicht mit dem IT-Budget verknüpft ist. Neben der Suche wählst du Sortierung und Gruppen; ein Klick auf eine Zeile öffnet die Software.",
+                text: "Die Liste zeigt je Software das Lizenzmodell und wie viele Lizenzen vergeben sind, die Verknüpfung zum IT-Budget, die Entra-Gruppen, den Abgleich und wer zuständig ist. Unter „Anzeigen“ wählst du zum Beispiel nur Software, deren Kündigungsfrist in den nächsten 90 Tagen endet, bei der Lizenzen fast voll sind (ab 95 %) oder die noch nicht mit dem IT-Budget verknüpft ist. Neben der Suche wählst du Sortierung und Gruppen; ein Klick auf eine Zeile öffnet die Software. Oben auf ihrer Seite stehen vergebene Lizenzen, woraus sie bezahlt wird, wer zuständig ist, Version, Kundennummer und Notiz; ändern kannst du das darunter.",
               },
               {
                 kind: "steps",
@@ -3795,7 +3795,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Die Nutzerlisten bleiben 12 Monate erhalten und werden dann von selbst geleert; die Zahl bleibt stehen. Bis dahin kannst du die Software wieder in Betrieb nehmen. Löschen geht nur bei Software ohne Tickets, Doku-Verweise, Projekte und Verknüpfung mit dem IT-Budget, zum Beispiel nach einem Fehleintrag.",
+                text: "Die Nutzerlisten bleiben 12 Monate erhalten und werden dann von selbst geleert; die Zahl bleibt stehen. Bis dahin kannst du die Software wieder in Betrieb nehmen. „Software löschen“ steht oben hinter „…“ und geht nur bei Software ohne Tickets, Doku-Verweise, Projekte und Verknüpfung mit dem IT-Budget, zum Beispiel nach einem Fehleintrag.",
               },
             ],
             links: [{ to: "/bestand/software", label: "Zur Software" }],
@@ -6746,7 +6746,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Partner sind Firmen, keine Personen. Ein Klick auf eine Zeile öffnet die Firma mit Verträgen, Budgetposten und Rechnungen aus allen Jahren. „Partner anlegen“ öffnet ein Fenster; in der Firma änderst du sie ebenso unter „Bearbeiten“ und legst nicht mehr gebrauchte Partner still. „Löschen“ geht nur, solange die Firma keine Verträge, Budgetposten, Rechnungen oder Projekte hat.",
+                text: "Partner sind Firmen, keine Personen. Ein Klick auf eine Zeile öffnet die Firma mit Verträgen, Budgetposten und Rechnungen aus allen Jahren; oben stehen die laufenden Kosten im Jahr, Rolle, Kundennummer und Notiz. „Partner anlegen“ öffnet ein Fenster; in der Firma änderst du sie ebenso unter „Bearbeiten“ und legst nicht mehr gebrauchte Partner still. „Partner löschen“ steht hinter „…“ und geht nur, solange die Firma keine Verträge, Budgetposten, Rechnungen oder Projekte hat.",
               },
               {
                 kind: "text",

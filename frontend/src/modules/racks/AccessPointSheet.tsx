@@ -170,16 +170,14 @@ export function AccessPointSheet({
       >
         {failure?.id === point.id && <p role="alert">{failure.text}</p>}
 
-        <section aria-labelledby="ap-blatt-ort">
-          <h3 id="ap-blatt-ort">Auf dem Grundriss</h3>
-          {!placed && (
-            <p>
-              Noch nicht eingezeichnet.
-              {!point.can_place && " Das kann, wer einen Bereich pflegt."}
-            </p>
-          )}
-          {shown && <PlanCutout floor={shown.floor} point={shown.detail} to={planPath(point)} />}
-        </section>
+        {placed ? (
+          <section aria-labelledby="ap-blatt-ort">
+            <h3 id="ap-blatt-ort">Auf dem Grundriss</h3>
+            {shown && <PlanCutout floor={shown.floor} point={shown.detail} to={planPath(point)} />}
+          </section>
+        ) : (
+          !point.can_place && <p className="small">Einzeichnen kann, wer einen Bereich pflegt.</p>
+        )}
 
         <section aria-labelledby="ap-blatt-geraet">
           <h3 id="ap-blatt-geraet">

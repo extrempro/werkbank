@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.491.0] – 2027-01-01
+
+### Geändert
+
+- **Blätter mit Kopf als Karte** auch bei Access Points, DNS-Einträgen, Verbindungen, Patchkabeln und in der Lizenzverwaltung bei Stellen, Kontingenten und Paketen. Notiz, letzte Änderung und Zugehörigkeit stehen im Kopf statt in eigenen Abschnitten, Offenes unter „Zu klären“.
+- **Partner im IT-Budget:** Kopf als Karte mit Zahl der Verträge, laufenden Kosten im Jahr und Rechnungen; Kundennummer zum Kopieren.
+- **Software:** Kopf als Karte mit vergebenen Lizenzen, Bezahlung, Zuständigen und Notiz. Was dort steht, entfällt unter „Angaben“.
+- Löschen steht bei Partner und Software hinter „…“.
+
 ## [0.490.0] – 2027-01-01
 
 ### Geändert
@@ -41,6 +50,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - Feste Leitungen zeigen ihre beiden Enden mit einer Linie in der Kabelfarbe, Rack-Geräte die Belegung der Anschlüsse als Balken.
 - `GET /api/netz/vlans/{id}` und `/api/netz/uebergeordnet/{id}` liefern den Standort mit Farbe (`site_ref`), `GET /api/racks/strecken/{id}` die Standorte beider Enden (`sites`).
 - **Regeln** (`CLAUDE.md`, `docs/design.md`): zuständige Abteilung immer als Marke, einheitlicher Kopf für Detailseiten.
+
 ## [0.479.0] – 2027-01-01
 
 ### Geändert
@@ -3048,7 +3058,6 @@ Funde der Usability-Prüfung, erster Teil:
 
 - **NetBird: überwacht werden die Gruppen der Bereiche.** Gruppen & Policies nutzt die einzeln gewählten Gruppen und Präfixe aller NetBird-Bereiche (`areas.watch_of`); „Alle Gruppen“ macht nichts zusätzlich überwacht. Das Feld „Präfixe für Gruppen“ unter Verwaltung › NetBird entfällt (`/api/admin/settings/netbird/watch` ohne `group_prefixes`), die Präfixe für Policies bleiben. Migration `0135` legt aus den bisherigen Gruppen-Präfixen den Bereich „Überwachte Gruppen“ ohne Freigaben an. Ohne einen einzigen Bereich gelten gespeicherte Präfixe weiter (Beispieldaten). Kennzeichnungen „fremde Gruppe“ und „von Hand“ beziehen sich auf die Gruppen der Bereiche.
 
-
 ### Tests
 
 - E2E `tickets-bereich-assistent`: mehr Zeit (`test.slow()`), weil die Seite „Bereiche verwalten“ nach den übrigen Ticket-Tests viele Bereiche enthält und die axe-Prüfung länger braucht.
@@ -3169,18 +3178,22 @@ Funde der Usability-Prüfung, erster Teil:
 ## [0.237.0] – 2026-12-06
 
 ### Neu
+
 - Doku: **Diagramme mit Mermaid** (`doku/mermaid.ts`). Codeblock mit der Sprache „mermaid“, im Baustein-Menü als „Diagramm“; gezeichnet im Browser mit `securityLevel: "strict"` und als Bild eingebunden (CSP unverändert), Mermaid wird nur bei Bedarf geladen. Alle Diagrammarten, Beschreibung aus `accTitle`, Fehlermeldung mit Zeile, beim Lesen „Code anzeigen“, beim Drucken nur das Diagramm, hell und dunkel.
 - Abhängigkeit `mermaid` 12.4.1 (MIT). Ausnahme von der 7-Tage-Regel auf Entscheidung des Betreibers (Version vom 01.12.2026).
 
 ### Behoben
+
 - Doku: Zeilenumbrüche in Codeblöcken gingen beim Speichern im geprüften Inhalt verloren (Versionen, Suche, Laden ohne Live-Bearbeitung). Sie bleiben jetzt im Codeblock erhalten, außerhalb weiter nicht.
 
 ### Geändert
+
 - Handbuch (Doku: Diagramme), Info-Symbol „Diagramm (Mermaid)“, Spezifikation und `docs/security/asvs-l2.md` angepasst.
 
 ## [0.236.1] – 2026-12-05
 
 ### Sicherheit
+
 - Nachprüfung nach OWASP ASVS 5.0, Stufe 2, mit unabhängigem Prüfer (`docs/security/asvs-l2.md`, „Nachprüfung vom 05.12.2026“).
 - Höchstgröße für jeden Anfragekörper (`REQUEST_BODY_MAX_MB`, Standard 8 MB, `core/bodylimit.py`), auch ohne Anmeldung; Datei-Endpunkte melden ihre eigene Grenze an.
 - Die Auswahl „Projekt“ am Budgetposten nennt Projekte nur für Mitglieder nicht mehr an Nicht-Mitglieder aus IT-Projekte.
@@ -3189,52 +3202,62 @@ Funde der Usability-Prüfung, erster Teil:
 - Die Test-Anmeldung ist in Produktion nicht mehr eingebunden.
 
 ### Behoben
+
 - Suchfeld: Der Zeitgeber zum Schließen der Treffer wird beim Entfernen des Felds aufgeräumt (wackliger Test der Oberfläche in der CI).
 
 ## [0.236.0] – 2026-12-05
 
 ### Neu
+
 - ACL-Simulator: **Szenarien speichern** (`acl_scenarios`, `acl_scenario_versions`, Migration 0126; `modules/tools/acl_store.py`, Tools.User, nur die eigene Person, fremde Kennungen 404): Speichern mit Stand (veralteter Stand 409), Speichern unter, Verlauf der letzten 20 Stände, Zurückholen, Löschen; höchstens 100 Szenarien je Person; Prüfung mit `acl_schema`; Audit ohne Inhalte.
 - ACL-Simulator: tägliches **Aufräumen** (`acl_szenarien_aufraeumen`, nur mit Verbindung zu Entra): Szenarien gelöschter Konten sofort, deaktivierter Konten nach 30 Tagen.
 - Gemeinsame Komponente `components/LeaveGuard.tsx` (`useLeaveGuard`): Rückfrage vor dem Verlassen bei Ungespeichertem, auch bei Zurück und Vor (`router.ts` mit Wächter); Regel in `docs/design.md`.
 
 ### Geändert
+
 - ACL-Simulator: „Beispiel laden“ steht jetzt unter „Szenarien“ neben den eigenen Szenarien; Marke „nicht gespeichert“ statt „geändert“.
 - Handbuch (ACL-Simulator, Deine Eingaben), Info-Symbole (Gespeicherte Szenarien, Verlauf eines Szenarios), Spezifikation (Tools.User) und Datenschutz angepasst.
 
 ## [0.235.1] – 2026-12-05
 
 ### Behoben
+
 - Mailadressen (Profil, Ansprechpartner, Partner) brechen nicht mehr um; reicht der Platz nicht, enden sie mit „…“, die ganze Adresse steht im Tooltip (`MailLink`).
 - Vitrine: Namen auf den Schildern werden nicht mehr getrennt; sie stehen in einer Zeile und werden bei schmalen Plätzen kleiner (Container-Query je Platz).
 
 ## [0.235.0] – 2026-12-05
 
 ### Neu
+
 - ACL-Simulator: Reiter **Matrix** (Personen × Ordner, Klick füllt „Prüfen“) mit Excel-Export über `POST /api/tools/acl/matrix.xlsx` (Tools.User, Audit nur mit Plattform und Größe) und Reiter **Hinweise** mit Sprung zur Stelle (`engine/hints.ts`).
 - ACL-Simulator: **Vorlagen** am Ordner (nur durchgehen und Unterordner bearbeiten, Schreibschutz am Stichtag, Abteilungsordner nach AGDLP) und **Auf Untergeordnete übertragen** mit Vorher/Nachher, Befehlen und Bestätigung (`transfer.ts`).
 
 ### Geändert
+
 - Handbuch (ACL-Simulator), Info-Symbole (Matrix, Hinweise zu Rechten, Vorlage, Auf Untergeordnete übertragen) und Spezifikation angepasst.
 
 ## [0.234.0] – 2026-12-05
 
 ### Neu
+
 - IT-Tools › Linux und Server: **ACL-Simulator** (`/it-tools/acl-simulator`). Ordner, Dateien, Personen, Gruppen und Rechte nachbauen und für Windows (NTFS und Freigabe) und Linux (POSIX-ACL) berechnen, wer wo was darf, mit Erklärkette und Ergebnis auf der anderen Plattform. Engine als eigenes TypeScript-Modul ohne Abhängigkeiten mit Unit-Tests; Fenster „Eintrag“ mit Vorschau „Wo kommt der Eintrag an?“ und icacls- bzw. setfacl-Befehl; Vererbung an und aus; Beispiel „Ablage mit Schreibschutz“; Export und Import als JSON. Prüfung der Szenarien auch auf dem Server vorbereitet (`modules/tools/acl_schema.py`).
 - Tools können in voller Breite stehen (`wide` im Tool-Verzeichnis); neues Symbol „ordner“.
 
 ### Geändert
+
 - Handbuch (IT-Tools › ACL-Simulator), Info-Symbole (Gilt für, NP, Maske, Default-ACL, Verweigern, Vererbung, Freigabe) und Spezifikation angepasst.
 
 ## [0.233.1] – 2026-12-05
 
 ### Behoben
+
 - Mailadressen brechen auf dem Profil, bei Ansprechpartnern im Projekt und bei Partnern im IT-Budget nur noch sinnvoll um; der Teil nach dem @ bleibt zusammen (`components/MailLink.tsx`).
 - Schilder in der Vitrine trennen lange Wörter mit Bindestrich statt sie abzuschneiden.
 
 ## [0.233.0] – 2026-12-05
 
 ### Geändert
+
 - Symbole statt Schriftzeichen auf Knöpfen und Links: Schließen, Entfernen, Suche leeren, Nach oben/unten, Vorige/Nächste, Zur Liste, Auf-/Zuklappen, Hinzufügen und der Vergleich vorher/nachher nutzen jetzt die Liniensymbole aus `components/Icon.tsx` (neu: minus, pfeil-hoch, pfeil-runter, bearbeiten, mehr; `Icon` mit `small`).
 - Neue Komponente `components/IconButton.tsx` für Knöpfe nur mit Symbol: Pflicht-Beschriftung als `aria-label` und Tooltip, Varianten zweitrangig, leise, Gefahr, Hauptaktion, ohne Aussehen; 44 px, klein 32 px nur am PC. Klasse `with-icon` für Symbol und Text.
 - Designrichtlinie (Abschnitt „Symbole auf Knöpfen“), Arbeitsregeln und Handbuch angepasst; ein Test findet Schriftzeichen als Symbol im Code.
@@ -3243,6 +3266,7 @@ Funde der Usability-Prüfung, erster Teil:
 ## [0.232.0] – 2026-12-05
 
 ### Neu
+
 - IT-Projekte: neuer Reiter „Zeitplan“ (Modul `zeitplan`, Recht je Mitglied) mit Phasen, Vorgängen und Meilensteinen auf einer Zeitachse (Wochen, Monate, Quartale), Heute-Linie, Jour-Fixe-Terminen und Abhängigkeitslinien; Kennzahlen Fortschritt (nach Dauer gewichtet), nächster Meilenstein, überfällig und Ende gegen Plan; am Handy als Liste; Bearbeiten im Blatt von rechts (`project_schedule_items`, `GET/POST/PUT/DELETE /api/projects/{id}/schedule…`).
 - „Beginnt nach“: Abhängigkeiten werden geprüft und gemeldet, mit Vorschlag zum Verschieben; nichts verschiebt sich von selbst, Kreise werden abgelehnt.
 - „Auch unter ‚Aufgaben‘ führen“: verknüpfte Aufgabe mit Fälligkeit = Ende; erledigt ↔ 100 %.
@@ -3250,12 +3274,14 @@ Funde der Usability-Prüfung, erster Teil:
 - Exporte: Excel (`…/schedule/export.xlsx`), Kalenderdatei .ics mit Meilensteinen oder allen Vorgängen (`…/schedule/export.ics`, ohne Abo) und Druckansicht für PDF (A4 oder A3 quer, Zeitraum, einpassen, Liste als zweite Seite).
 
 ### Geändert
+
 - Migration 0125: Spalten für den ursprünglichen Plan an `projects`, neue Tabelle `project_schedule_items`; bestehende Projekte bekommen das Modul Zeitplan eingeschaltet.
 - Handbuch (Zeitplan, Zeitplan bearbeiten und exportieren), Info-Symbole, Spezifikation und Datenschutz angepasst.
 
 ## [0.231.0] – 2026-12-04
 
 ### Neu
+
 - IT-Projekte im Menü: unter „Übersicht“ stehen die sichtbaren Projekte, laufende unter „Laufend“, abgeschlossene eingeklappt unter „Abgeschlossen“; Projekte lassen sich anheften.
 - Rechte je Projekt (`projects/access.py`, `project_members`): Mitglieder aus Entra mit Rolle Projektleitung, Mitarbeit oder Lesen und Rechten je Modul (Budget, Jour Fixe, Aufgaben, Nachweise); Sichtbarkeit „nur Mitglieder“ (Vorgabe für neue Projekte, wer anlegt, leitet) oder offen für alle mit Recht auf IT-Projekte. Neue Stufe „Verwalten“ (`Projekte.Admin`) sieht und verwaltet alle Projekte. `GET/PUT /api/projects/{id}/team`, `GET /api/projects/people`.
 - Module je Projekt ein- und ausschalten (Budget, Jour Fixe, Aufgaben, Nachweise, Links); ausgeschaltet verschwinden die Reiter, die Daten bleiben.
@@ -3264,6 +3290,7 @@ Funde der Usability-Prüfung, erster Teil:
 - IT-Budget: Partnerseite zeigt „In Projekten verwendet“ (`GET /api/budget/partners/{id}/projects`); Ansprechpartner und Partner, die ein Projekt nutzt, lassen sich nicht löschen (409); Zusammenlegen nimmt Nachweise mit.
 
 ### Geändert
+
 - Migration 0124: bestehende Projekte bleiben offen wie bisher; Freitext-Ansprechpartner werden übernommen (intern mit passendem Konto, extern mit Firma als Ansprechpartner des Partners im IT-Budget).
 - Suche, Doku-Verweise und Live-Bausteine zeigen nur Projekte, die die Person sieht.
 - Handbuch (IT-Projekte: Menü, Ansprechpartner, Nachweise, Mitglieder, Rechte und Module), Info-Symbole, Spezifikation, Datenschutz, ASVS und Entra-Einrichtung angepasst.
@@ -3271,18 +3298,21 @@ Funde der Usability-Prüfung, erster Teil:
 ## [0.230.0] – 2026-12-04
 
 ### Geändert
+
 - „Angeheftet“ und „Zuletzt besucht“ stehen nur noch im Menü (Bereich Start), nicht zusätzlich auf der Startseite. Rechts auf der Startseite bleibt „Bereiche im Blick“; ohne sichtbare Bereiche nimmt „Braucht dich“ die ganze Breite ein.
 - Handbuch (Startseite, Anheften) und Spezifikation angepasst.
 
 ## [0.229.0] – 2026-12-04
 
 ### Neu
+
 - Startseite neu gegliedert: Kopf mit Datum, Begrüßung und Knopf „Was ist passiert?“; darunter ein Überblick mit Bereichen mit Aufgaben, Aufgaben mit Frist, Neuigkeiten seit dem letzten Besuch und (mit Recht) dem Stand der M365-Konfiguration.
 - Aufgaben haben eine Gruppe (`TaskItem.group`: `frist`, `dich`, `stapel`; `GET /api/tasks` liefert `group`). „Braucht dich“ zeigt sie in „Mit Frist“, „Für dich“ und „Zum Abarbeiten“, je Aufgabe mit Modul und Anzahl; Info-Symbol `start.braucht_dich`.
 - Anmeldeseite neu: links auf dunkler Fläche ein Bild der Werkbank mit pendelndem Ringschlüssel und Hammer (still bei „Bewegung reduzieren“) und Symbole der Bereiche, rechts die Anmeldung. Am Handy steht das Bild als Band über der Anmeldung.
 - Nach dem Abmelden leitet der Server auf `/?abgemeldet=1`; die Anmeldeseite zeigt „Du bist abgemeldet“ mit Hinweis auf die weiter bestehende Anmeldung bei Microsoft und „Wieder anmelden“.
 
 ### Geändert
+
 - Modul-Kacheln der Startseite werden zu „Bereiche im Blick“ (Zeilen mit Stand); „Seit deinem letzten Besuch“ in zwei Spalten mit Zeitpunkt in der Überschrift, „für dich“ statt „braucht dich“, Link „Alles ansehen“. „Angeheftet“ ohne Einträge nur als schmaler Hinweis.
 - Sitzung abgelaufen: Überschrift „Erneut anmelden“ und Hinweis als farbiger Kasten.
 - Handbuch (Startseite, Anmelden und abmelden) und Spezifikation angepasst.
@@ -3290,6 +3320,7 @@ Funde der Usability-Prüfung, erster Teil:
 ## [0.228.0] – 2026-12-04
 
 ### Geändert
+
 - Datenbank auf PostgreSQL 18 (`postgres:18-alpine`). Ab 18 hängt das Volume an `/var/lib/postgresql` statt `/var/lib/postgresql/data`; die Compose-Datei nutzt dafür ein neues Volume `db`. **Bestehende Installationen** steigen über eine Sicherung um (vorher sichern, neue Version starten, Sicherung zurückspielen); das alte Volume `db-data` bleibt bis dahin unverändert.
 - Werkzeuge der Datensicherung im Image (`pg_dump`, `pg_restore`, `psql`) in Version 18 (`BACKUP_PG_BIN_DIR` Vorgabe `/usr/lib/postgresql/18/bin`); Sicherungen aus Version 16 lassen sich damit weiter zurückspielen.
 - CI: Backend-Tests und Docker-Test gegen PostgreSQL 18.
@@ -3297,6 +3328,7 @@ Funde der Usability-Prüfung, erster Teil:
 ## [0.227.0] – 2026-12-04
 
 ### Neu
+
 - IT-Bestand › Verwaltung › Abgleich Personalliste (`/bestand/personalliste`, nur `Bestand.Editor`): Stellen mit der Personalliste abgleichen, nur Personen mit aktivem Konto in Entra (`modules/inventory/staff_import.py`, `POST /api/inventory/staff-import/read|cost-centers|preview|apply`).
   - Schritt „Kostenstellen“: je Kostenstelle passende Abteilung, gemerkte Zuordnung oder neu; Vorschlag „umbenennen“, wenn mindestens zwei und 60 % der gefundenen Personen heute in einer Abteilung sitzen; „Entspricht“ wird gemerkt (`inventory_department_aliases`, Migration 0123).
   - Neue Stellen heißen wie die Beschäftigungsgruppe, sonst wie die Kostenstelle; freie passende Stellen werden zuerst besetzt. Vorhandene Bezeichnungen bleiben (nur Hinweis).
@@ -3305,26 +3337,31 @@ Funde der Usability-Prüfung, erster Teil:
 - Gemerkte Zuordnungen (`lic_name_links`, Migration 0122): Eine im Vorgang oder in der Vorschau gewählte Person gilt beim nächsten Abgleich als eindeutig; ansehen und „Vergessen“ auf der ersten Seite beider Abgleiche (`GET/DELETE /api/licensing/name-links`, Lizenz-Verwalter und Bestand-Bearbeiter).
 
 ### Geändert
+
 - Abgleich-Seiten: Schritte, Spaltenzuordnung und gemerkte Zuordnungen als gemeinsame Bausteine (`modules/licensing/importParts.tsx`); Auswahlfelder in diesen Tabellen in normaler Feldgröße.
 
 ## [0.226.0] – 2026-12-04
 
 ### Neu
+
 - Tickets › Meine Erfolge: Glasvitrine (`GlassShowcase`) mit Lichtleiste, zwei Glasböden und sechs Plätzen statt drei (`PUT /api/tickets/erfolge/vitrine` nimmt bis zu sechs Erfolge, `SHOWCASE_MAX`). Jede Auszeichnung steht im gewählten Stil auf einem Sockel mit Schild (Name und Stufe). Ein Klick auf einen Platz zeigt daneben Stufe, was zählt und den Fortschritt; „Nach vorn“ und „Nach hinten“ stellen um, „Aus der Vitrine nehmen“ macht frei, auf einem freien Platz stehen die erreichten Erfolge zum Hineinstellen.
 - Profil einer Person: dieselbe Vitrine kompakt, im Stil der Person, die schaut, mit Name und Gesamtstufe im Sockel; leere Plätze bleiben dunkel.
 
 ### Behoben
+
 - Ticketverlauf: Das Symbol bei „Weiterleiten“ an einem Eintrag steht mittig neben dem Text (`row-button` mit Symbol).
 
 ## [0.225.2] – 2026-12-04
 
 ### Behoben
+
 - Budget › Statistik › Verlauf: Der gewählte Monat (auch beim Darüberfahren mit der Maus) legte eine Fläche über die Linien, sodass Ist, Vorjahr und Erwartet in diesem Monat fehlten. Die Linien liegen jetzt darüber (`.stat-lines` mit `z-index`, ohne Mausereignisse).
 - Budget › Statistik › Verlauf: „Als Tabelle“ steht nicht mehr mitten in der Legende, sondern wie bei den Konten rechts in der Zeile mit den Werten des Monats.
 
 ## [0.225.1] – 2026-12-04
 
 ### Geändert
+
 - Farben der Code-Hervorhebung (`--code-*`) stehen wie alle Farben in `:root` und `:root[data-theme="dunkel"]`, nicht mehr am Codeblock.
 - Budget-Statistik: feste Höhen und Mindestbreiten als Klassen (`stat-plot-240/220/160`, `stat-columns-440/420`) statt Inline-Styles; berechnete Werte bleiben inline.
 - `docs/design.md`: Code-Farben und Regel für Inline-Styles.
@@ -3332,11 +3369,13 @@ Funde der Usability-Prüfung, erster Teil:
 ## [0.225.0] – 2026-12-04
 
 ### Geändert
+
 - Budget › Import-Vorgang: Die Zeilen stehen als Tabelle (Zeile, Rechnungssteller, Bezeichnung, Brutto, Datum, Status, angehefteter Kopf); eine Zeile öffnet als Prüfblatt von rechts (`ReviewSheet`, Auswahl in `?auswahl=`, ↑↓ blättern). „Übernehmen und weiter“, „Überspringen“ und „Löschen“ springen zur nächsten Zeile; „Offene Zeilen prüfen“ startet bei der ersten offenen. Felder der Zeile als `Field`.
 
 ## [0.224.0] – 2026-12-04
 
 ### Geändert
+
 - Masken nutzen durchgehend `Field` (Beschriftung über dem Feld, Hinweis darunter, Pflicht mit „*“ und `RequiredNote`, `aria-describedby` über das Feld): Einstellungen der Verwaltung (Allgemein/SMTP, Aufbewahrung, KI, Branding, NetBox, NinjaOne, Teams, Zabbix, Datensicherung, Vorlauf der Zertifikate), Ticket-Einstellungen und Ticketseite, Budget und IT-Bestand, M365, Evergreen, IT-Projekte, alle IT-Tools, Doku, Gerätezuordnung, Zabbix und der Filter im Audit-Log.
 - Pflichtfelder prüft weiter auch der Browser (`required` bleibt am Element).
 - `Field` kann eine zusätzliche Klasse tragen (z. B. `narrow`); „Felder mit * sind Pflicht.“ steht in `form-grid` über allen Spalten.
@@ -3344,6 +3383,7 @@ Funde der Usability-Prüfung, erster Teil:
 ## [0.223.0] – 2026-12-04
 
 ### Geändert
+
 - M365 › Änderungen und Einstellungen: „Geändert von“ mit Avatar; Personen aus dem Entra-Audit-Log bekommen ihre Objekt-ID (`cfg_changes.changed_by_oid`, Migration 0121) und damit den Link zum Profil, Anwendungen bleiben Text („Anwendung: …“).
 - Doku › Live-Baustein Tickets: Zuständige mit Avatar und Profil (`who_oid`).
 - Kopieren als Symbol (`CopyButton`) auch im IT-Budget („Link kopieren“, „Link zu … kopieren“) und bei der Gerätezuordnung („Request-ID kopieren“); eigener Kopierknopf und `.dev-copy-button` entfallen. `docs/design.md` „Kopieren“ ergänzt (Ausnahme: Codeblöcke der Doku).
@@ -3351,14 +3391,17 @@ Funde der Usability-Prüfung, erster Teil:
 ## [0.222.0] – 2026-12-04
 
 ### Behoben
+
 - Rückmeldung geben und andere Dialoge: Beim Tippen verlor das Feld nach jedem Buchstaben den Fokus. `useModal` startete bei jedem Neuzeichnen neu (neue `onClose`-Funktion) und setzte den Fokus auf das erste Element; jetzt liest es `onClose` über eine Referenz.
 
 ### Geändert
+
 - IT-Bestand › Standorte: Die Seite öffnet beim zuletzt besuchten Standort (Etage mit Raum, Stadt, Standort oder Gebäudeabschnitt), gemerkt je Browser; gibt es ihn nicht mehr, die erste Etage.
 
 ## [0.221.0] – 2026-12-04
 
 ### Geändert
+
 - Sortieren und Gruppieren (`components/SortGroup.tsx`) in weiteren Listen:
   - Tickets: der Server sortiert und gruppiert über alle Treffer (`sort`, `group` an `GET /api/tickets`, Gruppen mit Zahl in `groups`); sortieren nach Geändert, Eingetragen, Nummer, Betreff, Status, Priorität, Frist, Zuständig, Melder; gruppieren nach Status, Priorität, Bereich, Zuständig, Kategorie. „Alle Treffer wählen“ folgt derselben Reihenfolge.
   - Audit-Log: ebenso über den Server (`GET /api/audit`), sortieren nach Zeitpunkt, Person, Modul, Aktion, Ergebnis; gruppieren nach Modul, Person, Ergebnis.
@@ -3366,56 +3409,67 @@ Funde der Usability-Prüfung, erster Teil:
 - `docs/design.md`: schmale Listen neben einem Detail und Ausnahmen ohne Sortieren und Gruppieren (Zeitleisten der Änderungen, Abläufe in Schritten, Rechte-Matrix, „Was ist neu“).
 
 ### Behoben
+
 - Suchfeld über Listen (`SearchField`): ohne Treffer zeigt `aria-controls` nicht mehr auf eine Liste, die es nicht gibt, und `aria-expanded` ist dann „false“ (axe: aria-valid-attr-value).
 
 ## [0.220.1] – 2026-12-04
 
 ### Geändert
+
 - Lange Tabellen behalten beim Scrollen ihre Kopfzeile (`table-sticky` am `table-wrap`): Ticketliste, Audit-Log, Lizenz-Pakete und -Kontingente, Budget-Konten und Importe, NetBird Netze und Ereignisse, FortiGate Internet, M365 Snapshots, Zugangsdaten.
 
 ## [0.220.0] – 2026-12-03
 
 ### Geändert
+
 - Kopieren als kleines Symbol direkt hinter dem Wert (`components/CopyButton.tsx`): 28 × 28 px, am Handy 44 × 44 px, Name über `aria-label`/`title`; nach dem Klick zwei Sekunden ein Haken mit „Kopiert“, bei einem Fehler ein Warnzeichen mit „Ging nicht“, beides angesagt. Gilt im Prüfblatt (Lizenz-Abgleich, DNS-Abgleich) und in allen IT-Tools (`tools/ui.tsx` nutzt jetzt denselben Baustein). Regeln in `docs/design.md`, Abschnitt „Kopieren“.
 
 ## [0.219.1] – 2026-12-03
 
 ### Behoben
+
 - Suchfeld mit Vorschlägen (`ComboField`): „Ändern“ steht im gewählten Feld mittig und mit Abstand zum Rand; vorher schob `row-button` den Knopf nach oben.
 
 ## [0.219.0] – 2026-12-03
 
 ### Geändert
+
 - M365 › Änderungen: eine Änderung öffnet als Prüfblatt von rechts statt im Detailbereich daneben (Auswahl in `?auswahl=`, ↑↓ blättern, Vorher und Nachher nebeneinander). Jede Bewertung bekommt den Bestätigungsdialog, danach springt das Blatt zur nächsten Änderung.
 
 ## [0.218.0] – 2026-12-03
 
 ### Neu
+
 - DNS-Abgleich mit NetBox: „Bewusst so lassen“ für Abweichungen (nur Werkbank-Admins mit Monitoring-Lesen), mit Pflichtgrund; gilt, bis sich Status oder Werte ändern (Fingerabdruck), gelassene Einträge zählen nicht als Problem und melden sich nicht in der Glocke. Ansicht „Bewusst so gelassen“ mit „Wieder öffnen“. Tabelle `mon_dns_accepted` (Migration 0120), `POST /api/monitoring/dns/accept` und `/dns/reopen`, Audit.
 
 ### Geändert
+
 - DNS-Abgleich: jeder Eintrag öffnet als Prüfblatt von rechts (NetBox gegen öffentlich, Name und Werte zum Kopieren, „In NetBox öffnen“, ↑↓ blättern, nach einer Entscheidung weiter zum nächsten).
 
 ## [0.217.0] – 2026-12-03
 
 ### Geändert
+
 - FortiGate › Befunde: ein Befund öffnet als Prüfblatt von rechts (Auswahl in `?auswahl=`, ↑↓ blättern, nach einer Entscheidung weiter zum nächsten). Die Ausnahme heißt dort „Bewusst so lassen“ (Grund und Frist), aufheben „Wieder öffnen“; der Schalter heißt „Bewusst so gelassene zeigen“.
 - `ReviewSheet`: „Bewusst so lassen“ kann weitere Angaben aufnehmen (z. B. die Frist), „von“ auch als `PersonName`.
 
 ## [0.216.0] – 2026-12-03
 
 ### Geändert
+
 - NetBird › Gruppen & Policies: eine Änderung öffnet als Prüfblatt von rechts statt im Detail daneben (Auswahl in `?auswahl=`, ↑↓ blättern, Vorher/Nachher als Tabelle, nach dem Bestätigen weiter zur nächsten Änderung).
 
 ## [0.215.0] – 2026-12-03
 
 ### Geändert
+
 - IT-Bestand › Vorgänge: ein Vorgang öffnet als Prüfblatt von rechts statt in der Ansicht daneben (Auswahl in `?auswahl=`, alte Adressen `/bestand/vorgaenge/<id>` werden umgeleitet, ↑↓ blättern, nach einer Entscheidung weiter zum nächsten). Jede Entscheidung bekommt den Bestätigungsdialog.
 - `GET /api/inventory/cases/{id}` liefert `options`: die Entscheidungen, die der Server für den Vorgang annimmt; die Oberfläche zeigt nur diese.
 
 ## [0.214.0] – 2026-12-03
 
 ### Geändert
+
 - Prüfblatt: Einträge, die man prüft und entscheidet, öffnen als einheitliches Blatt von rechts (neuer Baustein `components/ReviewSheet.tsx` mit `useReviewSelection`): Kopf mit Blättern (↑↓), was nicht stimmt, Gegenüberstellung, Betroffene, „Was du tun kannst“, „Bewusst so lassen“ mit Pflichtgrund, Verlauf. Die Auswahl steht in der Adresse (`?auswahl=`), Zurück schließt, nach einer Entscheidung springt das Blatt zum nächsten offenen Eintrag. Zuerst umgestellt: Lizenzverwaltung › Abgleich und › Vorgänge.
 - Lizenz-Vorgänge: „So lassen“ bei „Nicht in der Personalliste“ verlangt einen Grund (`POST /api/licensing/cases/{id}/lassen` mit `reason`), der im Ergebnis steht.
 - Regel „Prüfen und entscheiden (Prüfblatt)“ in `CLAUDE.md` und Abschnitt in `docs/design.md`.
