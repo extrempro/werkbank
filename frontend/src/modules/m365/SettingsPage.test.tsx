@@ -109,6 +109,7 @@ function stubFetch() {
             description: null,
             reasoning: null,
             criticality: null,
+            owner_position: null,
             owner: null,
             learn_url: null,
             target_set: false,
@@ -277,6 +278,10 @@ describe("SettingsPage: mehrere Einstellungen", () => {
         if (url.includes("/setting-ids")) {
           return new Response(JSON.stringify({ ids: [1, 2, 3], total: 3 }), { status: 200 });
         }
+        if (url.includes("/choices/positions")) {
+          const place = { id: 12, number: "ST-012", name: "Identität", person: "", oid: null };
+          return new Response(JSON.stringify([place]), { status: 200 });
+        }
         if (url.includes("/settings/bulk/")) {
           calls.push({ url, body: JSON.parse(String(init?.body)) });
           return new Response(
@@ -321,12 +326,26 @@ describe("SettingsPage: mehrere Einstellungen", () => {
     fireEvent.change(group.getByRole("combobox", { name: "Feld" }), {
       target: { value: "owner" },
     });
-    fireEvent.change(group.getByRole("textbox", { name: "Neuer Wert" }), {
-      target: { value: "  Team Identität  " },
+    fireEvent.change(group.getByRole("combobox", { name: /^Verantwortliche Stelle/ }), {
+      target: { value: "identität" },
     });
+    fireEvent.click(await group.findByRole("option", { name: /ST-012 Identität/ }));
     fireEvent.click(await group.findByRole("button", { name: "2 Einstellungen ändern" }));
     await waitFor(() =>
-      expect(calls.at(-1)?.body).toEqual({ ids: [2, 3], field: "owner", value: "Team Identität" }),
+      expect(calls.at(-1)?.body).toEqual({ ids: [2, 3], field: "owner", position_id: 12 }),
+    );
+    await screen.findByText("2 Einstellungen geändert.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    group = within(screen.getByRole("dialog", { name: "2 Einstellungen bearbeiten" }));
+    fireEvent.change(group.getByRole("combobox", { name: "Feld" }), {
+      target: { value: "owner" },
+    });
+    fireEvent.click(group.getByRole("checkbox", { name: "Eintrag entfernen" }));
+    fireEvent.click(await group.findByRole("button", { name: "2 Einstellungen ändern" }));
+    await waitFor(() =>
+      expect(calls.at(-1)?.body).toEqual({ ids: [2, 3], field: "owner", position_id: null }),
     );
   });
 

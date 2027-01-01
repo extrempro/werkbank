@@ -16,12 +16,14 @@ import {
   type OccupiedPosition,
   type Succession,
 } from "./entriesApi";
+import { LeavingSoftware } from "./LeavingSoftware";
 import {
   deviceProblems,
   DevicesError,
   PersonDevices,
   toDeviceChoices,
   useLeavingDevices,
+  type DeviceSource,
 } from "./PersonDevices";
 import { useSave } from "./useSave";
 
@@ -185,9 +187,10 @@ export function TakeoverDialog({
 }) {
   const spot = entry.position?.id ?? null;
   const { position, error: loadError, reload } = usePosition(spot);
-  const leaving = useLeavingDevices(
-    position?.person ? { area: "bestand", ids: [position.id] } : null,
-  );
+  const left: DeviceSource | null = position?.person
+    ? { area: "bestand", ids: [position.id] }
+    : null;
+  const leaving = useLeavingDevices(left);
   const [tried, setTried] = useState(false);
   const { busy, error, save } = useSave(onSaved, "Die Stelle konnte nicht übergeben werden.");
   const holder = position ? holderOf(position) : "";
@@ -264,6 +267,7 @@ export function TakeoverDialog({
               problems={problems}
               disabled={busy}
             />
+            <LeavingSoftware source={left} />
           </div>
           {position.person && leaving.ready && leaving.places.length === 0 && (
             <p className="small">An der Stelle hängt kein Gerät von {holder}.</p>

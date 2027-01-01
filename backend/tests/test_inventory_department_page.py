@@ -25,7 +25,14 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplace,
     InventoryWorkplacePurpose,
 )
-from werkbank.modules.licensing.models import LicPackage, LicPosition, LicQuota, LicQuotaMember
+from werkbank.modules.licensing.models import (
+    LicAccount,
+    LicPackage,
+    LicPosition,
+    LicQuota,
+    LicQuotaMember,
+)
+from werkbank.modules.m365_config.models import CfgSetting, CfgSettingMeta
 from werkbank.modules.network.models import NetIpBlock, NetParent, NetSubnet, NetVlan, NetZone
 from werkbank.modules.racks.models import Rack, RackDevice
 from werkbank.modules.responsibilities.models import (
@@ -59,6 +66,8 @@ def _clear(db: Session) -> None:
         delete(LicQuota).where(LicQuota.name.like("Abt-%")),
         delete(LicPosition).where(LicPosition.inventory_position_id.is_not(None)),
         delete(LicPackage).where(LicPackage.name.like("Abt-%")),
+        delete(LicAccount).where(LicAccount.name.like("Abt-%")),
+        delete(CfgSetting).where(CfgSetting.path.like("abt/%")),
         delete(InventoryHardware),
         delete(InventoryWorkplace),
         delete(InventoryWorkplacePurpose).where(InventoryWorkplacePurpose.name.like("Abt-%")),
@@ -278,6 +287,52 @@ def test_rights_hide_whole_parts(db: Session) -> None:
         stranger = client_for(other, f"abt-fremd-{len(other)}-{''.join(other)}")
         assert stranger.get(path).status_code == 403
         assert stranger.get(f"{BASE}/departments").status_code == 403
+
+
+def test_accounts_and_settings_count_through_the_position(db: Session) -> None:
+    editor = client_for(["Bestand.Editor"], "abteilungen-eintraege")
+    at = _inventory(db, editor)
+    bare = db.scalar(select(InventoryPosition.id).where(InventoryPosition.name == "Empfang"))
+    account = LicAccount(oid="abt-1", name="Abt-Konto", responsible_position_id=at["clerk"])
+    # Stelle ohne Abteilung: zählt nirgends
+    loose = LicAccount(oid="abt-2", name="Abt-Konto B", responsible_position_id=bare)
+    # Hat selbst eine Stelle und steht deshalb nicht mehr unter „Konten ohne Stelle“
+    placed = LicAccount(oid=OID, name="Abt-Konto C", responsible_position_id=at["clerk"])
+    setting = CfgSetting(
+        path="abt/x/wert", workload="abt", area="x", object_id="x", property="wert", source="abt"
+    )
+    db.add_all([account, loose, placed, setting])
+    db.flush()
+    db.add(CfgSettingMeta(setting_id=setting.id, owner_position_id=at["clerk"]))
+    db.commit()
+    path = f"{BASE}/departments/{at['buying']}"
+
+    def duties(*roles: str) -> dict[str, Any]:
+        reader = client_for(["Bestand.Reader", *roles], f"abt-eintrag-{'-'.join(roles) or 'nur'}")
+        page = reader.get(path).json()
+        listed = reader.get(f"{BASE}/departments").json()
+        row = next(entry for entry in listed["items"] if entry["id"] == at["buying"])
+        assert {entry["key"]: entry["count"] for entry in row["duties"]} == {
+            entry["key"]: len(entry["items"]) for entry in page["duties"]
+        }
+        keys = {"konten", "einstellungen"}
+        assert not keys & {entry["key"] for entry in listed["duties_without"]}
+        assert {entry["key"] for entry in page["duties"]} <= set(page["duty_keys"])
+        return {entry["key"]: entry["items"] for entry in page["duties"]}
+
+    konten = {
+        "name": "Abt-Konto",
+        "sub": "zuständig: Sachbearbeitung",
+        "link": f"/m365/lizenzverwaltung/konten?auswahl={account.id}",
+    }
+    einstellung = {
+        "name": "abt/x/wert",
+        "sub": "verantwortlich: Sachbearbeitung",
+        "link": f"/m365/einstellungen/{setting.id}",
+    }
+    assert duties() == {}
+    assert duties("Lizenzen.Leser") == {"konten": [konten]}
+    assert duties("Config.Reader") == {"einstellungen": [einstellung]}
 
 
 def test_licenses_and_software(db: Session) -> None:

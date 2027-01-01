@@ -73,6 +73,73 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.486.0",
+    date: "2027-01-01",
+    summary: "Zuständig für Konten ohne Stelle und M365-Einstellungen ist jetzt eine Stelle.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Bei „Konten ohne Stelle“ wählst du unter „Zuständig“ eine Stelle statt einer Person. Angezeigt wird, wer sie gerade besetzt.",
+          "Auch „Verantwortlich“ bei den M365-Einstellungen ist jetzt eine Stelle statt eines freien Textes.",
+          "Wechselt die Person, bleibt die Zuständigkeit bei der Stelle. Du musst nichts nachtragen.",
+          "Passte ein bisheriger Eintrag eindeutig zu einer Stelle, ist er schon umgestellt. Alle anderen bleiben stehen, bis du eine Stelle wählst oder sie entfernst.",
+        ],
+        images: [
+          {
+            file: "0.486.0-konto-vorher.webp",
+            label: "Vorher",
+            alt: "Fenster eines Kontos ohne Stelle: Unter „Zuständig“ wird eine Person gesucht.",
+          },
+          {
+            file: "0.486.0-konto-nachher.webp",
+            label: "Nachher",
+            alt: "Dasselbe Fenster: Unter „Zuständige Stelle“ werden Stellen mit ihrer Person vorgeschlagen.",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Die Seiten einer Stelle und einer Abteilung nennen unter „Zuständig für“ auch diese Konten und Einstellungen, wenn du sie sehen darfst.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.485.0",
+    date: "2027-01-01",
+    summary: "An der Stelle siehst du jetzt auch Zuständigkeiten, Software und Leihgeräte.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Die Seite einer Stelle zeigt, für welche Software, Laufwerke und Teams sie zuständig ist.",
+          "Darunter stehen die Software der Person und Geräte, die sie ausgeliehen oder vorgemerkt hat.",
+          "Wechselt die Person einer Stelle, weist dich die Werkbank auf ihre Software-Zugänge hin, mit Link zur Nutzerliste. Sie ändert daran nichts, du prüfst sie selbst.",
+          "Behoben: In der Liste der Software fehlte unter „Zuständig“, wer über eine Stelle eingetragen ist.",
+        ],
+        images: [
+          {
+            file: "0.485.0-stelle-vorher.webp",
+            label: "Vorher",
+            alt: "Seite einer Stelle: Geräte und Lizenz links, rechts nur der Standort.",
+          },
+          {
+            file: "0.485.0-stelle-nachher.webp",
+            label: "Nachher",
+            alt: "Seite einer Stelle: rechts stehen jetzt „Zuständig für“ mit Laufwerk und Software, „Software der Person“ und „Verleih an die Person“.",
+          },
+          {
+            file: "0.485.0-wechsel.webp",
+            label: "Hinweis beim Wechsel",
+            alt: "Bearbeiten einer Stelle: Unter den Geräten der bisherigen Person steht der Hinweis „Software-Zugänge prüfen“ mit zwei Programmen.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.484.0",
     date: "2027-01-01",
     summary: "DNS-Zonen und öffentliche IP-Blöcke haben jetzt eine zuständige Abteilung.",

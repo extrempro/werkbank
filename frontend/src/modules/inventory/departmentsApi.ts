@@ -33,7 +33,9 @@ export type DutyKey =
   | "geraete"
   | "software"
   | "laufwerke"
-  | "teams";
+  | "teams"
+  | "konten"
+  | "einstellungen";
 
 /** Art der Einträge, für die eine Abteilung zuständig sein kann */
 export const DUTIES: Record<
@@ -42,9 +44,9 @@ export const DUTIES: Record<
     one: string;
     many: string;
     icon: IconName;
-    /** Liste mit Filter nach Abteilung; `query` dahinter */
-    path: string;
-    list: string;
+    /** Liste mit Filter nach Abteilung; `query` dahinter. Fehlt, wo die Liste keinen hat */
+    path?: string;
+    list?: string;
     query?: string;
   }
 > = {
@@ -118,6 +120,8 @@ export const DUTIES: Record<
     list: "Zuständigkeiten",
     query: "&art=team",
   },
+  konten: { one: "Konto ohne Stelle", many: "Konten ohne Stelle", icon: "benutzer" },
+  einstellungen: { one: "M365-Einstellung", many: "M365-Einstellungen", icon: "einstellungen" },
 };
 
 export interface DutyCount {
@@ -217,8 +221,10 @@ export const parseDepartmentPath = (path: string): { id: number; tab: Department
 export const filteredList = (path: string, department: number | "ohne", query = "") =>
   `${path}?${DEPT_PARAM}=${department}${query}`;
 
-export const dutyList = (key: DutyKey, department: number | "ohne") =>
-  filteredList(DUTIES[key].path, department, DUTIES[key].query);
+export const dutyList = (key: DutyKey, department: number | "ohne") => {
+  const { path, query } = DUTIES[key];
+  return path && filteredList(path, department, query);
+};
 
 /** „3 Netze“, „1 VLAN“ */
 export const dutyText = ({ key, count }: DutyCount) =>

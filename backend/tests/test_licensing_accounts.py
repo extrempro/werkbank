@@ -54,6 +54,7 @@ from werkbank.modules.licensing.models import (
     LicQuotaMember,
 )
 from werkbank.modules.m365_config.utcm import UtcmError
+from werkbank.modules.responsibilities.positions import move_entries
 
 BASE = "/api/licensing/accounts"
 HEADERS = {"Origin": ORIGIN}
@@ -263,6 +264,14 @@ def test_rights(db: Session, directory: Directory) -> None:
         body["seen"] = saved.json()["classified_at"]
 
 
+def holder(db: Session, number: str = "KT-9", person: str = "Uwe Muster") -> InventoryPosition:
+    """Stelle, die zuständig sein soll."""
+    row = InventoryPosition(number=number, name="Betrieb", person_text=person)
+    db.add(row)
+    db.commit()
+    return row
+
+
 @pytest.mark.db
 def test_classify_reopen_and_events(db: Session, directory: Directory) -> None:
     api = client(["Lizenzen.Verwaltung"], directory)
@@ -272,26 +281,51 @@ def test_classify_reopen_and_events(db: Session, directory: Directory) -> None:
     assert test_row["suggestion"]["kind_name"] == "Testkonto"
     url = f"{BASE}/{test_row['id']}"
     later = (date.today() + timedelta(days=30)).isoformat()
+    place = holder(db)
     body = {
         "kind_id": kind_id(db, "Testkonto"),
         "reason": "Testkonto für Updates",
-        "responsible_oid": INA,
+        "responsible_position_id": place.id,
         "recheck_on": later,
     }
-    # Grund ist Pflicht, Datum in der Zukunft, Person muss es geben
+    # Grund ist Pflicht, Datum in der Zukunft, Stelle muss es geben
     assert api.put(url, json={**body, "reason": " "}, headers=HEADERS).status_code == 422
     past = {**body, "recheck_on": date.today().isoformat()}
     assert api.put(url, json=past, headers=HEADERS).status_code == 422
-    nobody = {**body, "responsible_oid": "b9999999-9999-9999-9999-999999999999"}
+    nobody = {**body, "responsible_position_id": place.id + 999}
     assert api.put(url, json=nobody, headers=HEADERS).status_code == 422
+    # Eine Person direkt geht neu nicht mehr
+    direct = {**body, "responsible_position_id": None, "responsible_oid": INA}
+    assert api.put(url, json=direct, headers=HEADERS).status_code == 422
     saved = api.put(url, json=body, headers=HEADERS)
     assert saved.status_code == 200, saved.text
     data = saved.json()
     assert data["status"] == "eingeordnet" and data["kind_name"] == "Testkonto"
-    assert data["responsible_name"] == "Ina Beispiel" and data["license_wanted"] is False
+    assert data["responsible"] == {
+        "id": place.id,
+        "label": "KT-9 Betrieb",
+        "person": "Uwe Muster",
+        "oid": None,
+        "link": None,
+    }
+    assert data["responsible_name"] == "" and data["license_wanted"] is False
+    # Den Link zur Stelle gibt es nur mit Leserecht im IT-Bestand
+    both = client(["Lizenzen.Leser", "Bestand.Reader"], directory).get(BASE).json()["items"]
+    linked = next(item for item in both if item["oid"] == TEST)["responsible"]
+    assert linked["link"] == f"/bestand/stellen/{place.id}"
+    # Solange die Stelle zuständig ist, lässt sie sich nicht löschen
+    inventory = client(["Bestand.Editor"], directory)
+    blocked = inventory.delete(f"/api/inventory/positions/{place.id}", headers=HEADERS)
+    assert blocked.status_code == 409 and "Konten ohne Stelle" in blocked.json()["detail"]
+    duties = inventory.get(f"/api/inventory/positions/{place.id}/links").json()["duties"]
+    assert duties == []
+    seen_by = client(["Bestand.Reader", "Lizenzen.Leser"], directory)
+    duties = seen_by.get(f"/api/inventory/positions/{place.id}/links").json()["duties"]
+    assert [(duty["kind"], duty["name"]) for duty in duties] == [("konto", "Test Konto")]
     assert data["suggestion"] is None and data["classified_by"]
     events = api.get(f"{url}/events").json()
     assert "Eingeordnet als Testkonto" in events[0]["text"]
+    assert "zuständig KT-9 Betrieb" in events[0]["text"]
     # In Gebrauch: Art lässt sich nicht löschen
     assert api.delete(f"{BASE}/kinds/{body['kind_id']}", headers=HEADERS).status_code == 409
     # Ohne den aktuellen Stand nicht: Sonst ginge eine fremde Einordnung verloren
@@ -361,24 +395,25 @@ def test_bulk_responsible_and_recheck(db: Session, directory: Directory) -> None
         result: dict[str, int] = done.json()
         return result
 
-    both: dict[str, object] = {"responsible_oid": INA, "recheck_on": later.isoformat()}
+    place = holder(db).id
+    both: dict[str, object] = {"responsible_position_id": place, "recheck_on": later.isoformat()}
     assert apply(both)["affected"] == 1
-    assert (row.responsible_oid, row.recheck_on) == (INA, later) and row.responsible_name
+    assert (row.responsible_position_id, row.recheck_on) == (place, later)
     # Ohne Angabe bleibt beides; gleiche Art und Lizenz ist dann „schon so“
     assert apply({}) == {"affected": 0, "unchanged": 1, "skipped": 0, "queued": False}
-    assert (row.responsible_oid, row.recheck_on) == (INA, later)
+    assert (row.responsible_position_id, row.recheck_on) == (place, later)
     # Nur eins davon neu setzen, das andere bleibt
     newer = later + timedelta(days=1)
     assert apply({"recheck_on": newer.isoformat()})["affected"] == 1
-    assert (row.responsible_oid, row.recheck_on) == (INA, newer)
+    assert (row.responsible_position_id, row.recheck_on) == (place, newer)
     # Wer zuständig ist, steht im Verlauf
     texts = [event["text"] for event in api.get(f"{BASE}/{row.id}/events").json()]
-    assert f"zuständig {row.responsible_name}" in texts[0]
-    # Vergangenes Datum, unbekannte und deaktivierte Person: abgelehnt, schon in der Vorschau
+    assert "zuständig KT-9 Betrieb" in texts[0]
+    # Vergangenes Datum, unbekannte Stelle: abgelehnt, schon in der Vorschau
     invalid: list[dict[str, object]] = [
         {"recheck_on": today_local().isoformat()},
-        {"responsible_oid": "99999999-9999-9999-9999-999999999999"},
-        {"responsible_oid": SVC},
+        {"responsible_position_id": place + 999},
+        {"responsible_position_id": 0},
     ]
     service = db.scalars(select(LicAccount).where(LicAccount.oid == SVC)).one()
     service.enabled = False
@@ -426,17 +461,6 @@ def test_kinds_crud(db: Session, directory: Directory) -> None:
     )
     assert any(item["name"] == "Probe Neu" for item in changed.json())
     assert api.delete(f"{BASE}/kinds/{row['id']}", headers=HEADERS).status_code == 200
-
-
-@pytest.mark.db
-def test_people_search(db: Session, directory: Directory) -> None:
-    refresh_accounts(db, directory)
-    db.commit()
-    api = client(["Werkbank.Admin"], directory)
-    hits = api.get(f"{BASE}/people", params={"q": "ina"}).json()
-    assert [hit["oid"] for hit in hits] == [INA]
-    # Deaktivierte Konten nicht
-    assert api.get(f"{BASE}/people", params={"q": "raum"}).json() == []
 
 
 def _user(roles: tuple[str, ...]) -> CurrentUser:
@@ -929,7 +953,7 @@ def test_control_characters_are_refused(db: Session, directory: Directory) -> No
     row = db.scalars(select(LicAccount).where(LicAccount.oid == SVC)).one()
     body = {"kind_id": kind_id(db, "Dienstkonto"), "reason": "Scanner", "responsible_oid": "\x00"}
     assert api.put(f"{BASE}/{row.id}", json=body, headers=HEADERS).status_code == 422
-    assert api.get(f"{BASE}/people", params={"q": "\x00\x00"}).status_code == 422
+    assert api.get(f"{BASE}/choices/positions", params={"q": "\x00\x00"}).status_code == 422
 
 
 @pytest.mark.db
@@ -982,3 +1006,71 @@ def test_cut_off_people_list_is_an_error(monkeypatch: pytest.MonkeyPatch) -> Non
         assert len(calls) == PEOPLE_PAGES + 1
         # Andere Listen bleiben wie bisher begrenzt
         assert len(graph.sku_plans()) == 0
+
+
+@pytest.mark.db
+def test_person_from_before_stays_until_a_position_is_chosen(
+    db: Session, directory: Directory
+) -> None:
+    api = client(["Lizenzen.Verwaltung"], directory)
+    refresh_accounts(db, directory)
+    row = db.scalars(select(LicAccount).where(LicAccount.oid == SVC)).one()
+    row.kind_id, row.reason = kind_id(db, "Dienstkonto"), "Scanner"
+    row.responsible_oid, row.responsible_name = INA, "Ina Beispiel"
+    db.commit()
+    url = f"{BASE}/{row.id}"
+    body: dict[str, object] = {"kind_id": row.kind_id, "reason": "Scanner im Flur"}
+    kept = api.put(url, json={**body, "responsible_oid": INA}, headers=HEADERS).json()
+    assert (kept["responsible"], kept["responsible_name"]) == (None, "Ina Beispiel")
+    place = holder(db)
+    chosen = {
+        **body,
+        "responsible_oid": INA,
+        "responsible_position_id": place.id,
+        "seen": kept["classified_at"],
+    }
+    moved = api.put(url, json=chosen, headers=HEADERS).json()
+    assert moved["responsible"]["label"] == "KT-9 Betrieb"
+    assert (moved["responsible_oid"], moved["responsible_name"]) == (None, "")
+    # Zusammenführen nimmt das Konto mit
+    other = holder(db, "KT-10", "")
+    move_entries(db, _user(("Bestand.Admin",)), place, other)
+    db.commit()
+    db.refresh(row)
+    assert row.responsible_position_id == other.id
+    texts = [event["text"] for event in api.get(f"{url}/events").json()]
+    assert texts[0] == "Zuständig KT-10 Betrieb (zusammengeführt mit KT-9 Betrieb)"
+
+
+@pytest.mark.db
+def test_account_with_its_own_position_does_not_block_deleting(
+    db: Session, directory: Directory
+) -> None:
+    """Ein Konto, das nicht mehr in der Liste steht, sperrt das Löschen seiner Zuständigen nicht."""
+    refresh_accounts(db, directory)
+    place = holder(db)
+    row = db.scalars(select(LicAccount).where(LicAccount.oid == INA)).one()
+    row.kind_id, row.reason = kind_id(db, "Sonstiges"), "egal"
+    row.responsible_position_id = place.id
+    db.add(
+        InventoryPosition(number="KT-2", name="Stelle", person_oid=INA, person_name="Ina Beispiel")
+    )
+    db.commit()
+    api = client(["Bestand.Editor", "Lizenzen.Leser"], directory)
+    url = f"/api/inventory/positions/{place.id}"
+    assert api.get(f"{url}/links").json()["duties"] == []
+    assert api.delete(url, headers=HEADERS).status_code == 200
+    db.refresh(row)
+    assert row.responsible_position_id is None and row.kind_id is not None
+
+
+@pytest.mark.db
+def test_choose_positions_only_for_editors(db: Session, directory: Directory) -> None:
+    holder(db)
+    url = f"{BASE}/choices/positions"
+    for query in ("KT-9", "betrieb", "muster"):
+        found = client(["Lizenzen.Verwaltung"], directory).get(url, params={"q": query}).json()
+        assert [item["number"] for item in found] == ["KT-9"]
+    assert client(["Lizenzen.Verwaltung"], directory).get(url, params={"q": "%%"}).json() == []
+    for role in ("Lizenzen.Leser", "Bestand.Editor"):
+        assert client([role], directory).get(url, params={"q": "KT"}).status_code == 403

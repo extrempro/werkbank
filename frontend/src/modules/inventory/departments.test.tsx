@@ -357,6 +357,11 @@ describe("Abteilungen: Adressen", () => {
     expect(dutyList("bloecke", "ohne")).toBe("/bestand/netz/ips?abteilung=ohne");
   });
 
+  it("zeigt Konten und Einstellungen ohne Absprung, weil ihre Listen nicht filtern", () => {
+    expect(dutyList("konten", 3)).toBeUndefined();
+    expect(dutyList("einstellungen", 3)).toBeUndefined();
+  });
+
   it("öffnet Zuständigkeiten nur für die gemeinte Art", () => {
     expect(dutyList("laufwerke", 3)).toBe("/bestand/zustaendigkeiten?abteilung=3&art=laufwerk");
   });

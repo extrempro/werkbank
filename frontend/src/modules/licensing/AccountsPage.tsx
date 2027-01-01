@@ -6,7 +6,6 @@ import { useEffect, useState, useRef } from "react";
 import { ApiError, errorText, formatDateTime } from "../../api";
 import { SelectionBar, useSelection } from "../../components/Bulk";
 import { BulkDialog } from "../../components/BulkDialog";
-import { ComboField, type ComboItem } from "../../components/ComboField";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { CopyButton } from "../../components/CopyButton";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
@@ -33,6 +32,9 @@ import {
 } from "../../components/SortGroup";
 import { LICENSING_POSITIONS_PATH, LICENSING_SETTINGS_PATH } from "../../navigation";
 import { setLeaveGuard } from "../../router";
+import { LegacyOwner } from "../responsibilities/LegacyOwner";
+import { PositionPicker, refItem, type PositionItem } from "../responsibilities/PositionPicker";
+import { PositionRefView } from "../responsibilities/PositionRefView";
 import {
   ACCOUNT_STATUS_LABELS,
   applyAccountBulk,
@@ -43,7 +45,7 @@ import {
   previewAccountBulk,
   refreshAccounts,
   reopenAccount,
-  searchAccountPeople,
+  searchAccountPositions,
   type Account,
   type AccountEvent,
   type AccountKind,
@@ -224,10 +226,10 @@ export function AccountsPage({
   const [bulkKind, setBulkKind] = useState(SUGGESTION);
   const [bulkReason, setBulkReason] = useState("");
   const [bulkPackage, setBulkPackage] = useState("");
-  const [bulkPerson, setBulkPerson] = useState<PersonItem | null>(null);
+  const [bulkPosition, setBulkPosition] = useState<PositionItem | null>(null);
   const [bulkRecheck, setBulkRecheck] = useState("");
   const closeBulk = () => {
-    setBulkPerson(null);
+    setBulkPosition(null);
     setBulkRecheck("");
     setBulkOpen(false);
     setBulkKind(SUGGESTION);
@@ -238,7 +240,7 @@ export function AccountsPage({
     ids: selection.ids,
     kind_id: bulkKind === SUGGESTION ? null : Number(bulkKind),
     license_package_id: bulkPackage ? Number(bulkPackage) : null,
-    responsible_oid: bulkPerson?.oid ?? null,
+    responsible_position_id: bulkPosition?.position.id ?? null,
     recheck_on: bulkRecheck || null,
     ...bulkSeen,
   };
@@ -523,7 +525,9 @@ export function AccountsPage({
                         )}
                       </td>
                       <td data-label="Zuständig">
-                        {item.responsible_name ? (
+                        {item.responsible ? (
+                          <PositionRefView position={item.responsible} link={false} />
+                        ) : item.responsible_name ? (
                           <PersonName
                             oid={item.responsible_oid}
                             name={item.responsible_name}
@@ -588,7 +592,7 @@ export function AccountsPage({
           dirty={
             bulkKind !== SUGGESTION ||
             [bulkReason, bulkPackage, bulkRecheck].some((value) => value !== "") ||
-            bulkPerson !== null
+            bulkPosition !== null
           }
           body={bulkReason.trim().length < 3 ? null : { ...bulkBody, reason: bulkReason.trim() }}
           // Der Grund ändert die Vorschau nicht, sie steht deshalb sofort da
@@ -663,13 +667,12 @@ export function AccountsPage({
               </select>
             )}
           </Field>
-          <ComboField<PersonItem>
-            label="Zuständig (freiwillig)"
-            value={bulkPerson}
-            onChange={setBulkPerson}
-            search={searchPeople}
-            minLength={2}
-            placeholder="Name oder Anmeldename"
+          <PositionPicker
+            label="Zuständige Stelle (freiwillig)"
+            value={bulkPosition}
+            onChange={setBulkPosition}
+            search={searchAccountPositions}
+            required={false}
             hint="Leer lassen: Je Konto bleibt, was dort steht."
           />
           <Field
@@ -714,33 +717,6 @@ export function AccountsPage({
   );
 }
 
-interface PersonItem extends ComboItem {
-  oid: string;
-}
-
-function searchPeople(query: string) {
-  return searchAccountPeople(query).then((people) => ({
-    items: people.map((person) => ({
-      id: person.oid,
-      oid: person.oid,
-      label: person.name,
-      detail: person.upn,
-    })),
-    total: people.length,
-  }));
-}
-
-function responsibleOf(item: Account): PersonItem | null {
-  return item.responsible_oid
-    ? {
-        id: item.responsible_oid,
-        oid: item.responsible_oid,
-        label: item.responsible_name,
-        detail: "",
-      }
-    : null;
-}
-
 function wantedOf(item: Account): string {
   if (item.license_package_id !== null) {
     return String(item.license_package_id);
@@ -772,7 +748,10 @@ function AccountDetail({
   const initialKind = String(item.kind_id ?? item.suggestion?.kind_id ?? "");
   const [kindId, setKindId] = useState(initialKind);
   const [reason, setReason] = useState(item.reason);
-  const [responsible, setResponsible] = useState<PersonItem | null>(() => responsibleOf(item));
+  const [responsible, setResponsible] = useState<PositionItem | null>(() =>
+    refItem(item.responsible),
+  );
+  const [keptPerson, setKeptPerson] = useState(item.responsible_oid);
   const [recheck, setRecheck] = useState(item.recheck_on ?? "");
   const [wanted, setWanted] = useState(() => wantedOf(item));
 
@@ -803,7 +782,8 @@ function AccountDetail({
   const cancelEdit = () => {
     setKindId(initialKind);
     setReason(item.reason);
-    setResponsible(responsibleOf(item));
+    setResponsible(refItem(item.responsible));
+    setKeptPerson(item.responsible_oid);
     setRecheck(item.recheck_on ?? "");
     setWanted(wantedOf(item));
     setEditing(false);
@@ -831,7 +811,8 @@ function AccountDetail({
     deciding &&
     (kindId !== initialKind ||
       reason !== item.reason ||
-      (responsible?.oid ?? null) !== item.responsible_oid ||
+      (responsible?.position.id ?? null) !== (item.responsible?.id ?? null) ||
+      keptPerson !== item.responsible_oid ||
       recheck !== (item.recheck_on ?? "") ||
       wanted !== wantedOf(item));
   const reopen = (
@@ -896,17 +877,23 @@ function AccountDetail({
           </select>
         )}
       </Field>
-      <details className="more" open={Boolean(item.responsible_oid || item.recheck_on)}>
+      <details
+        className="more"
+        open={Boolean(item.responsible || item.responsible_oid || item.recheck_on)}
+      >
         <summary>Weitere Angaben</summary>
         <div className="settings-form lz-decide">
-          <ComboField<PersonItem>
-            label="Zuständig"
+          <PositionPicker
+            label="Zuständige Stelle"
             value={responsible}
             onChange={setResponsible}
-            search={searchPeople}
-            minLength={2}
-            placeholder="Name oder Anmeldename"
+            search={searchAccountPositions}
+            required={false}
+            hint="Zuständig ist, wer die Stelle gerade besetzt."
           />
+          {responsible === null && keptPerson && (
+            <LegacyOwner name={item.responsible_name} onRemove={() => setKeptPerson(null)} />
+          )}
           <Field label="Erneut prüfen am" hint="Leer lassen, wenn keine Prüfung nötig ist.">
             {(control) => (
               <input
@@ -937,7 +924,8 @@ function AccountDetail({
                 classifyAccount(item.id, {
                   kind_id: chosen.id,
                   reason: reason.trim(),
-                  responsible_oid: responsible?.oid ?? null,
+                  responsible_position_id: responsible?.position.id ?? null,
+                  responsible_oid: responsible ? null : keptPerson,
                   recheck_on: recheck || null,
                   license_package_id: wanted ? Number(wanted) : null,
                   seen: item.classified_at,
@@ -977,7 +965,9 @@ function AccountDetail({
         <dd>{item.reason}</dd>
         <dt>Zuständig</dt>
         <dd>
-          {item.responsible_name ? (
+          {item.responsible ? (
+            <PositionRefView position={item.responsible} />
+          ) : item.responsible_name ? (
             <PersonName oid={item.responsible_oid} name={item.responsible_name} />
           ) : (
             "–"

@@ -1,9 +1,10 @@
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from tests.xlsx_util import sheet_rows
@@ -12,6 +13,7 @@ from werkbank.core.models import AuditLog, Job, JobStatus
 from werkbank.core.sessions import now_utc
 from werkbank.core.xlsx import XLSX_TYPE
 from werkbank.main import create_app
+from werkbank.modules.inventory.models import InventoryPosition
 from werkbank.modules.m365_config.jobs import COLLECT
 from werkbank.modules.m365_config.models import (
     CfgChange,
@@ -373,8 +375,26 @@ def test_reader_cannot_edit_metadata(db: Session) -> None:
     assert response.status_code == 403
 
 
+@pytest.fixture
+def stelle(db_session: Session) -> Iterator[InventoryPosition]:
+    """Stelle, die verantwortlich sein soll."""
+    db = db_session
+    row = InventoryPosition(number="MV-1", name="Identität", person_text="Uwe Muster")
+    db.add(row)
+    db.commit()
+    yield row
+    db.rollback()
+    db.execute(
+        update(CfgSettingMeta)
+        .where(CfgSettingMeta.owner_position_id == row.id)
+        .values(owner_position_id=None)
+    )
+    db.execute(delete(InventoryPosition).where(InventoryPosition.id == row.id))
+    db.commit()
+
+
 @pytest.mark.db
-def test_metadata_update_history_and_audit(db: Session) -> None:
+def test_metadata_update_history_and_audit(db: Session, stelle: InventoryPosition) -> None:
     client = client_for(["Config.Reviewer"], "m365-pruefer")
     setting_id = first_setting_id(client)
     url = f"{BASE}/settings/{setting_id}/meta"
@@ -400,12 +420,39 @@ def test_metadata_update_history_and_audit(db: Session) -> None:
 
     # nur mitgeschickte Felder ändern sich; gleicher Wert erzeugt keinen Verlaufseintrag
     second = client.put(
-        url, json={"description": "Erzwingt MFA", "owner": "IT-Betrieb"}, headers=headers
+        url,
+        json={"description": "Erzwingt MFA", "owner_position_id": stelle.id},
+        headers=headers,
     )
     assert second.json()["criticality"] == "hoch"
-    assert second.json()["owner"] == "IT-Betrieb"
-    # leerer Text löscht das Feld
-    client.put(url, json={"owner": "  "}, headers=headers)
+    assert second.json()["owner_position"] == {
+        "id": stelle.id,
+        "label": "MV-1 Identität",
+        "person": "Uwe Muster",
+        "oid": None,
+        "link": None,
+    }
+    # Löschen der Stelle ist gesperrt, und ihre Seite nennt die Einstellung nur mit Leserecht
+    bestand = client_for(["Bestand.Editor"], "m365-stelle-bestand")
+    blocked = bestand.delete(f"/api/inventory/positions/{stelle.id}", headers=headers)
+    assert blocked.status_code == 409 and "M365-Einstellungen" in blocked.json()["detail"]
+    links = f"/api/inventory/positions/{stelle.id}/links"
+    assert bestand.get(links).json()["duties"] == []
+    both = client_for(["Bestand.Reader", "Config.Reader"], "m365-stelle-beide")
+    [duty] = both.get(links).json()["duties"]
+    assert (duty["kind"], duty["link"]) == ("einstellung", f"/m365/einstellungen/{setting_id}")
+    # Die Suche findet die Einstellung über Person und Stelle
+    for query in ("Uwe Muster", "MV-1"):
+        hits = both.get("/api/search", params={"q": query}).json()
+        assert f"/m365/einstellungen/{setting_id}" in str(hits)
+    # Neuer freier Text und unbekannte Stelle: abgelehnt; ohne Angabe bleibt die Stelle
+    for wrong in ({"owner": "Team Neu"}, {"owner_position_id": stelle.id + 999}):
+        assert client.put(url, json=wrong, headers=headers).status_code == 422
+    kept = client.put(url, json={"criticality": "hoch"}, headers=headers).json()
+    assert kept["owner_position"]["id"] == stelle.id
+    # leer löscht das Feld
+    cleared = client.put(url, json={"owner_position_id": None}, headers=headers).json()
+    assert cleared["owner_position"] is None
 
     detail = client.get(f"{BASE}/settings/{setting_id}").json()
     assert detail["meta"]["owner"] is None
@@ -417,7 +464,7 @@ def test_metadata_update_history_and_audit(db: Session) -> None:
         "kritikalitaet",
         "beschreibung",
     ]
-    assert detail["meta_history"][0]["old_value"] == "IT-Betrieb"
+    assert detail["meta_history"][0]["old_value"] == "MV-1 Identität"
     assert detail["meta_history"][0]["new_value"] is None
     assert detail["meta_history"][0]["user"] == "Rita Reviewer"
 
