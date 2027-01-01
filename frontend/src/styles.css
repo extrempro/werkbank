@@ -38327,7 +38327,9 @@ button.rack-free:hover {
   min-width: 0;
 }
 
+/* Mindestens 24 px hoch, auch wenn nur die Nummer zu sehen ist (WCAG 2.5.8) */
 a.vlan-tag {
+  min-height: 24px;
   text-decoration: none;
 }
 
@@ -38518,7 +38520,7 @@ a.vlan-tag .vlan-number:last-child {
   }
 }
 
-@container (min-width: 761px) and (max-width: 1060px) {
+@container (min-width: 761px) and (max-width: 1050px) {
   .table-dept .col-next {
     display: none;
   }
