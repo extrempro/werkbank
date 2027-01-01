@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { expect, test, vi } from "vitest";
 import { EntrySheet, sheetPaging } from "./EntrySheet";
 
@@ -37,7 +38,7 @@ test("zeigt Kopf, Kennzahlen, Hinweise und setzt den Fokus beim Blättern auf de
     </EntrySheet>
   );
   const { rerender } = render(sheet("a", [{ key: "x", text: "Angabe fehlt" }]));
-  expect(screen.getByRole("heading", { name: "Eintrag a" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Eintrag a" })).toHaveFocus();
   expect(screen.getByText("Soll")).toBeInTheDocument();
   expect(screen.getByText("Zu klären")).toBeInTheDocument();
   expect(screen.getByText("Angabe fehlt")).toBeInTheDocument();
@@ -46,4 +47,33 @@ test("zeigt Kopf, Kennzahlen, Hinweise und setzt den Fokus beim Blättern auf de
   rerender(sheet("b", []));
   expect(screen.getByRole("heading", { name: "Eintrag b" })).toHaveFocus();
   expect(screen.queryByText("Zu klären")).not.toBeInTheDocument();
+});
+
+test("gibt den Fokus beim Schließen an die Zeile zurück", async () => {
+  function List() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Zeile
+        </button>
+        {open && (
+          <EntrySheet
+            id="a"
+            label="Eintrag"
+            title="Eintrag a"
+            sub="Art"
+            onClose={() => setOpen(false)}
+            paging={sheetPaging(ROWS, (row) => row === "a", vi.fn())}
+          />
+        )}
+      </>
+    );
+  }
+  render(<List />);
+  const row = screen.getByRole("button", { name: "Zeile" });
+  row.focus();
+  fireEvent.click(row);
+  fireEvent.keyDown(document, { key: "Escape" });
+  await waitFor(() => expect(row).toHaveFocus());
 });
