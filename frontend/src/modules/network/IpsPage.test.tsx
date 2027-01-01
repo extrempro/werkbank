@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { behind } from "./behindFixtures";
 import { blockLines } from "./IpBlockSection";
 import { IpsPage } from "./IpsPage";
 import { addressKey, edgeLabel, ipv4Range, type IpAddress, type IpsData } from "./ipsApi";
@@ -42,6 +43,7 @@ const web: IpAddress = {
   hints: [],
   device: null,
   device_hidden: false,
+  behind: behind({ address: "203.0.113.10" }),
   created_at: "2026-12-01T08:00:00Z",
   updated_at: "2026-12-01T08:00:00Z",
   updated_by: "Ina Beispiel",

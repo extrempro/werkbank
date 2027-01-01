@@ -47,7 +47,11 @@ test("Netz: Zone anlegen, Zonendatei einlesen und Eintrag ändern", async ({
   ).toBeVisible();
 
   // Zonendatei einlesen: Vorschau, dann bestätigen
-  await page.getByRole("button", { name: "Zonendatei einlesen" }).click();
+  await page.getByRole("button", { name: "Weitere Aktionen" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Zonendatei herunterladen" }),
+  ).toHaveAttribute("href", /\/zonefile$/);
+  await page.getByRole("menuitem", { name: "Zonendatei einlesen" }).click();
   const sheet = page.getByRole("dialog", { name: "Zonendatei einlesen" });
   await sheet.locator('input[type="file"]').setInputFiles({
     name: "zone.txt",
@@ -77,7 +81,7 @@ test("Netz: Zone anlegen, Zonendatei einlesen und Eintrag ändern", async ({
   await expectNoA11yViolations(page);
   await edit.getByRole("button", { name: "Änderungen speichern" }).click();
   await expect(page.getByText("Der Eintrag ist gespeichert.")).toBeVisible();
-  await expect(record.getByText("192.0.2.21")).toBeVisible();
+  await expect(record.getByText("192.0.2.21").first()).toBeVisible();
   await expectNoA11yViolations(page);
   await page.getByRole("button", { name: "Detail schließen" }).click();
 

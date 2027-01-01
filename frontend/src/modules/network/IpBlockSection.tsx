@@ -1,3 +1,4 @@
+import { DeviceMark } from "./BehindDevice";
 import type { Selection } from "../../components/Bulk";
 import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
@@ -196,7 +197,7 @@ export function IpBlockSection({
                 <SortHeader state={sort} sortKey="zweck">
                   Wofür
                 </SortHeader>
-                <th scope="col">Ziel intern</th>
+                <th scope="col">Gerät und Ziel intern</th>
                 <th scope="col">Namen im DNS</th>
               </tr>
             </thead>
@@ -227,6 +228,35 @@ export function IpBlockSection({
       )}
       <ShowMore shown={visible.length} total={lines.length} onMore={more.more} onAll={more.all} />
     </section>
+  );
+}
+
+function TargetCell({ item }: { item: IpAddress }) {
+  const { device, state } = item.behind;
+  const target = item.target && <span className="mono">{item.target}</span>;
+  if (device) {
+    const port = device.port && `Anschluss ${device.port}`;
+    return (
+      <DeviceMark
+        behind={item.behind}
+        sub={target || [device.kind_text, port].filter(Boolean).join(" · ")}
+      />
+    );
+  }
+  if (!target) {
+    return state === "verdeckt" ? (
+      <DeviceMark behind={item.behind} />
+    ) : (
+      <span className="budget-muted">–</span>
+    );
+  }
+  return (
+    <>
+      {target}
+      <div className="cell-sub">
+        {state === "verdeckt" ? "Gerät verknüpft, nicht sichtbar" : "kein Gerät"}
+      </div>
+    </>
   );
 }
 
@@ -275,12 +305,8 @@ function AddressRow({
         {item.service || purposes[item.purpose]}
         {item.service && <div className="cell-sub">{purposes[item.purpose]}</div>}
       </td>
-      <td data-label="Ziel intern">
-        {item.target ? (
-          <span className="mono">{item.target}</span>
-        ) : (
-          <span className="budget-muted">–</span>
-        )}
+      <td data-label="Gerät und Ziel intern">
+        <TargetCell item={item} />
       </td>
       <td data-label="Namen im DNS">
         {item.dns.names.length > 0 ? (

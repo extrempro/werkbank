@@ -4,10 +4,6 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-### Geändert
-
-- **Sicherheitskritische Pfade** (`.github/sicherheitskritisch.txt`): Hochladen der Prüfprotokolle und Lesen der PDFs (`racks/run_tests_api.py`, `racks/report_read*.py`) sowie das gemeinsame Annehmen von Dateien (`core/uploads.py`) aufgenommen.
-
 ## [0.478.0] – 2027-01-01
 
 ### Neu
@@ -18,6 +14,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Geändert
 
 - **„Zuständig“** steht bei IP-Adressen, VLANs, Racks und Rack-Geräten direkt hinter dem Namen; **Stellen** haben eine eigene, sortierbare Spalte „Abteilung“. Nach Abteilung gruppiert steht sie nur im Kopf der Gruppe.
+
+## [0.477.0] – 2027-01-01
+
+### Neu
+
+- **Gerät hinter DNS-Einträgen und Adressen** (`network/behind.py`, `behind` in `GET /api/netz/zones/{id}`, `/api/netz/netze/{id}` und `/api/netz/ips`): Gerät mit Art und Ort, bei A, AAAA, CNAME, MX und PTR über die Adresse aufgelöst, auch über öffentliche IPs mit „Ziel intern“. Namen und Orte nur mit Leserecht für „Racks & Kabel“ bzw. den IT-Bestand. Filter, Gruppierung, Suche und Spalten im Excel-Export.
+- **Geräte verknüpfen:** Heißt genau ein Gerät wie eine Adresse ohne Gerät, wird es vorgeschlagen (`POST /api/netz/netze/adressen/{id}/geraet`, Massenaktion `verknuepfen` mit Vorschau).
+- **DNS-Typen** mit Symbol und Farbe nach Aufgabe, Leiste „Art“ als Filter und Legende, SPF, DKIM und DMARC unter ihrem Namen.
+
+### Geändert
+
+- **Kopf von Netz und DNS-Zone:** am Netz Belegung, nächste freie Adresse, VLAN und Standort in einem Kasten; an der Zone eine Zeile, seltene Aktionen hinter „…“, Filter einklappbar.
+- Excel-Export der Netze: Die Spalte „Rack-Gerät“ heißt „Gerät“, dazu „Geräteart“ und „Ort“.
+- **Sicherheitskritische Pfade** (`.github/sicherheitskritisch.txt`): Hochladen der Prüfprotokolle und Lesen der PDFs (`racks/run_tests_api.py`, `racks/report_read*.py`) sowie das gemeinsame Annehmen von Dateien (`core/uploads.py`) aufgenommen.
 
 ## [0.476.0] – 2027-01-01
 

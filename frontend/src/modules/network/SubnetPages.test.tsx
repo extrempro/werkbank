@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { behind, rackServer } from "./behindFixtures";
 import { NetAreasPage } from "./NetAreasPage";
 import { dnsName } from "./SubnetForms";
 import { SubnetPage } from "./SubnetPage";
@@ -115,6 +116,7 @@ const router: Host = {
   purpose: "",
   device: null,
   device_hidden: false,
+  behind: behind({ state: "verdeckt", entry: "router-01", host_id: 21 }),
   note: "",
   hardware: null,
   hardware_hidden: true,
@@ -129,6 +131,7 @@ const router: Host = {
 
 const detail: SubnetDetail = {
   subnet: clients,
+  site: null,
   hosts: [router],
   seen: [
     {
@@ -659,17 +662,26 @@ describe("Ein Netz", () => {
   it("nennt das Rack-Gerät am Blatt und verschweigt es ohne Recht", async () => {
     window.history.replaceState(null, "", "/?auswahl=10.0.0.1");
     const at = { id: 21, name: "server-01", port_id: 9, port: "1", management: true };
+    const device = { ...rackServer, id: 21, name: "server-01", port: "1", management: true };
     serve({
       "GET /api/netz/netze/11": {
         ...detail,
         subnet: { ...clients, can_edit: false },
-        hosts: [{ ...router, purpose: "Fernwartung", device: at }],
+        hosts: [
+          {
+            ...router,
+            purpose: "Fernwartung",
+            device: at,
+            behind: behind({ state: "geraet", device }),
+          },
+        ],
       },
     });
     const view = render(<SubnetPage id={11} />);
     const sheet = await screen.findByRole("dialog", { name: /10\.0\.0\.1/ });
     expect(within(sheet).getByRole("link", { name: "server-01" })).toBeInTheDocument();
-    expect(sheet.textContent).toContain("Anschluss 1, Verwaltungsadresse");
+    expect(sheet.textContent).toContain("Anschluss 1 · Verwaltungsadresse");
+    expect(sheet.textContent).toContain("Serverraum · Rack A1");
     expect(sheet.textContent).toContain("Fernwartung");
     view.unmount();
     serve({
@@ -683,6 +695,56 @@ describe("Ein Netz", () => {
     expect((await screen.findByRole("dialog", { name: /10\.0\.0\.1/ })).textContent).toContain(
       "sichtbar mit Leserecht",
     );
+  });
+
+  it("zeigt Geräte mit Art und Ort und verknüpft Vorschläge einzeln und zusammen", async () => {
+    const hinted = (id: number, name: string): Host => ({
+      ...router,
+      id,
+      address: `10.0.0.${id}`,
+      name,
+      kind: "vergeben",
+      hardware_hidden: false,
+      behind: behind({
+        address: `10.0.0.${id}`,
+        host_id: id,
+        hint: { ...rackServer, id, name },
+        can_link: true,
+      }),
+    });
+    const linked = { ...router, behind: behind({ state: "geraet", device: rackServer }) };
+    const calls = serve({
+      "GET /api/netz/netze/11": {
+        ...detail,
+        hosts: [linked, hinted(5, "srv-db-01"), hinted(6, "srv-db-02")],
+      },
+      "POST /api/netz/netze/adressen/bulk/preview": {
+        total: 2,
+        affected: 2,
+        groups: [{ kind: "aendern", count: 2, reason: "" }],
+        samples: [{ id: 5, title: "10.0.0.5", before: "kein Gerät", after: "srv-db-01" }],
+      },
+    });
+    render(<SubnetPage id={11} />);
+    const row = (await screen.findByRole("link", { name: "srv-web-01" })).closest("tr")!;
+    expect(row).toHaveTextContent("Server · Serverraum · Rack A1");
+    expect(screen.getByRole("button", { name: "Ohne Gerät · 2" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Ansehen" }));
+    expect(screen.queryByRole("link", { name: "srv-web-01" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "srv-db-01 mit 10.0.0.5 verknüpfen" }));
+    expect(await screen.findByText("srv-db-01 ist mit 10.0.0.5 verknüpft.")).toBeVisible();
+    expect(calls.find((call) => call.path.endsWith("/5/geraet"))?.body).toEqual({
+      source: "rack",
+      id: 5,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Alle 2 verknüpfen" }));
+    expect(
+      await screen.findByRole("alertdialog", { name: "2 Adressen mit Geräten verknüpfen?" }),
+    ).toBeVisible();
+    expect(calls.find((call) => call.path.endsWith("/bulk/preview"))?.body).toEqual({
+      ids: [5, 6],
+      action: "verknuepfen",
+    });
   });
 
   it("zeigt Lesenden eine freie Adresse nur als Blatt", async () => {

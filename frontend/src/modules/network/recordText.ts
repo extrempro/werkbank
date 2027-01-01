@@ -18,7 +18,7 @@ export const SPF_LIMIT = 10;
 
 const DKIM_NAME = "._domainkey.";
 
-export function mailKind(record: DnsRecord): MailKind | null {
+export function mailKind(record: Pick<DnsRecord, "type" | "value" | "fqdn">): MailKind | null {
   if (record.type !== "TXT") {
     return null;
   }

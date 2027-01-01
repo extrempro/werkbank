@@ -1,12 +1,19 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import {
   BASE_URL,
+  confirmDialog,
   expectControlsApart,
   expectNoA11yViolations,
   loginAs,
   openPage,
 } from "./helpers";
-import { addDepartment, chooseDepartment, postOwned } from "./raeume";
+import {
+  addDepartment,
+  chooseDepartment,
+  post,
+  postDevice,
+  postOwned,
+} from "./raeume";
 import { test } from "./shared";
 
 test.use({ shared: "netz-bereiche" });
@@ -269,10 +276,7 @@ test("Übergeordnete Netze: anlegen, freie Stelle füllen, zuklappen und lösche
   await clients.click();
 
   // Vom Netz über den Weg zurück; löschen lässt die Netze stehen
-  await page
-    .getByRole("navigation", { name: "Liegt in" })
-    .getByRole("link", { name: "Gebäude A" })
-    .click();
+  await page.getByRole("link", { name: `${prefix}0.0/16 Gebäude A` }).click();
   await page.getByRole("button", { name: "Löschen" }).click();
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("Nur die Gliederung verschwindet.");
@@ -550,4 +554,111 @@ test("IP-Adressen: Liste einfügen, Bereich zuordnen, eigener Bereich ist pflegb
 
   await loginAs(page, MANAGE, "Nele Netz");
   await cleanUp(page, prefix, area);
+});
+
+test("Netz: DNS-Einträge und Adressen zeigen ihr Gerät, ein Vorschlag wird verknüpft", async ({
+  page,
+}, testInfo) => {
+  await loginAs(
+    page,
+    [
+      "Netz.Reader",
+      "Netz.Editor",
+      "Netz.Admin",
+      "Bestand.Reader",
+      "Bestand.Editor",
+      "Racks.Reader",
+      "Racks.Editor",
+      "Racks.Admin",
+    ],
+    "Gesa Geräte",
+  );
+  await page.goto("/");
+  const net = `10.${second(testInfo)}.141`;
+  const tag = `${Date.now()}`;
+  await cleanUp(page, `${net}.`, "");
+  await postOwned(page, "/api/netz/netze", { cidr: `${net}.0/28`, name: tag });
+  const listed = (await (
+    await page.request.get("/api/netz/netze")
+  ).json()) as Listed;
+  const subnet = listed.subnets.find((entry) =>
+    entry.cidr.startsWith(`${net}.`),
+  )!.id;
+  const models = (await (
+    await page.request.get("/api/racks/modelle")
+  ).json()) as { models: { id: number; name: string }[] };
+  const model = models.models.find((entry) => entry.name.startsWith("Server"))!;
+  for (const [index, name] of ["srv-a", "srv-b", "srv-c"].entries()) {
+    await postDevice(page, { name: `${name}-${tag}`, model_id: model.id });
+    await post(page, `/api/netz/netze/${subnet}/adressen`, {
+      address: `${net}.${index + 5}`,
+      name: `${name}-${tag}`,
+    });
+  }
+
+  // Netz: gleicher Name ist nur ein Vorschlag, einzeln und zusammen zu verknüpfen
+  await page.goto(`/bestand/netz/netze/${subnet}`);
+  await expect(
+    page.getByText("3 Adressen heißen genau wie ein Gerät"),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.getByRole("button", { name: "Ansehen" }).click();
+  await page
+    .getByRole("button", { name: `srv-a-${tag} mit ${net}.5 verknüpfen` })
+    .click();
+  await expect(
+    page.getByText(`srv-a-${tag} ist mit ${net}.5 verknüpft.`),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Alle 2 verknüpfen" }).click();
+  await confirmDialog(page, "2 Adressen verknüpfen");
+  await expect(
+    page.getByRole("link", { name: `srv-c-${tag}`, exact: true }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Zone: Das Gerät kommt über den Verweis und die Adresse, das Blatt zeigt den Weg
+  const name = `geraet-${tag}.example.org`;
+  const zone = (await (
+    await page.request.post("/api/netz/zones", {
+      headers,
+      data: { name },
+    })
+  ).json()) as { id: number };
+  for (const [record, type, value] of [
+    ["srv", "A", `${net}.5`],
+    ["www", "CNAME", "srv"],
+    ["fremd", "A", "192.0.2.77"],
+    ["@", "TXT", '"v=spf1 -all"'],
+  ]) {
+    await post(page, `/api/netz/zones/${zone.id}/records`, {
+      name: record,
+      type,
+      value,
+    });
+  }
+  await page.goto(`/bestand/netz/dns/${zone.id}`);
+  const table = page.getByRole("region", { name: `Einträge von ${name}` });
+  await expect(
+    table.getByRole("link", { name: `srv-a-${tag}`, exact: true }),
+  ).toHaveCount(2);
+  await expect(table.getByText("nicht bei uns")).toBeVisible();
+  await expect(table.getByText("SPF", { exact: true })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  const show = page.getByRole("combobox", { name: "Anzeigen" });
+  await show.selectOption("ohne");
+  await expect(page.getByText("1 von 4 Einträge")).toBeVisible();
+  await page.getByRole("button", { name: "Filter einklappen" }).click();
+  await expect(page.getByLabel("Suchen")).toHaveCount(0);
+  await page.getByRole("button", { name: "Filter aufheben" }).click();
+  await page.getByRole("button", { name: "Filter ausklappen" }).click();
+  await page.getByRole("button", { name: "www", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: `Eintrag www.${name}` });
+  await expect(
+    sheet.getByRole("list", { name: "Weg zum Gerät" }).getByRole("listitem"),
+  ).toHaveCount(3);
+  await expect(sheet.getByRole("link", { name: `srv-a-${tag}` })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
 });

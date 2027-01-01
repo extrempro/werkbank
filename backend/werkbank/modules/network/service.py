@@ -55,6 +55,25 @@ def fqdn_of(record_name: str, zone: str) -> str:
     return record_fqdn({"name": record_name, "zone": {"name": zone}})
 
 
+def address_from_reverse(name: str) -> str | None:
+    """Adresse aus einem vollständigen Reverse-Namen (nur ganze Adressen)."""
+    try:
+        if name.endswith(".in-addr.arpa"):
+            parts = name.removesuffix(".in-addr.arpa").split(".")
+            if len(parts) != 4:
+                return None
+            return str(ipaddress.IPv4Address(".".join(reversed(parts))))
+        if name.endswith(".ip6.arpa"):
+            nibbles = name.removesuffix(".ip6.arpa").split(".")
+            if len(nibbles) != 32 or any(len(nibble) != 1 for nibble in nibbles):
+                return None
+            hexa = "".join(reversed(nibbles))
+            return str(ipaddress.IPv6Address(int(hexa, 16)))
+    except ValueError:
+        return None
+    return None
+
+
 def key_of(record: NetRecord, zone: str) -> str:
     """Schlüssel wie in den Zeilen des Abgleichs: Name|Typ."""
     return f"{fqdn_of(record.name, zone)}|{record.type.upper()}"

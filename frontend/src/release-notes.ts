@@ -77,6 +77,35 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.477.0",
+    date: "2027-01-01",
+    summary: "Bei DNS-Einträgen und IP-Adressen siehst du jetzt, welches Gerät dahintersteht.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "DNS-Zonen, IP-Adressen und Öffentliche IPs zeigen das Gerät mit Symbol, Art und Ort. Bei DNS findet die Werkbank es über die Adresse, und im Blatt steht der ganze Weg. In Zonen und Netzen suchst, filterst und gruppierst du auch danach.",
+          "Heißt eine Adresse genau wie ein Gerät, ist aber nicht verknüpft, schlägt die Werkbank es vor. Du verknüpfst es mit einem Klick, auch mehrere auf einmal.",
+          "DNS-Typen haben jetzt Symbol und Farbe: Adressen, Verweise, Mail, Server und Dienste. Mit der Leiste „Art“ zeigst du nur eine davon. SPF, DKIM und DMARC erkennst du am Namen.",
+          "Die Seite einer DNS-Zone ist oben viel kürzer, und die Filter lassen sich einklappen. „Zone bearbeiten“ und die Zonendatei stehen jetzt hinter „…“.",
+          "Oben am Netz stehen Belegung und nächste freie Adresse groß, die Adresse kopierst du mit einem Klick.",
+        ],
+        images: [
+          {
+            file: "0.477.0-dns-geraete.webp",
+            label: "DNS-Zone",
+            alt: "Einträge einer DNS-Zone mit farbigen Typen, darüber die Leiste „Art“, und einer Spalte „Gerät“ mit Symbol, Name, Art und Ort.",
+          },
+          {
+            file: "0.477.0-netz.webp",
+            label: "Netz",
+            alt: "Seite eines Netzes: oben ein Kasten mit Belegung und nächster freier Adresse, darunter die Adressen mit ihren Geräten und einem Vorschlag zum Verknüpfen.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.476.0",
     date: "2027-01-01",
     summary: "Prüfprotokolle von LWL-Leitungen liest die Werkbank jetzt selbst aus.",

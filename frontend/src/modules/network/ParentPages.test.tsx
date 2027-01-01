@@ -427,6 +427,7 @@ describe("Ein übergeordnetes Netz", () => {
     serve({
       "GET /api/netz/netze/12": {
         subnet: clients,
+        site: { id: 7, name: "Standort A, Ort B", short: "Standort A", color: "petrol" },
         hosts: [],
         seen: [],
         next_free: "10.0.4.1",
@@ -438,11 +439,13 @@ describe("Ein übergeordnetes Netz", () => {
       },
     });
     render(<SubnetPage id={12} />);
-    const path = await screen.findByRole("navigation", { name: "Liegt in" });
+    const fact = (await screen.findByText("Liegt in")).closest("div")!;
     expect(
-      within(path)
+      within(fact)
         .getAllByRole("link")
         .map((link) => link.textContent),
     ).toEqual(["10.0.0.0/16 Gebäude A", "10.0.4.0/22 Etage 1"]);
+    expect(screen.getByText("Nächste freie Adresse").closest("div")).toHaveTextContent("10.0.4.1");
+    expect(screen.getByText("Standort A")).toBeVisible();
   });
 });

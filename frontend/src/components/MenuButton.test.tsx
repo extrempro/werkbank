@@ -56,4 +56,17 @@ describe("MenuButton", () => {
     expect(screen.queryByRole("menu")).toBeNull();
     expect(first).not.toHaveBeenCalled();
   });
+
+  it("lädt eine Datei über einen Link, auch per Tastatur erreichbar", () => {
+    render(
+      <MenuButton
+        actions={[{ label: "Datei herunterladen", icon: "herunterladen", download: "/api/datei" }]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Weitere Aktionen" }));
+    const item = screen.getByRole("menuitem", { name: "Datei herunterladen" });
+    expect(item).toHaveAttribute("href", "/api/datei");
+    expect(item).toHaveAttribute("download");
+    expect(item).toHaveFocus();
+  });
 });

@@ -32801,21 +32801,6 @@ path.wn-warn-stroke {
   gap: var(--abstand-2);
 }
 
-.record-type {
-  padding: 2px 10px;
-  border: 1px solid var(--farbe-rand-stark);
-  border-radius: 6px;
-  font-family: var(--schrift-mono);
-  font-size: 0.8125rem;
-  font-weight: 500;
-}
-
-.record-type-mail {
-  border-color: transparent;
-  background: var(--farbe-auswahl);
-  color: var(--farbe-auswahl-text);
-}
-
 .record-sheet h4 {
   margin: var(--abstand-2) 0 0;
   color: var(--farbe-text-mittel);
@@ -40975,5 +40960,397 @@ tr[data-klaeren] > :first-child {
   .loading,
   .loading * {
     animation: none;
+  }
+}
+
+/* Gerät hinter einer Adresse oder einem DNS-Eintrag (network/BehindDevice.tsx) */
+.device-mark {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+  min-width: 0;
+}
+
+.device-mark-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.device-mark-text .cell-sub {
+  display: block;
+}
+
+.device-mark .button {
+  flex: none;
+}
+
+/* Nur ein Vorschlag: gestrichelt */
+[data-vorschlag] .kind-tile {
+  border: 1px dashed var(--farbe-rand-stark);
+  background: none;
+  color: var(--farbe-text-leise);
+}
+
+.device-card {
+  display: grid;
+  gap: var(--abstand-3);
+  padding: var(--abstand-4);
+  border: 1px solid var(--farbe-rand);
+  border-radius: 10px;
+}
+
+.device-card[data-vorschlag] {
+  border-style: dashed;
+}
+
+.device-card p {
+  margin: 0;
+}
+
+.device-card > .device-mark {
+  align-items: flex-start;
+}
+
+.device-ask,
+.device-tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2) var(--abstand-3);
+}
+
+.device-tip > span {
+  flex: 1 1 260px;
+}
+
+/* Weg vom Eintrag zum Gerät: Stationen mit Linie */
+.device-way {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.device-way li {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--abstand-3);
+  padding: 0 0 var(--abstand-2) 24px;
+}
+
+.device-way li::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 4px;
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--farbe-info-text);
+  border-radius: 50%;
+}
+
+.device-way li::after {
+  content: "";
+  position: absolute;
+  top: 18px;
+  bottom: -8px;
+  left: 8px;
+  width: 1px;
+  background: var(--farbe-info-text);
+  opacity: 0.5;
+}
+
+@media (max-width: 760px) {
+  td .device-mark {
+    flex-wrap: wrap;
+  }
+
+  td .device-mark-text {
+    flex: 1 1 0;
+  }
+}
+
+/* Kein Platz neben dem Namen: Der Knopf rückt darunter */
+td .device-mark[data-vorschlag] {
+  flex-wrap: wrap;
+}
+
+@media (min-width: 761px) {
+  td .device-mark-text {
+    flex: 1 1 120px;
+    min-width: 120px;
+  }
+}
+
+@media (min-width: 1300px) {
+  td .device-mark-text {
+    min-width: 170px;
+  }
+}
+
+/* Typ eines DNS-Eintrags (network/RecordType.tsx); `--bereich` ist die Farbe der Aufgabe */
+.record-tag-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.record-tag-row > .small {
+  flex: none;
+}
+
+.record-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-1);
+  box-sizing: border-box;
+  min-width: 82px;
+  padding: 3px 10px 3px 8px;
+  border: 1px solid color-mix(in srgb, var(--bereich) 55%, var(--farbe-flaeche));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bereich) 14%, var(--farbe-flaeche));
+  color: var(--farbe-text);
+  font-family: var(--schrift-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.record-tag .icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--bereich);
+}
+
+.record-mx {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--abstand-2);
+}
+
+.record-rank {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--farbe-neutral-flaeche);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.record-sentence {
+  display: block;
+  font-family: var(--schrift);
+}
+
+/* Breite 0: Ein langer Schlüssel soll die Spalte nicht weiten */
+.record-short {
+  display: block;
+  width: 0;
+  min-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.record-sentence + .record-short {
+  color: var(--farbe-text-leise);
+  font-size: 0.8125rem;
+}
+
+@media (min-width: 761px) {
+  td.dns-value {
+    min-width: 150px;
+  }
+}
+
+@media (min-width: 1300px) {
+  td.dns-value {
+    min-width: 190px;
+  }
+}
+
+/* Angaben oben am Netz (network/SubnetHead.tsx) */
+.net-head {
+  container-type: inline-size;
+  overflow: hidden;
+  padding: 0;
+}
+
+.net-head dl,
+.net-head dd {
+  margin: 0;
+}
+
+.net-head dt {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+  color: var(--farbe-text-leise);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.net-head-main {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-4) var(--abstand-6);
+  padding: var(--abstand-4);
+}
+
+.net-head-main > div {
+  display: grid;
+  align-content: start;
+  gap: var(--abstand-2);
+  min-width: 0;
+}
+
+.net-head-main > [data-breit] {
+  flex: 1 1 260px;
+  max-width: 300px;
+}
+
+.net-head-main dt {
+  min-height: 24px;
+}
+
+.net-head-main dd {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+}
+
+.net-head-main .share {
+  flex: 1;
+}
+
+.net-head-free {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-1);
+}
+
+.net-head-free b {
+  font-size: 1.25rem;
+}
+
+.net-head-rest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-1) var(--abstand-5);
+  padding: var(--abstand-2) var(--abstand-4);
+  border-top: 1px solid var(--farbe-trenner);
+  background: var(--farbe-neutral-flaeche);
+  font-size: 0.875rem;
+}
+
+.net-head-rest > div {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-width: 0;
+  min-height: 32px;
+}
+
+.net-head-rest dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--abstand-2);
+  min-width: 0;
+}
+
+.net-head-rest > [data-breit] {
+  flex-basis: 100%;
+}
+
+@container (max-width: 560px) {
+  .net-head-main {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .net-head-main > [data-breit],
+  .net-head-main > :nth-child(2) {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
+}
+
+/* DNS-Zone: flacher Kopf, damit die Einträge weit oben beginnen */
+.zone-page {
+  gap: var(--abstand-3);
+}
+
+.zone-page .page-head {
+  align-items: center;
+  margin: 0;
+}
+
+.zone-page .page-head h1,
+.zone-page .list-head {
+  margin: 0;
+}
+
+.zone-page .menu-button-list {
+  width: max-content;
+}
+
+.zone-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--abstand-4);
+  color: var(--farbe-text-mittel);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.zone-facts-person {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--abstand-2);
+}
+
+.zone-facts-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+}
+
+.zone-facts-row > .zone-facts {
+  flex: 1;
+}
+
+.zone-tabs > .page-tabs {
+  flex: 1 1 0;
+}
+
+.zone-tabs > .page-tabs ul {
+  border-bottom: 0;
+}
+
+@media (min-width: 761px) {
+  .zone-page .filter-search {
+    flex: 1 1 200px;
+    min-width: 200px;
+  }
+}
+
+/* Am Handy liegt der Knopf rechts oben neben den Angaben */
+@media (max-width: 760px) {
+  .zone-facts-row {
+    min-height: 44px;
+    padding-right: 52px;
   }
 }

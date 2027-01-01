@@ -1,4 +1,3 @@
-import { Responsible } from "./Responsible";
 import { useEffect, useState } from "react";
 import { ApiError, errorText, formatDateTime } from "../../api";
 import { BackLink } from "../../components/BackLink";
@@ -31,8 +30,11 @@ import { navigate, setLeaveGuard, useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { DeviceFact } from "./DeviceLinkField";
 import { HistoryList } from "./HistoryList";
-import { ParentPath } from "./ParentPath";
 import { PurposeField } from "./PurposeField";
+import { DeviceCard, DeviceMark } from "./BehindDevice";
+import { deviceGroup, deviceWords, isLinked } from "./behindApi";
+import { deviceLinker } from "./deviceLinker";
+import { SubnetHead } from "./SubnetHead";
 import { addressKey, edgeLabel, fetchIpHistory, ipv4Range } from "./ipsApi";
 import { adressen, HostForm, ListImport, SubnetForm } from "./SubnetForms";
 import {
@@ -54,9 +56,8 @@ import {
   type SubnetDetail,
   type SubnetsData,
 } from "./subnetsApi";
-import { vlanPath, vlanText } from "./vlansApi";
 
-type Filter = "alle" | "hinweis";
+type Filter = "alle" | "hinweis" | "ohne" | "vorschlag";
 type Sort = "adresse" | "name" | "eingetragen";
 type Group = "keine" | "art" | "zweck" | "geraet";
 
@@ -69,10 +70,16 @@ const GROUPS: GroupOption<Group>[] = [
   { key: "keine", label: "nicht gruppieren" },
   { key: "art", label: "nach Art" },
   { key: "zweck", label: "nach Zweck" },
-  { key: "geraet", label: "nach Rack-Gerät" },
+  { key: "geraet", label: "nach Gerät" },
 ];
 const STEP = 200;
 const text = (value: string) => value.toLocaleLowerCase("de");
+const FILTERS: Record<Filter, (host: Host) => boolean> = {
+  alle: () => true,
+  hinweis: (host) => host.hints.length > 0,
+  ohne: (host) => !isLinked(host.behind),
+  vorschlag: (host) => host.behind.hint !== null,
+};
 
 type TileState = "vergeben" | "gateway" | "reserviert" | "frei" | "dhcp" | "rand" | "hinweis";
 
@@ -255,7 +262,7 @@ export function SubnetPage({ id }: { id: number }) {
     keine: () => "",
     art: (host) => detail?.kinds[host.kind] ?? "",
     zweck: (host) => host.purpose || "ohne Zweck",
-    geraet: (host) => host.device?.name ?? "ohne Rack-Gerät",
+    geraet: (host) => deviceGroup(host.behind),
   };
   const groupOf = groupNames[sortGroup.group];
   const byAddress = (left: Host, right: Host) =>
@@ -268,12 +275,13 @@ export function SubnetPage({ id }: { id: number }) {
   const shown = all
     .filter(
       (host) =>
-        (filter === "alle" || host.hints.length > 0) &&
+        FILTERS[filter](host) &&
         (needle === "" ||
           [
             host.address,
             host.name,
             host.purpose,
+            ...deviceWords(host.behind),
             host.device?.name ?? "",
             host.note,
             host.hardware?.label ?? "",
@@ -325,6 +333,7 @@ export function SubnetPage({ id }: { id: number }) {
     onDone: () => {
       selection.clear();
       closeBulk();
+      setFilter((current) => (current === "vorschlag" ? "alle" : current));
       reload();
     },
     onExport: exportNet,
@@ -358,8 +367,26 @@ export function SubnetPage({ id }: { id: number }) {
   const freeAddress = plain && !selectedHost ? plain : null;
   const seen: SeenAddress | null =
     detail.seen.find((entry) => entry.address === freeAddress) ?? null;
-  const columns = canEdit ? 5 : 4;
-  const wideFree = subnet.version === 4;
+  const columns = canEdit ? 6 : 5;
+
+  const hinted = all.filter(FILTERS.vorschlag);
+  const linkable = hinted.filter((host) => host.behind.can_link);
+  const connect = deviceLinker(setMessage, () => {
+    // Nach dem letzten Vorschlag wäre die Liste sonst leer
+    if (filter === "vorschlag" && hinted.length === 1) {
+      setFilter("alle");
+    }
+    reload();
+  });
+  const linkAll = () =>
+    bulk.run(
+      { ids: linkable.map((host) => host.id), action: "verknuepfen" },
+      {
+        title: `${adressen(linkable.length)} mit Geräten verknüpfen?`,
+        action: "{n} verknüpfen",
+        verb: "verknüpft",
+      },
+    );
 
   const removeNet = () =>
     ask(
@@ -440,70 +467,7 @@ export function SubnetPage({ id }: { id: number }) {
           </div>
         )}
       </header>
-      <ParentPath within={subnet.within} />
-      <dl className="facts facts-dense">
-        <div>
-          <dt>Vergeben</dt>
-          <dd>
-            {adressen(subnet.used)}
-            {wideFree && `, ${subnet.free.toLocaleString("de")} frei`}
-          </dd>
-        </div>
-        <div>
-          <dt>Nächste freie Adresse</dt>
-          <dd className="mono">{detail.next_free ?? "keine"}</dd>
-        </div>
-        <div>
-          <dt>
-            DHCP-Bereich <InfoTip term="netz.dhcp" />
-          </dt>
-          <dd className="mono">
-            {subnet.dhcp_from ? `${subnet.dhcp_from} bis ${subnet.dhcp_to}` : "–"}
-          </dd>
-        </div>
-        <div>
-          <dt>
-            VLAN <InfoTip term="netz.vlan" />
-          </dt>
-          <dd>
-            {subnet.vlan_ref ? (
-              <Link to={vlanPath(subnet.vlan_ref.id)}>{vlanText(subnet.vlan_ref)}</Link>
-            ) : (
-              "–"
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>Standort</dt>
-          <dd>{subnet.site?.name ?? "–"}</dd>
-        </div>
-        <div>
-          <dt>
-            Bereich <InfoTip term="netz.bereich" />
-          </dt>
-          <dd>{subnet.area?.name ?? "–"}</dd>
-        </div>
-        <div>
-          <dt>Zuständig</dt>
-          <dd>
-            <Responsible value={subnet.responsible} links />
-          </dd>
-        </div>
-        {subnet.updated_by && (
-          <div>
-            <dt>Zuletzt geändert</dt>
-            <dd>
-              <PersonName name={subnet.updated_by} oid={subnet.updated_by_oid} />
-            </dd>
-          </div>
-        )}
-        {subnet.note && (
-          <div>
-            <dt>Notiz</dt>
-            <dd className="net-note">{subnet.note}</dd>
-          </div>
-        )}
-      </dl>
+      <SubnetHead detail={detail} />
       {detail.seen.length > 0 && (
         <section className="hint-box hint-warn" aria-labelledby="net-hinweise">
           <h2 id="net-hinweise" className="net-hint-title">
@@ -534,6 +498,42 @@ export function SubnetPage({ id }: { id: number }) {
         </details>
       )}
       <h2>Vergebene Adressen</h2>
+      {hinted.length > 0 && (
+        <div className="hint-box">
+          <div className="device-tip">
+            {filter === "vorschlag" ? (
+              <span>
+                Stimmen die Vorschläge? Der Name ist genau gleich, mehr wurde nicht geprüft.
+              </span>
+            ) : (
+              <span>
+                {hinted.length === 1
+                  ? "1 Adresse heißt genau wie ein Gerät, ist aber nicht verknüpft."
+                  : `${hinted.length} Adressen heißen genau wie ein Gerät, sind aber nicht verknüpft.`}
+              </span>
+            )}
+            {filter !== "vorschlag" && (
+              <button
+                type="button"
+                className="button button-secondary button-dense"
+                onClick={() => setFilter("vorschlag")}
+              >
+                Ansehen
+              </button>
+            )}
+            {filter === "vorschlag" && linkable.length > 1 && (
+              <button
+                type="button"
+                className="button button-secondary button-dense"
+                disabled={bulk.busy}
+                onClick={linkAll}
+              >
+                Alle {linkable.length} verknüpfen
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {all.length === 0 && (
         <p className="panel panel-empty">
           Es ist noch keine Adresse eingetragen.
@@ -558,8 +558,18 @@ export function SubnetPage({ id }: { id: number }) {
                 {
                   value: "hinweis",
                   label: "Mit Hinweis",
-                  count: all.filter((host) => host.hints.length > 0).length,
+                  count: all.filter(FILTERS.hinweis).length,
                 },
+                { value: "ohne", label: "Ohne Gerät", count: all.filter(FILTERS.ohne).length },
+                ...(hinted.length > 0 || filter === "vorschlag"
+                  ? [
+                      {
+                        value: "vorschlag" as const,
+                        label: "Gerät vorgeschlagen",
+                        count: hinted.length,
+                      },
+                    ]
+                  : []),
               ],
             }}
             onReset={
@@ -625,6 +635,7 @@ export function SubnetPage({ id }: { id: number }) {
                 <SortHeader state={sortGroup} sortKey="name">
                   Name
                 </SortHeader>
+                <th scope="col">Gerät</th>
                 <th scope="col">DNS</th>
                 <th scope="col">Hinweise</th>
               </tr>
@@ -677,15 +688,9 @@ export function SubnetPage({ id }: { id: number }) {
                         <td data-label="Name" className="dns-wrap col-words">
                           {host.name}
                           {host.purpose && <div className="cell-sub">{host.purpose}</div>}
-                          {host.device && host.device.name !== host.name && (
-                            <div className="cell-sub">
-                              {host.device.name}
-                              {host.device.port && `, Anschluss ${host.device.port}`}
-                            </div>
-                          )}
-                          {host.hardware && host.hardware.label !== host.name && (
-                            <div className="cell-sub">{host.hardware.label}</div>
-                          )}
+                        </td>
+                        <td data-label="Gerät">
+                          <DeviceMark behind={host.behind} onLink={connect} />
                         </td>
                         <td data-label="DNS" className="mono dns-wrap">
                           {host.dns.names.length > 0 ? (
@@ -830,6 +835,10 @@ export function SubnetPage({ id }: { id: number }) {
             <h2 className="mono dns-wrap">{selected}</h2>
             <Hints hints={selectedHost?.hints ?? seen?.hints ?? []} />
             {!selectedHost && !seen && <p>Diese Adresse ist nicht eingetragen.</p>}
+            {/* Ohne Leserecht steht unten, in welchem Bereich das Gerät geführt wird */}
+            {selectedHost && selectedHost.behind.state !== "verdeckt" && (
+              <DeviceCard behind={selectedHost.behind} onLink={connect} />
+            )}
             {selectedHost && (
               <dl className="facts">
                 <div>
@@ -849,8 +858,10 @@ export function SubnetPage({ id }: { id: number }) {
                     <dd>{selectedHost.purpose}</dd>
                   </div>
                 )}
-                <DeviceFact device={selectedHost.device} hidden={selectedHost.device_hidden} />
-                {(selectedHost.hardware || selectedHost.hardware_hidden) && (
+                {/* Die Karte oben zeigt ein Gerät. Ein zweites oder verborgenes steht hier */}
+                <DeviceFact device={null} hidden={selectedHost.device_hidden} />
+                {(selectedHost.hardware_hidden ||
+                  (selectedHost.hardware && selectedHost.behind.device?.source === "rack")) && (
                   <div>
                     <dt>Gerät im IT-Bestand</dt>
                     <dd>

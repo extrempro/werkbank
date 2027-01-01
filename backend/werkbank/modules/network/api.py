@@ -34,6 +34,7 @@ from werkbank.modules.monitoring.compare import (
     txt_content,
 )
 from werkbank.modules.monitoring.dns_check import load_config
+from werkbank.modules.network.behind import BehindOut, behind_records, device_cells
 from werkbank.modules.network.models import (
     CHECK_INTERNAL,
     CHECK_NONE,
@@ -436,6 +437,8 @@ class RecordOut(BaseModel):
     updated_at: datetime
     updated_by: str
     updated_by_oid: str | None
+    # Gerät hinter der Adresse; None: der Eintrag führt zu keiner bekannten Adresse
+    behind: BehindOut | None = None
 
 
 class ZoneDetailOut(BaseModel):
@@ -453,6 +456,7 @@ def _record_out(
     zone: NetZone,
     status: dict[str, tuple[str, bool]],
     oids: dict[uuid.UUID, str],
+    behind: BehindOut | None = None,
 ) -> RecordOut:
     key = key_of(record, zone.name)
     if zone.check == CHECK_NONE or not record.checked or record.type not in CHECKED_TYPES:
@@ -475,6 +479,7 @@ def _record_out(
         updated_at=record.updated_at,
         updated_by=record.updated_by,
         updated_by_oid=oid_of(oids, record.updated_by_id),
+        behind=behind,
     )
 
 
@@ -486,9 +491,12 @@ def get_zone(zone_id: ZoneId, user: Reader, db: DbDep) -> ZoneDetailOut:
     )
     status = status_by_key(db)
     oids = user_oids(db, [zone.updated_by_id, *(record.updated_by_id for record in records)])
+    behind = behind_records(db, user, zone, records)
     return ZoneDetailOut(
         zone=_zone_out(db, user, zone, records, status, oids),
-        records=[_record_out(record, zone, status, oids) for record in records],
+        records=[
+            _record_out(record, zone, status, oids, behind.get(record.id)) for record in records
+        ],
         can_edit=user.has_any_role(Role.NETZ_EDITOR),
         types=list(TYPES),
         checked_types=list(CHECKED_TYPES),
@@ -1001,10 +1009,25 @@ def export_records(
     if body.ids is not None:
         query = query.where(NetRecord.id.in_(body.ids))
     status = status_by_key(db)
-    rows = [_record_out(record, zone, status, {}) for record in db.scalars(query)]
+    records = list(db.scalars(query))
+    behind = behind_records(db, user, zone, records)
+    rows = [_record_out(record, zone, status, {}, behind.get(record.id)) for record in records]
     rows.sort(key=lambda row: (row.name != "@", row.name, row.type, row.value))
     table: list[list[Cell]] = [
-        ["Name", "Voller Name", "Typ", "Wert", "TTL", "Aktiv", "Prüfung", "Stand", "Notiz"]
+        [
+            "Name",
+            "Voller Name",
+            "Typ",
+            "Wert",
+            "Gerät",
+            "Geräteart",
+            "Ort",
+            "TTL",
+            "Aktiv",
+            "Prüfung",
+            "Stand",
+            "Notiz",
+        ]
     ]
     for row in rows:
         table.append(
@@ -1013,6 +1036,7 @@ def export_records(
                 row.fqdn,
                 row.type,
                 row.value,
+                *device_cells(row.behind),
                 row.ttl,
                 "ja" if row.active else "nein",
                 "ja" if row.checked else "nein",
