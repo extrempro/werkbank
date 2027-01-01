@@ -24,7 +24,9 @@ import { RunEditForm } from "./CableForms";
 import { fiberText } from "./fiber";
 import { RunPlug } from "./kindIcons";
 import { portTitle, roomLabel, roomPlace } from "./parts";
-import { ResultPill, RunTests, testedText, testOf } from "./RunTests";
+import { oddOf, passedFor, worstText } from "./readings";
+import { ResultPill } from "./ResultPill";
+import { RunTests, testedText, testOf } from "./RunTests";
 
 function EndFact({ label, end, kind }: { label: string; end: RunEnd; kind: string }) {
   return (
@@ -60,14 +62,35 @@ function PortCell({ port, device }: { port: RunPort | null; device: RunEnd }) {
   );
 }
 
-/** Das jüngste Prüfprotokoll zu einer Nummer */
-function Tested({ test }: { test: RunTest | undefined }) {
-  return test ? (
-    <span className="run-tested">
-      {formatDay(test.measured_on)} <ResultPill passed={test.passed} />
-    </span>
-  ) : (
-    <span className="budget-muted">ohne Prüfprotokoll</span>
+/** Das jüngste Prüfprotokoll zu einer Nummer, mit den Werten ihrer Fasern */
+function Tested({ test, no }: { test: RunTest | undefined; no: number }) {
+  if (!test) {
+    return <span className="budget-muted">ohne Prüfprotokoll</span>;
+  }
+  const fibers = test.readings?.fibers ?? [];
+  const own = fibers.filter((entry) => entry.no === no);
+  const odd = oddOf(fibers);
+  return (
+    <>
+      <span className="run-tested">
+        {formatDay(test.measured_on)} <ResultPill passed={passedFor(test, no)} />
+        {own.some((entry) => entry.passed !== false && odd.has(entry.fiber)) && (
+          <span className="pill pill-todo">auffällig</span>
+        )}
+      </span>
+      {own.length > 0 && (
+        <div className="cell-sub">
+          {worstText(own)}
+          {own
+            .filter((entry) => entry.hint)
+            .map((entry) => (
+              <div key={entry.fiber}>
+                Faser {entry.fiber}: {entry.hint}
+              </div>
+            ))}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -222,7 +245,7 @@ export function RunPage({ id }: { id: number }) {
                 </td>
                 {tests.length > 0 && (
                   <td data-label="Geprüft">
-                    <Tested test={testOf(tests, line.no)} />
+                    <Tested test={testOf(tests, line.no)} no={line.no} />
                   </td>
                 )}
               </tr>

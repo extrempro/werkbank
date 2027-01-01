@@ -94,6 +94,12 @@ gebündelt ausgeliefert, ohne CDN und ohne Tiptap-Cloud-Dienste.
 - pycrdt, https://github.com/y-crdt/pycrdt – MIT-Lizenz, Copyright (c) 2023 David Brochart;
   enthält y-crdt (yrs) – MIT-Lizenz.
 
+## Prüfprotokolle lesen
+
+- pypdfium2, https://github.com/pypdfium2-team/pypdfium2 – BSD-3-Clause oder Apache License 2.0,
+  nur im Backend. Enthält PDFium, https://pdfium.googlesource.com/pdfium/ – BSD-3-Clause und
+  Apache License 2.0. Alle Lizenztexte liegen im Paket unter `pypdfium2-*.dist-info/licenses/`.
+
 ## PDF-Export der Dokumentation
 
 - Typst (Python-Paket `typst`, typst-py), https://github.com/messense/typst-py und

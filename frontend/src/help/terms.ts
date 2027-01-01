@@ -618,6 +618,11 @@ export const HELP = {
     text: "Was das Kabel über Patchfelder und feste Leitungen hinweg verbindet: vom ersten bis zum letzten Gerät, auch bis zur Dose oder zum Access Point.",
     topic: ["it-bestand", "rack-kabel"],
   },
+  "racks.auffaellig": {
+    term: "Auffällig",
+    text: "Die Faser dämpft viel stärker oder ist deutlich kürzer oder länger als die übrigen im selben Protokoll. Das ist nur ein Hinweis zum Nachsehen, über „bestanden“ entscheidet das Messgerät.",
+    topic: ["it-bestand", "rack-kabel"],
+  },
   "racks.fasertyp": {
     term: "Fasertyp",
     text: "Singlemode (OS) und Multimode (OM) passen nicht zusammen: Auf einem Weg muss alles vom selben Typ sein, auch die Module in den Geräten. Die Werkbank warnt, wenn sich beide treffen.",
@@ -625,7 +630,7 @@ export const HELP = {
   },
   "racks.pruefprotokoll": {
     term: "Prüfprotokoll",
-    text: "Der Messbericht zur verlegten Leitung, als PDF oder Bild. Lade nach jeder neuen Messung einen hoch; ältere bleiben stehen, es zählt der jüngste.",
+    text: "Der Messbericht zur verlegten Leitung, als PDF oder Bild. Aus PDFs vieler Messgeräte liest die Werkbank Datum und Messwerte; je Nummer zählt der jüngste Bericht.",
     topic: ["it-bestand", "rack-kabel"],
   },
   "racks.strecke": {
