@@ -50,6 +50,7 @@ KIND_LABELS = {
     "zone": "DNS-Zone",
     "dnseintrag": "DNS-Eintrag",
     "ip": "Öffentliche IP-Adresse",
+    "abteilung": "Abteilung",
 }
 
 TICKET_STATUS = {
@@ -136,7 +137,7 @@ class Rights:
     def allowed(self, kind: str) -> bool:
         if kind == "ticket" or kind == "tickets":
             return bool(self.ticket_areas)
-        if kind in ("hardware", "stelle", "arbeitsplatz", "raum", "geraete"):
+        if kind in ("hardware", "stelle", "arbeitsplatz", "raum", "geraete", "abteilung"):
             return self.inventory
         if kind == "projekt":
             return self.projects
@@ -293,6 +294,27 @@ def _resolve_position(rights: Rights, ids: list[int]) -> dict[str, RefOut]:
             f"/bestand/stellen/{p.id}",
         )
         for p in rows
+    }
+
+
+def _resolve_department(rights: Rights, ids: list[int]) -> dict[str, RefOut]:
+    from werkbank.modules.inventory.models import InventoryDepartment
+
+    rows = rights.db.scalars(
+        select(InventoryDepartment).where(InventoryDepartment.id.in_(ids))
+    ).all()
+    return {
+        str(row.id): RefOut(
+            "abteilung",
+            str(row.id),
+            True,
+            True,
+            row.name,
+            "",
+            "",
+            f"/bestand/abteilungen/{row.id}",
+        )
+        for row in rows
     }
 
 
@@ -650,6 +672,7 @@ RESOLVERS: dict[str, Callable[[Rights, list[int]], dict[str, RefOut]]] = {
     "zone": _resolve_zone,
     "dnseintrag": _resolve_record,
     "ip": _resolve_ip,
+    "abteilung": _resolve_department,
 }
 
 
@@ -694,6 +717,7 @@ def search(rights: Rights, kind: str, query: str) -> list[RefOut]:
     """Kandidaten für einen Verweis (nur mit Rechten im Bereich)."""
     from werkbank.modules.budget.models import BudgetContract
     from werkbank.modules.inventory.models import (
+        InventoryDepartment,
         InventoryHardware,
         InventoryPosition,
         InventoryRoom,
@@ -702,7 +726,8 @@ def search(rights: Rights, kind: str, query: str) -> list[RefOut]:
     from werkbank.modules.projects.models import Project
     from werkbank.modules.tickets.models import Ticket
 
-    query = " ".join(query.split())[:60]
+    # Postgres nimmt kein NUL-Zeichen an
+    query = " ".join(query.replace("\x00", " ").split())[:60]
     if not query or kind not in RESOLVERS or not rights.allowed(kind):
         return []
     like = _like(query)
@@ -744,6 +769,17 @@ def search(rights: Rights, kind: str, query: str) -> list[RefOut]:
                     )
                 )
                 .order_by(InventoryPosition.number)
+                .limit(SEARCH_HITS)
+            )
+        )
+    elif kind == "abteilung":
+        ids = list(
+            db.scalars(
+                select(InventoryDepartment.id)
+                .where(
+                    or_(InventoryDepartment.name.ilike(like), InventoryDepartment.short.ilike(like))
+                )
+                .order_by(func.lower(InventoryDepartment.name))
                 .limit(SEARCH_HITS)
             )
         )

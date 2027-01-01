@@ -535,7 +535,8 @@ export type RefKind =
   | "team"
   | "zone"
   | "dnseintrag"
-  | "ip";
+  | "ip"
+  | "abteilung";
 
 export const REF_KIND_LABELS: Record<RefKind, string> = {
   ticket: "Ticket",
@@ -552,6 +553,7 @@ export const REF_KIND_LABELS: Record<RefKind, string> = {
   zone: "DNS-Zone",
   dnseintrag: "DNS-Eintrag",
   ip: "Öffentliche IP-Adresse",
+  abteilung: "Abteilung",
 };
 
 export interface RefData {
