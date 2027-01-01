@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.481.0",
+    date: "2027-01-01",
+    summary: "In der Hardware-Liste siehst du jetzt, welche Abteilung ein Gerät nutzt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Die Hardware-Liste hat gleich hinter dem Gerät die Spalte „Abteilung“. Du kannst danach filtern, sortieren, gruppieren und suchen, auch im Excel-Export steht sie.",
+          "Eintragen musst du nichts: Die Werkbank nimmt die Abteilung der Stelle, des Arbeitsplatzes oder des Racks. Bei verliehenen Geräten zählt die Stelle der Person.",
+          "„ohne Abteilung“ heißt: Jemand nutzt das Gerät, aber an der Stelle, am Arbeitsplatz oder am Rack fehlt die Abteilung. Freie Geräte haben einen Strich, auch wenn sie in einem Raum stehen.",
+          "Die Statistik zählt Geräte an Pool-Arbeitsplätzen, verliehene Geräte und Geräte im Rack jetzt bei ihrer Abteilung. Die Zahlen können deshalb anders aussehen als bisher.",
+        ],
+        images: [
+          {
+            file: "0.481.0-hardware-abteilung-vorher.webp",
+            label: "Vorher",
+            alt: "Hardware-Liste mit den Spalten Gerät, Bei wem, Standort, Nummern und Garantie bis, ohne Abteilung.",
+          },
+          {
+            file: "0.481.0-hardware-abteilung-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Liste: Hinter dem Gerät steht die Abteilung als farbige Marke, am geteilten Arbeitsplatz zwei, beim freien Gerät ein Strich.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.480.0",
     date: "2027-01-01",
     summary:
