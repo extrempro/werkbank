@@ -734,6 +734,18 @@ describe("Zu klären entscheiden", () => {
     expect(await screen.findByDisplayValue("sw-neu")).toBeVisible();
     // Aus dem Netzplan heraus ist die naheliegende Art schon gewählt
     expect(screen.getByLabelText(/^Art/)).toHaveValue("switch");
+    // „Anlegen und nächstes eintragen“ öffnet die Maske leer und wieder bedienbar
+    const again = () => screen.getByRole("button", { name: "Anlegen und nächstes eintragen" });
+    for (const name of ["sw-neu", "sw-zwei"]) {
+      fireEvent.change(screen.getByLabelText(/^Name des Modells/), { target: { value: name } });
+      fireEvent.change(screen.getByLabelText(/^Name(?! des)/), { target: { value: name } });
+      fireEvent.click(again());
+      expect(await screen.findByText(`${name} ist angelegt.`)).toBeVisible();
+      expect(again()).toBeEnabled();
+      expect(screen.getByLabelText(/^Name(?! des)/)).toHaveValue("");
+      expect(screen.getByLabelText(/^Art/)).toHaveValue("switch");
+    }
+    expect(sent.map(({ body }) => (body as { name: string }).name)).toEqual(["sw-neu", "sw-zwei"]);
   });
 
   const far = { ...NET, issues: [issue({ kind: "entfernt", found: "core-2, 2", found_id: 3 })] };

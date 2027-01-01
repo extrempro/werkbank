@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.473.1] – 2027-01-01
+
+### Behoben
+
+- **Gerät aus der Topologie anlegen:** Nach „Anlegen und nächstes eintragen“ öffnet sich die Maske leer für das nächste Gerät; vorher blieben die alten Angaben stehen und die Knöpfe gesperrt (`TopologyPage.tsx`).
+
 ## [0.473.0] – 2027-01-01
 
 ### Neu
