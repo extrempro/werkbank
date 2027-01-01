@@ -284,7 +284,9 @@ test("Übergeordnete Netze: anlegen, freie Stelle füllen, zuklappen und lösche
 
   // Vom Netz über den Weg zurück; löschen lässt die Netze stehen
   await page.getByRole("link", { name: `${prefix}0.0/16 Gebäude A` }).click();
-  await page.getByRole("button", { name: "Löschen" }).click();
+  await page.getByRole("button", { name: "Weitere Aktionen" }).click();
+  await expectNoA11yViolations(page);
+  await page.getByRole("menuitem", { name: "Löschen" }).click();
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("Nur die Gliederung verschwindet.");
   await expectNoA11yViolations(page);
@@ -363,7 +365,7 @@ test("VLANs: anlegen, am Netz wählen, mehrere ändern und löschen", async ({
   await expect(
     page.getByRole("link", { name: `${prefix}0.0/24` }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "VLAN bearbeiten" }).click();
+  await page.getByRole("button", { name: "Bearbeiten" }).click();
   const edit = page.getByRole("dialog", { name: `VLAN ${first} bearbeiten` });
   await edit.getByLabel(/^Notiz/).fill("Nur für Telefone");
   await edit.getByRole("button", { name: "Änderungen speichern" }).click();
@@ -626,12 +628,7 @@ test("Netz: DNS-Einträge und Adressen zeigen ihr Gerät, ein Vorschlag wird ver
 
   // Zone: Das Gerät kommt über den Verweis und die Adresse, das Blatt zeigt den Weg
   const name = `geraet-${tag}.example.org`;
-  const zone = (await (
-    await page.request.post("/api/netz/zones", {
-      headers,
-      data: { name },
-    })
-  ).json()) as { id: number };
+  const zone = await postOwned(page, "/api/netz/zones", { name });
   for (const [record, type, value] of [
     ["srv", "A", `${net}.5`],
     ["www", "CNAME", "srv"],

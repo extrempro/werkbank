@@ -1,3 +1,4 @@
+import type { SiteOption } from "../../components/SiteTag";
 import { deleteJson, getJson, postJson, putJson } from "../../api";
 import { NETZ_SUBNETS_PATH } from "../../navigation";
 import type { ParentRef, Placement, DepartmentRef, Ref, Subnet } from "./subnetsApi";
@@ -41,6 +42,8 @@ export interface ParentPart {
 
 export interface ParentDetail {
   parent: ParentNet;
+  /** Standort mit Farbe */
+  site_ref: SiteOption | null;
   parts: ParentPart[];
   free: number;
   can_create: boolean;

@@ -40,6 +40,176 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.487.0",
+    date: "2027-01-01",
+    summary: "Die Details einer IP-Adresse zeigen jetzt den ganzen Weg vom Namen bis zum Gerät.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Öffentliche IPs: Öffnest du eine Adresse, siehst du als Weg gezeichnet, welche Namen auf sie zeigen, was die Firewall damit macht und welches Gerät dahinter steht.",
+          "Adressen in einem Netz haben dieselben Details, mit dem Weg bis zum Gerät.",
+          "Mit „Vorige“ und „Nächste“ blätterst du durch die Liste, ohne die Details zu schließen. „Bearbeiten“ und „Adresse freigeben“ stehen immer unten.",
+          "Jeder Block zeigt oben die nächste freie Adresse zum Kopieren, dazu Provider, letzte Änderung und die Notiz. Am Handy steht ein Teil davon hinter „Mehr“.",
+        ],
+        images: [
+          {
+            file: "0.487.0-blatt-vorher.webp",
+            label: "Vorher",
+            alt: "Details einer öffentlichen Adresse: eine lange Liste mit Zweck, Dienst, Ziel, Namen, Firewall und Notiz untereinander, die Knöpfe mittendrin.",
+          },
+          {
+            file: "0.487.0-blatt-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Adresse: oben eine Karte mit Zuständigen und Block, darunter der Weg von den Namen über Adresse und Firewall bis zum Ziel, mit Symbolen und Linie verbunden.",
+          },
+          {
+            file: "0.487.0-block.webp",
+            label: "Block",
+            alt: "Kopf eines Blocks: Belegung als Balken, nächste freie Adresse mit Knopf zum Kopieren, darunter Zuständige, Provider, letzte Änderung und Notiz.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.486.0",
+    date: "2027-01-01",
+    summary: "Zuständig für Konten ohne Stelle und M365-Einstellungen ist jetzt eine Stelle.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Bei „Konten ohne Stelle“ wählst du unter „Zuständig“ eine Stelle statt einer Person. Angezeigt wird, wer sie gerade besetzt.",
+          "Auch „Verantwortlich“ bei den M365-Einstellungen ist jetzt eine Stelle statt eines freien Textes.",
+          "Wechselt die Person, bleibt die Zuständigkeit bei der Stelle. Du musst nichts nachtragen.",
+          "Passte ein bisheriger Eintrag eindeutig zu einer Stelle, ist er schon umgestellt. Alle anderen bleiben stehen, bis du eine Stelle wählst oder sie entfernst.",
+        ],
+        images: [
+          {
+            file: "0.486.0-konto-vorher.webp",
+            label: "Vorher",
+            alt: "Fenster eines Kontos ohne Stelle: Unter „Zuständig“ wird eine Person gesucht.",
+          },
+          {
+            file: "0.486.0-konto-nachher.webp",
+            label: "Nachher",
+            alt: "Dasselbe Fenster: Unter „Zuständige Stelle“ werden Stellen mit ihrer Person vorgeschlagen.",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Die Seiten einer Stelle und einer Abteilung nennen unter „Zuständig für“ auch diese Konten und Einstellungen, wenn du sie sehen darfst.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.485.0",
+    date: "2027-01-01",
+    summary: "An der Stelle siehst du jetzt auch Zuständigkeiten, Software und Leihgeräte.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Die Seite einer Stelle zeigt, für welche Software, Laufwerke und Teams sie zuständig ist.",
+          "Darunter stehen die Software der Person und Geräte, die sie ausgeliehen oder vorgemerkt hat.",
+          "Wechselt die Person einer Stelle, weist dich die Werkbank auf ihre Software-Zugänge hin, mit Link zur Nutzerliste. Sie ändert daran nichts, du prüfst sie selbst.",
+          "Behoben: In der Liste der Software fehlte unter „Zuständig“, wer über eine Stelle eingetragen ist.",
+        ],
+        images: [
+          {
+            file: "0.485.0-stelle-vorher.webp",
+            label: "Vorher",
+            alt: "Seite einer Stelle: Geräte und Lizenz links, rechts nur der Standort.",
+          },
+          {
+            file: "0.485.0-stelle-nachher.webp",
+            label: "Nachher",
+            alt: "Seite einer Stelle: rechts stehen jetzt „Zuständig für“ mit Laufwerk und Software, „Software der Person“ und „Verleih an die Person“.",
+          },
+          {
+            file: "0.485.0-wechsel.webp",
+            label: "Hinweis beim Wechsel",
+            alt: "Bearbeiten einer Stelle: Unter den Geräten der bisherigen Person steht der Hinweis „Software-Zugänge prüfen“ mit zwei Programmen.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.484.0",
+    date: "2027-01-01",
+    summary: "DNS-Zonen und öffentliche IP-Blöcke haben jetzt eine zuständige Abteilung.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "An jeder DNS-Zone und jedem öffentlichen IP-Block steht, welche Abteilung zuständig ist. Du siehst sie in der Liste und im Kopf.",
+          "Beim Anlegen und Bearbeiten ist die Abteilung Pflicht, sobald es Abteilungen gibt. Was schon eingetragen ist, bleibt ohne, bis es jemand bearbeitet.",
+          "„Ohne Abteilung“ zeigt, was noch fehlt. DNS-Zonen kreuzt du in der Liste an und ordnest sie zusammen zu. Bei den öffentlichen IPs geht das über „…“ und „Abteilung für mehrere Blöcke“.",
+          "Beide Listen kannst du nach einer Abteilung filtern, die DNS-Zonen auch nach Abteilung gruppieren.",
+          "Die Seite einer Abteilung nennt unter „Zuständig für“ jetzt auch ihre DNS-Zonen und öffentlichen IP-Blöcke.",
+          "Beim Import gilt die gewählte Abteilung auch für neue DNS-Zonen und öffentliche IP-Blöcke.",
+        ],
+        images: [
+          {
+            file: "0.484.0-dns-zonen-vorher.webp",
+            label: "Vorher",
+            alt: "Liste der DNS-Zonen mit Name, Zahl der Einträge und Stand, ohne Angabe, wer zuständig ist.",
+          },
+          {
+            file: "0.484.0-dns-zonen-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Liste mit Kästchen zum Auswählen, Spalte „Zuständig“ mit farbiger Marke der Abteilung und den Filtern „Abteilung“ und „Ohne Abteilung“.",
+          },
+          {
+            file: "0.484.0-abteilung-zustaendig.webp",
+            label: "Seite einer Abteilung",
+            alt: "Reiter „Zuständig für“ einer Abteilung mit ihren DNS-Zonen und öffentlichen IP-Blöcken.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.483.0",
+    date: "2027-01-01",
+    summary:
+      "Standort, Zuständige und Notiz stehen jetzt auf allen Detailseiten im IT-Bestand am selben Platz.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Netze, VLANs, DNS-Zonen, Rack-Geräte, feste Leitungen, Hardware, Arbeitsplätze, Stellen und Abteilungen haben oben alle denselben Kopf.",
+          "Ganz oben stehen Symbol, Name und Knöpfe, darunter das, was du nachschlägst, zum Beispiel die nächste freie Adresse. Im grauen Band stehen, soweit es sie gibt, Standort, Zuständige, Bereich, letzte Änderung und Notiz.",
+          "„Löschen“ steht bei übergeordneten Netzen, VLANs und festen Leitungen jetzt hinter „…“, ebenso „Liste einfügen“ bei einem Netz.",
+          "Eine feste Leitung siehst du als Linie zwischen ihren beiden Enden, in der Farbe ihrer Kabelart.",
+          "Am Rack-Gerät zeigt ein Balken, wie viele Anschlüsse belegt sind. Raum, Rolle und Zuständige stehen nur noch im Kopf, nicht mehr bei den „Geräteinfos“.",
+        ],
+        images: [
+          {
+            file: "0.483.0-kopf-vorher.webp",
+            label: "Vorher",
+            alt: "Seite einer festen Leitung: Von, Nach und „Zuletzt geändert“ stehen als Text nebeneinander, darüber Knöpfe zum Bearbeiten und Löschen.",
+          },
+          {
+            file: "0.483.0-kopf-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Seite: In einem Kasten verbindet eine gelbe Doppellinie die beiden Enden, unten im grauen Band stehen Standort, Messung und letzte Änderung.",
+          },
+          {
+            file: "0.483.0-kopf-netz.webp",
+            label: "Netz",
+            alt: "Seite eines Netzes mit demselben Kopf: Belegung, nächste freie Adresse und VLAN, darunter Standort, zuständige Abteilung und Bereich im grauen Band.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.482.0",
     date: "2027-01-01",
     summary: "Jede Abteilung hat eine eigene Seite: was sie nutzt und wofür sie zuständig ist.",

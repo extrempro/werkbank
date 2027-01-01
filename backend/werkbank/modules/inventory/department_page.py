@@ -5,7 +5,8 @@ Stellen ohne Konto, Arbeitsplatz und Gerät zählen nicht (Liste der Stellen), G
 Abteilung der Hardware-Liste, Kosten rechnen wie „Kosten je Abteilung“ an der Software.
 
 Lesen darf, wer den IT-Bestand liest. Was ein eigenes Recht hat (Netz, Racks, Software,
-Kontingente), fehlt ohne dieses Recht ganz, auch die Anzahl. Tickets liefert tickets/work_api.py.
+Kontingente, Konten ohne Stelle, M365-Einstellungen), fehlt ohne dieses Recht ganz, auch die
+Anzahl. Tickets liefert tickets/work_api.py.
 """
 
 import ipaddress
@@ -31,6 +32,12 @@ from werkbank.modules.inventory.api import (
 )
 from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.inventory.models import InventoryPosition
+from werkbank.modules.inventory.position_links import (
+    ACCOUNT_ROLES,
+    SETTING_ROLES,
+    account_link,
+    setting_link,
+)
 from werkbank.modules.inventory.staff import (
     PositionSummary,
     WorkplaceSummary,
@@ -40,7 +47,7 @@ from werkbank.modules.inventory.staff import (
 from werkbank.modules.inventory.workplace_usage import KindCount
 from werkbank.modules.licensing.models import LicPackage, LicPosition, LicQuota, LicQuotaMember
 from werkbank.modules.licensing.quotas_api import quota_rows
-from werkbank.modules.network.models import NetParent, NetSubnet, NetVlan
+from werkbank.modules.network.models import NetIpBlock, NetParent, NetSubnet, NetVlan, NetZone
 from werkbank.modules.racks.common import name_order
 from werkbank.modules.racks.models import KINDS as RACK_KINDS
 from werkbank.modules.racks.models import Rack, RackDevice
@@ -51,6 +58,10 @@ from werkbank.modules.responsibilities.models import (
     Subject,
     Team,
 )
+from werkbank.modules.responsibilities.positions import (
+    accounts_by_department,
+    settings_by_department,
+)
 from werkbank.modules.software.api import contract_price
 from werkbank.modules.software.models import Software, SoftwareQuota, SoftwareUser
 from werkbank.modules.software.persons_api import positions_of
@@ -60,6 +71,8 @@ router = APIRouter(prefix="/api/inventory")
 SUBNETS = "/bestand/netz/netze"
 PARENTS = "/bestand/netz/netze/uebergeordnet"
 VLANS = "/bestand/netz/vlans"
+ZONES = "/bestand/netz/dns"
+BLOCKS = "/bestand/netz/ips"
 RACKS_PAGE = "/bestand/racks"
 DEVICES = "/bestand/racks/geraete"
 RESPONSIBILITIES = "/bestand/zustaendigkeiten"
@@ -215,6 +228,34 @@ def _vlans(db: Session) -> list[tuple[int | None, DutyItem]]:
     ]
 
 
+def _zones(db: Session) -> list[tuple[int | None, DutyItem]]:
+    rows = db.execute(
+        select(NetZone.id, NetZone.name, NetZone.provider, NetZone.department_id).order_by(
+            NetZone.name
+        )
+    )
+    return [
+        (department, DutyItem(name=name, sub=provider, link=f"{ZONES}/{row_id}"))
+        for row_id, name, provider, department in rows
+    ]
+
+
+def _blocks(db: Session) -> list[tuple[int | None, DutyItem]]:
+    """Ein Block hat keine eigene Seite: Der Link führt zu den Blöcken seiner Abteilung."""
+    rows = db.execute(
+        select(NetIpBlock.cidr, NetIpBlock.label, NetIpBlock.provider, NetIpBlock.department_id)
+    ).all()
+    return [
+        (
+            department,
+            DutyItem(
+                name=cidr, sub=label or provider, link=f"{BLOCKS}?abteilung={department or 'ohne'}"
+            ),
+        )
+        for cidr, label, provider, department in sorted(rows, key=lambda row: _cidr_key(row.cidr))
+    ]
+
+
 def _racks(db: Session) -> list[tuple[int | None, DutyItem]]:
     rows = sorted(db.scalars(select(Rack)), key=lambda row: (name_order(row.name), row.id))
     return [
@@ -296,16 +337,42 @@ def _subjects(kind: str) -> Callable[[Session], list[tuple[int | None, DutyItem]
     return load
 
 
+def _accounts(db: Session) -> list[tuple[int | None, DutyItem]]:
+    return [
+        (
+            department,
+            DutyItem(
+                name=row.name or row.upn, sub=f"zuständig: {position}", link=account_link(row.id)
+            ),
+        )
+        for department, position, row in accounts_by_department(db)
+    ]
+
+
+def _settings(db: Session) -> list[tuple[int | None, DutyItem]]:
+    return [
+        (
+            department,
+            DutyItem(name=row.path, sub=f"verantwortlich: {position}", link=setting_link(row.id)),
+        )
+        for department, position, row in settings_by_department(db)
+    ]
+
+
 # Zuständigkeiten sieht jeder mit IT-Bestand (responsibilities/service.py)
 DUTIES = (
     DutySource("netze", NETZ, _nets(SUBNETS, NetSubnet)),
     DutySource("uebergeordnet", NETZ, _nets(PARENTS, NetParent)),
     DutySource("vlans", NETZ, _vlans),
+    DutySource("zonen", NETZ, _zones),
+    DutySource("bloecke", NETZ, _blocks),
     DutySource("racks", RACKS, _racks),
     DutySource("geraete", RACKS, _rack_devices),
     DutySource("software", (), _subjects("software")),
     DutySource("laufwerke", (), _subjects("laufwerk")),
     DutySource("teams", (), _subjects("team")),
+    DutySource("konten", ACCOUNT_ROLES, _accounts),
+    DutySource("einstellungen", SETTING_ROLES, _settings),
 )
 
 

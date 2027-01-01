@@ -3,8 +3,8 @@ import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api"
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { SiteOption } from "../../components/SiteTag";
 import { NETZ_IPS_PATH } from "../../navigation";
-import type { ZoneContract } from "./api";
-import type { DeviceRef, Ref } from "./subnetsApi";
+import type { DepartmentBulk, ZoneContract } from "./api";
+import type { DepartmentRef, DeviceRef, Ref } from "./subnetsApi";
 
 const BASE = "/api/netz";
 
@@ -102,6 +102,8 @@ export interface IpBlock {
   provider: string;
   /** null: keinem Standort zugeordnet */
   site: Ref | null;
+  /** Zuständige Abteilung; null bei älteren Blöcken, bis jemand eine wählt */
+  department: DepartmentRef | null;
   contract: ZoneContract | null;
   note: string;
   usable: number;
@@ -112,6 +114,7 @@ export interface IpBlock {
   /** nicht eingetragene Adressen, die das DNS oder die Firewall nutzt */
   free_used: FreeUse[];
   created_at: string;
+  updated_at: string;
   updated_by: string;
   updated_by_oid: string | null;
 }
@@ -138,6 +141,8 @@ export interface IpsData {
   external: ExternalUse[];
   purposes: Record<Purpose, string>;
   sites: SiteOption[];
+  /** Zur Auswahl für „Zuständig“ */
+  departments: DepartmentRef[];
   can_edit: boolean;
   can_pick_contract: boolean;
   can_pick_device: boolean;
@@ -149,6 +154,7 @@ export interface BlockInput {
   provider: string;
   contract_id: number | null;
   site_id: number | null;
+  department_id: number | null;
   note: string;
 }
 
@@ -175,6 +181,14 @@ export interface IpHistory {
 
 export function fetchIpHistory(address: string): Promise<IpHistory[]> {
   return getJson(`${BASE}/ip-verlauf?adresse=${encodeURIComponent(address)}`);
+}
+
+export function previewBlockBulk(body: DepartmentBulk): Promise<BulkPreview> {
+  return postJson(`${BASE}/ip-blocks/bulk/preview`, body);
+}
+
+export function applyBlockBulk(body: DepartmentBulk): Promise<BulkDone> {
+  return postJson(`${BASE}/ip-blocks/bulk/apply`, body);
 }
 
 export function fetchSoftwareChoices(): Promise<{ id: number; name: string }[]> {

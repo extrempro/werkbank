@@ -26,7 +26,7 @@ from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.projects.access import visible_projects
 from werkbank.modules.projects.api import project_access, require_manage
 from werkbank.modules.projects.models import Project
-from werkbank.modules.software.api import SoftwareOut, detail_out, quotas_of
+from werkbank.modules.software.api import SoftwareOut, detail_out, distinct_contacts, quotas_of
 from werkbank.modules.software.common import (
     MODULE,
     Manager,
@@ -196,14 +196,16 @@ def _project_details(db: Session, row: Software, user: CurrentUser) -> dict[str,
         ),
         "contacts": [
             {
+                "id": c.id,
                 "kind": c.kind,
                 "name": c.name,
                 "oid": c.oid,
+                "position": c.position_label,
                 "partner": c.partner_name,
                 "email": c.email,
             }
-            for c in out.contacts
-        ][:4],
+            for c in distinct_contacts(out.contacts, 4)
+        ],
         "open_tickets": out.counts.open_tickets,
         "groups": out.counts.groups,
     }

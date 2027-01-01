@@ -25,8 +25,15 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplace,
     InventoryWorkplacePurpose,
 )
-from werkbank.modules.licensing.models import LicPackage, LicPosition, LicQuota, LicQuotaMember
-from werkbank.modules.network.models import NetParent, NetSubnet, NetVlan
+from werkbank.modules.licensing.models import (
+    LicAccount,
+    LicPackage,
+    LicPosition,
+    LicQuota,
+    LicQuotaMember,
+)
+from werkbank.modules.m365_config.models import CfgSetting, CfgSettingMeta
+from werkbank.modules.network.models import NetIpBlock, NetParent, NetSubnet, NetVlan, NetZone
 from werkbank.modules.racks.models import Rack, RackDevice
 from werkbank.modules.responsibilities.models import (
     Drive,
@@ -39,7 +46,7 @@ from werkbank.modules.tickets.models import Ticket
 
 pytestmark = pytest.mark.db
 
-NETZ_KEYS = ["netze", "uebergeordnet", "vlans"]
+NETZ_KEYS = ["netze", "uebergeordnet", "vlans", "zonen", "bloecke"]
 RACK_KEYS = ["racks", "geraete"]
 OPEN_KEYS = ["software", "laufwerke", "teams"]
 
@@ -50,6 +57,8 @@ def _clear(db: Session) -> None:
         delete(NetSubnet).where(NetSubnet.name.like("Abt-%")),
         delete(NetParent).where(NetParent.name.like("Abt-%")),
         delete(NetVlan).where(NetVlan.name.like("Abt-%")),
+        delete(NetZone).where(NetZone.name.like("abt-%")),
+        delete(NetIpBlock).where(NetIpBlock.label.like("Abt-%")),
         delete(RackDevice).where(RackDevice.name.like("Abt-%")),
         delete(Rack).where(Rack.name.like("Abt-%")),
         delete(Software).where(Software.name.like("Abt-%")),
@@ -57,6 +66,8 @@ def _clear(db: Session) -> None:
         delete(LicQuota).where(LicQuota.name.like("Abt-%")),
         delete(LicPosition).where(LicPosition.inventory_position_id.is_not(None)),
         delete(LicPackage).where(LicPackage.name.like("Abt-%")),
+        delete(LicAccount).where(LicAccount.name.like("Abt-%")),
+        delete(CfgSetting).where(CfgSetting.path.like("abt/%")),
         delete(InventoryHardware),
         delete(InventoryWorkplace),
         delete(InventoryWorkplacePurpose).where(InventoryWorkplacePurpose.name.like("Abt-%")),
@@ -127,7 +138,13 @@ def _duties(db: Session, at: dict[str, int]) -> dict[str, int]:
     parent = NetParent(cidr="10.0.0.0/8", version=4, name="Abt-Block", department_id=buying)
     vlan = NetVlan(number=3999, name="Abt-VLAN")
     rack = Rack(room_id=room, name="Abt-Rack 1", units=42, department_id=buying)
-    db.add_all([later, first, parent, vlan, rack])
+    zone = NetZone(name="abt-a.example.com", provider="Anbieter A", department_id=buying)
+    block = NetIpBlock(cidr="203.0.113.8/29", version=4, label="Abt-Leitung", department_id=buying)
+    loose = [
+        NetZone(name="abt-b.example.com"),
+        NetIpBlock(cidr="198.51.100.8/29", version=4, label="Abt-Leitung B"),
+    ]
+    db.add_all([later, first, parent, vlan, rack, zone, block, *loose])
     db.flush()
     server = RackDevice(
         name="Abt-Server", kind="server", rack_id=rack.id, unit=1, department_id=buying
@@ -153,6 +170,7 @@ def _duties(db: Session, at: dict[str, int]) -> dict[str, int]:
     db.commit()
     return {
         "first": first.id,
+        "zone": zone.id,
         "parent": parent.id,
         "rack": rack.id,
         "room": room,
@@ -177,12 +195,15 @@ def test_list_counts_what_departments_use(db: Session) -> None:
     assert buying["duties"] == [
         {"key": "netze", "count": 2},
         {"key": "uebergeordnet", "count": 1},
+        {"key": "zonen", "count": 1},
+        {"key": "bloecke", "count": 1},
         {"key": "racks", "count": 1},
         {"key": "geraete", "count": 1},
         {"key": "laufwerke", "count": 1},
     ]
     assert body["positions_without"] == 1
-    assert {"key": "vlans", "count": 1} in body["duties_without"]
+    for key in ("vlans", "zonen", "bloecke"):
+        assert {"key": key, "count": 1} in body["duties_without"]
 
 
 def test_page_collects_usage_and_duties(db: Session) -> None:
@@ -203,6 +224,21 @@ def test_page_collects_usage_and_duties(db: Session) -> None:
     assert duties["uebergeordnet"][0]["link"] == (
         f"/bestand/netz/netze/uebergeordnet/{ids['parent']}"
     )
+    assert duties["zonen"] == [
+        {
+            "name": "abt-a.example.com",
+            "sub": "Anbieter A",
+            "link": f"/bestand/netz/dns/{ids['zone']}",
+        }
+    ]
+    # Ein Block hat keine eigene Seite
+    assert duties["bloecke"] == [
+        {
+            "name": "203.0.113.8/29",
+            "sub": "Abt-Leitung",
+            "link": f"/bestand/netz/ips?abteilung={at['buying']}",
+        }
+    ]
     assert duties["racks"] == [
         {
             "name": "Abt-Rack 1",
@@ -251,6 +287,52 @@ def test_rights_hide_whole_parts(db: Session) -> None:
         stranger = client_for(other, f"abt-fremd-{len(other)}-{''.join(other)}")
         assert stranger.get(path).status_code == 403
         assert stranger.get(f"{BASE}/departments").status_code == 403
+
+
+def test_accounts_and_settings_count_through_the_position(db: Session) -> None:
+    editor = client_for(["Bestand.Editor"], "abteilungen-eintraege")
+    at = _inventory(db, editor)
+    bare = db.scalar(select(InventoryPosition.id).where(InventoryPosition.name == "Empfang"))
+    account = LicAccount(oid="abt-1", name="Abt-Konto", responsible_position_id=at["clerk"])
+    # Stelle ohne Abteilung: zählt nirgends
+    loose = LicAccount(oid="abt-2", name="Abt-Konto B", responsible_position_id=bare)
+    # Hat selbst eine Stelle und steht deshalb nicht mehr unter „Konten ohne Stelle“
+    placed = LicAccount(oid=OID, name="Abt-Konto C", responsible_position_id=at["clerk"])
+    setting = CfgSetting(
+        path="abt/x/wert", workload="abt", area="x", object_id="x", property="wert", source="abt"
+    )
+    db.add_all([account, loose, placed, setting])
+    db.flush()
+    db.add(CfgSettingMeta(setting_id=setting.id, owner_position_id=at["clerk"]))
+    db.commit()
+    path = f"{BASE}/departments/{at['buying']}"
+
+    def duties(*roles: str) -> dict[str, Any]:
+        reader = client_for(["Bestand.Reader", *roles], f"abt-eintrag-{'-'.join(roles) or 'nur'}")
+        page = reader.get(path).json()
+        listed = reader.get(f"{BASE}/departments").json()
+        row = next(entry for entry in listed["items"] if entry["id"] == at["buying"])
+        assert {entry["key"]: entry["count"] for entry in row["duties"]} == {
+            entry["key"]: len(entry["items"]) for entry in page["duties"]
+        }
+        keys = {"konten", "einstellungen"}
+        assert not keys & {entry["key"] for entry in listed["duties_without"]}
+        assert {entry["key"] for entry in page["duties"]} <= set(page["duty_keys"])
+        return {entry["key"]: entry["items"] for entry in page["duties"]}
+
+    konten = {
+        "name": "Abt-Konto",
+        "sub": "zuständig: Sachbearbeitung",
+        "link": f"/m365/lizenzverwaltung/konten?auswahl={account.id}",
+    }
+    einstellung = {
+        "name": "abt/x/wert",
+        "sub": "verantwortlich: Sachbearbeitung",
+        "link": f"/m365/einstellungen/{setting.id}",
+    }
+    assert duties() == {}
+    assert duties("Lizenzen.Leser") == {"konten": [konten]}
+    assert duties("Config.Reader") == {"einstellungen": [einstellung]}
 
 
 def test_licenses_and_software(db: Session) -> None:

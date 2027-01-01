@@ -26,12 +26,14 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { LICENSING_IMPORT_PATH, LICENSING_POSITIONS_PATH } from "../../navigation";
+import { LeavingSoftware } from "../inventory/LeavingSoftware";
 import {
   deviceProblems,
   DevicesError,
   PersonDevices,
   toDeviceChoices,
   useLeavingDevices,
+  type DeviceSource,
 } from "../inventory/PersonDevices";
 import { PersonPicker } from "../inventory/PersonPicker";
 import type { Person } from "../inventory/api";
@@ -190,7 +192,7 @@ export function CasesPage() {
     failText: "Die Vorgänge ließen sich nicht erledigen.",
   });
   const chosen = new Set(selection.ids);
-  const leaving = useLeavingDevices(
+  const left: DeviceSource | null =
     freeing && selection.count > 0
       ? {
           area: "lizenz",
@@ -202,8 +204,8 @@ export function CasesPage() {
             ),
           ],
         }
-      : null,
-  );
+      : null;
+  const leaving = useLeavingDevices(left);
   const review = useReviewSelection(ordered, (item) => String(item.id));
   const counts = data?.open_counts ?? {};
   const openTotal = Object.values(counts).reduce((sum, value) => sum + (value ?? 0), 0);
@@ -536,6 +538,7 @@ export function CasesPage() {
             leaving={leaving.places.map((place) => place.id)}
           />
           <DevicesError error={leaving.error} reload={leaving.reload} />
+          <LeavingSoftware source={left} />
         </BulkDialog>
       )}
       {review.current && (
@@ -862,7 +865,8 @@ function OwnTitle({ item, busy, run }: { item: LicenseCase; busy: boolean; run: 
 }
 
 function MissingDecision({ item, busy, run }: { item: LicenseCase; busy: boolean; run: Run }) {
-  const leaving = useLeavingDevices({ area: "lizenz", ids: [item.position_id] });
+  const left: DeviceSource = { area: "lizenz", ids: [item.position_id] };
+  const leaving = useLeavingDevices(left);
   const open = deviceProblems(leaving.places, leaving.choices).length;
   return (
     <>
@@ -873,6 +877,7 @@ function MissingDecision({ item, busy, run }: { item: LicenseCase; busy: boolean
         disabled={busy}
       />
       <DevicesError error={leaving.error} reload={leaving.reload} />
+      <LeavingSoftware source={left} />
       <WindowActions>
         <ConfirmButton
           className="button button-primary"

@@ -566,7 +566,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "aktueller Wert und seit wann er gilt",
-                  "Beschreibung, „Warum bei uns so“, Kritikalität (niedrig, mittel, hoch), Soll-Wert, Verantwortlich und ein Link zu Microsoft Learn",
+                  "Beschreibung, „Warum bei uns so“, Kritikalität (niedrig, mittel, hoch), Soll-Wert, verantwortliche Stelle mit der Person, die sie gerade besetzt, und ein Link zu Microsoft Learn",
                   "zugeordnete Empfehlungen von Microsoft",
                   "Verlauf der Werte und Verlauf der Angaben (wer hat wann was geändert)",
                 ],
@@ -575,13 +575,14 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Öffne die Einstellung und wähle „Angaben bearbeiten“.",
-                  "Trage Beschreibung, Begründung, Kritikalität, Soll-Wert, Verantwortlich oder Link ein. Der Link muss mit https:// beginnen.",
+                  "Trage Beschreibung, Begründung, Kritikalität, Soll-Wert oder Link ein. Der Link muss mit https:// beginnen.",
+                  "Unter „Verantwortliche Stelle“ suchst du nach Nummer, Bezeichnung oder Person. Wechselt später die Person, bleibt die Einstellung bei der Stelle. Steht dort noch ein alter Text, bleibt er, bis du eine Stelle wählst oder ihn entfernst.",
                   "Speichere. Jede Änderung steht mit Person und Zeitpunkt im Verlauf der Angaben.",
                 ],
               },
               {
                 kind: "text",
-                text: "Mehrere auf einmal: Hak in aufgeklappten Objekten Eigenschaften an oder wähle „Angezeigte wählen“, danach auf Wunsch „Alle N Treffer wählen“ für alle Treffer des Filters. In der Leiste unten öffnet „Bearbeiten“ ein Fenster: Wähle Kritikalität oder Verantwortlich, dann den Wert (bei Verantwortlich entfernt ein leeres Feld den Eintrag, bei der Kritikalität „leeren“). Darunter siehst du gleich, was sich ändert. Mit „Aktuellen Wert als Soll“ schreibst du den heutigen Wert als Soll-Wert fest; vorher zeigt ein Fenster, was sich ändert. Jede Änderung steht im Verlauf der Angaben. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ die gewählten.",
+                text: "Mehrere auf einmal: Hak in aufgeklappten Objekten Eigenschaften an oder wähle „Angezeigte wählen“, danach auf Wunsch „Alle N Treffer wählen“ für alle Treffer des Filters. In der Leiste unten öffnet „Bearbeiten“ ein Fenster: Wähle Kritikalität oder Verantwortlich, dann den Wert („Eintrag entfernen“ leert Verantwortlich, „leeren“ die Kritikalität). Darunter siehst du gleich, was sich ändert. Mit „Aktuellen Wert als Soll“ schreibst du den heutigen Wert als Soll-Wert fest; vorher zeigt ein Fenster, was sich ändert. Jede Änderung steht im Verlauf der Angaben. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ die gewählten.",
               },
             ],
             links: [{ to: "/m365/einstellungen", label: "Zu den Einstellungen" }],
@@ -976,7 +977,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Öffne „Zu klären“ › „Konten ohne Stelle“ und klick auf ein Konto.",
                   "Wähle die Art. Passt der Name zu einem Muster, steht dort schon ein Vorschlag.",
-                  "Trag einen Grund ein. Zuständige Person und ein Datum für die erneute Prüfung stehen unter „Weitere Angaben“.",
+                  "Trag einen Grund ein. Die zuständige Stelle und ein Datum für die erneute Prüfung stehen unter „Weitere Angaben“.",
                   "Soll das Konto eine Lizenz haben, zum Beispiel ein Dienstkonto mit Postfach, wähle unter „Gewollte Lizenz“ das Paket. Es zählt dann in der Übersicht als geplant, wie eine Stelle mit Paket.",
                   "Speichere mit „Einordnen“. Das Fenster springt zum nächsten Konto. Schließt oder blätterst du vorher, fragt es nach, ob deine Eingaben verfallen sollen.",
                 ],
@@ -987,11 +988,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Ist ein Konto eingeordnet, zeigt das Fenster zuerst das Ergebnis: Art, Grund, zuständige Person, Prüfdatum und gewollte Lizenz. „Einordnung ändern“ öffnet die Felder wieder, „Einordnung aufheben“ macht das Konto wieder offen.",
+                text: "Ist ein Konto eingeordnet, zeigt das Fenster zuerst das Ergebnis: Art, Grund, zuständige Stelle mit ihrer Person, Prüfdatum und gewollte Lizenz. Wechselt die Person der Stelle, bleibt die Zuständigkeit an der Stelle. Bei älteren Einträgen kann noch eine Person direkt stehen; sie bleibt, bis du eine Stelle wählst oder sie entfernst. „Einordnung ändern“ öffnet die Felder wieder, „Einordnung aufheben“ macht das Konto wieder offen.",
               },
               {
                 kind: "text",
-                text: "Mehrere Konten hakst du an. „Einordnen“ öffnet ein Fenster, dort ordnest du jedes nach seinem Vorschlag oder alle als dieselbe Art ein, auf Wunsch mit zuständiger Person und Prüfdatum. Darunter zeigt die Vorschau gleich, was sich ändert. Hat jemand anders ein Konto inzwischen eingeordnet, bleibt dessen Einordnung stehen: Mehrfach wird es übersprungen, einzeln siehst du den neuen Stand. Ist das Datum für die erneute Prüfung erreicht, steht das Konto wieder in den Aufgaben und in der Glocke. Gehört ein Konto doch einer Person mit Stelle, trag die Person bei der Stelle ein; dann verschwindet es aus der Liste. Wer gerade austritt, steht nicht hier, sondern unter „Austritte“.",
+                text: "Mehrere Konten hakst du an. „Einordnen“ öffnet ein Fenster, dort ordnest du jedes nach seinem Vorschlag oder alle als dieselbe Art ein, auf Wunsch mit zuständiger Stelle und Prüfdatum. Darunter zeigt die Vorschau gleich, was sich ändert. Hat jemand anders ein Konto inzwischen eingeordnet, bleibt dessen Einordnung stehen: Mehrfach wird es übersprungen, einzeln siehst du den neuen Stand. Ist das Datum für die erneute Prüfung erreicht, steht das Konto wieder in den Aufgaben und in der Glocke. Gehört ein Konto doch einer Person mit Stelle, trag die Person bei der Stelle ein; dann verschwindet es aus der Liste. Wer gerade austritt, steht nicht hier, sondern unter „Austritte“.",
               },
               {
                 kind: "text",
@@ -3158,7 +3159,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Wechselst oder entfernst du die Person einer Stelle, erscheinen in der Maske ihre Geräte. Je Gerät wählst du „zurückgeben“, „bleibt hier“ (die neue Person übernimmt es, oder es bleibt an der freien Stelle) oder „geht mit“ zu einer anderen Stelle der Person. Nichts ist vorausgewählt, und ohne Wahl lässt sich nicht speichern. „Zurückgeben“ legt sofort eine Rückgabe für die bisherige Person an, auch wenn ihr Konto noch aktiv ist; läuft für sie schon eine, kommt das Gerät dort dazu. Arbeitsplätze und das geplante Lizenzpaket bleiben an der Stelle. Bei einem Namen ohne Konto fragt die Werkbank nicht nach.",
+                text: "Wechselst oder entfernst du die Person einer Stelle, erscheinen in der Maske ihre Geräte. Je Gerät wählst du „zurückgeben“, „bleibt hier“ (die neue Person übernimmt es, oder es bleibt an der freien Stelle) oder „geht mit“ zu einer anderen Stelle der Person. Nichts ist vorausgewählt, und ohne Wahl lässt sich nicht speichern. „Zurückgeben“ legt sofort eine Rückgabe für die bisherige Person an, auch wenn ihr Konto noch aktiv ist; läuft für sie schon eine, kommt das Gerät dort dazu. Arbeitsplätze und das geplante Lizenzpaket bleiben an der Stelle. Hat die bisherige Person Software-Zugänge, nennt ein Hinweis sie mit einem Link zur Nutzerliste. Die Werkbank ändert sie nicht, denn vielleicht braucht die Person sie weiter; prüfe sie dort. Läuft für die Person ein Austritt, klärt der die Zugänge, und der Hinweis entfällt. Bei einem Namen ohne Konto fragt die Werkbank nicht nach.",
               },
               {
                 kind: "text",
@@ -3174,7 +3175,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Die Seite einer Stelle zeigt im „Überblick“ alles zusammen. Unter „Geräte“ stehen zwei Teile: „Gehört zur Stelle“ sind Geräte, die der Stelle selbst zugeordnet sind. „Steht am Arbeitsplatz“ sind Geräte an ihren Arbeitsplätzen, bei geteilten mit dem Hinweis, mit wie vielen weiteren Stellen. Mit „Gerät zuordnen“ gibst du ein freies Gerät der Stelle oder einem ihrer Arbeitsplätze; das sehen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. Hast du Zugang zu den Tickets, siehst du auch die Tickets der Person, offene zuerst.",
+                text: "Die Seite einer Stelle zeigt im „Überblick“ alles zusammen. Unter „Geräte“ stehen zwei Teile: „Gehört zur Stelle“ sind Geräte, die der Stelle selbst zugeordnet sind. „Steht am Arbeitsplatz“ sind Geräte an ihren Arbeitsplätzen, bei geteilten mit dem Hinweis, mit wie vielen weiteren Stellen. Mit „Gerät zuordnen“ gibst du ein freies Gerät der Stelle oder einem ihrer Arbeitsplätze; das sehen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. „Zuständig für“ nennt Software, Laufwerke, Teams, Konten ohne Stelle und M365-Einstellungen, für die die Stelle eingetragen ist, soweit du sie sehen darfst. Darunter stehen die Software der Person und Geräte, die sie ausgeliehen oder vorgemerkt hat; beides gehört der Person, nicht der Stelle. Welche Software es ist, siehst du nur mit Leserecht für Software. Hast du Zugang zu den Tickets, siehst du auch die Tickets der Person, offene zuerst.",
               },
               {
                 kind: "text",
@@ -3258,7 +3259,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Abteilungen“ siehst du je Abteilung, was sie nutzt und wofür sie zuständig ist: Stellen, Arbeitsplätze und die Arten ihrer Geräte, dazu Netze, VLANs, Racks, Rack-Geräte, Software, Laufwerke und Teams. Unter der Liste steht, was keiner Abteilung zugeordnet ist; ein Klick darauf öffnet die passende Liste.",
+                text: "Unter „Abteilungen“ siehst du je Abteilung, was sie nutzt und wofür sie zuständig ist: Stellen, Arbeitsplätze und die Arten ihrer Geräte, dazu Netze, VLANs, DNS-Zonen, öffentliche IP-Blöcke, Racks, Rack-Geräte, Software, Laufwerke, Teams, Konten ohne Stelle und M365-Einstellungen, soweit du sie sehen darfst. Unter der Liste steht, was keiner Abteilung zugeordnet ist; ein Klick darauf öffnet die passende Liste.",
               },
               {
                 kind: "text",
@@ -3266,7 +3267,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Eintragen musst du hier nichts. Die Abteilung steht an der Stelle, am Pool-Arbeitsplatz, am Netz, am Rack oder am Rack-Gerät; die Seite stellt das nur zusammen. Nutzen zwei Abteilungen einen Arbeitsplatz gemeinsam, zählen er und seine Geräte bei beiden. Software, Laufwerke und Teams stehen dort, wenn unter „Zuständigkeiten“ eine Stelle der Abteilung eingetragen ist. Ist dort nur eine Person direkt eingetragen, gehört sie zu keiner Abteilung und der Eintrag fehlt.",
+                text: "Eintragen musst du hier nichts. Die Abteilung steht an der Stelle, am Pool-Arbeitsplatz, am Netz, an der DNS-Zone, am öffentlichen IP-Block, am Rack oder am Rack-Gerät; die Seite stellt das nur zusammen. Nutzen zwei Abteilungen einen Arbeitsplatz gemeinsam, zählen er und seine Geräte bei beiden. Software, Laufwerke und Teams stehen dort, wenn unter „Zuständigkeiten“ eine Stelle der Abteilung eingetragen ist, Konten ohne Stelle und M365-Einstellungen, wenn dort eine ihrer Stellen gewählt ist. Ist nur eine Person direkt eingetragen, gehört sie zu keiner Abteilung und der Eintrag fehlt.",
               },
               {
                 kind: "text",
@@ -3635,7 +3636,7 @@ export const AREAS: readonly Area[] = [
                   "Hardware-Arten: zum Beispiel Notebook, PC, Monitor. Bei jeder Art legst du fest, ob sie einen Datenträger hat und wie lange sie genutzt wird (Nutzungsdauer in Jahren, für den Erneuerungsbedarf in der Statistik).",
                   "Hersteller und Modelle: je Hersteller beliebig viele Modelle.",
                   "Gründe fürs Ausmustern: zum Beispiel defekt, veraltet, verloren oder gestohlen, Garantietausch.",
-                  "Abteilungen: Auswahl bei der Stelle, als verantwortliche Abteilung beim Pool-Arbeitsplatz und als zuständige Abteilung bei Netzen, VLANs, Racks und Rack-Geräten. Jede hat eine Farbe und ein Kürzel aus höchstens drei Zeichen; daran erkennst du sie in allen Listen. Die Werkbank schlägt beides vor, mit „Bearbeiten“ änderst du es. Ein Kürzel gibt es nur einmal.",
+                  "Abteilungen: Auswahl bei der Stelle, als verantwortliche Abteilung beim Pool-Arbeitsplatz und als zuständige Abteilung bei Netzen, VLANs, DNS-Zonen, öffentlichen IP-Blöcken, Racks und Rack-Geräten. Jede hat eine Farbe und ein Kürzel aus höchstens drei Zeichen; daran erkennst du sie in allen Listen. Die Werkbank schlägt beides vor, mit „Bearbeiten“ änderst du es. Ein Kürzel gibt es nur einmal.",
                   "Zwecke für Pool-Arbeitsplätze: Auswahl beim Pool-Arbeitsplatz, zum Beispiel Desk-Sharing, Gast oder Schulung.",
                   "Rollen für Rack-Geräte: welche Aufgabe ein Gerät im Rack hat, zum Beispiel Core-Switch, Access-Switch oder Backup-Server. Jede hat eine Farbe, die du mit „Bearbeiten“ änderst. Du wählst die Rolle am Rack-Gerät. Bereiche legen unter „Rack-Modelle“ selbst Rollen an.",
                   "Ausstattung Arbeitsplatz: Vorlagen mit Zeilen, zum Beispiel „1 Rechner (Notebook oder PC)“ und „2 Monitore“.",
@@ -3870,6 +3871,7 @@ export const AREAS: readonly Area[] = [
                   "Oben steht unter „Punkte zu klären“, wo das DNS anders antwortet, als es die Zone vorsieht. „Klären“ öffnet die Abweichung im Abgleich ihrer Zone.",
                   "Die Zonen stehen nach öffentlich, intern und Reverse getrennt. Der Balken zeigt, wie viele Einträge stimmen, abweichen oder nicht geprüft werden. Ein Klick auf eine Zeile öffnet die Zone.",
                   "Der Reiter „Abgleich“ zeigt alle Abweichungen über alle Zonen, die Zahl daran, wie viele offen sind. Jede Zone mit Prüfung hat dieselben Reiter: „Einträge“ und „Abgleich“, dort nur mit ihren eigenen Abweichungen.",
+                  "Hinter dem Namen steht die zuständige Abteilung, also wen man zu der Zone fragt. Sie gilt für die ganze Zone und ist Pflicht, sobald in den Stammdaten Abteilungen stehen. Ältere Zonen ohne findest du mit „Ohne Abteilung“: ankreuzen, „Bearbeiten“, Abteilung wählen.",
                   "Das Suchfeld findet Zonen und einzelne Einträge, auch nach ihrem Wert, z. B. einer IP-Adresse.",
                   "Über den Einträgen wählst du die Art: Adressen, Verweise, Mail, Server und Dienste oder Sonstige. Jede hat ihre Farbe und ihr Symbol. SPF, DKIM und DMARC stehen unter ihrem Namen da, daneben klein „TXT“.",
                   "Die Spalte „Gerät“ zeigt, welches Gerät hinter einem Eintrag steht. Die Werkbank findet es über die Adresse, auch bei CNAME, MX und PTR oder über eine öffentliche IP mit „Ziel intern“. Im Blatt siehst du den ganzen Weg. Steht dort kein Gerät, ist an der Adresse keins verknüpft.",
@@ -4008,7 +4010,7 @@ export const AREAS: readonly Area[] = [
                   "In der Liste steht an jedem Netz die nächste freie Adresse, daneben „Vergeben“. Oder du öffnest das Netz und wählst „Adresse vergeben“. In kleinen Netzen (bis 256 Adressen) tippst du auch direkt auf eine freie Kachel.",
                   "Trag den Namen ein und auf Wunsch den Zweck, z. B. „Verwaltung“ oder „Backup“.",
                   "Unter „Rack-Gerät“ ordnest du sie einem Gerät im Rack zu, auf Wunsch mit Anschluss. Dafür brauchst du „Racks & Kabel“. Ein Gerät aus der Hardware verknüpfst du, wenn du den IT-Bestand lesen darfst.",
-                  "„Vergeben und nächste eintragen“ lässt das Fenster offen. Viele auf einmal nimmt „Liste einfügen“ mit Adresse, Name und Notiz.",
+                  "„Vergeben und nächste eintragen“ lässt das Fenster offen. Viele auf einmal nimmt „Liste einfügen“ (hinter „…“) mit Adresse, Name und Notiz.",
                 ],
               },
               { kind: "heading", text: "Suchen, ändern und freigeben" },
@@ -4021,6 +4023,7 @@ export const AREAS: readonly Area[] = [
                   "Über die Kästchen änderst du Bereich, Standort, VLAN oder Abteilung mehrerer Netze oder Art und Zweck mehrerer Adressen. „Excel-Export“ enthält Netze und Adressen.",
                   "Zu jeder Adresse stehen die Namen aus den DNS-Zonen. Wer DNS pflegt, legt beim Vergeben gleich einen Eintrag in einer internen Zone an. Auf dem DNS-Server ändert sich nichts.",
                   "Im Netz zeigt die Spalte „Gerät“, was an der Adresse hängt, mit Art und Ort. Heißt genau ein Gerät wie die Adresse, ohne verknüpft zu sein, schlägt die Werkbank es vor. „Verknüpfen“ trägt es ein, „Alle … verknüpfen“ mehrere auf einmal nach einer Vorschau. Von selbst verknüpft sie nichts.",
+                  "Ein Klick auf eine Adresse öffnet sie als Blatt von rechts: oben Netz, VLAN, Standort und Zuständige, darunter der Weg vom Namen im DNS bis zum Gerät und der Verlauf. Mit „Vorige“ und „Nächste“ oder den Pfeiltasten blätterst du durch die Liste.",
                   "„Adresse freigeben“ entfernt nur den Eintrag in der Werkbank. Einträge im DNS bleiben stehen, der Verlauf bleibt, bis das Netz gelöscht wird.",
                 ],
               },
@@ -4157,7 +4160,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Unter der Nummer des Anschlusses steht sein VLAN untagged in der Farbe des VLANs. „+3“ heißt: drei weitere tagged. Ein VLAN hat an jedem Switch dieselbe Farbe; ändern kannst du sie am VLAN mit „VLAN bearbeiten“.",
+                  "Unter der Nummer des Anschlusses steht sein VLAN untagged in der Farbe des VLANs. „+3“ heißt: drei weitere tagged. Ein VLAN hat an jedem Switch dieselbe Farbe; ändern kannst du sie am VLAN mit „Bearbeiten“.",
                   "Klick über den Anschlüssen auf ein VLAN, dann siehst du nur, wo es ankommt: „U“ steht für untagged, „T“ für tagged. Ein zweiter Klick zeigt wieder alles. Die Seite des VLANs nennt alle Switches mit ihren Anschlüssen.",
                   "„VLANs an diesem Switch“ zeigt dasselbe als Liste mit Suche: je Anschluss samt dem, was dort steckt, je VLAN oder gleiche Anschlüsse zusammen.",
                   "Ist der Switch anders eingestellt als eingetragen, steht das ganz oben auf seiner Seite. „Klären“ öffnet die Entscheidung gleich dort.",
@@ -4421,10 +4424,10 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Sobald es einen Bereich gibt, ist er Pflicht, auch wenn du ältere Einträge bearbeitest. DNS-Zonen und öffentliche IPs haben keinen.",
+                  "Sobald es einen Bereich gibt, ist er Pflicht, auch wenn du ältere Einträge bearbeitest. DNS-Zonen und öffentliche IPs haben keinen Bereich, aber eine zuständige Abteilung.",
                   "Bist du in genau einem Bereich Mitglied, ist er schon gewählt, auch beim Import. Bei mehreren stehen deine oben. Bei einem neuen Gerät ist der Bereich seines Racks vorgeschlagen.",
                   "Die zuständige Abteilung folgt dem Bereich, bis du sie selbst wählst. Änderst du sie am Bereich, bleibt sie bei vorhandenen Einträgen, wie sie ist.",
-                  "Die zuständige Abteilung ist bei Netzen, VLANs, Racks und Rack-Geräten Pflicht, sobald in den Stammdaten welche stehen. Trag sie am Bereich ein, dann ist sie bei jedem neuen Eintrag schon gewählt.",
+                  "Die zuständige Abteilung ist bei Netzen, VLANs, DNS-Zonen, öffentlichen IP-Blöcken, Racks und Rack-Geräten Pflicht, sobald in den Stammdaten welche stehen. Trag sie am Bereich ein, dann ist sie bei jedem neuen Eintrag darin schon gewählt.",
                   "Ältere Einträge ohne Abteilung bleiben, bis jemand ihre Angaben bearbeitet. Du findest sie in den Listen mit dem Filter „Ohne Abteilung“.",
                   "Aus einem Bereich herausnehmen kannst du nichts, nur in einen anderen verschieben. Löschen lässt er sich erst, wenn nichts mehr dazugehört.",
                 ],
@@ -4439,7 +4442,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Wie bekommen vorhandene Einträge die Abteilung?",
-                    "In der Liste „Ohne Abteilung“ filtern, die Einträge ankreuzen, „Bearbeiten“, „Zuständige Abteilung“. Übergeordnete Netze änderst du einzeln.",
+                    "In der Liste „Ohne Abteilung“ filtern, die Einträge ankreuzen, „Bearbeiten“, „Zuständige Abteilung“. Übergeordnete Netze änderst du einzeln. Für öffentliche IPs steht hinter „…“ oben rechts „Abteilung für mehrere Blöcke“.",
                   ],
                 ],
               },
@@ -4466,7 +4469,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   [
                     "Block",
-                    "ein Netz vom Provider, z. B. 203.0.113.8/29, mit Bezeichnung, Provider, Standort und Vertrag",
+                    "ein Netz vom Provider, z. B. 203.0.113.8/29, mit Bezeichnung, Provider, Standort, zuständiger Abteilung und Vertrag",
                   ],
                   ["vergeben", "die Adresse ist mit Zweck eingetragen"],
                   ["frei", "die Adresse ist nicht eingetragen"],
@@ -4486,15 +4489,16 @@ export const AREAS: readonly Area[] = [
                   "Oben steht unter „Punkte zu klären“, was nicht zusammenpasst, mit einem Knopf direkt zur Adresse.",
                   "Jeder Block hat seine eigene Tabelle. Ein Klick auf eine Adresse öffnet sie als Blatt von rechts. Kleine IPv4-Blöcke (bis 256 Adressen) zeigen auch die freien Bereiche; „Eintragen“ beginnt mit der ersten freien Adresse.",
                   "Den Standort eines Blocks wählst du mit „Standort wählen“ oder unter „Block bearbeiten“. Er ist freiwillig. Über den Blöcken zeigst du mit einem Klick nur einen Standort.",
+                  "Die zuständige Abteilung steht oben am Block und gilt für alle seine Adressen. Sie ist Pflicht, sobald in den Stammdaten Abteilungen stehen. Fehlt sie an einem älteren Block, führt „Abteilung wählen“ dorthin; mehrere auf einmal änderst du über „…“ oben rechts.",
                   "Mehrere Adressen hintereinander: „Adresse eintragen“ und dann „Eintragen und nächste erfassen“.",
-                  "Im Blatt siehst du, welche Namen mit A oder AAAA hierher zeigen, welche per CNAME dazukommen und was der Reverse-Eintrag (PTR) sagt. Den PTR liest die Werkbank nur, wenn du die passende Reverse-Zone unter DNS-Zonen pflegst.",
+                  "Das Blatt zeigt den Weg einer Adresse: welche Namen hierher zeigen, auch über CNAME, was der Reverse-Eintrag (PTR) sagt, wo die Firewall sie nutzt und welches Gerät am Ziel steht. Was fehlt, ist gestrichelt. Mit „Vorige“ und „Nächste“ oder den Pfeiltasten blätterst du, „Bearbeiten“ und „Adresse freigeben“ stehen immer unten. Den PTR liest die Werkbank nur, wenn du die passende Reverse-Zone unter DNS-Zonen pflegst.",
                   "„Gerät und Ziel intern“ nennt das Gerät am Ziel, wenn unter „Ziel intern“ genau eine Adresse aus deinen Netzen steht und dort ein Gerät verknüpft ist. Sonst steht dort das Gerät, das an der öffentlichen Adresse selbst eingetragen ist.",
                   "Mit Suche oder anderer Sortierung stehen nur die eingetragenen und die genutzten Adressen da. Über die Kästchen änderst du den Zweck mehrerer Adressen, exportierst sie nach Excel oder gibst sie frei.",
                   "Der Reiter „Fremde Adressen“ zeigt Namen deiner öffentlichen Zonen, die auf fremde Adressen zeigen, etwa beim Hoster. Öffne einen Eintrag und bestätige ihn mit Grund; ändern sich Name oder Adresse, ist er wieder offen.",
                   "Unter „Firewall“ steht, wo die FortiGates die Adresse nutzen: als VIP mit dem Ziel im eigenen Netz, im IP-Pool für ausgehende Verbindungen oder als eigene Adresse eines Interfaces. Das kommt aus dem jüngsten FortiGate-Abruf und ist nur zur Anzeige. Einzelheiten siehst du, wenn du „FortiGate lesen“ hast; sonst nur, dass die Firewall die Adresse nutzt.",
                   "Ist eine Adresse als frei eingetragen, wird aber im DNS oder auf der Firewall genutzt, steht sie mit „frei, aber genutzt“ in einer eigenen Zeile und oben unter „Punkte zu klären“.",
-                  "Wählst du bei einer Adresse eine Software, steht im Blatt unter „Zuständig“, wer laut den Zuständigkeiten dieser Software zuständig ist. Die Personen siehst du, wenn du den IT-Bestand oder die Software lesen darfst; sonst nur den Namen der Software.",
-                  "Unter „Verlauf“ steht, wer eine Adresse wann eingetragen, geändert oder freigegeben hat, mit den geänderten Angaben. Der Verlauf bleibt nach dem Freigeben erhalten und gehört zur Adresse, bis du ihren Block löschst.",
+                  "Wählst du bei einer Adresse eine Software, steht im Blatt unter „Software“, wer laut den Zuständigkeiten dieser Software zuständig ist. Die Personen siehst du, wenn du den IT-Bestand oder die Software lesen darfst; sonst nur den Namen der Software.",
+                  "Unter „Verlauf“ steht, wer eine Adresse wann eingetragen, geändert oder freigegeben hat, mit den geänderten Angaben. Die neuesten drei Einträge stehen gleich da. Der Verlauf bleibt nach dem Freigeben erhalten und gehört zur Adresse, bis du ihren Block löschst.",
                   "„Adresse freigeben“ entfernt nur den Eintrag in der Werkbank. Im DNS und auf der Firewall ändert sich nichts.",
                   "In der Dokumentation verweist du mit „Verweis“ auf eine Adresse, eine Zone oder einen DNS-Eintrag; der Live-Baustein „DNS-Zone“ zeigt die Einträge einer Zone mit Stand. Im Blatt einer Adresse, bei der Zone und beim Eintrag siehst du unter „In der Dokumentation“, welche Seiten darauf verweisen.",
                 ],
@@ -5949,7 +5953,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Unter „Importieren“ „Aus NetBox holen“ wählen, dann Geräte, Racks oder Standorte, oder Netze, VLANs, IP-Adressen und DNS-Zonen. Modelle, Anschlüsse und Kabel kommen von selbst mit.",
-                  "Den Bereich und die zuständige Abteilung für alles Neue prüfen oder wählen: Dein Bereich und seine Abteilung sind vorausgewählt, wenn du nur in einem Mitglied bist. Sollen Einträge zu verschiedenen gehören, hol sie nacheinander. DNS-Zonen haben keins von beiden.",
+                  "Den Bereich und die zuständige Abteilung für alles Neue prüfen oder wählen: Dein Bereich und seine Abteilung sind vorausgewählt, wenn du nur in einem Mitglied bist. Sollen Einträge zu verschiedenen gehören, hol sie nacheinander. DNS-Zonen bekommen nur die Abteilung, einen Bereich haben sie nicht.",
                   "Mit „Nur bestimmte Tenants“ holst du auf Wunsch nur, was ihnen gehört. Der Tenant selbst wird nicht übernommen.",
                   "Unter „Orte aus NetBox“ je Ort den Raum wählen, die Vorschau prüfen und übernehmen.",
                 ],

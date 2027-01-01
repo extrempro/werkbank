@@ -1,10 +1,13 @@
 """Mehrfachaktionen ab BACKGROUND_FROM Einträgen laufen im Hintergrund, Meldung per Glocke."""
 
 from collections.abc import Iterator
+from dataclasses import replace
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from tests.test_licensing import BASE, HEADERS, FakeDirectory, post
@@ -105,3 +108,56 @@ def test_background_job_checks_rights_again(
         select(Notification.title).where(Notification.kind == bulk_jobs.BULK_JOB)
     ).all()
     assert titles == ["Mehrfachaktion nicht ausgeführt: Dir fehlt inzwischen das Recht dazu."]
+
+
+@pytest.mark.db
+def test_background_job_reports_an_order_that_no_longer_fits(
+    manager: tuple[TestClient, FakeDirectory], db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Vor einem Update vorgemerkt: nichts ausführen, aber Bescheid geben."""
+    monkeypatch.setattr(bulk_jobs, "BACKGROUND_FROM", 2)
+    client, _ = manager
+    ids = [post(client, "/positions", {"title": f"Stelle {n}"})["id"] for n in range(2)]
+    body = {"ids": ids, "action": "loeschen"}
+    assert client.post(f"{BASE}/positions/bulk/apply", json=body, headers=HEADERS).json()["queued"]
+    job = _queued_job(db)
+    assert job.payload is not None
+    bulk_jobs.bulk_job(db, Settings(), {**job.payload, "body": {**body, "action": "frueher"}})
+    db.expire_all()
+    assert all(db.get(LicPosition, i) is not None for i in ids)
+    titles = db.scalars(
+        select(Notification.title).where(Notification.kind == bulk_jobs.BULK_JOB)
+    ).all()
+    assert titles == ["Mehrfachaktion nicht ausgeführt: Bitte starte sie noch einmal."]
+
+
+class DeadlockError(Exception):
+    sqlstate = "40P01"
+
+
+@pytest.mark.db
+def test_blocked_by_another_change(
+    manager: tuple[TestClient, FakeDirectory], db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bricht die Datenbank ab, weil zwei aufeinander warten, kommt ein Hinweis statt 500."""
+    client, _ = manager
+    ids = [post(client, "/positions", {"title": f"Stelle {n}"})["id"] for n in range(2)]
+    body = {"ids": ids, "action": "loeschen"}
+
+    def blocked(*_: Any) -> Any:
+        raise OperationalError("DELETE", {}, DeadlockError())
+
+    runner = bulk_jobs.RUNNERS["lizenzen.stellen"]
+    monkeypatch.setitem(bulk_jobs.RUNNERS, "lizenzen.stellen", replace(runner, run=blocked))
+    answer = client.post(f"{BASE}/positions/bulk/apply", json=body, headers=HEADERS)
+    assert answer.status_code == 503 and "viel geändert" in answer.json()["detail"]
+
+    monkeypatch.setattr(bulk_jobs, "BACKGROUND_FROM", 2)
+    assert client.post(f"{BASE}/positions/bulk/apply", json=body, headers=HEADERS).json()["queued"]
+    job = _queued_job(db)
+    assert job.payload is not None
+    bulk_jobs.bulk_job(db, Settings(), job.payload)
+    (title,) = db.scalars(
+        select(Notification.title).where(Notification.kind == bulk_jobs.BULK_JOB)
+    ).all()
+    assert title.startswith("Mehrfachaktion nicht ausgeführt: Gerade wird dort viel geändert")

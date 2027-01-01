@@ -337,6 +337,14 @@ describe("Platz ohne Rack: Gerät", () => {
     });
   });
 
+  it("nennt im Kopf Raum, Gebäudeteil und Etage und die Notiz nur einmal", async () => {
+    await show({ ...detailOf(), note: "Steht hinter dem Drucker" });
+    const facts = document.querySelector<HTMLElement>(".head-facts")!;
+    expect(facts).toHaveTextContent(/Haus A › 2\. OG, ohne Rack/);
+    expect(within(facts).getByText("Steht hinter dem Drucker")).toBeVisible();
+    expect(screen.getAllByText("Steht hinter dem Drucker")).toHaveLength(1);
+  });
+
   it("speichert ohne Uplink, auch wenn sich nur die Stelle ändert", async () => {
     await show(detailOf());
     fireEvent.click(screen.getByRole("button", { name: "Platz ändern" }));

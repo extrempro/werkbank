@@ -5,6 +5,7 @@ import { SelectionBar, useSelection } from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback } from "../../components/Feedback";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
+import { HeadCard } from "../../components/HeadCard";
 import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
 import { DetailSheet } from "../../components/DetailSheet";
@@ -41,7 +42,8 @@ import { DeviceHistory } from "./DeviceHistory";
 import { DeviceInfos } from "./DeviceInfos";
 import { DevicePower } from "./DevicePower";
 import { DeviceStack } from "./DeviceStack";
-import { whereText } from "./placeText";
+import { deviceIcon } from "./kindIcons";
+import { kindLine } from "./placeText";
 import { UplinkTodo } from "./UplinkTodo";
 import { vlans as vlanCount } from "../network/VlanForms";
 import { columnsOf, edgeText, unitText } from "./layout";
@@ -733,46 +735,43 @@ export function DevicePage({ id }: { id: number }) {
           Rack-Geräte
         </BackLink>
       )}
-      <header className="page-head project-head">
-        <div>
-          <p className="module-label">
-            IT-Bestand · {device.kind_text}
-            {!device.active && " · passiv"}
-          </p>
-          <h1 className="dns-wrap">{device.name}</h1>
-          <p className="page-sub">
-            {[device.model, whereText(device)].filter(Boolean).join(" · ")}
-          </p>
-        </div>
-        <div className="actions">
-          {place && (
-            <Link
-              to={roomPath(place.room.id, { device: device.id })}
-              className="button button-secondary"
-            >
-              Im Rack zeigen
-            </Link>
-          )}
-          {canEdit && (
-            <>
-              <button
-                type="button"
+      <HeadCard
+        icon={deviceIcon(device.kind)}
+        title={<h1 className="dns-wrap">{device.name}</h1>}
+        sub={kindLine(device)}
+        actions={
+          <>
+            {place && (
+              <Link
+                to={roomPath(place.room.id, { device: device.id })}
                 className="button button-secondary"
-                onClick={() => open("platz")}
               >
-                {(place ?? device.standing) ? "Platz ändern" : "Einbauen"}
-              </button>
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => open("bearbeiten")}
-              >
-                Bearbeiten
-              </button>
-            </>
-          )}
-        </div>
-      </header>
+                Im Rack zeigen
+              </Link>
+            )}
+            {canEdit && (
+              <>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => open("platz")}
+                >
+                  {(place ?? device.standing) ? "Platz ändern" : "Einbauen"}
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => open("bearbeiten")}
+                >
+                  Bearbeiten
+                </button>
+              </>
+            )}
+          </>
+        }
+      >
+        <DeviceHead detail={detail} read={read} cassettes={frame && countText(frame.cassettes)} />
+      </HeadCard>
       <DeviationPanel rows={openDeviations} onDecide={decide} />
       <Hints hints={device.hints} />
       <UplinkTodo
@@ -818,7 +817,6 @@ export function DevicePage({ id }: { id: number }) {
           </div>
         </div>
       )}
-      <DeviceHead detail={detail} read={read} cassettes={frame && countText(frame.cassettes)} />
       <Tabs<Tab>
         label={`Bereiche von ${device.name}`}
         prefix="geraet"

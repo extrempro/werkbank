@@ -4,6 +4,59 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.487.0] – 2027-01-01
+
+### Geändert
+
+- **Details einer Adresse** (öffentlich und in einem Netz) in einem gemeinsamen Blatt (`modules/network/AddressSheet.tsx`, `PublicSheet.tsx`, `HostSheet.tsx`): Kopf als Karte, „Zu klären“, der Weg vom Namen bis zum Gerät (`AddressWay.tsx`), Software mit Zuständigen, Notiz und Verlauf; dazu „Vorige“ und „Nächste“ und feste Knöpfe unten.
+- **Kopf eines Blocks** öffentlicher IPs als Karte mit Belegung, nächster freier Adresse, Provider, Vertrag, letzter Änderung und Notiz. `GET /api/netz/ips` liefert dafür `updated_at` am Block.
+- **Regeln** (`CLAUDE.md`, `docs/design.md`): aktuelles Design für Listen und für Details.
+
+## [0.486.0] – 2027-01-01
+
+### Geändert
+
+- **Konten ohne Stelle:** „Zuständig“ ist jetzt eine Stelle (`lic_accounts.responsible_position_id`, Migration 0223); angezeigt wird, wer sie gerade besetzt. Auch für mehrere Konten, in der Suche und im Excel-Export. `GET /api/licensing/accounts/choices/positions` ersetzt `/people`.
+- **M365-Einstellungen:** „Verantwortlich“ ist jetzt eine Stelle (`cfg_setting_meta.owner_position_id`, Migration 0223) statt freiem Text, auch für mehrere Einstellungen und im Excel-Export.
+- Die Migration ersetzt Personen und Namen, die zu genau einer Stelle gehören. Andere Angaben bleiben, bis jemand eine Stelle wählt oder sie entfernt.
+- **Seite der Stelle:** „Zuständig für“ nennt auch Konten ohne Stelle und M365-Einstellungen, je nach Leserecht. Eine zuständige Stelle lässt sich nicht löschen; beim Zusammenführen wandern die Einträge mit.
+- **Seite der Abteilung** nennt beides ebenfalls, über die Abteilung der zuständigen Stelle und je nach Leserecht.
+- **Suche:** M365-Einstellungen sind auch über die verantwortliche Stelle und ihre Person zu finden.
+- Eine vorgemerkte Mehrfachaktion, deren Angaben nach einem Update nicht mehr passen, meldet das über die Glocke.
+
+## [0.485.0] – 2027-01-01
+
+### Neu
+
+- **Seite der Stelle** zeigt, wofür die Stelle zuständig ist (Software, Laufwerke, Teams mit Rollen), dazu Software und offene Verleihe der Person (`inventory/position_links.py`, `GET /api/inventory/positions/{id}/links`). Software nur mit Leserecht, sonst steht dort nur, dass es Zugänge gibt.
+- **Personenwechsel an der Stelle** nennt die Software-Zugänge der bisherigen Person mit Link zur Nutzerliste (`inventory/LeavingSoftware.tsx`, `POST /api/inventory/exits/leaving/software`), überall, wo nach den Geräten gefragt wird. Nur ein Hinweis, geändert wird nichts; läuft ein Austritt, entfällt er.
+
+### Behoben
+
+- **Software-Liste:** „Zuständig“ zeigt auch, wer über eine Stelle eingetragen ist, und nennt unbesetzte Stellen. Der Reiter „Software“ im Projekt zeigt diese Personen mit Bild und Link.
+
+## [0.484.0] – 2027-01-01
+
+### Neu
+
+- **Zuständige Abteilung an DNS-Zonen und öffentlichen IP-Blöcken** (`department_id`, Migration 0222): Pflicht beim Anlegen und Bearbeiten, sobald es Abteilungen gibt; vorhandene Einträge bleiben ohne, bis sie jemand bearbeitet. Marke in Liste und Kopf, Filter „Ohne Abteilung“ und nach Abteilung (`?abteilung=`), Gruppieren bei den Zonen, Spalte im Excel-Export.
+- **Mehrere auf einmal zuordnen:** Auswahl in der Liste der DNS-Zonen und „Abteilung für mehrere Blöcke“ bei den öffentlichen IPs, mit Vorschau (`POST /api/netz/zones/bulk/…`, `/api/netz/ip-blocks/bulk/…`).
+- Die Seite einer Abteilung nennt unter „Zuständig für“ auch DNS-Zonen und öffentliche IP-Blöcke, nur mit dem Recht „Netz“.
+
+### Geändert
+
+- Import (CSV, NetBox): Die gewählte Abteilung gilt auch für neue DNS-Zonen und öffentliche Blöcke.
+- Die Liste der IP-Adressen findet öffentliche Blöcke auch über den Filter nach Abteilung.
+- Läuft gerade eine andere Mehrfachänderung, kommt eine verständliche Meldung statt eines Fehlers.
+
+## [0.483.0] – 2027-01-01
+
+### Geändert
+
+- **Einheitlicher Kopf der Detailseiten** (`components/HeadCard.tsx`) bei Netz, übergeordnetem Netz, VLAN, DNS-Zone, Rack-Gerät, fester Leitung, Hardware, Arbeitsplatz, Stelle und Abteilung: oben Zeichen, Name und Knöpfe, darunter Kennzahlen, unten ein Band mit Standort, Zuständig, Bereich, letzter Änderung mit Datum und Notiz. Löschen und „Liste einfügen“ stehen hinter „…“. Ersetzt fünf verschiedene Bauarten.
+- Feste Leitungen zeigen ihre beiden Enden mit einer Linie in der Kabelfarbe, Rack-Geräte die Belegung der Anschlüsse als Balken.
+- `GET /api/netz/vlans/{id}` und `/api/netz/uebergeordnet/{id}` liefern den Standort mit Farbe (`site_ref`), `GET /api/racks/strecken/{id}` die Standorte beider Enden (`sites`).
+- **Regeln** (`CLAUDE.md`, `docs/design.md`): zuständige Abteilung immer als Marke, einheitlicher Kopf für Detailseiten.
 ## [0.482.0] – 2027-01-01
 
 ### Neu

@@ -280,12 +280,13 @@ export function NetboxDialog({
   const words = choice === "alles" || choice === "alle_netze" ? null : WORDS[choice];
   const tenants = { ids: picked.map((item) => Number(item.id)), none: noTenant };
 
-  // IP-Adressen gehören zu ihrem Netz, DNS-Zonen zu keinem Bereich und keiner Abteilung
-  const owned =
+  // IP-Adressen gehören zu ihrem Netz; DNS-Zonen haben eine Abteilung, aber keinen Bereich
+  const hasArea =
     choice !== "dns_zonen" &&
     (choice !== "alle_netze" || parts.includes("netze") || parts.includes("vlans"));
-  const needsArea = owned && areas.length > 0;
-  const needsDepartment = owned && departments.length > 0;
+  const needsArea = hasArea && areas.length > 0;
+  const needsDepartment =
+    (hasArea || choice === "dns_zonen" || parts.includes("dns_zonen")) && departments.length > 0;
   const noArea = needsArea && defaults.area === "";
   const noDepartment = needsDepartment && defaults.department === "";
   const choose = (change: Partial<ImportDefaults>) => {

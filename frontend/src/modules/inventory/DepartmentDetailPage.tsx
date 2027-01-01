@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { HeadCard } from "../../components/HeadCard";
 import { Icon, type IconName } from "../../components/Icon";
 import { Link } from "../../components/Link";
 import { Loading } from "../../components/Loading";
@@ -365,7 +366,7 @@ function Tabs({
 /** Was es gibt, man aber ohne das Recht dazu nicht sieht */
 function missingRights(data: DepartmentPageData, tickets: boolean): string[] {
   return [
-    ...(data.duty_keys.includes("netze") ? [] : ["Netze und VLANs"]),
+    ...(data.duty_keys.includes("netze") ? [] : ["Netze, VLANs, DNS-Zonen und öffentliche IPs"]),
     ...(data.duty_keys.includes("racks") ? [] : ["Racks und Rack-Geräte"]),
     ...(data.software ? [] : ["Software mit Kosten"]),
     ...(data.quotas ? [] : ["Kontingente"]),
@@ -422,19 +423,19 @@ export function DepartmentDetailPage({
       {!failed && !data && <Loading page />}
       {data && (
         <>
-          <header className="page-head asset-head">
-            <span
-              className={`kind-sign kind-sign-large dept-sign ${paletteClass(data.color)}`}
-              aria-hidden="true"
-            >
-              {data.short}
-            </span>
-            <div className="asset-title">
-              <p className="module-label">IT-Bestand · Abteilung</p>
-              <h1>{data.name}</h1>
-            </div>
-            {roles.includes(INVENTORY_EDITOR_ROLE) && (
-              <div className="project-actions">
+          <HeadCard
+            sign={
+              <span
+                className={`kind-sign kind-sign-large dept-sign ${paletteClass(data.color)}`}
+                aria-hidden="true"
+              >
+                {data.short}
+              </span>
+            }
+            title={<h1 className="dns-wrap">{data.name}</h1>}
+            sub="Abteilung"
+            actions={
+              roles.includes(INVENTORY_EDITOR_ROLE) && (
                 <button
                   type="button"
                   className="button button-secondary"
@@ -445,9 +446,9 @@ export function DepartmentDetailPage({
                 >
                   Bearbeiten
                 </button>
-              </div>
-            )}
-          </header>
+              )
+            }
+          />
           <Feedback message={message} onClose={() => setMessage(null)} />
           <Tabs data={data} tab={tab} tickets={tickets} docs={docs.length} />
           {tab === "uebersicht" && <Overview data={data} tickets={tickets} docs={docs} />}

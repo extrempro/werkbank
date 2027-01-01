@@ -868,6 +868,8 @@ export interface RunDetail {
   lines: { no: number; a: RunPort | null; b: RunPort | null }[];
   /** neueste zuerst */
   tests: RunTest[];
+  /** Standorte der beiden Enden; einer, wenn es derselbe ist */
+  sites: SiteOption[];
   /** ab Nr. 1; nur bei LWL */
   reaches: Reach[];
 }

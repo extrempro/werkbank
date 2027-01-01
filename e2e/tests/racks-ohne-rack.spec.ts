@@ -197,7 +197,7 @@ test("Switch im Büro: ohne Rack anlegen, verbinden, finden, umziehen", async ({
   await expectNoA11yViolations(page);
   await move.getByRole("button", { name: "Speichern" }).click();
   await expect(move).toBeHidden();
-  await expect(page.locator(".page-sub")).toContainText(`Raum ${no}.17`);
+  await expect(page.locator(".head-facts")).toContainText(`Raum ${no}.17`);
   await expect(page.getByText("Uplink fehlt.")).toHaveCount(0);
 
   // Ohne Platz ist auch die Leitung weg, vorher fragt die Werkbank
@@ -205,6 +205,6 @@ test("Switch im Büro: ohne Rack anlegen, verbinden, finden, umziehen", async ({
   await move.getByRole("button", { name: "Noch offen" }).click();
   await move.getByRole("button", { name: "Ausbauen" }).click();
   await confirmDialog(page, "Ausbauen");
-  await expect(page.locator(".page-sub")).toContainText("nicht eingebaut");
+  await expect(page.locator(".head-facts")).toContainText("nicht eingebaut");
   await cleanUp(page, tag);
 });

@@ -75,6 +75,21 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Gruppieren und Sortieren: siehe „Sortieren und Gruppieren“; am Handy sortiert nur die Auswahl, weil die Spaltenköpfe fehlen.
 - Ausnahme Gerätezuordnung: Das Detail öffnet als modale Seitenleiste von rechts (am Handy volle Breite), der Scan als Dialog in drei Schritten (am Handy bildschirmfüllend), weil beide Abläufe vor allem am Handy neben dem Gerät laufen. Am Handy Karten statt Tabelle; der Fortschritt steht als vier Striche neben dem Status-Badge.
 
+### Aufbau einer Listenseite
+
+Die Liste soll so weit oben beginnen wie möglich. Reihenfolge von oben:
+
+1. **Kopf:** Titel, höchstens ein Satz, ein Hauptknopf. Seltenes steht hinter „…“ (`MenuButton`). Keine Kacheln mit Zahlen, die schon an Reitern oder Filtern stehen.
+2. **Zu klären** (`TodoPanel`), nur wenn etwas offen ist.
+3. **Reiter** mit Anzahl, wo es mehrere Ansichten gibt, rechts daneben „Filter einklappen“ (siehe „Filter einklappen“). Ohne Reiter oder bei kurzen Listen entfällt der Knopf.
+4. **Filterkasten** (`FilterBar`): Suche, Auswahlen und Sortieren in einer Zeile, darunter Chips.
+5. **Liste** mit Trefferzahl.
+
+- **Typen als Marke:** Gibt es wenige feste Arten, steht jede als Marke mit Symbol, Farbe und Text, in der Liste, im Detail und im Filter gleich. Die Chips des Filters sind zugleich die Legende.
+- **Farbe nach Aufgabe**, nicht je Typ eine eigene: bei DNS fünf Gruppen für alle Typen. Nie nur Farbe, bei Kabeln auch Strich und Wort. Grün, Gelb und Rot bleiben dem Zustand vorbehalten; das dunkle Gelb für Singlemode ist die festgelegte Ausnahme.
+- **Zuordnung an einer Stelle** im Modul (wie `recordArt.ts`, `fiber.ts`), nicht je Seite.
+- **Keine Marke**, wenn die Art in der Liste überall gleich ist oder die Werte frei eingetragen werden.
+
 ### Klickbare Zeilen
 
 - Führt eine Zeile in einer Tabelle zu einem Detail (eigene Seite, Detail daneben, Seitenblatt oder Dialog), ist die **ganze Zeile** klickbar, nicht nur der Titel. Gilt für bestehende und neue Listen.
@@ -195,14 +210,15 @@ Ein Standort steht in Listen und Angaben zu Netz, Racks, Rack-Geräten, Hardware
 
 Über der Liste steht die Leiste der Standorte (`SiteBar`) statt eines Filters „Standort“ in der Filterleiste: je Standort Name und Anzahl, dazu „Alle“ und „Ohne Standort“. Ein zweiter Klick hebt die Wahl auf. Am Handy und bei mehr als sechs Möglichkeiten wird sie zur Auswahl. Die Wahl steht in der Adresse (`?standort=`), „Filter aufheben“ setzt sie zurück. Zählt etwas an mehreren Standorten mit, sagt das ein Hinweis daneben.
 
-Steht der Standort nur bei einer Angabe zum Ort (Hardware, Arbeitsplätze, Rack-Geräte), kommt die kleine Marke unter Raum und Etage (`RoomLines` in `modules/inventory/devices.tsx`), auf der Seite des Eintrags neben sie. Diese Listen behalten den Filter „Standort“ und haben keine Leiste. Im Baum der Standorte trägt nur das Gebäude-Symbol die Farbe. Wo Farben schon einen Zustand zeigen (IT-Monitoring), gibt es keine farbige Marke.
+Steht der Standort nur bei einer Angabe zum Ort (Hardware, Arbeitsplätze, Rack-Geräte), kommt die kleine Marke unter Raum und Etage (`RoomLines` in `modules/inventory/devices.tsx`), auf der Seite des Eintrags steht sie im Band des Kopfes vor Raum und Etage (`HeadFacts`). Diese Listen behalten den Filter „Standort“ und haben keine Leiste. Im Baum der Standorte trägt nur das Gebäude-Symbol die Farbe. Wo Farben schon einen Zustand zeigen (IT-Monitoring), gibt es keine farbige Marke.
 
 ### Abteilungen anzeigen
 
 Die zuständige Abteilung, die Abteilung einer Stelle, eines Arbeitsplatzes und eines Kontingents steht immer als Marke (`components/DeptTag.tsx`, `DeptTag`): eckiges, voll gefülltes Feld mit dem Kürzel, daneben der Name auf getönter Fläche in derselben Farbe (`palette.ts`). Farbe und Kürzel (1 bis 3 Zeichen, je Abteilung eindeutig) stehen in den Stammdaten; der Server liefert sie an jedem Verweis mit (`DepartmentRef`). Die Farbe ist nur Zusatz und wiederholt sich ab der neunten Abteilung, darum fehlt der Name nie. Heißt die Abteilung wie ihr Kürzel, steht es nur einmal da. Neben anderem in einer Zeile steht sie kleiner (`small`). Ohne Abteilung ist die Marke gestrichelt und sagt, was gilt („ohne Abteilung“, „niemand“). Kann es keine geben, etwa bei freien Geräten, steht nur ein Strich.
 
 - **Nicht verwechseln:** Personen haben einen runden Avatar, Standorte das Gebäude-Symbol, VLANs die Nummer, Rollen einen Punkt.
-- **Platz in Tabellen:** eigene Spalte direkt hinter dem Namen, nie als Unterzeile unter dem Namen, auch nicht bei mittlerer Breite (Ausnahme von „Breite Tabellen“). Wird es eng, weichen andere Spalten (Klasse `table-dept`): zuerst Knöpfe und „Nächste freie“ bei den Netzen, dann „Anschlüsse“ bei den VLANs, „Garantie bis“ bei der Hardware (`table-hardware`). In Karten am Handy ist sie eine eigene Zeile.
+- **Platz in Tabellen:** eigene Spalte direkt hinter dem Namen, nie als Unterzeile unter dem Namen, auch nicht bei mittlerer Breite (Ausnahme von „Breite Tabellen“). Wird es eng, weichen andere Spalten (Klasse `table-dept`): zuerst Knöpfe und „Nächste freie“ bei den Netzen, dann „Anschlüsse“ bei den VLANs, „Garantie bis“ bei der Hardware (`table-hardware`). In Karten am Handy ist sie eine eigene Zeile. Bei den DNS-Zonen weichen „Geprüft gegen“ und „Anbieter und Vertrag“.
+- **Im Kopf eines Eintrags** (DNS-Zone, öffentlicher Block) steht sie neben den übrigen Angaben. Fehlt sie am Block, steht dort für Pflegende „Abteilung wählen“.
 - **Nach Abteilung gruppiert** steht die Marke nur im Kopf der Gruppe, nicht noch einmal an jeder Zeile.
 - **Auch hier (seit 0.479):** Kosten je Abteilung und Personen an Kontingenten einer Software, Eintritte und Austritte, Übersicht, Vorgänge und Abgleich der Lizenzverwaltung, Stelle des Melders am Ticket und Gerätekarte in der Dokumentation.
 - **Zur Abteilung führen:** An der Stelle und in der Liste der Abteilungen ist die Marke ein Link auf deren Seite (`.dept-link`), in klickbaren Zeilen anderer Listen nicht. Die Seite (`DepartmentDetailPage.tsx`) nutzt die volle Breite mit Reitern; der Überblick hat je Thema eine Zeile mit Zahl (`.dept-topics`), die zum Reiter führt.
@@ -237,7 +253,7 @@ Meldet der Switch VLAN 1 und das wirkliche VLAN kommt erst über den Uplink (`mo
 
 ### Geräte hinter Adressen anzeigen
 
-Welches Gerät hinter einer Adresse oder einem DNS-Eintrag steht, zeigt überall dieselbe Marke (`modules/network/BehindDevice.tsx`, `DeviceMark`, seit 0.477): Symbol der Geräteart auf der Kachel, Name als Link, darunter Art und Ort. Im Blatt steht dasselbe als Karte (`DeviceCard`), bei DNS mit dem Weg vom Eintrag bis zur Adresse. Die Angaben kommen fertig vom Server (`network/behind.py`); die Oberfläche rät nichts.
+Welches Gerät hinter einer Adresse oder einem DNS-Eintrag steht, zeigt überall dieselbe Marke (`modules/network/BehindDevice.tsx`, `DeviceMark`, seit 0.477): Symbol der Geräteart auf der Kachel, Name als Link, darunter Art und Ort. Im Blatt eines DNS-Eintrags steht dasselbe als Karte (`DeviceCard`) mit dem Weg vom Eintrag bis zur Adresse, im Blatt einer Adresse ist es die letzte Station des Wegs (`AddressWay.tsx`, `DeviceStop`). Die Angaben kommen fertig vom Server (`network/behind.py`); die Oberfläche rät nichts.
 
 - Ohne Gerät steht da, warum: „kein Gerät“, „Adresse nicht eingetragen“, „nicht bei uns“ oder „verknüpft, nicht sichtbar“ (fehlendes Leserecht).
 - Ein Gerät mit genau demselben Namen ist nur ein Vorschlag: gestrichelte Kachel, Fragezeichen hinter dem Namen und „Verknüpfen“. Nie von selbst verknüpfen.
@@ -259,10 +275,30 @@ Gibt es in einer Liste Abweichungen oder Hinweise, steht über Suche und Filter 
 
 ### Detailseiten im IT-Bestand
 
-- Kopf mit Symbol der Art, „Bearbeiten“ als Knopf, Selteneres hinter „…“. Darunter das Wichtigste auf einen Blick (`.asset-facts`), dann „Zu klären“, dann wenige Reiter: „Überblick“ zeigt Zusammengehöriges auf einer Seite in zwei Spalten (`.asset-columns`), am Tablet und Handy untereinander.
+- **Kopf der Detailseiten** (`components/HeadCard.tsx`, seit 0.483.0; Netz, übergeordnetes Netz, VLAN, DNS-Zone, Rack-Gerät, feste Leitung, Hardware, Arbeitsplatz, Stelle, Abteilung): ein Kasten, überall gleich aufgebaut. Ohne Modul-Label, es steht im Menü und im Rücksprung.
+  1. Zeichen der Art (beim VLAN seine Nummer), Name, daneben leise Art und Zusatz; rechts die Knöpfe, Löschen und Selteneres hinter „…“.
+  2. Kennzahlen (`HeadFigures`), nur wo man etwas nachschlägt (freie Adresse, Seriennummer), Anteile als Balken. Eine feste Leitung ist als Linie in ihrer Kabelfarbe zwischen beiden Enden gezeichnet.
+  3. Graues Band mit der Verwaltung (`HeadFacts`), immer in dieser Reihenfolge: Standort als Marke mit Raum und Rack, Zuständig, Bereich, Eigenes der Seite, rechts Geändert mit Datum, Notiz in eigener Zeile. Leeres entfällt. Gehört etwas zu einer Abteilung, ohne dass sie zuständig ist (Stelle, Pool), heißt es „Abteilung“.
+  - Farbe tragen dort nur die Marken, keine weiteren Flächen oder Streifen. Neue Detailseiten nehmen diesen Kopf; was er nennt, steht nicht noch einmal auf einem Reiter.
+- Darunter „Zu klären“, dann wenige Reiter: „Überblick“ zeigt Zusammengehöriges auf einer Seite in zwei Spalten (`.asset-columns`), am Tablet und Handy untereinander.
 - Zusammenhänge (Arbeitsplatz, Stelle, Person) stehen als Kette (`.asset-chain`).
 - Was laut Vorlage fehlt, steht als eigene Zeile über den vorhandenen Geräten, mit „Zuordnen“ (`DeviceRows.tsx`). Tickets haben eine Zahl im Kopf („2 offen“), die zum Block springt.
 - **Verlauf** nach Tagen mit Uhrzeit und Person, je Änderung vorher und nachher (`components/DayHistory.tsx`), zuerst 20 Einträge. Gleiche Klassen wie bei den Rack-Geräten (`history-day`, `history-who`, `history-values`).
+
+### Details im Blatt
+
+Das Blatt beantwortet von oben nach unten: Was ist das? Stimmt etwas nicht? Womit hängt es zusammen? Wer kümmert sich? Was war?
+
+1. **Kopf als Karte**, dieselbe wie auf Detailseiten: Symbol, Name mit Kopieren, Art; im grauen Band Zugehörigkeit, Standort, Zuständig, Geändert. Was im Kopf steht, steht darunter nicht noch einmal.
+2. **Zu klären** direkt darunter, nur wenn etwas offen ist.
+3. **Zusammenhänge als Weg**: Stationen mit Symbol und Linie in der wirklichen Richtung. Was fehlt, ist gestrichelt und sagt, warum. Der Weg zeigt nur, was eingetragen oder gelesen ist, nie Geratenes.
+4. **Abschnitte** mit Überschrift für das Übrige (Software, Notiz, Dokumentation). Leere Abschnitte entfallen. `dl.facts` nur noch für gleichartige Kennwerte.
+5. **Verlauf** zuletzt: die neuesten drei, der Rest auf Knopfdruck; Änderungen als vorher und nachher.
+6. **Fester Rahmen:** oben Blättern und Schließen, unten die Hauptaktion zuerst und „Löschen“ oder „Freigeben“ rechts außen (`paging`, `foot`).
+
+- **Farbe** nur mit Bedeutung: Standort, Abteilung, VLAN, Kabelart, Zustand. Grün, Gelb und Rot bleiben dem Zustand vorbehalten; Symbole und Linien sind neutral oder in der Primärfarbe.
+- **Am Handy** zeigt ein Kopf, der mehrfach untereinander steht, nur das Wichtigste, der Rest kommt über „Mehr“.
+- **Ausgenommen:** Fenster zum Bearbeiten und Entscheiden, Prüfblatt, Tickets, Projekte, Doku.
 
 ## 3. Buttons und Aktionen
 
@@ -381,11 +417,6 @@ Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detail
 - **Text:** „Wird geladen …“, bei einem Teil der Seite mit Namen („Anschlüsse werden geladen …“). Bekannte lange Wartezeiten nennt der Satz.
 - **Zeit:** Die Anzeige erscheint nach 0,4 Sekunden, damit kurzes Laden nicht flackert. Groß steht nach acht Sekunden dabei, dass es länger dauert.
 - **Ansage und Bewegung:** `role="status"`, das Bild ist nur Schmuck (`aria-hidden`). Laden mehrere Kästen zugleich, meldet sich einer (`silent` an den übrigen). Bei „Bewegung reduzieren“ steht das Bild still.
-
-### Angaben oben auf einer Seite (Netz, DNS-Zone)
-
-- **Kasten** (`SubnetHead`, `.net-head`): oben groß, was man sucht (Belegung, nächste freie Adresse mit Kopieren, VLAN, Standort), darunter eine ruhige Zeile mit dem Rest.
-- **Eine Zeile** (`ZoneFacts`, `.zone-facts`), wenn darunter eine lange Liste beginnt: Angaben als Text nebeneinander, Leeres entfällt ganz. Seltene Aktionen stehen hinter „…“ (`MenuButton`), auch Downloads (`download` statt `run`).
 
 ### Angaben zum Nachlesen (dichte Liste)
 

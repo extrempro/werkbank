@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { ComboField } from "../../components/ComboField";
 import { Field } from "../../components/Field";
-import { Link } from "../../components/Link";
-import { devicePath, fetchDevice, searchDevices, type PortGroup } from "../racks/api";
+import { fetchDevice, searchDevices, type PortGroup } from "../racks/api";
 import type { ChoiceItem, DeviceRef } from "./subnetsApi";
 
 export interface DeviceLink {
@@ -114,28 +113,5 @@ export function DeviceLinkField({
         />
       )}
     </>
-  );
-}
-
-/** Zeile „Rack-Gerät“ in den Einzelheiten einer Adresse (Inhalt einer `dl.facts`). */
-export function DeviceFact({ device, hidden }: { device: DeviceRef | null; hidden: boolean }) {
-  if (!device && !hidden) {
-    return null;
-  }
-  return (
-    <div>
-      <dt>Rack-Gerät</dt>
-      <dd>
-        {device ? (
-          <>
-            <Link to={devicePath(device.id, device.port_id ?? undefined)}>{device.name}</Link>
-            {device.port && `, Anschluss ${device.port}`}
-            {device.management && ", Verwaltungsadresse"}
-          </>
-        ) : (
-          "zugeordnet, sichtbar mit Leserecht für „Racks & Kabel“"
-        )}
-      </dd>
-    </div>
   );
 }

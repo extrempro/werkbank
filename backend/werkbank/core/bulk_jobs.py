@@ -13,11 +13,12 @@ from datetime import timedelta
 from typing import Any
 
 from fastapi import HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.bulk import BulkResult, Plan
+from werkbank.core.locks import busy_as_503
 from werkbank.core.models import NotificationKind, User
 from werkbank.core.notifications import Event, dispatch
 from werkbank.core.permissions import effective_roles
@@ -72,7 +73,8 @@ def run_bulk(
     """Sofort ausführen oder ab BACKGROUND_FROM Änderungen als Auftrag eintragen."""
     runner = RUNNERS[name]
     if len(plan.change) < BACKGROUND_FROM:
-        return runner.run(db, settings, user, body, ip)
+        with busy_as_503(db):
+            return runner.run(db, settings, user, body, ip)
     enqueue(
         db,
         BULK_JOB,
@@ -137,12 +139,24 @@ def bulk_job(db: Session, settings: Settings, payload: dict[str, Any]) -> None:
             "Mehrfachaktion nicht ausgeführt: Dir fehlt inzwischen das Recht dazu.",
         )
         return
-    body = runner.model.model_validate(payload["body"])
+    try:
+        body = runner.model.model_validate(payload["body"])
+    except ValidationError:
+        # Vor einem Update vorgemerkt, und die Angaben passen nicht mehr
+        _notify(
+            db,
+            runner,
+            user_id,
+            "Mehrfachaktion nicht ausgeführt: Bitte starte sie noch einmal.",
+        )
+        return
     # Jeder Eintrag wird beim Ausführen erneut geprüft (Plan wie im Endpunkt)
     try:
-        result = runner.run(db, settings, actor, body, payload.get("ip"))
+        with busy_as_503(db):
+            result = runner.run(db, settings, actor, body, payload.get("ip"))
     except HTTPException as exc:
-        # Seit dem Start hat sich etwas geändert, das die ganze Aktion ausschließt
+        # Seit dem Start hat sich etwas geändert, das die ganze Aktion ausschließt, oder eine
+        # andere Änderung hält die Einträge fest
         db.rollback()
         _notify(db, runner, user_id, f"Mehrfachaktion nicht ausgeführt: {exc.detail}"[:300])
         return

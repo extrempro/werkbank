@@ -862,7 +862,9 @@ test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
   ).toBeVisible();
   const seat = page.locator(".dept-line").filter({ hasText: /^Pool/ });
   await expect(seat).toContainText("Desk-Sharing");
-  await expect(seat.locator(".dept-tag")).toContainText(`Abteilung ${stamp}`);
+  await expect(page.locator(".head-facts .dept-tag")).toContainText(
+    `Abteilung ${stamp}`,
+  );
   // Der Pool nennt die Stellen seiner Abteilung
   const users = page.getByRole("region", { name: /Wer ihn nutzen kann \(1\)/ });
   await expect(
@@ -1286,10 +1288,37 @@ test("IT-Bestand: Personenwechsel verlangt je Gerät eine Entscheidung", async (
     expect(response.ok(), await response.text()).toBe(true);
   }
 
+  // Software-Zugänge brauchen Personen aus Entra, hier deshalb als Beispieldaten
+  await page.route("**/api/inventory/exits/leaving/software", (route) =>
+    route.fulfill({
+      json: [
+        {
+          person_oid: person.oid,
+          person_name: person.name,
+          hidden: false,
+          software: [
+            {
+              id: 1,
+              name: "Zeiterfassung Plus",
+              quota_id: 1,
+              quota_name: "Standard",
+              follows: false,
+            },
+          ],
+        },
+      ],
+    }),
+  );
   await page.goto(`/bestand/stellen/${place.id}`);
   await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
   await expect(page.getByText(/^Geräte von/)).toHaveCount(0);
+  await expect(page.getByText("Software-Zugänge prüfen")).toHaveCount(0);
   await page.getByRole("button", { name: /ändern: Pia/ }).click();
+  await expect(
+    page
+      .getByRole("region", { name: "Software-Zugänge" })
+      .getByRole("link", { name: /^Zeiterfassung Plus/ }),
+  ).toBeVisible();
   const devices = page.getByRole("group", { name: /^Geräte von Pia/ });
   await expect(devices.getByRole("combobox")).toHaveCount(3);
   await expectNoA11yViolations(page);

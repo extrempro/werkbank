@@ -4,6 +4,8 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 01.01.2027 | „Zuständig“ bei Konten ohne Stelle und „Verantwortlich“ bei M365-Einstellungen sind eine Stelle; die Migration ersetzt nur eindeutige Personen, alles andere bleibt stehen, bis jemand eine Stelle wählt (0.486) | Zuständigkeiten sollen beim Personenwechsel an der Stelle bleiben. Raten oder Löschen würde Angaben verfälschen |
+| 01.01.2027 | Die zuständige Abteilung steht an der DNS-Zone und am öffentlichen Block, nicht am einzelnen Eintrag oder an der Adresse; Access Points, Kabel und feste Leitungen bekommen keine (0.484) | Gefragt wird nach der Zone oder der Leitung. Je Eintrag gepflegt, wäre die Angabe bald veraltet; bei Kabeln und Access Points ergibt sie sich aus Gerät oder Patchfeld |
 | 01.01.2027 | Die Seite einer Abteilung rechnet alles aus vorhandenen Angaben zusammen und speichert nichts; Zuständigkeiten ohne Stelle zählen zu keiner Abteilung (0.482) | Ein zweiter Ort zum Pflegen liefe auseinander. Die Abteilung einer direkt eingetragenen Person käme nur aus Entra und heißt dort oft anders als in den Stammdaten |
 | 01.01.2027 | Was eine LWL-Leitung schafft, wird aus Messwerten und veröffentlichten Grenzwerten geschätzt und heißt höchstens „voraussichtlich“; bei widersprüchlichen Quellen gilt der strengere Wert (0.480) | Die Messwerte allein sagen den meisten nichts. Eine Abnahme braucht eine Messung mit Lichtquelle und Leistungsmesser; „bestanden“ bleibt Sache des Messgeräts |
 | 01.01.2027 | An Multimode zählen 40 und 100 Gbit/s nicht zu „schafft bis“ (0.480) | Übliche Module (SR4) brauchen acht Fasern, eine Nummer ist ein Faserpaar; BiDi ist ein Sonderfall |

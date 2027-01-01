@@ -264,10 +264,15 @@ def forget_positions(db: Session, position_ids: list[int], user_name: str) -> No
     """Vor dem Löschen von Stellen: aus den Vorgängen nehmen. Ein offener Vorgang, dem dadurch
     die Stellen ausgehen (beim Zusammenführen: weniger als zwei), ist erledigt. Das gilt auch für
     Kostenstellen: ohne Stelle fragt der nächste Abgleich die Kostenstelle ab. Kontingente
-    hängen an der Abteilung und bleiben offen."""
+    hängen an der Abteilung und bleiben offen. Konten, die nicht mehr unter „Konten ohne Stelle“
+    stehen, lassen die Stelle als Zuständige los."""
     gone = set(position_ids)
     if not gone:
         return
+    # Spät importiert: hängt selbst an den Stellen
+    from werkbank.modules.responsibilities.positions import release_accounts
+
+    release_accounts(db, gone, user_name)
     now = datetime.now(UTC)
     # Nur betroffene Vorgänge, gesperrt in fester Reihenfolge: erst Vorgänge, dann Stellen
     # (wie beim Entscheiden), damit gleichzeitiges Löschen und Entscheiden nicht verklemmt
@@ -527,9 +532,11 @@ def merge_positions(
             )
         )
     # Zuständigkeiten wandern mit (Doppelte in derselben Rolle fallen weg)
+    from werkbank.modules.responsibilities.positions import move_entries
     from werkbank.modules.responsibilities.service import move_position
 
     move_position(db, other.id, keep.id)
+    move_entries(db, user, other, keep)
     # Netze, für die die Stelle zuständig ist
     from werkbank.modules.network.subnets import move_position as move_networks
 

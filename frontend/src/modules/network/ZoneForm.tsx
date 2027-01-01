@@ -16,18 +16,22 @@ import {
   type ZoneInput,
   type ZoneKind,
 } from "./api";
+import { DepartmentField, departmentProblems, firstDepartment } from "./Responsible";
+import type { DepartmentRef } from "./subnetsApi";
 
 const ZONE_RE = /^[a-z0-9_]([a-z0-9_-]{0,62})(\.[a-z0-9_-]{1,63})*$/;
 
 /** Zone anlegen oder ändern (im Fenster). */
 export function ZoneForm({
   zone,
+  departments,
   canPickContract,
   onSaved,
   onCancel,
   onDelete,
 }: {
   zone: Zone | null;
+  departments: readonly DepartmentRef[];
   canPickContract: boolean;
   onSaved: (zone: Zone, text: string) => void;
   onCancel: () => void;
@@ -37,6 +41,9 @@ export function ZoneForm({
   const [name, setName] = useState(zone?.name ?? "");
   const [kind, setKind] = useState<ZoneKind>(zone?.kind ?? "oeffentlich");
   const [check, setCheck] = useState<ZoneCheck>(zone?.check ?? "oeffentlich");
+  const [department, setDepartment] = useState(() =>
+    firstDepartment(zone?.department, departments),
+  );
   const [provider, setProvider] = useState(zone?.provider ?? "");
   const [contract, setContract] = useState(zone?.contract ? String(zone.contract.id) : "");
   const [ttl, setTtl] = useState(
@@ -47,7 +54,7 @@ export function ZoneForm({
   const [problems, setProblems] = useState<Problem[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const dirty = useDirty([name, kind, check, provider, contract, ttl, note]);
+  const dirty = useDirty([name, kind, check, department, provider, contract, ttl, note]);
 
   useEffect(() => {
     if (!canPickContract) {
@@ -81,6 +88,7 @@ export function ZoneForm({
         text: "Die TTL ist eine ganze Zahl in Sekunden.",
       });
     }
+    found.push(...departmentProblems(department, departments, "zone-abteilung"));
     setProblems(found);
     if (found.length > 0) {
       return;
@@ -90,6 +98,7 @@ export function ZoneForm({
       kind,
       check,
       provider: provider.trim(),
+      department_id: department ? Number(department) : null,
       // Ohne Recht im IT-Budget lässt der Server den Vertrag, wie er ist
       contract_id: canPickContract && contract ? Number(contract) : null,
       default_ttl: ttlNumber,
@@ -157,6 +166,13 @@ export function ZoneForm({
           />
         )}
       </Field>
+      <DepartmentField
+        id="zone-abteilung"
+        value={department}
+        departments={departments}
+        error={problemFor(problems, "zone-abteilung")}
+        onChange={setDepartment}
+      />
       <ChoiceCards<ZoneKind>
         legend="Art"
         value={kind}

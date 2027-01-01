@@ -86,6 +86,7 @@ const list: SubnetsData = {
       label: "Leitung A",
       provider: "Provider C",
       site: null,
+      department: { id: 4, name: "Abteilung B" },
       usable: 6,
       used: 2,
     },
@@ -745,6 +746,38 @@ describe("Ein Netz", () => {
       ids: [5, 6],
       action: "verknuepfen",
     });
+  });
+
+  it("zeigt im Blatt Netz, Zuständige und den Weg zum Gerät, blättert und verknüpft", async () => {
+    window.history.replaceState(null, "", "/?auswahl=10.0.0.5");
+    const second: Host = {
+      ...router,
+      id: 5,
+      address: "10.0.0.5",
+      name: "srv-db-01",
+      kind: "vergeben",
+      in_dhcp: true,
+      hardware_hidden: false,
+      behind: behind({
+        address: "10.0.0.5",
+        host_id: 5,
+        hint: { ...rackServer, name: "srv-db-01" },
+        can_link: true,
+      }),
+    };
+    serve({ "GET /api/netz/netze/11": { ...detail, hosts: [router, second] } });
+    render(<SubnetPage id={11} />);
+    const sheet = await screen.findByRole("dialog", { name: "Adresse 10.0.0.5" });
+    expect(within(sheet).getByText(detail.subnet.cidr)).toBeVisible();
+    expect(within(sheet).getByText("Zuständig")).toBeVisible();
+    const way = within(sheet).getByRole("region", { name: "Weg zum Gerät" });
+    expect(way).toHaveTextContent("liegt im DHCP-Bereich");
+    expect(way).toHaveTextContent("Heißt genauso, ist aber nicht verknüpft");
+    expect(
+      within(way).getByRole("button", { name: "srv-db-01 mit 10.0.0.5 verknüpfen" }),
+    ).toBeVisible();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Vorige" }));
+    expect(screen.getByRole("dialog", { name: "Adresse 10.0.0.1" })).toBeVisible();
   });
 
   it("zeigt Lesenden eine freie Adresse nur als Blatt", async () => {

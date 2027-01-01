@@ -3,6 +3,8 @@ import type { IconName } from "../../components/Icon";
 import { DEPT_PARAM } from "../../components/PickFilter";
 import {
   INVENTORY_DEPARTMENTS_PATH,
+  NETZ_DNS_PATH,
+  NETZ_IPS_PATH,
   NETZ_SUBNETS_PATH,
   NETZ_VLANS_PATH,
   RACK_DEVICES_PATH,
@@ -22,7 +24,18 @@ import {
 const BASE = "/api/inventory/departments";
 
 export type DutyKey =
-  "netze" | "uebergeordnet" | "vlans" | "racks" | "geraete" | "software" | "laufwerke" | "teams";
+  | "netze"
+  | "uebergeordnet"
+  | "vlans"
+  | "zonen"
+  | "bloecke"
+  | "racks"
+  | "geraete"
+  | "software"
+  | "laufwerke"
+  | "teams"
+  | "konten"
+  | "einstellungen";
 
 /** Art der Einträge, für die eine Abteilung zuständig sein kann */
 export const DUTIES: Record<
@@ -31,9 +44,9 @@ export const DUTIES: Record<
     one: string;
     many: string;
     icon: IconName;
-    /** Liste mit Filter nach Abteilung; `query` dahinter */
-    path: string;
-    list: string;
+    /** Liste mit Filter nach Abteilung; `query` dahinter. Fehlt, wo die Liste keinen hat */
+    path?: string;
+    list?: string;
     query?: string;
   }
 > = {
@@ -54,6 +67,20 @@ export const DUTIES: Record<
     query: "&gruppe=uebergeordnet",
   },
   vlans: { one: "VLAN", many: "VLANs", icon: "netzwerk", path: NETZ_VLANS_PATH, list: "VLANs" },
+  zonen: {
+    one: "DNS-Zone",
+    many: "DNS-Zonen",
+    icon: "netzwerk",
+    path: NETZ_DNS_PATH,
+    list: "DNS-Zonen",
+  },
+  bloecke: {
+    one: "öffentlicher IP-Block",
+    many: "öffentliche IP-Blöcke",
+    icon: "netzwerk",
+    path: NETZ_IPS_PATH,
+    list: "Öffentliche IPs",
+  },
   racks: {
     one: "Rack",
     many: "Racks",
@@ -93,6 +120,8 @@ export const DUTIES: Record<
     list: "Zuständigkeiten",
     query: "&art=team",
   },
+  konten: { one: "Konto ohne Stelle", many: "Konten ohne Stelle", icon: "benutzer" },
+  einstellungen: { one: "M365-Einstellung", many: "M365-Einstellungen", icon: "einstellungen" },
 };
 
 export interface DutyCount {
@@ -192,8 +221,10 @@ export const parseDepartmentPath = (path: string): { id: number; tab: Department
 export const filteredList = (path: string, department: number | "ohne", query = "") =>
   `${path}?${DEPT_PARAM}=${department}${query}`;
 
-export const dutyList = (key: DutyKey, department: number | "ohne") =>
-  filteredList(DUTIES[key].path, department, DUTIES[key].query);
+export const dutyList = (key: DutyKey, department: number | "ohne") => {
+  const { path, query } = DUTIES[key];
+  return path && filteredList(path, department, query);
+};
 
 /** „3 Netze“, „1 VLAN“ */
 export const dutyText = ({ key, count }: DutyCount) =>
