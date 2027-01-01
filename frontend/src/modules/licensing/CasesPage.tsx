@@ -157,7 +157,8 @@ export function CasesPage() {
     sortGroup.group === "art"
       ? (item) => String(KIND_ORDER[item.kind])
       : byDepartment
-        ? (item) => item.department
+        ? // Nie leer, sonst fehlte der Gruppe der Kopf
+          (item) => item.department || "Ohne Abteilung"
         : null,
   );
   const shownIds = limited.map((item) => item.id);

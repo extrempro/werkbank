@@ -954,6 +954,24 @@ describe("Vorgänge", () => {
     expect(await screen.findByText("2 von 3")).toBeTruthy();
   });
 
+  it("gruppiert nach Abteilung, auch ohne Abteilung mit eigenem Kopf", async () => {
+    const none = { ...base, id: 4, title: "Empfang", department: "", department_ref: null };
+    stubFetch({
+      "GET /api/licensing/cases": { cases: [base, none], open_counts: { person: 2 } },
+    });
+    render(<CasesPage />);
+    const region = await screen.findByRole("region", { name: "Liste der Vorgänge" });
+    expect(within(region).getByRole("columnheader", { name: /Abteilung/ })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "abteilung" } });
+    const heads = within(region).getAllByRole("button", { expanded: true });
+    expect(heads.map((head) => head.textContent)).toEqual([
+      expect.stringContaining("ohne Abteilung"),
+      expect.stringContaining("Technik"),
+    ]);
+    // Die Abteilung steht dann nur im Kopf
+    expect(within(region).queryByRole("columnheader", { name: /Abteilung/ })).toBeNull();
+  });
+
   it("erledigt mehrere Vorgänge nach Vorschau", async () => {
     const calls = stubFetch({
       "GET /api/licensing/cases": {
