@@ -10,13 +10,15 @@ from zoneinfo import ZoneInfo, available_timezones
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
-from werkbank.core.bulk import MAX_IDS
+from werkbank.core.bulk import MAX_DB_ID, MAX_IDS
 from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.models import Job, JobStatus, User
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.modules.inventory.models import InventoryPosition
 from werkbank.modules.m365_config.ai_texts import AI_TEXT_JOIN
 from werkbank.modules.m365_config.collector import (
     MODULE,
@@ -41,6 +43,15 @@ from werkbank.modules.m365_config.recommendations_api import (
     recommendations_for_setting,
 )
 from werkbank.modules.m365_config.versioning import same_value
+from werkbank.modules.responsibilities.positions import (
+    PositionChoiceOut,
+    PositionRefOut,
+    chosen_position,
+    find_positions,
+    label_of,
+    like_text,
+    position_refs,
+)
 from werkbank.worker.jobs import enqueue
 
 router = APIRouter(prefix="/api/m365-config")
@@ -118,6 +129,8 @@ class MetaOut(BaseModel):
     description: str | None
     reasoning: str | None
     criticality: str | None
+    # Zuständige Stelle; `owner` ist freier Text aus dem Altbestand
+    owner_position: PositionRefOut | None
     owner: str | None
     learn_url: str | None
     target_set: bool
@@ -141,6 +154,8 @@ class MetaIn(BaseModel):
     description: str | None = Field(default=None, max_length=TEXT_MAX_LENGTH)
     reasoning: str | None = Field(default=None, max_length=TEXT_MAX_LENGTH)
     criticality: Literal["niedrig", "mittel", "hoch"] | None = None
+    owner_position_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+    # Nur noch zum Entfernen (leer) oder unverändert; neu geht nur eine Stelle
     owner: str | None = Field(default=None, max_length=256)
     learn_url: str | None = Field(default=None, max_length=500)
     target_set: bool | None = None
@@ -304,8 +319,10 @@ def _deviates(
     return not same_value(version.value, meta.target_value)
 
 
-def _meta_out(meta: CfgSettingMeta | None) -> MetaOut:
+def _meta_out(db: Session, meta: CfgSettingMeta | None, user: CurrentUser) -> MetaOut:
+    position_id = meta.owner_position_id if meta else None
     return MetaOut(
+        owner_position=position_refs(db, [position_id], user).get(position_id or 0),
         description=meta.description if meta else None,
         reasoning=meta.reasoning if meta else None,
         criticality=meta.criticality if meta else None,
@@ -756,7 +773,7 @@ def get_setting(
             _open_change_counts(db, [setting_id]).get(setting_id, 0),
             ai_text.state if ai_text else None,
         ),
-        meta=_meta_out(meta),
+        meta=_meta_out(db, meta, user),
         ai_text=_ai_text_out(ai_text),
         recommendations=recommendations_for_setting(db, setting_id),
         meta_history=[
@@ -911,7 +928,7 @@ def review_changes(request: Request, body: ReviewIn, user: Reviewer, db: DbDep) 
     return ReviewOut(updated=len(changes))
 
 
-TEXT_FIELDS = ("description", "reasoning", "criticality", "owner", "learn_url")
+TEXT_FIELDS = ("description", "reasoning", "criticality", "learn_url")
 # Namen der Felder im Verlauf und im Audit-Log
 FIELD_NAMES = {
     "description": "beschreibung",
@@ -921,6 +938,39 @@ FIELD_NAMES = {
     "learn_url": "learn_url",
 }
 TARGET_FIELD = "soll_wert"
+
+
+def owner_label(db: Session, meta: CfgSettingMeta) -> str | None:
+    """Wer verantwortlich ist, für Verlauf und Vorschau: die Stelle, sonst der alte Text."""
+    if meta.owner_position_id is None:
+        return meta.owner
+    return label_of(db.get_one(InventoryPosition, meta.owner_position_id))
+
+
+def _new_owner(
+    meta: CfgSettingMeta, body: MetaIn, position: InventoryPosition | None
+) -> tuple[int | None, str | None]:
+    """Stelle und alter Text nach dem Speichern; beides zugleich gibt es nicht."""
+    sent = body.model_fields_set
+    text = meta.owner
+    if "owner" in sent:
+        wanted = (body.owner or "").strip() or None
+        if wanted is not None and wanted != meta.owner:
+            raise HTTPException(status_code=422, detail="Wähle als Verantwortliche eine Stelle.")
+        text = wanted
+    if "owner_position_id" not in sent:
+        return meta.owner_position_id, text
+    return (position.id, None) if position else (None, text)
+
+
+@router.get("/choices/positions")
+def choose_positions(
+    user: Reviewer,
+    db: DbDep,
+    q: Annotated[str, Query(min_length=2, max_length=60)],
+) -> list[PositionChoiceOut]:
+    """Stellen für „Verantwortlich“: Suche nach Nummer, Bezeichnung und Person."""
+    return find_positions(db, like_text(q))
 
 
 @router.put("/settings/{setting_id}/meta")
@@ -935,6 +985,10 @@ def update_meta(
 
     Jedes geänderte Feld erhält einen Eintrag im Verlauf; die Änderung steht im Audit-Log.
     """
+    # Erst die Stelle, dann die Einstellung: gleiche Reihenfolge wie beim Zusammenführen
+    position = (
+        chosen_position(db, body.owner_position_id) if body.owner_position_id is not None else None
+    )
     setting = db.get(CfgSetting, setting_id, with_for_update=True)
     if setting is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nicht gefunden")
@@ -968,6 +1022,12 @@ def update_meta(
             setattr(meta, name, new)
             record(FIELD_NAMES[name], old, new)
 
+    old_owner = owner_label(db, meta)
+    new_owner = _new_owner(meta, body, position)
+    if new_owner != (meta.owner_position_id, meta.owner):
+        meta.owner_position_id, meta.owner = new_owner
+        record(FIELD_NAMES["owner"], old_owner, owner_label(db, meta))
+
     if "target_set" in sent or "target_value" in sent:
         new_set = meta.target_set if body.target_set is None else body.target_set
         new_value = body.target_value if "target_value" in sent else meta.target_value
@@ -995,7 +1055,7 @@ def update_meta(
             details={"felder": changed},
         )
     db.commit()
-    return _meta_out(meta)
+    return _meta_out(db, meta, user)
 
 
 @router.post("/settings/{setting_id}/ai-text")

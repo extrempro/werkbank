@@ -29,7 +29,7 @@ export function ZoneFacts({ zone }: { zone: Zone }) {
   const pages = useZonePages(zone.id);
   return (
     <HeadFacts
-      owner={zone.department && <DeptTag department={zone.department} />}
+      owner={<DeptTag department={zone.department} />}
       facts={[
         { label: "Art", value: `${KIND_LABELS[zone.kind]} · ${CHECK_LABELS[zone.check]}` },
         zone.provider !== "" && { label: "Anbieter", value: zone.provider },

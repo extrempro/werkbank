@@ -53,6 +53,8 @@ class Usage:
     entries: int = 0
     packages: int = 0
     responsibilities: int = 0
+    accounts: int = 0
+    settings: int = 0
     networks: int = 0
     racks: int = 0
 
@@ -75,6 +77,10 @@ class Usage:
             parts.append("Lizenzpakete")
         if self.responsibilities:
             parts.append("Zuständigkeiten")
+        if self.accounts:
+            parts.append("Konten ohne Stelle")
+        if self.settings:
+            parts.append("M365-Einstellungen")
         if self.networks:
             parts.append("Netze")
         if self.racks:
@@ -91,6 +97,12 @@ class Usage:
             places.append("Pakete nimmst du in der Lizenzverwaltung heraus.")
         if self.responsibilities:
             places.append("In den Zuständigkeiten trägst du eine andere Stelle ein.")
+        if self.accounts:
+            places.append(
+                "In der Lizenzverwaltung unter „Konten ohne Stelle“ wählst du eine andere Stelle."
+            )
+        if self.settings:
+            places.append("An den M365-Einstellungen wählst du unter „Verantwortlich“ eine andere.")
         if self.networks:
             places.append("Bei den Netzen unter „IP-Adressen“ wählst du die zuständige Abteilung.")
         if self.racks:
@@ -152,10 +164,14 @@ def usage(db: Session, ids: set[int]) -> dict[int, Usage]:
     # Spät importiert: die Zuständigkeiten hängen selbst an den Stellen
     from werkbank.modules.network.models import NetSubnet
     from werkbank.modules.racks.models import Rack, RackDevice
+    from werkbank.modules.responsibilities.positions import entry_usage
     from werkbank.modules.responsibilities.service import position_usage
 
     for position_id, count in position_usage(db, ids).items():
         result[position_id].responsibilities = count
+    for position_id, (accounts, settings) in entry_usage(db, ids).items():
+        result[position_id].accounts = accounts
+        result[position_id].settings = settings
     # Netze, Racks und Geräte nur, solange dort statt einer Abteilung noch die Stelle steht
     for position_id, count in db.execute(
         select(NetSubnet.position_id, func.count())

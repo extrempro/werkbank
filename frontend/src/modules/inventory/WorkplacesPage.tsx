@@ -41,6 +41,8 @@ import {
 import { siteById, SiteTag, type SiteOption } from "../../components/SiteTag";
 import { FilterBar } from "../../components/FilterBar";
 import {
+  DEPT_PARAM,
+  deptOptions,
   listAddress,
   PickField,
   SITE_PARAM,
@@ -697,6 +699,7 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
   const reason = useSearchParam("grund").slice(0, 80);
   const setReason = (next: string) => replaceParams({ grund: next });
   const [site, setSite] = usePick(SITE_PARAM);
+  const [department, setDepartment] = usePick(DEPT_PARAM);
   const [choices, setChoices] = useState<Choices | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // Je Runde eine leere Maske, mit Rückmeldung zum vorigen Arbeitsplatz
@@ -727,29 +730,41 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
   const view = listView(sortGroup);
   const paged = usePagedList<
     WorkplaceSummary,
-    Pick<WorkplaceList, "counts" | "todo" | "sites"> & { ids: number[]; groups: GroupCount[] }
+    Pick<WorkplaceList, "counts" | "todo" | "sites" | "departments"> & {
+      ids: number[];
+      groups: GroupCount[];
+    }
   >(
-    `${filter}|${reason}|${site}|${search}|${view.sort}|${view.group}`,
+    `${filter}|${reason}|${site}|${department}|${search}|${view.sort}|${view.group}`,
     round,
     (offset, limit) =>
-      fetchWorkplaces(filter, search, offset, limit, view, reason, siteParam(site)).then(
-        (result) => ({
-          items: result.items,
-          total: result.total,
-          extra: {
-            ids: result.ids ?? [],
-            groups: result.groups ?? [],
-            counts: result.counts,
-            todo: result.todo,
-            sites: result.sites,
-          },
-        }),
-      ),
+      fetchWorkplaces(
+        filter,
+        search,
+        offset,
+        limit,
+        view,
+        reason,
+        siteParam(site),
+        siteParam(department),
+      ).then((result) => ({
+        items: result.items,
+        total: result.total,
+        extra: {
+          ids: result.ids ?? [],
+          groups: result.groups ?? [],
+          counts: result.counts,
+          todo: result.todo,
+          sites: result.sites,
+          departments: result.departments,
+        },
+      })),
     "Die Arbeitsplätze konnten nicht geladen werden.",
   );
   const list = paged.items;
   const last = useLast(paged.extra);
   const sites = siteOptions(last?.sites);
+  const departments = deptOptions(last?.departments);
   const todoGroups: TodoGroupItem[] = (last?.todo.groups ?? []).map((group) => {
     const single = group.workplace_id;
     return {
@@ -764,8 +779,11 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
     };
   });
   useEffect(() => {
-    rememberList(INVENTORY_WORKPLACES_PATH, listAddress({ grund: reason, standort: site }));
-  }, [reason, site]);
+    rememberList(
+      INVENTORY_WORKPLACES_PATH,
+      listAddress({ grund: reason, standort: site, abteilung: department }),
+    );
+  }, [reason, site, department]);
   const failed = paged.error;
   const shownIds = (list ?? []).map((entry) => entry.id);
   const selection = useSelection(shownIds, paged.extra?.ids ?? shownIds);
@@ -774,6 +792,7 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
     filter,
     reason,
     site: siteParam(site),
+    department: siteParam(department),
     q: search,
     sort: view.sort,
     group: view.group,
@@ -837,9 +856,14 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
   };
 
   const resetFilters =
-    query !== "" || filter !== "alle" || reason !== "" || site !== "" || sortGroup.changed
+    query !== "" ||
+    filter !== "alle" ||
+    reason !== "" ||
+    site !== "" ||
+    department !== "" ||
+    sortGroup.changed
       ? () => {
-          replaceParams({ grund: "", [SITE_PARAM]: "" });
+          replaceParams({ grund: "", [SITE_PARAM]: "", [DEPT_PARAM]: "" });
           setQuery("");
           setFilter("alle");
           sortGroup.reset();
@@ -952,8 +976,18 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
             })),
           }}
           onReset={resetFilters}
-          moreActive={site === "" ? 0 : 1}
-          more={<PickField label="Standort" value={site} options={sites} onChange={setSite} />}
+          moreActive={[site, department].filter(Boolean).length}
+          more={
+            <>
+              <PickField label="Standort" value={site} options={sites} onChange={setSite} />
+              <PickField
+                label="Abteilung"
+                value={department}
+                options={departments}
+                onChange={setDepartment}
+              />
+            </>
+          }
           extra={<SortGroupFields state={sortGroup} />}
           saved={
             <SavedFilters
@@ -986,6 +1020,14 @@ export function WorkplacesPage({ roles }: { roles: readonly string[] }) {
                   standard: "",
                   set: setSite,
                   text: (value) => (last ? optionLabel(sites)(value) : undefined),
+                },
+                {
+                  key: "abteilung",
+                  label: "Abteilung",
+                  value: department,
+                  standard: "",
+                  set: setDepartment,
+                  text: (value) => (last ? optionLabel(departments)(value) : undefined),
                 },
                 {
                   key: "grund",

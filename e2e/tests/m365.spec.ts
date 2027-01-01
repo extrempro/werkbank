@@ -293,6 +293,16 @@ test("Einstellungen: mehrere wählen und die Kritikalität mit Vorschau setzen",
     edit.getByRole("button", { name: "2 Einstellungen ändern" }),
   ).toBeEnabled();
   await expectNoA11yViolations(page);
+  // Verantwortlich ist eine Stelle; ohne Auswahl ist nichts zu speichern
+  await edit.getByRole("combobox", { name: "Feld" }).selectOption("owner");
+  await expect(
+    edit.getByRole("combobox", { name: /^Verantwortliche Stelle/ }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await edit.getByRole("checkbox", { name: "Eintrag entfernen" }).check();
+  await expect(
+    edit.getByRole("button", { name: "2 Einstellungen ändern" }),
+  ).toBeEnabled();
   // Abbrechen fragt nach, weil etwas gewählt ist
   await edit.getByRole("button", { name: "Abbrechen" }).click();
   await confirmDialog(page, "Verwerfen");

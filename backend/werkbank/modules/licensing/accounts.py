@@ -167,9 +167,14 @@ def placed_oids(db: Session) -> set[str]:
     return {oid for oid in [*on_position, *in_quota, *by_account(db)] if oid}
 
 
+def away_oids(db: Session) -> set[str]:
+    """Konten mit Stelle, Kontingent oder offenem Austritt; sie stehen nicht in der Liste."""
+    return placed_oids(db) | open_oids(db)
+
+
 def without_position(db: Session) -> list[LicAccount]:
     """Konten ohne Stelle und ohne Kontingent, nach Name; ohne Personen im Austritt."""
-    placed = placed_oids(db) | open_oids(db)
+    placed = away_oids(db)
     rows = db.scalars(select(LicAccount).order_by(func.lower(LicAccount.name), LicAccount.oid))
     return [row for row in rows if row.oid not in placed]
 

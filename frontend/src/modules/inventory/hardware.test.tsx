@@ -199,6 +199,69 @@ describe("Hardware-Liste: bei wem", () => {
     expect(cellOf("Telefon D", "Bei wem")).toHaveTextContent(/^ausgemustert$/);
   });
 
+  it("zeigt die Abteilung in eigener Spalte und filtert danach", async () => {
+    const buying = { id: 3, name: "Einkauf", color: "blau", short: "EK" };
+    const sales = { id: 4, name: "Vertrieb", color: "pink", short: "VT" };
+    const calls = stubFetch({
+      ...routes,
+      "GET /api/inventory/hardware": {
+        ...list,
+        items: [free, { ...shared, departments: [buying, sales] }, late, vacant],
+        departments: [buying, sales],
+      },
+    });
+    render(<HardwarePage roles={READER} />);
+    await screen.findByRole("link", { name: "Monitor B" });
+    // Direkt hinter dem Gerät, am geteilten Platz alle
+    const cell = cellOf("Monitor B", "Abteilung");
+    expect(cell.previousElementSibling).toBe(screen.getByRole("rowheader", { name: /Monitor B/ }));
+    expect([...cell.querySelectorAll(".dept-tag")].map((tag) => tag.textContent)).toEqual([
+      "EKEinkauf",
+      "VTVertrieb",
+    ]);
+    // Frei: nur ein Strich. Vergeben, aber ohne Abteilung: gestrichelte Marke
+    expect(cellOf("Notebook A", "Abteilung").querySelector(".dept-tag")).toBeNull();
+    expect(cellOf("Notebook A", "Abteilung")).toHaveTextContent("–keine");
+    expect(cellOf("Telefon D", "Abteilung").querySelector(".is-none")).toHaveTextContent(
+      "ohne Abteilung",
+    );
+
+    const filter = screen.getByRole("combobox", { name: "Abteilung" });
+    fireEvent.change(filter, { target: { value: "3" } });
+    expect(window.location.search).toBe("?abteilung=3");
+    await waitFor(() => expect(calls.at(-1)?.url).toContain("department=3"));
+    expect(listPath("/bestand/hardware")).toBe("/bestand/hardware?abteilung=3");
+    fireEvent.change(filter, { target: { value: "ohne" } });
+    await waitFor(() => expect(calls.at(-1)?.url).toContain("department=0"));
+    fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
+    await waitFor(() => expect(calls.at(-1)?.url).not.toContain("department="));
+  });
+
+  it("zeigt die Abteilung nach ihr gruppiert nur im Kopf der Gruppe", async () => {
+    const buying = { id: 3, name: "Einkauf", color: "blau", short: "EK" };
+    const calls = stubFetch({
+      ...routes,
+      "GET /api/inventory/hardware": {
+        ...list,
+        items: [{ ...shared, departments: [buying] }, free],
+        groups: [
+          { key: "Einkauf", count: 1 },
+          { key: "", count: 1 },
+        ],
+      },
+    });
+    render(<HardwarePage roles={READER} />);
+    await screen.findByRole("link", { name: "Monitor B" });
+    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "abteilung" } });
+    await waitFor(() => expect(calls.at(-1)?.url).toContain("group=abteilung"));
+    await waitFor(() => expect(document.querySelectorAll(".group-head")).toHaveLength(2));
+    const [first, second] = document.querySelectorAll(".group-head");
+    expect(first!.querySelector(".dept-tag")).toHaveTextContent("EKEinkauf");
+    expect(second).toHaveTextContent("ohne Abteilung");
+    expect(document.querySelector('td[data-label="Abteilung"]')).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: /Abteilung/ })).toBeNull();
+  });
+
   it("übergeht einen unbekannten Grund in der Adresse", async () => {
     window.history.replaceState(null, "", "/bestand/hardware?grund=quatsch");
     const calls = stubFetch(routes);

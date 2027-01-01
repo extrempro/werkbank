@@ -30,6 +30,7 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.core.validation import plain_line
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.budget.models import BudgetContact, BudgetPartner
+from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.inventory.models import InventoryPosition
 from werkbank.modules.inventory.people import PeopleError, PeopleFinder, get_people_finder
 from werkbank.modules.projects.team_api import OID_PATTERN
@@ -40,6 +41,11 @@ from werkbank.modules.responsibilities.models import (
     Subject,
     Team,
     TeamOwner,
+)
+from werkbank.modules.responsibilities.positions import (
+    PositionChoiceOut,
+    find_positions,
+    like_text,
 )
 from werkbank.modules.responsibilities.service import (
     KIND_LABELS,
@@ -190,6 +196,7 @@ class PersonOut(BaseModel):
     # Stelle: Kennung, Nummer und Name; Link nur mit Leserecht im IT-Bestand
     position_id: int | None = None
     position_label: str = ""
+    department_id: int | None = None
     position_link: str | None = None
     vacant: bool = False
     # Person direkt, der beim Umzug keine Stelle eindeutig zuzuordnen war
@@ -248,6 +255,8 @@ class ListOut(BaseModel):
     can_edit_roles: bool
     can_add_drives: bool
     can_add_teams: bool
+    # Abteilungen der zuständigen Stellen, für den Filter
+    departments: list[DepartmentRef] = []
 
 
 def role_out(role: ResponsibilityRole, used: dict[int, int]) -> RoleOut:
@@ -280,6 +289,7 @@ def person_out(person: Person, *, position_links: bool = False) -> PersonOut:
         name=person.name,
         position_id=stelle.id if stelle is not None else None,
         position_label=person.position_label,
+        department_id=stelle.department_id if stelle is not None else None,
         position_link=f"{POSITIONS_PATH}/{stelle.id}"
         if stelle is not None and position_links
         else None,
@@ -419,12 +429,15 @@ def team_hints(team: Team, owners: list[OwnerOut]) -> list[str]:
 @router.get("")
 def list_subjects(user: Reader, db: DbDep) -> ListOut:
     used = usage_by_role(db)
+    items = [out for _, out in _subjects(db, user)]
+    present = {person.department_id for item in items for person in item.people}
     return ListOut(
-        items=[out for _, out in _subjects(db, user)],
+        items=items,
         roles=[role_out(role, used) for role in all_roles(db)],
         can_edit_roles=can_edit_roles(user),
         can_add_drives=can_edit_kind(user, "laufwerk"),
         can_add_teams=can_edit_kind(user, "team"),
+        departments=[ref for key, ref in department_refs(db).items() if key in present],
     )
 
 
@@ -1013,31 +1026,6 @@ def choose_people(
     ]
 
 
-class PositionChoiceOut(BaseModel):
-    id: int
-    number: str
-    name: str
-    # Wer die Stelle besetzt (leer: unbesetzt); Objekt-ID für den Avatar
-    person: str
-    oid: str | None
-
-
-def _search_text(q: str) -> str:
-    """Suchtext: eine Zeile ohne Steuerzeichen, mindestens zwei Zeichen (sonst 422)."""
-    try:
-        cleaned = plain_line(q, required=True)
-    except ValueError as exc:
-        raise _invalid("Bitte gib einen Suchtext ohne Sonderzeichen ein.") from exc
-    if len(cleaned) < 2:
-        raise _invalid("Bitte gib mindestens zwei Zeichen ein.")
-    return cleaned
-
-
-def _like(q: str) -> str:
-    escaped = q.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return f"%{escaped}%"
-
-
 @router.get("/choices/positions")
 def choose_positions(
     user: Reader,
@@ -1046,29 +1034,7 @@ def choose_positions(
 ) -> list[PositionChoiceOut]:
     """Stellen zum Eintragen (nur für Pflegende): Suche nach Nummer, Bezeichnung und Person."""
     _any_editor(user)
-    needle = _like(_search_text(q))
-    rows = db.scalars(
-        select(InventoryPosition)
-        .where(
-            func.lower(InventoryPosition.number).like(needle, escape="\\")
-            | func.lower(InventoryPosition.former_numbers).like(needle, escape="\\")
-            | func.lower(InventoryPosition.name).like(needle, escape="\\")
-            | func.lower(InventoryPosition.person_name).like(needle, escape="\\")
-            | func.lower(InventoryPosition.person_text).like(needle, escape="\\")
-        )
-        .order_by(InventoryPosition.number, InventoryPosition.id)
-        .limit(CHOICES_MAX)
-    ).all()
-    return [
-        PositionChoiceOut(
-            id=row.id,
-            number=row.number,
-            name=row.name,
-            person=row.person_name or row.person_text,
-            oid=row.person_oid.lower() if row.person_oid else None,
-        )
-        for row in rows
-    ]
+    return find_positions(db, like_text(q))
 
 
 @router.get("/choices/contacts")
@@ -1079,7 +1045,7 @@ def choose_contacts(
 ) -> list[ContactChoiceOut]:
     """Ansprechpartner aus dem IT-Budget zum Eintragen (nur für Pflegende)."""
     _any_editor(user)
-    needle = _like(_search_text(q))
+    needle = like_text(q)
     rows = db.execute(
         select(BudgetContact, BudgetPartner.name)
         .join(BudgetPartner, BudgetPartner.id == BudgetContact.partner_id)

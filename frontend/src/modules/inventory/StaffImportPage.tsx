@@ -28,6 +28,7 @@ import {
   toDeviceChoices,
   type DeviceChoices,
 } from "./PersonDevices";
+import { LeavingSoftware } from "./LeavingSoftware";
 import { StaffImportExtras } from "./StaffImportExtras";
 import {
   applyStaffImport,
@@ -636,6 +637,12 @@ export function StaffImportPage({
             deviceChoices={deviceChoices}
             onDevices={setDeviceChoices}
           />
+          <LeavingSoftware
+            source={{
+              area: "bestand",
+              ids: [...new Set(leavingRefs(check, extras).map((ref) => ref.id))],
+            }}
+          />
           {openMoves > 0 && (
             <p className="hint-box hint-warn">
               Noch {openMoves} Wechsel offen. Entscheide bei jedem, was passieren soll; erst dann
@@ -819,7 +826,12 @@ function CenterRow({
           </>
         )}
         {center.status === "neu" &&
-          (center.suggestion ? (
+          (center.suggestion?.total === 0 ? (
+            <span>
+              „{center.suggestion.department_name}“ beginnt genauso. Namen von Abteilungen haben
+              höchstens 80 Zeichen.
+            </span>
+          ) : center.suggestion ? (
             <span>
               {center.suggestion.count === center.suggestion.total
                 ? "Alle"

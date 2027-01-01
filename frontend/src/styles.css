@@ -3607,6 +3607,25 @@ details summary {
   padding-left: var(--abstand-4);
 }
 
+/* Personenwechsel: Software-Zugänge je Person */
+.leaving-software ul {
+  display: grid;
+  gap: var(--abstand-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.leaving-software > ul > li {
+  display: grid;
+  gap: var(--abstand-1);
+}
+
+.leaving-software li > ul {
+  gap: var(--abstand-1);
+  padding-left: var(--abstand-4);
+}
+
 .hint-warn {
   --hint-streifen: var(--farbe-warn-streifen);
   --hint-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4l9 16H3z'/%3E%3Cpath d='M12 10v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");
@@ -38354,6 +38373,26 @@ a.vlan-tag .vlan-number:last-child {
   }
 }
 
+/* Hardware: Wird es eng, weicht „Garantie bis“ (Filter und Seite des Geräts nennen sie weiter);
+   die Abteilung behält ihre Spalte gleich hinter dem Gerät */
+@container (min-width: 761px) {
+  .table-hardware td[data-label="Abteilung"] {
+    overflow-wrap: break-word;
+  }
+
+  /* Mehrere untereinander, sonst nimmt die Spalte den anderen den Platz */
+  .table-hardware td[data-label="Abteilung"] .dept-line {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@container (min-width: 761px) and (max-width: 1000px) {
+  .table-hardware .col-warranty {
+    display: none;
+  }
+}
+
 .site-bar {
   display: flex;
   flex-wrap: wrap;
@@ -41884,5 +41923,257 @@ td[data-label="NetBird-IP"] {
   .list-head .button {
     min-height: 44px;
     padding-inline: var(--abstand-3);
+  }
+}
+
+/* Was eine Leitung schafft */
+.reach {
+  display: grid;
+  gap: var(--abstand-3);
+}
+.reach-head {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+}
+.reach-head > h2,
+.reach-head > h3 {
+  margin: 0;
+}
+.reach > * {
+  min-width: 0;
+  margin-block: 0;
+}
+.reach-ladder {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--abstand-2);
+  padding: 0;
+  list-style: none;
+}
+.reach-ladder li {
+  display: grid;
+  gap: var(--abstand-1);
+  align-content: start;
+  justify-items: start;
+  padding: var(--abstand-3);
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+  background: var(--farbe-flaeche);
+}
+.reach-ladder li > strong {
+  font-size: 1.125rem;
+}
+.reach-ladder .pill-neutral {
+  padding-inline: 0;
+}
+.reach-ladder li[data-stand="nein"] {
+  border-style: dashed;
+  background: none;
+}
+.reach-module {
+  color: var(--farbe-text-leise);
+}
+.reach-notes,
+.reach-list {
+  display: grid;
+  gap: var(--abstand-2);
+  padding: 0;
+  list-style: none;
+}
+.reach-notes li {
+  display: flex;
+  gap: var(--abstand-2);
+}
+.reach-notes .icon {
+  flex: none;
+  margin-top: var(--abstand-0);
+}
+.reach-list li {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  gap: var(--abstand-0) var(--abstand-2);
+  align-items: center;
+}
+.reach-list .pill {
+  justify-self: start;
+}
+.reach-list .small {
+  grid-column: 2;
+}
+.reach-how summary {
+  min-height: 32px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.reach-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--abstand-3);
+  margin: var(--abstand-2) 0 var(--abstand-3);
+}
+.reach-facts dt {
+  font-weight: 600;
+}
+.reach-facts dd {
+  margin: 0;
+  color: var(--farbe-text-mittel);
+}
+.reach .hint-box .button {
+  margin-top: var(--abstand-2);
+}
+.reach-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--abstand-1);
+  color: var(--farbe-text-mittel);
+  font-size: 0.875rem;
+}
+@media (max-width: 760px) {
+  .reach-ladder {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reach-ladder li {
+    grid-template-columns: 6.5rem 1fr;
+    align-items: center;
+  }
+  .reach-ladder li > .small {
+    grid-column: 2;
+  }
+}
+
+/* IT-Bestand › Abteilungen (modules/inventory/DepartmentsPage.tsx, DepartmentDetailPage.tsx) */
+.dept-link {
+  display: inline-block;
+  text-decoration: none;
+}
+
+.dept-link:hover .dept-tag {
+  border-color: var(--bereich);
+}
+
+.dept-sign {
+  background: var(--bereich);
+  color: var(--farbe-flaeche);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+/* Ein breites Kürzel macht die Kachel breiter, statt über den Rand zu laufen */
+.head-top .dept-sign {
+  width: auto;
+  min-width: 44px;
+  padding-inline: var(--abstand-2);
+}
+
+@media (max-width: 760px) {
+  .head-top .dept-sign {
+    min-width: 36px;
+  }
+}
+
+.dept-table td,
+.dept-table th {
+  vertical-align: middle;
+}
+
+.dept-duties {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-0) var(--abstand-3);
+}
+
+/* Tabelle in einer Karte: Den Rahmen hat schon die Karte */
+.dept-panel > .table-wrap {
+  border: 0;
+  border-radius: 0;
+}
+
+.dept-without {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-3);
+  margin-top: var(--abstand-3);
+}
+
+.dept-topics {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dept-topics > li + li {
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.dept-topics > li > a {
+  display: grid;
+  grid-template-columns: 36px 170px 48px minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-4);
+  min-height: 60px;
+  padding: var(--abstand-2) 18px;
+  color: var(--farbe-text);
+  text-decoration: none;
+}
+
+.dept-topics > li > a:hover {
+  background: var(--farbe-neutral-flaeche);
+}
+
+.dept-topics > li > a > .icon {
+  color: var(--farbe-text-leise);
+}
+
+.dept-topic {
+  font-weight: 600;
+}
+
+.dept-count {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.dept-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dept-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-2);
+  padding: var(--abstand-3) 18px;
+}
+
+.dept-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: var(--abstand-3) var(--abstand-5);
+  margin: 0;
+  padding: var(--abstand-4) 18px;
+  list-style: none;
+}
+
+.dept-grid > li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .dept-topics > li > a {
+    grid-template-columns: 36px minmax(0, 1fr) auto 20px;
+  }
+
+  .dept-content {
+    grid-column: 2 / -1;
+    grid-row: 2;
   }
 }

@@ -285,6 +285,41 @@ describe("Abgleich Personalliste im IT-Bestand", () => {
     expect(screen.getByRole("link", { name: "Zu den Stellen" })).toBeTruthy();
   });
 
+  it("schlägt zu einer langen Kostenstelle die gekürzte Abteilung vor", async () => {
+    const long = `${"Technischer Dienst ".repeat(5)}Nord`;
+    const short = long.slice(0, 80);
+    stubFetch({
+      "GET /api/licensing/name-links": [],
+      "POST /api/inventory/staff-import/read": { sheets: [sheet] },
+      "POST /api/inventory/staff-import/cost-centers": {
+        ...centers,
+        cost_centers: [
+          {
+            ...centers.cost_centers[0],
+            cost_center: long,
+            suggestion: {
+              action: "entspricht",
+              department_id: 3,
+              department_name: short,
+              count: 0,
+              total: 0,
+            },
+          },
+        ],
+      },
+    });
+    render(<StaffImportPage />);
+    fireEvent.change(await screen.findByLabelText(/Excel-Datei/), {
+      target: { files: [new File(["x"], "liste.xlsx")] },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Weiter zu den Kostenstellen" }));
+    const table = await screen.findByRole("table", { name: "Kostenstellen der Liste" });
+    expect(within(table).getByText(/beginnt genauso/).textContent).toContain(short);
+    expect(within(table).queryByText(/Personen sind heute/)).toBeNull();
+    const choice = screen.getByLabelText(`Entscheidung für ${long}`) as HTMLSelectElement;
+    expect(choice.value).toBe("entspricht");
+  });
+
   it("lässt bei nicht eindeutigem Namen das Konto wählen", async () => {
     const kim: StaffRow = {
       ...anna,

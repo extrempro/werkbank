@@ -1,4 +1,4 @@
-"""Suche im IT-Bestand: Geräte, Stellen, Arbeitsplätze und Räume."""
+"""Suche im IT-Bestand: Geräte, Stellen, Arbeitsplätze, Abteilungen und Räume."""
 
 from sqlalchemy import case, func, select
 
@@ -37,7 +37,7 @@ def inventory_search(ctx: SearchContext) -> list[SearchHit]:
     """Nur für Rollen des IT-Bestands. Jede Art hat ihre eigene Grenze."""
     if not ctx.user.has_any_role(Role.INVENTORY_READER, Role.INVENTORY_EDITOR):
         return []
-    return [*_hardware(ctx), *_positions(ctx), *_workplaces(ctx), *_rooms(ctx)]
+    return [*_hardware(ctx), *_positions(ctx), *_workplaces(ctx), *_departments(ctx), *_rooms(ctx)]
 
 
 def _hardware(ctx: SearchContext) -> list[SearchHit]:
@@ -167,6 +167,30 @@ def _workplaces(ctx: SearchContext) -> list[SearchHit]:
             link=f"/bestand/arbeitsplaetze/{row.id}",
         )
         for row, room in rows
+    ]
+
+
+def _departments(ctx: SearchContext) -> list[SearchHit]:
+    """Abteilungen nach Name und Kürzel."""
+    rows = ctx.db.scalars(
+        select(InventoryDepartment)
+        .where(ctx.where(InventoryDepartment.name, InventoryDepartment.short))
+        .order_by(
+            ctx.order(InventoryDepartment.name),
+            func.lower(InventoryDepartment.name),
+            InventoryDepartment.id,
+        )
+        .limit(FETCH_PER_KIND)
+    ).all()
+    return [
+        SearchHit(
+            module=MODULE,
+            kind="Abteilung",
+            title=row.name,
+            subtitle=row.short if row.short != row.name.upper() else "",
+            link=f"/bestand/abteilungen/{row.id}",
+        )
+        for row in rows
     ]
 
 

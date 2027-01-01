@@ -183,7 +183,7 @@ describe("Hardware-Liste", () => {
       within(table)
         .getAllByRole("columnheader")
         .map((head) => head.textContent),
-    ).toEqual(["Gerät", "Bei wem", "Standort", "Nummern", "Garantie bis"]);
+    ).toEqual(["Gerät", "Abteilung", "Bei wem", "Standort", "Nummern", "Garantie bis"]);
 
     fireEvent.change(screen.getByLabelText("Suchen"), {
       target: { value: "cn0f3" },
@@ -352,6 +352,7 @@ describe("Hardware mehrfach bearbeiten", () => {
         reason: "",
         site: null,
         renewal: false,
+        department: null,
       }),
     );
   });

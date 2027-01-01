@@ -31,6 +31,7 @@ function account(id: number, extra: Record<string, unknown>) {
     kind_id: null,
     kind_name: "",
     reason: "",
+    responsible: null,
     responsible_oid: null,
     responsible_name: "",
     recheck_on: null,
@@ -66,6 +67,7 @@ const LIST = {
       kind_id: 2,
       kind_name: "Testkonto",
       reason: "Für Updates der Clients",
+      responsible_oid: "00000009-0000-0000-0000-000000000000",
       responsible_name: "Ina Beispiel",
     }),
     account(3, {
@@ -112,7 +114,18 @@ test("Rechte und leerer Zustand ohne Abgleich", async ({ page }) => {
   await expectNoA11yViolations(page);
 });
 
-test("Liste, Fenster und Einordnen, auch für mehrere", async ({ page }) => {
+test("Liste, Fenster und Einordnen, auch für mehrere", async ({
+  page,
+}, testInfo) => {
+  // Die zuständige Stelle kommt vom Server
+  const job = `Betrieb ${testInfo.project.name} ${Date.now().toString(36)}`;
+  await loginAs(page, ["Bestand.Editor"], "Bea Bestand");
+  const position = await page.request.post("/api/inventory/positions", {
+    data: { name: job, person_text: "Pia Beispiel" },
+    headers: { Origin: ORIGIN },
+  });
+  expect(position.status(), await position.text()).toBe(201);
+  const stelle = (await position.json()) as { id: number };
   await loginAs(page, ["Lizenzen.Verwaltung"], "Lena Lizenz");
   let saved: unknown = null;
   await page.route("**/api/licensing/accounts", (route) =>
@@ -144,6 +157,13 @@ test("Liste, Fenster und Einordnen, auch für mehrere", async ({ page }) => {
   await sheet.getByLabel(/^Gewollte Lizenz/).selectOption("7");
   await expectNoA11yViolations(page);
   await expect(sheet.getByText(/zählt als geplant für/)).toBeVisible();
+  await sheet.getByText("Weitere Angaben").click();
+  const place = sheet.getByRole("combobox", { name: /^Zuständige Stelle/ });
+  await place.fill(job);
+  const option = sheet.getByRole("option", { name: new RegExp(job) });
+  await expect(option).toContainText("Pia Beispiel");
+  await expectNoA11yViolations(page);
+  await option.click();
   // Mit Eingaben fragt das Fenster vor dem Schließen und Blättern nach
   for (const leave of ["Fenster schließen", "Nächste"]) {
     await sheet.getByRole("button", { name: leave }).click();
@@ -161,6 +181,8 @@ test("Liste, Fenster und Einordnen, auch für mehrere", async ({ page }) => {
     kind_id: 3,
     reason: "Scanner im Flur",
     license_package_id: 7,
+    responsible_position_id: stelle.id,
+    responsible_oid: null,
     seen: null,
   });
 
@@ -189,6 +211,11 @@ test("Liste, Fenster und Einordnen, auch für mehrere", async ({ page }) => {
   await expect(done.getByLabel(/^Grund/)).toHaveValue(
     "Für Updates der Clients",
   );
+  // Früher eingetragene Person bleibt, bis jemand eine Stelle wählt
+  await expect(
+    done.getByText(/Bisher eingetragen: Ina Beispiel/),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
   await page.keyboard.press("Escape");
   await expect(done).toHaveCount(0);
 
@@ -221,6 +248,14 @@ test("Liste, Fenster und Einordnen, auch für mehrere", async ({ page }) => {
   await expect(
     page.getByRole("status").filter({ hasText: "1 Konto eingeordnet." }),
   ).toBeVisible();
+
+  // Aufräumen
+  await loginAs(page, ["Bestand.Editor"], "Bea Bestand");
+  const removed = await page.request.delete(
+    `/api/inventory/positions/${stelle.id}`,
+    { headers: { Origin: ORIGIN } },
+  );
+  expect(removed.ok(), await removed.text()).toBe(true);
 });
 
 test("Arten in den Einstellungen pflegen", async ({ page }) => {

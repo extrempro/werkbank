@@ -10,13 +10,13 @@ import json
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
 from werkbank.core.audit import write_audit
-from werkbank.core.bulk import MAX_IDS, BulkPreview, BulkResult, Plan
+from werkbank.core.bulk import MAX_DB_ID, MAX_IDS, BulkPreview, BulkResult, Plan
 from werkbank.core.bulk_jobs import register_bulk, run_bulk
 from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.roles import Role
@@ -33,6 +33,7 @@ from werkbank.modules.m365_config.api import (
     Workload,
     _deviates,
     _filter_settings,
+    owner_label,
 )
 from werkbank.modules.m365_config.collector import MODULE
 from werkbank.modules.m365_config.models import (
@@ -42,6 +43,11 @@ from werkbank.modules.m365_config.models import (
     CfgSettingVersion,
 )
 from werkbank.modules.m365_config.versioning import same_value
+from werkbank.modules.responsibilities.positions import (
+    chosen_position,
+    label_of,
+    position_refs,
+)
 
 router = APIRouter(prefix="/api/m365-config")
 
@@ -57,8 +63,17 @@ VALUE_MAX = 500
 class SettingBulk(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=MAX_IDS)
     field: Literal["criticality", "owner", "target_current"]
-    # Kritikalität (niedrig, mittel, hoch) bzw. Verantwortlich; leer: Feld leeren
+    # Kritikalität (niedrig, mittel, hoch); leer: Feld leeren
     value: str = Field(default="", max_length=256)
+    # Verantwortliche Stelle; leer: Feld leeren
+    position_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+
+    @model_validator(mode="after")
+    def _owner_is_position(self) -> SettingBulk:
+        # Auch für Aufträge, die noch mit freiem Text vorgemerkt sind: nie aus Versehen leeren
+        if self.field == "owner" and self.value.strip():
+            raise ValueError("Wähle als Verantwortliche eine Stelle.")
+        return self
 
 
 def _text(value: Any) -> str:
@@ -76,6 +91,7 @@ def _rows(db: Session, ids: list[int]) -> list[Row]:
         .outerjoin(CfgSettingMeta, CfgSettingMeta.setting_id == CfgSetting.id)
         .where(CfgSetting.id.in_(set(ids)))
         .order_by(CfgSetting.path)
+        .execution_options(populate_existing=True)
     ).all()
     if len(rows) != len(set(ids)):
         raise HTTPException(status_code=422, detail="Nicht alle gewählten Einstellungen gibt es.")
@@ -86,8 +102,13 @@ def _plan(db: Session, body: SettingBulk) -> Plan:
     value = body.value.strip()
     if body.field == "criticality" and value and value not in CRITICALITIES:
         raise HTTPException(status_code=422, detail="Unbekannte Kritikalität")
+    position = None
+    if body.field == "owner" and body.position_id is not None:
+        position = chosen_position(db, body.position_id)
+    rows = _rows(db, body.ids)
+    refs = position_refs(db, [meta.owner_position_id for _, _, meta in rows if meta], None)
     plan = Plan()
-    for setting, version, meta in _rows(db, body.ids):
+    for setting, version, meta in rows:
         title = setting.path
         if body.field == "target_current":
             if version is None or not setting.active:
@@ -106,7 +127,17 @@ def _plan(db: Session, body: SettingBulk) -> Plan:
             before = _text(meta.target_value) if meta and meta.target_set else "kein Soll-Wert"
             plan.add_change(setting.id, title, before, _text(version.value))
             continue
-        current = getattr(meta, body.field) if meta else None
+        if body.field == "owner":
+            ref = refs.get(meta.owner_position_id or 0) if meta else None
+            before = ref.label if ref else (meta.owner if meta else None) or "leer"
+            held = (meta.owner_position_id, meta.owner) if meta else (None, None)
+            if held == (position.id if position else None, None):
+                plan.same.append(setting.id)
+            else:
+                after = label_of(position) if position else "leer"
+                plan.add_change(setting.id, title, before, after)
+            continue
+        current = meta.criticality if meta else None
         if (current or "") == value:
             plan.same.append(setting.id)
         else:
@@ -137,6 +168,15 @@ def apply(
 def _apply(
     db: Session, settings: Settings, user: CurrentUser, body: SettingBulk, ip: str | None
 ) -> BulkResult:
+    # Erst die Stelle, dann die Einstellungen sperren: gleiche Reihenfolge wie beim Zusammenführen
+    if body.position_id is not None:
+        chosen_position(db, body.position_id)
+    db.scalars(
+        select(CfgSetting.id)
+        .where(CfgSetting.id.in_(body.ids))
+        .order_by(CfgSetting.id)
+        .with_for_update()
+    ).all()
     plan = _plan(db, body)
     chosen = set(plan.change)
     value = body.value.strip() or None
@@ -155,10 +195,14 @@ def _apply(
             meta.target_value = version.value
             meta.target_source = "aktueller_wert"
             field, new = TARGET_FIELD, {"wert": version.value}
+        elif body.field == "owner":
+            old = owner_label(db, meta)
+            meta.owner_position_id, meta.owner = body.position_id, None
+            field, new = FIELD_NAMES["owner"], owner_label(db, meta)
         else:
-            old = getattr(meta, body.field)
-            setattr(meta, body.field, value)
-            field, new = FIELD_NAMES[body.field], value
+            old = meta.criticality
+            meta.criticality = value
+            field, new = FIELD_NAMES["criticality"], value
         db.add(
             CfgSettingMetaHistory(
                 setting_id=setting.id,
@@ -261,12 +305,16 @@ def export_settings(body: SettingsExportIn, user: Reader, db: DbDep) -> Response
             "Wert",
             "Kritikalität",
             "Verantwortlich",
+            "Verantwortliche Stelle",
             "Soll-Wert",
             "Weicht ab",
             "Entfernt",
         ]
     ]
-    for setting, version, meta in db.execute(query.order_by(CfgSetting.path).limit(MAX_IDS)).all():
+    found = db.execute(query.order_by(CfgSetting.path).limit(MAX_IDS)).all()
+    refs = position_refs(db, [meta.owner_position_id for _, _, meta in found if meta], None)
+    for setting, version, meta in found:
+        ref = refs.get(meta.owner_position_id or 0) if meta else None
         rows.append(
             [
                 setting.path,
@@ -276,7 +324,8 @@ def export_settings(body: SettingsExportIn, user: Reader, db: DbDep) -> Response
                 setting.property,
                 _text(version.value) if version else None,
                 meta.criticality if meta else None,
-                meta.owner if meta else None,
+                (ref.person or "unbesetzt") if ref else (meta.owner if meta else None),
+                ref.label if ref else None,
                 _text(meta.target_value) if meta and meta.target_set else None,
                 "ja" if _deviates(setting, version, meta) else None,
                 None if setting.active else "ja",

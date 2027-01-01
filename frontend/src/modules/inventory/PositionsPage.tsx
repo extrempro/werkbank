@@ -32,6 +32,14 @@ import { useDirty } from "../../components/useDirty";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar } from "../../components/FilterBar";
+import {
+  DEPT_PARAM,
+  deptOptions,
+  listAddress,
+  PickField,
+  siteParam,
+  usePick,
+} from "../../components/PickFilter";
 import { optionLabel, SavedFilters } from "../../components/SavedFilters";
 import {
   GroupHead,
@@ -49,12 +57,14 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_MASTER_PATH, INVENTORY_POSITIONS_PATH } from "../../navigation";
 import { navigate, setLeaveGuard, useSearchParam, useKept, viewParam } from "../../router";
+import { LeavingSoftware } from "./LeavingSoftware";
 import {
   deviceProblems,
   DevicesError,
   devicesPart,
   PersonDevices,
   useLeavingDevices,
+  type DeviceSource,
 } from "./PersonDevices";
 import { PersonPicker } from "./PersonPicker";
 import {
@@ -117,7 +127,8 @@ export function PositionForm({
   const [tried, setTried] = useState(false);
   const changing =
     positionId !== null && initial.person !== null && person?.oid !== initial.person.oid;
-  const leaving = useLeavingDevices(changing ? { area: "bestand", ids: [positionId] } : null);
+  const left: DeviceSource | null = changing ? { area: "bestand", ids: [positionId] } : null;
+  const leaving = useLeavingDevices(left);
   const all: Problem[] = [
     ...(name.trim()
       ? []
@@ -258,6 +269,7 @@ export function PositionForm({
           successor={person?.name ?? personText.trim()}
           problems={problems}
         />
+        <LeavingSoftware source={left} />
         <Field label="Notiz" hint="freiwillig" wide>
           {(control) => (
             <input
@@ -496,6 +508,7 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
   const wanted = useSearchParam("grund");
   const reason = Object.hasOwn(POSITION_REASONS, wanted) ? (wanted as PositionReason) : "";
   const setReason = (next: string) => replaceParams({ grund: next });
+  const [department, setDepartment] = usePick(DEPT_PARAM);
   const columnsRef = useRef<HTMLTableElement>(null);
   const columns = useColumnResize(columnsRef, "bestand-stellen");
   const sortGroup = useSortGroup<PositionSort, PositionGroup>({
@@ -530,9 +543,10 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
       hidden: number;
       counts: PositionList["counts"];
       todo: PositionList["todo"];
+      departments: PositionList["departments"];
     }
   >(
-    `${search}|${view.sort}|${view.group}|${showHidden}|${listFilter}|${filling}|${reason}`,
+    `${search}|${view.sort}|${view.group}|${showHidden}|${listFilter}|${filling}|${reason}|${department}`,
     round,
     (offset, limit) =>
       fetchPositions(search, offset, limit, view, {
@@ -540,6 +554,7 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
         liste: listFilter,
         filter: filling,
         reason,
+        department: siteParam(department),
       }).then((result) => ({
         items: result.items,
         total: result.total,
@@ -549,12 +564,14 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
           hidden: result.hidden ?? 0,
           counts: result.counts,
           todo: result.todo,
+          departments: result.departments,
         },
       })),
     "Die Stellen konnten nicht geladen werden.",
   );
   const list = paged.items;
   const last = useLast(paged.extra);
+  const departmentPicks = deptOptions(last?.departments);
   const todoGroups: TodoGroupItem[] = (last?.todo.groups ?? []).map((group) => {
     const single = group.position_id;
     return {
@@ -565,8 +582,8 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
     };
   });
   useEffect(() => {
-    rememberList(INVENTORY_POSITIONS_PATH, reason ? `?grund=${reason}` : "");
-  }, [reason]);
+    rememberList(INVENTORY_POSITIONS_PATH, listAddress({ grund: reason, abteilung: department }));
+  }, [reason, department]);
   const listFailed = paged.error;
   const shownIds = (list ?? []).map((entry) => entry.id);
   const selection = useSelection(shownIds, paged.extra?.ids ?? shownIds);
@@ -579,6 +596,7 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
     liste: listFilter,
     filter: filling,
     reason,
+    department: siteParam(department),
   };
   const exportRows = (ids?: number[]) =>
     exportPositions(ids ? { ...filterExport, ids } : filterExport).catch((problem: unknown) =>
@@ -617,13 +635,14 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
     query !== "" ||
     filling !== "alle" ||
     reason !== "" ||
+    department !== "" ||
     sortGroup.changed ||
     showHidden ||
     listFilter !== ""
       ? () => {
           setQuery("");
           setFilling("alle");
-          setReason("");
+          replaceParams({ grund: "", [DEPT_PARAM]: "" });
           setShowHidden(false);
           setListFilter("");
           sortGroup.reset();
@@ -706,7 +725,9 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
               count: last?.counts[entry.id],
             })),
           }}
-          moreActive={(listFilter === "" ? 0 : 1) + (showHidden ? 1 : 0)}
+          moreActive={
+            (listFilter === "" ? 0 : 1) + (showHidden ? 1 : 0) + (department === "" ? 0 : 1)
+          }
           onReset={resetFilters}
           extra={<SortGroupFields state={sortGroup} />}
           saved={
@@ -742,6 +763,14 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
                   text: optionLabel(STAFF_LIST_FILTERS),
                 },
                 {
+                  key: "abteilung",
+                  label: "Abteilung",
+                  value: department,
+                  standard: "",
+                  set: setDepartment,
+                  text: (value) => (last ? optionLabel(departmentPicks)(value) : undefined),
+                },
+                {
                   key: "ausgeblendete",
                   label: "Ausgeblendete",
                   value: showHidden ? "ja" : "",
@@ -765,6 +794,12 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
           }
           more={
             <>
+              <PickField
+                label="Abteilung"
+                value={department}
+                options={departmentPicks}
+                onChange={setDepartment}
+              />
               <label className="filter-field">
                 Personalliste
                 <select value={listFilter} onChange={(event) => setListFilter(event.target.value)}>

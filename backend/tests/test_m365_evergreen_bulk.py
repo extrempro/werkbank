@@ -11,8 +11,10 @@ from tests.test_evergreen_api import client_for as ev_client
 from tests.test_evergreen_api import db as ev_db  # noqa: F401
 from tests.test_m365_api import BASE, ORIGIN, client_for
 from tests.test_m365_api import db as m365_db  # noqa: F401
+from tests.test_m365_api import stelle as stelle
 from werkbank.core.models import AuditLog
 from werkbank.modules.evergreen.models import EvEntry
+from werkbank.modules.inventory.models import InventoryPosition
 from werkbank.modules.m365_config.models import CfgChange, CfgSettingMeta, CfgSettingMetaHistory
 
 ORIGIN_HEADERS = {"Origin": ORIGIN}
@@ -70,7 +72,10 @@ def test_changes_sort_bulk_review_and_export(m365_db: Session) -> None:  # noqa:
     assert "Bewertung" in text and "gewollt" in text
 
 
-def test_settings_bulk_meta_target_and_export(m365_db: Session) -> None:  # noqa: F811
+def test_settings_bulk_meta_target_and_export(
+    m365_db: Session,  # noqa: F811
+    stelle: InventoryPosition,
+) -> None:
     db = m365_db
     reviewer = client_for(["Config.Reviewer"], "m365-einstellungen-mehrfach")
     reader = client_for(["Config.Reader"], "m365-einstellungen-leser")
@@ -90,14 +95,34 @@ def test_settings_bulk_meta_target_and_export(m365_db: Session) -> None:  # noqa
     bad = {**crit, "value": "extrem"}
     assert reviewer.post(f"{url}/preview", json=bad, headers=ORIGIN_HEADERS).status_code == 422
 
-    owner = {"ids": ids[:1], "field": "owner", "value": "Team Beispiel"}
-    reviewer.post(f"{url}/apply", json=owner, headers=ORIGIN_HEADERS)
+    # Alter freier Text bleibt, bis jemand eine Stelle wählt; neuer Text wird abgelehnt
+    legacy = db.get(CfgSettingMeta, ids[0])
+    assert legacy is not None
+    legacy.owner = "Team Beispiel"
+    db.commit()
+    text_only = {"ids": ids[:1], "field": "owner", "value": "Team Neu"}
+    for step in ("preview", "apply"):
+        refused = reviewer.post(f"{url}/{step}", json=text_only, headers=ORIGIN_HEADERS)
+        assert refused.status_code == 422
+    export = {"ids": ids[:1]}
+    before = reader.post(f"{BASE}/settings/export", json=export, headers=ORIGIN_HEADERS)
+    assert "Team Beispiel" in sheet(before.content)
+    owner = {"ids": ids[:1], "field": "owner", "position_id": stelle.id}
+    shown = reviewer.post(f"{url}/preview", json=owner, headers=ORIGIN_HEADERS).json()["samples"]
+    assert (shown[0]["before"], shown[0]["after"]) == ("Team Beispiel", "MV-1 Identität")
+    done = reviewer.post(f"{url}/apply", json=owner, headers=ORIGIN_HEADERS).json()
+    assert done["affected"] == 1
+    again = reviewer.post(f"{url}/preview", json=owner, headers=ORIGIN_HEADERS).json()
+    assert again["affected"] == 0
+    missing = {**owner, "position_id": stelle.id + 999}
+    assert reviewer.post(f"{url}/preview", json=missing, headers=ORIGIN_HEADERS).status_code == 422
     target = {"ids": ids, "field": "target_current"}
     done = reviewer.post(f"{url}/apply", json=target, headers=ORIGIN_HEADERS).json()
     assert done["affected"] + done["skipped"] == len(ids)
     db.expire_all()
     meta = db.get(CfgSettingMeta, ids[0])
-    assert meta is not None and meta.criticality == "hoch" and meta.owner == "Team Beispiel"
+    assert meta is not None and meta.criticality == "hoch"
+    assert (meta.owner_position_id, meta.owner) == (stelle.id, None)
     fields = set(
         db.scalars(
             select(CfgSettingMetaHistory.field).where(CfgSettingMetaHistory.setting_id == ids[0])
@@ -111,7 +136,14 @@ def test_settings_bulk_meta_target_and_export(m365_db: Session) -> None:  # noqa
     assert db.scalar(select(AuditLog.id).where(AuditLog.action == "metadaten.mehrfach_geaendert"))
     exported = reader.post(f"{BASE}/settings/export", json={"ids": ids[:1]}, headers=ORIGIN_HEADERS)
     assert exported.status_code == 200
-    assert "Team Beispiel" in sheet(exported.content)
+    content = sheet(exported.content)
+    assert "MV-1 Identität" in content and "Uwe Muster" in content
+    cleared = {"ids": ids[:1], "field": "owner"}
+    assert (
+        reviewer.post(f"{url}/apply", json=cleared, headers=ORIGIN_HEADERS).json()["affected"] == 1
+    )
+    db.expire_all()
+    assert meta.owner_position_id is None
 
 
 def test_evergreen_bulk_close_reopen_topic_and_export(ev_db: Session) -> None:  # noqa: F811

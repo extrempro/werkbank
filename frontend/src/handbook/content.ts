@@ -566,7 +566,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "aktueller Wert und seit wann er gilt",
-                  "Beschreibung, „Warum bei uns so“, Kritikalität (niedrig, mittel, hoch), Soll-Wert, Verantwortlich und ein Link zu Microsoft Learn",
+                  "Beschreibung, „Warum bei uns so“, Kritikalität (niedrig, mittel, hoch), Soll-Wert, verantwortliche Stelle mit der Person, die sie gerade besetzt, und ein Link zu Microsoft Learn",
                   "zugeordnete Empfehlungen von Microsoft",
                   "Verlauf der Werte und Verlauf der Angaben (wer hat wann was geändert)",
                 ],
@@ -575,13 +575,14 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Öffne die Einstellung und wähle „Angaben bearbeiten“.",
-                  "Trage Beschreibung, Begründung, Kritikalität, Soll-Wert, Verantwortlich oder Link ein. Der Link muss mit https:// beginnen.",
+                  "Trage Beschreibung, Begründung, Kritikalität, Soll-Wert oder Link ein. Der Link muss mit https:// beginnen.",
+                  "Unter „Verantwortliche Stelle“ suchst du nach Nummer, Bezeichnung oder Person. Wechselt später die Person, bleibt die Einstellung bei der Stelle. Steht dort noch ein alter Text, bleibt er, bis du eine Stelle wählst oder ihn entfernst.",
                   "Speichere. Jede Änderung steht mit Person und Zeitpunkt im Verlauf der Angaben.",
                 ],
               },
               {
                 kind: "text",
-                text: "Mehrere auf einmal: Hak in aufgeklappten Objekten Eigenschaften an oder wähle „Angezeigte wählen“, danach auf Wunsch „Alle N Treffer wählen“ für alle Treffer des Filters. In der Leiste unten öffnet „Bearbeiten“ ein Fenster: Wähle Kritikalität oder Verantwortlich, dann den Wert (bei Verantwortlich entfernt ein leeres Feld den Eintrag, bei der Kritikalität „leeren“). Darunter siehst du gleich, was sich ändert. Mit „Aktuellen Wert als Soll“ schreibst du den heutigen Wert als Soll-Wert fest; vorher zeigt ein Fenster, was sich ändert. Jede Änderung steht im Verlauf der Angaben. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ die gewählten.",
+                text: "Mehrere auf einmal: Hak in aufgeklappten Objekten Eigenschaften an oder wähle „Angezeigte wählen“, danach auf Wunsch „Alle N Treffer wählen“ für alle Treffer des Filters. In der Leiste unten öffnet „Bearbeiten“ ein Fenster: Wähle Kritikalität oder Verantwortlich, dann den Wert („Eintrag entfernen“ leert Verantwortlich, „leeren“ die Kritikalität). Darunter siehst du gleich, was sich ändert. Mit „Aktuellen Wert als Soll“ schreibst du den heutigen Wert als Soll-Wert fest; vorher zeigt ein Fenster, was sich ändert. Jede Änderung steht im Verlauf der Angaben. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ die gewählten.",
               },
             ],
             links: [{ to: "/m365/einstellungen", label: "Zu den Einstellungen" }],
@@ -976,7 +977,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Öffne „Zu klären“ › „Konten ohne Stelle“ und klick auf ein Konto.",
                   "Wähle die Art. Passt der Name zu einem Muster, steht dort schon ein Vorschlag.",
-                  "Trag einen Grund ein. Zuständige Person und ein Datum für die erneute Prüfung stehen unter „Weitere Angaben“.",
+                  "Trag einen Grund ein. Die zuständige Stelle und ein Datum für die erneute Prüfung stehen unter „Weitere Angaben“.",
                   "Soll das Konto eine Lizenz haben, zum Beispiel ein Dienstkonto mit Postfach, wähle unter „Gewollte Lizenz“ das Paket. Es zählt dann in der Übersicht als geplant, wie eine Stelle mit Paket.",
                   "Speichere mit „Einordnen“. Das Fenster springt zum nächsten Konto. Schließt oder blätterst du vorher, fragt es nach, ob deine Eingaben verfallen sollen.",
                 ],
@@ -987,11 +988,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Ist ein Konto eingeordnet, zeigt das Fenster zuerst das Ergebnis: Art, Grund, zuständige Person, Prüfdatum und gewollte Lizenz. „Einordnung ändern“ öffnet die Felder wieder, „Einordnung aufheben“ macht das Konto wieder offen.",
+                text: "Ist ein Konto eingeordnet, zeigt das Fenster zuerst das Ergebnis: Art, Grund, zuständige Stelle mit ihrer Person, Prüfdatum und gewollte Lizenz. Wechselt die Person der Stelle, bleibt die Zuständigkeit an der Stelle. Bei älteren Einträgen kann noch eine Person direkt stehen; sie bleibt, bis du eine Stelle wählst oder sie entfernst. „Einordnung ändern“ öffnet die Felder wieder, „Einordnung aufheben“ macht das Konto wieder offen.",
               },
               {
                 kind: "text",
-                text: "Mehrere Konten hakst du an. „Einordnen“ öffnet ein Fenster, dort ordnest du jedes nach seinem Vorschlag oder alle als dieselbe Art ein, auf Wunsch mit zuständiger Person und Prüfdatum. Darunter zeigt die Vorschau gleich, was sich ändert. Hat jemand anders ein Konto inzwischen eingeordnet, bleibt dessen Einordnung stehen: Mehrfach wird es übersprungen, einzeln siehst du den neuen Stand. Ist das Datum für die erneute Prüfung erreicht, steht das Konto wieder in den Aufgaben und in der Glocke. Gehört ein Konto doch einer Person mit Stelle, trag die Person bei der Stelle ein; dann verschwindet es aus der Liste. Wer gerade austritt, steht nicht hier, sondern unter „Austritte“.",
+                text: "Mehrere Konten hakst du an. „Einordnen“ öffnet ein Fenster, dort ordnest du jedes nach seinem Vorschlag oder alle als dieselbe Art ein, auf Wunsch mit zuständiger Stelle und Prüfdatum. Darunter zeigt die Vorschau gleich, was sich ändert. Hat jemand anders ein Konto inzwischen eingeordnet, bleibt dessen Einordnung stehen: Mehrfach wird es übersprungen, einzeln siehst du den neuen Stand. Ist das Datum für die erneute Prüfung erreicht, steht das Konto wieder in den Aufgaben und in der Glocke. Gehört ein Konto doch einer Person mit Stelle, trag die Person bei der Stelle ein; dann verschwindet es aus der Liste. Wer gerade austritt, steht nicht hier, sondern unter „Austritte“.",
               },
               {
                 kind: "text",
@@ -2551,7 +2552,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Der Bereich regelt, wer pflegt. Lesen dürfen alle mit dem passenden Recht, ändern nur, wem der Bereich freigegeben ist.",
-                  "Die zuständige Abteilung ist nur eine Angabe: Sie sagt, wen man fragt, und gibt keine Rechte. Du erkennst sie überall an ihrer Farbe und ihrem Kürzel, in Listen gleich hinter dem Namen.",
+                  "Die zuständige Abteilung ist nur eine Angabe: Sie sagt, wen man fragt, und gibt keine Rechte. Du erkennst sie überall an ihrer Farbe und ihrem Kürzel, in Listen gleich hinter dem Namen, und filterst dort unter „Weitere Filter“ nach ihr. Alles zu einer Abteilung zusammen zeigt „Abteilungen“.",
                   "Die Werkbank beschreibt, sie steuert nicht. An Switches, Firewalls und DNS-Servern ändert sie nichts.",
                 ],
               },
@@ -3063,11 +3064,15 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Hardware“ steht zu jedem Gerät, bei wem es ist, wo es steht und bis wann die Garantie läuft. PCs und Notebooks heißen nach ihrem Hostnamen, das Modell steht darunter. Ist kein Hostname eingetragen, steht dort die Bezeichnung, wie bei allen anderen Geräten. Ein Symbol zeigt die Art. Die Suche findet Geräte über Bezeichnung, Person, Stelle, Arbeitsplatz, Raum, Seriennummer, Inventurnummer, Hostname, Art und Modell. Neben der Suche filterst du nach Garantie und Art. Es werden zuerst 50 Geräte gezeigt, darunter kommst du mit „Weitere anzeigen“ zu den nächsten; die Suche durchsucht immer den ganzen Bestand.",
+                text: "Unter „Hardware“ steht zu jedem Gerät, bei wem es ist, wo es steht und bis wann die Garantie läuft. PCs und Notebooks heißen nach ihrem Hostnamen, das Modell steht darunter. Ist kein Hostname eingetragen, steht dort die Bezeichnung, wie bei allen anderen Geräten. Ein Symbol zeigt die Art. Die Suche findet Geräte über Bezeichnung, Person, Stelle, Arbeitsplatz, Raum, Seriennummer, Inventurnummer, Hostname, Art und Modell. Neben der Suche filterst du nach Abteilung, Garantie, Art und Standort. Es werden zuerst 50 Geräte gezeigt, darunter kommst du mit „Weitere anzeigen“ zu den nächsten; die Suche durchsucht immer den ganzen Bestand.",
               },
               {
                 kind: "text",
                 text: "Über der Liste wählst du, welche Geräte du siehst, mit der Anzahl daneben: „Im Bestand“, „In Benutzung“, „Frei“, „Verliehen“, „Ausgemustert“ oder „Alle“. „Frei“ sind nur Geräte, die du wirklich vergeben kannst: niemandem zugeordnet, nicht verliehen, nicht für eine Ausgabe reserviert, in keinem Rack und ohne offenen Punkt.",
+              },
+              {
+                kind: "text",
+                text: "Gleich hinter dem Gerät steht die Abteilung, die es nutzt. Du trägst sie nicht am Gerät ein: Sie kommt von der Stelle oder vom Arbeitsplatz, bei verliehenen Geräten von der Stelle der Person und bei Geräten im Rack von der zuständigen Abteilung. Teilen sich mehrere Abteilungen einen Arbeitsplatz, stehen alle da. Freie Geräte zeigen einen Strich. „Ohne Abteilung“ heißt: Das Gerät ist vergeben, aber an der Stelle, am Pool-Arbeitsplatz oder im Rack fehlt die Abteilung. Geräte, die nur einen Raum haben, etwa ein Drucker im Flur, haben keine Abteilung.",
               },
               {
                 kind: "text",
@@ -3083,7 +3088,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Excel-Export“ im Menü „…“ über der Liste lädt alle Geräte, die zu Suche und Filter passen, in der Reihenfolge der Liste; „Auswahl exportieren“ nur die angehakten. Unter „Sortieren“ und „Gruppieren“ neben der Suche ordnest du die Liste, zum Beispiel nach Art oder Standort gruppiert. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift, und die Spaltenbreiten ziehst du am Rand der Überschrift. Deine Wahl steht in der Adresse und bleibt an deinem Konto gemerkt.",
+                text: "„Excel-Export“ im Menü „…“ über der Liste lädt alle Geräte, die zu Suche und Filter passen, in der Reihenfolge der Liste; „Auswahl exportieren“ nur die angehakten. Unter „Sortieren“ und „Gruppieren“ neben der Suche ordnest du die Liste, zum Beispiel nach Abteilung, Art oder Standort gruppiert. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift, und die Spaltenbreiten ziehst du am Rand der Überschrift. Deine Wahl steht in der Adresse und bleibt an deinem Konto gemerkt.",
               },
               {
                 kind: "hint",
@@ -3152,11 +3157,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Unter „Stellen“ siehst du je Stelle die Person, ihren Arbeitsplatz mit Raum und die Arten ihrer Geräte. Geräte an geteilten Arbeitsplätzen zählen in der Liste nicht mit. Mit den Filtern „Besetzt“, „Unbesetzt“ und „Wechsel steht an“ grenzt du die Liste ein. Hardware und Arbeitsplätze hängen an der Stelle, nicht an der Person. Die Stellen teilt sich der IT-Bestand mit der Lizenzverwaltung (gemeinsamer Stellenplan); Bezeichnung, Abteilung, Beschäftigungsgruppe, Person und Notiz gelten in beiden Bereichen.",
+                text: "Unter „Stellen“ siehst du je Stelle die Person, ihren Arbeitsplatz mit Raum und die Arten ihrer Geräte. Geräte an geteilten Arbeitsplätzen zählen in der Liste nicht mit. Mit den Filtern „Besetzt“, „Unbesetzt“ und „Wechsel steht an“ grenzt du die Liste ein, unter „Weitere Filter“ auch nach Abteilung. Hardware und Arbeitsplätze hängen an der Stelle, nicht an der Person. Die Stellen teilt sich der IT-Bestand mit der Lizenzverwaltung (gemeinsamer Stellenplan); Bezeichnung, Abteilung, Beschäftigungsgruppe, Person und Notiz gelten in beiden Bereichen.",
               },
               {
                 kind: "text",
-                text: "Wechselst oder entfernst du die Person einer Stelle, erscheinen in der Maske ihre Geräte. Je Gerät wählst du „zurückgeben“, „bleibt hier“ (die neue Person übernimmt es, oder es bleibt an der freien Stelle) oder „geht mit“ zu einer anderen Stelle der Person. Nichts ist vorausgewählt, und ohne Wahl lässt sich nicht speichern. „Zurückgeben“ legt sofort eine Rückgabe für die bisherige Person an, auch wenn ihr Konto noch aktiv ist; läuft für sie schon eine, kommt das Gerät dort dazu. Arbeitsplätze und das geplante Lizenzpaket bleiben an der Stelle. Bei einem Namen ohne Konto fragt die Werkbank nicht nach.",
+                text: "Wechselst oder entfernst du die Person einer Stelle, erscheinen in der Maske ihre Geräte. Je Gerät wählst du „zurückgeben“, „bleibt hier“ (die neue Person übernimmt es, oder es bleibt an der freien Stelle) oder „geht mit“ zu einer anderen Stelle der Person. Nichts ist vorausgewählt, und ohne Wahl lässt sich nicht speichern. „Zurückgeben“ legt sofort eine Rückgabe für die bisherige Person an, auch wenn ihr Konto noch aktiv ist; läuft für sie schon eine, kommt das Gerät dort dazu. Arbeitsplätze und das geplante Lizenzpaket bleiben an der Stelle. Hat die bisherige Person Software-Zugänge, nennt ein Hinweis sie mit einem Link zur Nutzerliste. Die Werkbank ändert sie nicht, denn vielleicht braucht die Person sie weiter; prüfe sie dort. Läuft für die Person ein Austritt, klärt der die Zugänge, und der Hinweis entfällt. Bei einem Namen ohne Konto fragt die Werkbank nicht nach.",
               },
               {
                 kind: "text",
@@ -3172,7 +3177,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Die Seite einer Stelle zeigt im „Überblick“ alles zusammen. Unter „Geräte“ stehen zwei Teile: „Gehört zur Stelle“ sind Geräte, die der Stelle selbst zugeordnet sind. „Steht am Arbeitsplatz“ sind Geräte an ihren Arbeitsplätzen, bei geteilten mit dem Hinweis, mit wie vielen weiteren Stellen. Mit „Gerät zuordnen“ gibst du ein freies Gerät der Stelle oder einem ihrer Arbeitsplätze; das sehen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. Hast du Zugang zu den Tickets, siehst du auch die Tickets der Person, offene zuerst.",
+                text: "Die Seite einer Stelle zeigt im „Überblick“ alles zusammen. Unter „Geräte“ stehen zwei Teile: „Gehört zur Stelle“ sind Geräte, die der Stelle selbst zugeordnet sind. „Steht am Arbeitsplatz“ sind Geräte an ihren Arbeitsplätzen, bei geteilten mit dem Hinweis, mit wie vielen weiteren Stellen. Mit „Gerät zuordnen“ gibst du ein freies Gerät der Stelle oder einem ihrer Arbeitsplätze; das sehen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. „Zuständig für“ nennt Software, Laufwerke, Teams, Konten ohne Stelle und M365-Einstellungen, für die die Stelle eingetragen ist, soweit du sie sehen darfst. Darunter stehen die Software der Person und Geräte, die sie ausgeliehen oder vorgemerkt hat; beides gehört der Person, nicht der Stelle. Welche Software es ist, siehst du nur mit Leserecht für Software. Hast du Zugang zu den Tickets, siehst du auch die Tickets der Person, offene zuerst.",
               },
               {
                 kind: "text",
@@ -3230,7 +3235,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Öffne unter „Verwaltung“ den „Abgleich Personalliste“ und zieh die Excel-Datei in die Fläche oder wähle sie aus.",
                   "Prüf, welche Blätter übernommen werden und als was jede Spalte zählt.",
-                  "Ordne die Kostenstellen den Abteilungen zu. Hat sich nur der Name einer Abteilung geändert (zum Beispiel „EDV“ heißt jetzt „IT“), schlägt die Werkbank vor, sie umzubenennen. „Entspricht einer Abteilung“ merkt sich, dass die Kostenstelle zu einer Abteilung mit anderem Namen gehört. Sonst legt die Werkbank eine neue Abteilung an.",
+                  "Ordne die Kostenstellen den Abteilungen zu. Hat sich nur der Name einer Abteilung geändert (zum Beispiel „EDV“ heißt jetzt „IT“), schlägt die Werkbank vor, sie umzubenennen. „Entspricht einer Abteilung“ merkt sich, dass die Kostenstelle zu einer Abteilung mit anderem Namen gehört. Sonst legt die Werkbank eine neue Abteilung an. Namen mit mehr als 80 Zeichen kürzt sie und hängt bei gleichem Anfang eine Zahl an, zum Beispiel „(2)“; umbenennen kannst du die Abteilung danach in den Stammdaten.",
                   "Sieh dir die Vorschau an und entscheide, was offen ist: bei nicht eindeutigen Namen das richtige Konto, bei jedem Wechsel, was passieren soll.",
                   "Wähle „Abgleich übernehmen“.",
                 ],
@@ -3251,12 +3256,43 @@ export const AREAS: readonly Area[] = [
             links: [{ to: "/bestand/personalliste", label: "Zum Abgleich" }],
           },
           {
+            id: "abteilungen",
+            title: "Abteilungen",
+            blocks: [
+              {
+                kind: "text",
+                text: "Unter „Abteilungen“ siehst du je Abteilung, was sie nutzt und wofür sie zuständig ist: Stellen, Arbeitsplätze und die Arten ihrer Geräte, dazu Netze, VLANs, DNS-Zonen, öffentliche IP-Blöcke, Racks, Rack-Geräte, Software, Laufwerke, Teams, Konten ohne Stelle und M365-Einstellungen, soweit du sie sehen darfst. Unter der Liste steht, was keiner Abteilung zugeordnet ist; ein Klick darauf öffnet die passende Liste.",
+              },
+              {
+                kind: "text",
+                text: "Ein Klick auf eine Abteilung öffnet ihre Seite. Der „Überblick“ zeigt je Thema eine Zeile mit der Zahl, ein Klick darauf öffnet den passenden Reiter. Oben steht, was zu klären ist. „In … öffnen“ führt in die ganze Liste, schon auf die Abteilung gefiltert.",
+              },
+              {
+                kind: "text",
+                text: "Eintragen musst du hier nichts. Die Abteilung steht an der Stelle, am Pool-Arbeitsplatz, am Netz, an der DNS-Zone, am öffentlichen IP-Block, am Rack oder am Rack-Gerät; die Seite stellt das nur zusammen. Nutzen zwei Abteilungen einen Arbeitsplatz gemeinsam, zählen er und seine Geräte bei beiden. Software, Laufwerke und Teams stehen dort, wenn unter „Zuständigkeiten“ eine Stelle der Abteilung eingetragen ist, Konten ohne Stelle und M365-Einstellungen, wenn dort eine ihrer Stellen gewählt ist. Ist nur eine Person direkt eingetragen, gehört sie zu keiner Abteilung und der Eintrag fehlt.",
+              },
+              {
+                kind: "text",
+                text: "Die Kosten der Software sind rein rechnerisch: Preis je Lizenz mal Personen der Abteilung. Rechnungen sind keiner Abteilung zugeordnet.",
+              },
+              {
+                kind: "text",
+                text: "Was du sonst nicht sehen darfst, fehlt auch hier, zum Beispiel Netze, Racks, Softwarekosten oder Kontingente. Hast du Zugang zu den Tickets, stehen hier die offenen Tickets der Personen auf den Stellen. Aus Bereichen, die du nicht siehst, nennt die Werkbank nur die Zahl.",
+              },
+              {
+                kind: "hint",
+                text: "„Bearbeiten“ ändert Name, Kürzel und Farbe. Neue Abteilungen legst du unter „Stammdaten“ an, dort löschst du sie auch.",
+              },
+            ],
+            links: [{ to: "/bestand/abteilungen", label: "Zu den Abteilungen" }],
+          },
+          {
             id: "arbeitsplaetze",
             title: "Arbeitsplätze und Ausstattung",
             blocks: [
               {
                 kind: "text",
-                text: "Ein Arbeitsplatz steht in einem Raum. Ein Einzelarbeitsplatz gehört zu genau einer Stelle, ein geteilter Arbeitsplatz zu mehreren. Ein Pool-Arbeitsplatz gehört absichtlich keiner Stelle, etwa beim Desk-Sharing, für Gäste oder Schulungen: Er hat einen Zweck aus den Stammdaten und auf Wunsch eine verantwortliche Abteilung, und er zählt nie als „frei“. Die Liste zeigt, wer dort sitzt, welche Arten von Geräten dort stehen und was laut Vorlage fehlt. Mit einer Vorlage zählen auch passende Geräte der Stelle mit, ohne Vorlage nur die Geräte, die dem Arbeitsplatz selbst zugeordnet sind. Du suchst nach Nummer, Raum, Person, Stelle oder Zweck; mit den Filtern findest du zum Beispiel Pool-Arbeitsplätze, freie Plätze oder Plätze, an denen Ausstattung fehlt. Hat ein Pool-Arbeitsplatz eine Abteilung, steht er bei jeder Stelle dieser Abteilung als „Pool der Abteilung“ und im Standort als möglicher Platz (Ring im Grundriss); in der Stellenliste steht „Pool der Abteilung“, wenn die Stelle keinen festen Arbeitsplatz hat. Der Pool-Arbeitsplatz selbst zeigt unter „Wer ihn nutzen kann“ die Stellen seiner Abteilung. Fest zugeordnet wird dabei nichts, und Geräte an Pool-Arbeitsplätzen zählen nicht zur Hardware der Stelle.",
+                text: "Ein Arbeitsplatz steht in einem Raum. Ein Einzelarbeitsplatz gehört zu genau einer Stelle, ein geteilter Arbeitsplatz zu mehreren. Ein Pool-Arbeitsplatz gehört absichtlich keiner Stelle, etwa beim Desk-Sharing, für Gäste oder Schulungen: Er hat einen Zweck aus den Stammdaten und auf Wunsch eine verantwortliche Abteilung, und er zählt nie als „frei“. Die Liste zeigt, wer dort sitzt, welche Arten von Geräten dort stehen und was laut Vorlage fehlt. Mit einer Vorlage zählen auch passende Geräte der Stelle mit, ohne Vorlage nur die Geräte, die dem Arbeitsplatz selbst zugeordnet sind. Du suchst nach Nummer, Raum, Person, Stelle oder Zweck; mit den Filtern findest du zum Beispiel Pool-Arbeitsplätze, freie Plätze, Plätze einer Abteilung oder Plätze, an denen Ausstattung fehlt. Hat ein Pool-Arbeitsplatz eine Abteilung, steht er bei jeder Stelle dieser Abteilung als „Pool der Abteilung“ und im Standort als möglicher Platz (Ring im Grundriss); in der Stellenliste steht „Pool der Abteilung“, wenn die Stelle keinen festen Arbeitsplatz hat. Der Pool-Arbeitsplatz selbst zeigt unter „Wer ihn nutzen kann“ die Stellen seiner Abteilung. Fest zugeordnet wird dabei nichts, und Geräte an Pool-Arbeitsplätzen zählen nicht zur Hardware der Stelle.",
               },
               {
                 kind: "text",
@@ -5492,6 +5528,40 @@ export const AREAS: readonly Area[] = [
                   "Ältere Protokolle bleiben stehen. Je Nummer zählt die jüngste Messung.",
                   "„Nicht ganz geprüft“ zeigt Leitungen, bei denen für mindestens eine Nummer ein Protokoll fehlt, „Mit Mängeln“ die mit offenen Fehlern.",
                   "Löschst du die Leitung, gehen ihre Protokolle mit.",
+                ],
+              },
+              { kind: "heading", text: "Was eine LWL-Leitung schafft" },
+              {
+                kind: "text",
+                text: "Auf der Seite einer festen LWL-Leitung steht, welche Geschwindigkeit voraussichtlich möglich ist. Die Werkbank schätzt das aus Länge und Dämpfung im Prüfprotokoll und aus dem Fasertyp, immer für ein Faserpaar.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  ["Voraussichtlich", "Länge und Dämpfung liegen unter dem Grenzwert"],
+                  [
+                    "Unsicher",
+                    "mit Steckern könnte es zu viel Dämpfung sein, oder die Messung nennt Mängel",
+                  ],
+                  ["Nicht vorgesehen", "zu lang oder zu viel Dämpfung für diese Faser"],
+                  [
+                    "Nur mit anderen Modulen",
+                    "über ein Faserpaar geht es nur mit besonderen Modulen",
+                  ],
+                  ["Nicht beurteilbar", "Fasertyp oder Messwerte fehlen"],
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Das Modul muss zur Faser passen: SR-Module gehören an Multimode (OM), LR-Module an Singlemode (OS). SR an Singlemode funktioniert nicht.",
+                  "Für 40 und 100 Gbit/s brauchen die üblichen SR4-Module 8 Fasern statt eines Paars. Darum zählt an Multimode „bis 25 Gbit/s“ als höchster Wert.",
+                  "Welche Module in deinen Geräten stecken, weiß die Werkbank nicht. Schau am Switch nach.",
+                  "Unter den Geschwindigkeiten steht, welche Nummern noch frei sind, was repariert werden muss und ob nur ein anderes Kabel hilft.",
+                  "Klickst du unter „Kabel“ auf eine Verbindung, gilt die Einschätzung für den ganzen Weg. Dort zählt der schwächste Fasertyp.",
+                  "„Schafft voraussichtlich“ im Reiter „Feste Leitungen“ zeigt nur Leitungen ab einer Geschwindigkeit.",
+                  "Es bleibt eine Schätzung und ersetzt keine Abnahme. „So ist das gerechnet“ zeigt Grenzwerte und Quellen.",
+                  "Bei Kupfer hängt es an der Kategorie, und die steht nicht in der Werkbank.",
                 ],
               },
               { kind: "heading", text: "Alle Kabel eines Raums ansehen" },
