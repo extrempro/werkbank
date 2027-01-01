@@ -5,7 +5,8 @@ Stellen ohne Konto, Arbeitsplatz und Gerät zählen nicht (Liste der Stellen), G
 Abteilung der Hardware-Liste, Kosten rechnen wie „Kosten je Abteilung“ an der Software.
 
 Lesen darf, wer den IT-Bestand liest. Was ein eigenes Recht hat (Netz, Racks, Software,
-Kontingente), fehlt ohne dieses Recht ganz, auch die Anzahl. Tickets liefert tickets/work_api.py.
+Kontingente, Konten ohne Stelle, M365-Einstellungen), fehlt ohne dieses Recht ganz, auch die
+Anzahl. Tickets liefert tickets/work_api.py.
 """
 
 import ipaddress
@@ -31,6 +32,12 @@ from werkbank.modules.inventory.api import (
 )
 from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.inventory.models import InventoryPosition
+from werkbank.modules.inventory.position_links import (
+    ACCOUNT_ROLES,
+    SETTING_ROLES,
+    account_link,
+    setting_link,
+)
 from werkbank.modules.inventory.staff import (
     PositionSummary,
     WorkplaceSummary,
@@ -50,6 +57,10 @@ from werkbank.modules.responsibilities.models import (
     ResponsibilityRole,
     Subject,
     Team,
+)
+from werkbank.modules.responsibilities.positions import (
+    accounts_by_department,
+    settings_by_department,
 )
 from werkbank.modules.software.api import contract_price
 from werkbank.modules.software.models import Software, SoftwareQuota, SoftwareUser
@@ -326,6 +337,28 @@ def _subjects(kind: str) -> Callable[[Session], list[tuple[int | None, DutyItem]
     return load
 
 
+def _accounts(db: Session) -> list[tuple[int | None, DutyItem]]:
+    return [
+        (
+            department,
+            DutyItem(
+                name=row.name or row.upn, sub=f"zuständig: {position}", link=account_link(row.id)
+            ),
+        )
+        for department, position, row in accounts_by_department(db)
+    ]
+
+
+def _settings(db: Session) -> list[tuple[int | None, DutyItem]]:
+    return [
+        (
+            department,
+            DutyItem(name=row.path, sub=f"verantwortlich: {position}", link=setting_link(row.id)),
+        )
+        for department, position, row in settings_by_department(db)
+    ]
+
+
 # Zuständigkeiten sieht jeder mit IT-Bestand (responsibilities/service.py)
 DUTIES = (
     DutySource("netze", NETZ, _nets(SUBNETS, NetSubnet)),
@@ -338,6 +371,8 @@ DUTIES = (
     DutySource("software", (), _subjects("software")),
     DutySource("laufwerke", (), _subjects("laufwerk")),
     DutySource("teams", (), _subjects("team")),
+    DutySource("konten", ACCOUNT_ROLES, _accounts),
+    DutySource("einstellungen", SETTING_ROLES, _settings),
 )
 
 

@@ -68,7 +68,7 @@ export const RELEASES: readonly Release[] = [
       {
         area: "IT-Bestand",
         entries: [
-          "Die Seite einer Stelle nennt unter „Zuständig für“ auch diese Konten und Einstellungen, wenn du sie sehen darfst.",
+          "Die Seiten einer Stelle und einer Abteilung nennen unter „Zuständig für“ auch diese Konten und Einstellungen, wenn du sie sehen darfst.",
         ],
       },
     ],

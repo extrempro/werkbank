@@ -67,11 +67,16 @@ function Without({ data }: { data: DepartmentList }) {
             {positions === 1 ? "1 Stelle" : `${positions} Stellen`}
           </Link>
         )}
-        {duties.map((duty) => (
-          <Link key={duty.key} to={dutyList(duty.key, "ohne")}>
-            {dutyText(duty)}
-          </Link>
-        ))}
+        {duties.map((duty) => {
+          const list = dutyList(duty.key, "ohne");
+          return list ? (
+            <Link key={duty.key} to={list}>
+              {dutyText(duty)}
+            </Link>
+          ) : (
+            <span key={duty.key}>{dutyText(duty)}</span>
+          );
+        })}
       </span>
       <span className="fg-sub">Das zählt in keiner Zeile mit.</span>
     </div>

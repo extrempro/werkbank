@@ -3259,7 +3259,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Abteilungen“ siehst du je Abteilung, was sie nutzt und wofür sie zuständig ist: Stellen, Arbeitsplätze und die Arten ihrer Geräte, dazu Netze, VLANs, DNS-Zonen, öffentliche IP-Blöcke, Racks, Rack-Geräte, Software, Laufwerke und Teams. Unter der Liste steht, was keiner Abteilung zugeordnet ist; ein Klick darauf öffnet die passende Liste.",
+                text: "Unter „Abteilungen“ siehst du je Abteilung, was sie nutzt und wofür sie zuständig ist: Stellen, Arbeitsplätze und die Arten ihrer Geräte, dazu Netze, VLANs, DNS-Zonen, öffentliche IP-Blöcke, Racks, Rack-Geräte, Software, Laufwerke, Teams, Konten ohne Stelle und M365-Einstellungen, soweit du sie sehen darfst. Unter der Liste steht, was keiner Abteilung zugeordnet ist; ein Klick darauf öffnet die passende Liste.",
               },
               {
                 kind: "text",
@@ -3267,7 +3267,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Eintragen musst du hier nichts. Die Abteilung steht an der Stelle, am Pool-Arbeitsplatz, am Netz, an der DNS-Zone, am öffentlichen IP-Block, am Rack oder am Rack-Gerät; die Seite stellt das nur zusammen. Nutzen zwei Abteilungen einen Arbeitsplatz gemeinsam, zählen er und seine Geräte bei beiden. Software, Laufwerke und Teams stehen dort, wenn unter „Zuständigkeiten“ eine Stelle der Abteilung eingetragen ist. Ist dort nur eine Person direkt eingetragen, gehört sie zu keiner Abteilung und der Eintrag fehlt.",
+                text: "Eintragen musst du hier nichts. Die Abteilung steht an der Stelle, am Pool-Arbeitsplatz, am Netz, an der DNS-Zone, am öffentlichen IP-Block, am Rack oder am Rack-Gerät; die Seite stellt das nur zusammen. Nutzen zwei Abteilungen einen Arbeitsplatz gemeinsam, zählen er und seine Geräte bei beiden. Software, Laufwerke und Teams stehen dort, wenn unter „Zuständigkeiten“ eine Stelle der Abteilung eingetragen ist, Konten ohne Stelle und M365-Einstellungen, wenn dort eine ihrer Stellen gewählt ist. Ist nur eine Person direkt eingetragen, gehört sie zu keiner Abteilung und der Eintrag fehlt.",
               },
               {
                 kind: "text",

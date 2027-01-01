@@ -34,6 +34,7 @@ from werkbank.modules.software.models import STATUS_RETIRED, Software, SoftwareQ
 
 # Wie READ_ROLES in licensing/accounts.py
 ACCOUNT_ROLES = (Role.LICENSE_READER, Role.LICENSE_MANAGER, Role.WERKBANK_ADMIN)
+SETTING_ROLES = (Role.CONFIG_READER, Role.CONFIG_REVIEWER)
 SOFTWARE_ROLES = (Role.SOFTWARE_READER, Role.SOFTWARE_MANAGER)
 
 
@@ -119,6 +120,14 @@ def duties_of(db: Session, position_id: int) -> list[DutyOut]:
     return sorted(found.values(), key=lambda duty: (duty.name.casefold(), duty.key))
 
 
+def account_link(account_id: int) -> str:
+    return f"/m365/lizenzverwaltung/konten?auswahl={account_id}"
+
+
+def setting_link(setting_id: int) -> str:
+    return f"/m365/einstellungen/{setting_id}"
+
+
 def entry_duties(db: Session, user: CurrentUser, position_id: int) -> list[DutyOut]:
     """Konten ohne Stelle und M365-Einstellungen, jeweils nur mit deren Leserecht."""
     # Spät importiert: hängt selbst an den Stellen
@@ -132,18 +141,18 @@ def entry_duties(db: Session, user: CurrentUser, position_id: int) -> list[DutyO
                 key=f"konto-{row.id}",
                 kind="konto",
                 name=row.name or row.upn,
-                link=f"/m365/lizenzverwaltung/konten?auswahl={row.id}",
+                link=account_link(row.id),
                 roles=["zuständig"],
             )
             for row in accounts
         ]
-    if user.has_any_role(Role.CONFIG_READER, Role.CONFIG_REVIEWER):
+    if user.has_any_role(*SETTING_ROLES):
         result += [
             DutyOut(
                 key=f"einstellung-{row.id}",
                 kind="einstellung",
                 name=row.path,
-                link=f"/m365/einstellungen/{row.id}",
+                link=setting_link(row.id),
                 roles=["verantwortlich"],
             )
             for row in settings

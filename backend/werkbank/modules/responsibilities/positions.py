@@ -159,6 +159,38 @@ def entries_of(db: Session, position_id: int) -> tuple[list[LicAccount], list[Cf
     return _listed(db, _accounts_of(db, [position_id]))[0], list(settings)
 
 
+def accounts_by_department(db: Session) -> list[tuple[int, str, LicAccount]]:
+    """Konten ohne Stelle je Abteilung ihrer zuständigen Stelle, mit deren Bezeichnung."""
+    placed = {
+        position_id: (department, name)
+        for position_id, department, name in db.execute(
+            select(
+                InventoryPosition.id, InventoryPosition.department_id, InventoryPosition.name
+            ).join(LicAccount, LicAccount.responsible_position_id == InventoryPosition.id)
+        )
+        if department is not None
+    }
+    return [
+        (*placed[row.responsible_position_id], row)
+        for row in _listed(db, _accounts_of(db, placed))[0]
+        if row.responsible_position_id is not None
+    ]
+
+
+def settings_by_department(db: Session) -> list[tuple[int, str, CfgSetting]]:
+    """M365-Einstellungen je Abteilung ihrer verantwortlichen Stelle, mit deren Bezeichnung."""
+    return [
+        (department, name, setting)
+        for department, name, setting in db.execute(
+            select(InventoryPosition.department_id, InventoryPosition.name, CfgSetting)
+            .join(CfgSettingMeta, CfgSettingMeta.owner_position_id == InventoryPosition.id)
+            .join(CfgSetting, CfgSetting.id == CfgSettingMeta.setting_id)
+            .order_by(CfgSetting.path)
+        )
+        if department is not None
+    ]
+
+
 def entry_usage(db: Session, ids: set[int]) -> dict[int, tuple[int, int]]:
     """Zahl der Konten und der Einstellungen je Stelle (für die Lösch-Sperre)."""
     accounts = Counter(row.responsible_position_id for row in _listed(db, _accounts_of(db, ids))[0])
