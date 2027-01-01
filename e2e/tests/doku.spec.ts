@@ -1903,7 +1903,7 @@ test("Doku: Live-Baustein „Ansprechpartner“, Verweis auf ein Laufwerk und R�
     .toBe(1);
   await page.goto(`/bestand/zustaendigkeiten?auswahl=${driveId}`);
   const sheet = page.getByRole("dialog", {
-    name: "Zuständigkeiten des Eintrags",
+    name: `Zuständigkeiten für ${driveName}`,
   });
   await expect(
     sheet.getByRole("link", { name: `Freigaben ${stamp}` }),
