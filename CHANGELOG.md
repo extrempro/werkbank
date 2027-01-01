@@ -15,6 +15,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Statistik der Hardware nach Abteilung** nutzt dieselbe Ermittlung: Geräte an Pool-Arbeitsplätzen, verliehene Geräte und Geräte im Rack zählen jetzt bei ihrer Abteilung statt unter „ohne Abteilung“.
 - In schmaleren Fenstern weicht in der Hardware-Liste die Spalte „Garantie bis“.
 
+## [0.480.0] – 2027-01-01
+
+### Neu
+
+- **Was eine LWL-Leitung schafft** (`racks/reach.py`, `reach` und `reach_count` in `GET /api/racks/strecken`, `reaches` in `GET /api/racks/strecken/{id}`, `reach` in `GET /api/racks/anschluesse/{id}`): Einschätzung für 1, 10, 25, 40 und 100 Gbit/s je Nummer und für den ganzen Weg, aus Messwerten, Fasertyp und veröffentlichten Grenzwerten. Genannt wird das übliche Modul zur Faser (SR an Multimode, LR an Singlemode); 40 und 100 Gbit/s stehen an Multimode getrennt, weil sie über ein Faserpaar nur mit besonderen Modulen gehen.
+- **Feste Leitungen:** Zeile und Filter „Schafft voraussichtlich“, zwei Spalten im Excel-Export.
+
 ## [0.479.0] – 2027-01-01
 
 ### Geändert

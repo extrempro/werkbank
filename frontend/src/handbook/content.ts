@@ -5493,6 +5493,40 @@ export const AREAS: readonly Area[] = [
                   "Löschst du die Leitung, gehen ihre Protokolle mit.",
                 ],
               },
+              { kind: "heading", text: "Was eine LWL-Leitung schafft" },
+              {
+                kind: "text",
+                text: "Auf der Seite einer festen LWL-Leitung steht, welche Geschwindigkeit voraussichtlich möglich ist. Die Werkbank schätzt das aus Länge und Dämpfung im Prüfprotokoll und aus dem Fasertyp, immer für ein Faserpaar.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  ["Voraussichtlich", "Länge und Dämpfung liegen unter dem Grenzwert"],
+                  [
+                    "Unsicher",
+                    "mit Steckern könnte es zu viel Dämpfung sein, oder die Messung nennt Mängel",
+                  ],
+                  ["Nicht vorgesehen", "zu lang oder zu viel Dämpfung für diese Faser"],
+                  [
+                    "Nur mit anderen Modulen",
+                    "über ein Faserpaar geht es nur mit besonderen Modulen",
+                  ],
+                  ["Nicht beurteilbar", "Fasertyp oder Messwerte fehlen"],
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Das Modul muss zur Faser passen: SR-Module gehören an Multimode (OM), LR-Module an Singlemode (OS). SR an Singlemode funktioniert nicht.",
+                  "Für 40 und 100 Gbit/s brauchen die üblichen SR4-Module 8 Fasern statt eines Paars. Darum zählt an Multimode „bis 25 Gbit/s“ als höchster Wert.",
+                  "Welche Module in deinen Geräten stecken, weiß die Werkbank nicht. Schau am Switch nach.",
+                  "Unter den Geschwindigkeiten steht, welche Nummern noch frei sind, was repariert werden muss und ob nur ein anderes Kabel hilft.",
+                  "Klickst du unter „Kabel“ auf eine Verbindung, gilt die Einschätzung für den ganzen Weg. Dort zählt der schwächste Fasertyp.",
+                  "„Schafft voraussichtlich“ im Reiter „Feste Leitungen“ zeigt nur Leitungen ab einer Geschwindigkeit.",
+                  "Es bleibt eine Schätzung und ersetzt keine Abnahme. „So ist das gerechnet“ zeigt Grenzwerte und Quellen.",
+                  "Bei Kupfer hängt es an der Kategorie, und die steht nicht in der Werkbank.",
+                ],
+              },
               { kind: "heading", text: "Alle Kabel eines Raums ansehen" },
               {
                 kind: "text",

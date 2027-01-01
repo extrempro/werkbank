@@ -628,6 +628,11 @@ export const HELP = {
     text: "Singlemode (OS) und Multimode (OM) passen nicht zusammen: Auf einem Weg muss alles vom selben Typ sein, auch die Module in den Geräten. Die Werkbank warnt, wenn sich beide treffen.",
     topic: ["it-bestand", "rack-kabel"],
   },
+  "racks.reichweite": {
+    term: "Was die Leitung schafft",
+    text: "Aus Länge, Dämpfung und Fasertyp geschätzt, immer für ein Faserpaar. Es ersetzt keine Abnahme, und ob deine Module zur Faser passen, prüfst du am Gerät.",
+    topic: ["it-bestand", "rack-kabel"],
+  },
   "racks.pruefprotokoll": {
     term: "Prüfprotokoll",
     text: "Der Messbericht zur verlegten Leitung, als PDF oder Bild. Aus PDFs vieler Messgeräte liest die Werkbank Datum und Messwerte; je Nummer zählt der jüngste Bericht.",
