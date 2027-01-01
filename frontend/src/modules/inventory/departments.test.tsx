@@ -214,6 +214,7 @@ describe("Abteilungen: Seite", () => {
     stubFetch({ [`GET ${BASE}/3`]: page });
     show("uebersicht");
     expect(await screen.findByRole("heading", { level: 1, name: "Einkauf" })).toBeTruthy();
+    expect(document.querySelector(".head-card .dept-sign")).toBeTruthy();
     const href = (name: RegExp) => screen.getByRole("link", { name }).getAttribute("href");
     expect(href(/^Stellen\s*2/)).toBe("/bestand/abteilungen/3/stellen");
     expect(href(/^Geräte\s*12/)).toBe("/bestand/abteilungen/3/geraete");

@@ -1076,7 +1076,7 @@ test("VLANs an Anschlüssen: für mehrere eintragen, hervorheben, vom VLAN zum S
 
   // Farbe des VLANs ändern, sie gilt auch am Anschluss
   await page.goto(`/bestand/netz/vlans/${(await listed())[0].id}`);
-  await page.getByRole("button", { name: "VLAN bearbeiten" }).click();
+  await page.getByRole("button", { name: "Bearbeiten" }).click();
   const edit = page.getByRole("dialog", { name: `VLAN ${first} bearbeiten` });
   await edit.getByText("Violett", { exact: true }).click();
   await expect(edit.getByRole("radio", { name: "Violett" })).toBeChecked();
@@ -1101,7 +1101,8 @@ test("VLANs an Anschlüssen: für mehrere eintragen, hervorheben, vom VLAN zum S
 
   // Löschen nennt die Anschlüsse
   await page.goBack();
-  await page.getByRole("button", { name: "VLAN löschen" }).click();
+  await page.getByRole("button", { name: "Weitere Aktionen" }).click();
+  await page.getByRole("menuitem", { name: "VLAN löschen" }).click();
   await expect(page.getByRole("alertdialog")).toContainText("2 Anschlüssen");
   await confirmDialog(page, "Löschen");
   await expect(page).toHaveURL(/\/bestand\/netz\/vlans$/);

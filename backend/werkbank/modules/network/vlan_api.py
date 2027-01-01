@@ -38,7 +38,7 @@ from werkbank.modules.network.ips import (
 from werkbank.modules.network.models import VLAN_MAX, NetSubnet, NetVlan
 from werkbank.modules.network.responsible import Ref, department_names, require_department
 from werkbank.modules.network.service import plain_text
-from werkbank.modules.network.sites import SiteRef, site_names, site_refs
+from werkbank.modules.network.sites import SiteRef, site_names, site_ref, site_refs
 from werkbank.modules.network.subnets import (
     FOREIGN,
     LIST_ROWS_MAX,
@@ -126,6 +126,8 @@ class VlanDeviceOut(BaseModel):
 
 
 class VlanDetailOut(VlanOut):
+    # Standort mit Farbe; None: überall
+    site_ref: SiteRef | None
     # Leer ohne Recht „Racks & Kabel“, dann ist `can_see_ports` falsch
     devices: list[VlanDeviceOut]
     # Geräte, an denen es über Anschlüsse läuft, die alle VLANs weitergeben
@@ -542,7 +544,13 @@ def get_vlan(vlan_id: ItemId, user: Reader, db: DbDep) -> VlanDetailOut:
     out = _outs(db, user, access_of(db, user), [row], site_names(db))[0]
     racks = may_read_racks(user)
     devices, through = _devices(db, row) if racks else ([], [])
-    return VlanDetailOut(**out.model_dump(), devices=devices, through=through, can_see_ports=racks)
+    return VlanDetailOut(
+        **out.model_dump(),
+        site_ref=site_ref(db, row.site_id),
+        devices=devices,
+        through=through,
+        can_see_ports=racks,
+    )
 
 
 def _devices(db: Session, row: NetVlan) -> tuple[list[VlanDeviceOut], list[VlanDeviceOut]]:

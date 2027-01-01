@@ -25,11 +25,13 @@ export const deviceIcon = (kind: string): IconName => DEVICES.get(kind) ?? "gera
 export const roomIcon = ({ kind }: Pick<TechRoom, "kind">): IconName =>
   kind ? "rack" : "arbeitsplatz";
 
+export const cableIcon = (kind: string): IconName => CABLES.get(kind) ?? "link";
+
 /** Stecker in der Farbe der Kabelart; die Art steht immer als Text daneben */
 export function CableIcon({ kind, fiber = "" }: { kind: string; fiber?: string }) {
   return (
     <span className="cable-symbol" {...lookOf(kind, fiber)}>
-      <Icon name={CABLES.get(kind) ?? "link"} />
+      <Icon name={cableIcon(kind)} />
     </span>
   );
 }

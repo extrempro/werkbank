@@ -40,6 +40,41 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.483.0",
+    date: "2027-01-01",
+    summary:
+      "Standort, Zuständige und Notiz stehen jetzt auf allen Detailseiten im IT-Bestand am selben Platz.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Netze, VLANs, DNS-Zonen, Rack-Geräte, feste Leitungen, Hardware, Arbeitsplätze, Stellen und Abteilungen haben oben alle denselben Kopf.",
+          "Ganz oben stehen Symbol, Name und Knöpfe, darunter das, was du nachschlägst, zum Beispiel die nächste freie Adresse. Im grauen Band stehen, soweit es sie gibt, Standort, Zuständige, Bereich, letzte Änderung und Notiz.",
+          "„Löschen“ steht bei übergeordneten Netzen, VLANs und festen Leitungen jetzt hinter „…“, ebenso „Liste einfügen“ bei einem Netz.",
+          "Eine feste Leitung siehst du als Linie zwischen ihren beiden Enden, in der Farbe ihrer Kabelart.",
+          "Am Rack-Gerät zeigt ein Balken, wie viele Anschlüsse belegt sind. Raum, Rolle und Zuständige stehen nur noch im Kopf, nicht mehr bei den „Geräteinfos“.",
+        ],
+        images: [
+          {
+            file: "0.483.0-kopf-vorher.webp",
+            label: "Vorher",
+            alt: "Seite einer festen Leitung: Von, Nach und „Zuletzt geändert“ stehen als Text nebeneinander, darüber Knöpfe zum Bearbeiten und Löschen.",
+          },
+          {
+            file: "0.483.0-kopf-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Seite: In einem Kasten verbindet eine gelbe Doppellinie die beiden Enden, unten im grauen Band stehen Standort, Messung und letzte Änderung.",
+          },
+          {
+            file: "0.483.0-kopf-netz.webp",
+            label: "Netz",
+            alt: "Seite eines Netzes mit demselben Kopf: Belegung, nächste freie Adresse und VLAN, darunter Standort, zuständige Abteilung und Bereich im grauen Band.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.482.0",
     date: "2027-01-01",
     summary: "Jede Abteilung hat eine eigene Seite: was sie nutzt und wofür sie zuständig ist.",

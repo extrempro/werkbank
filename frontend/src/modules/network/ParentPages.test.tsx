@@ -94,6 +94,7 @@ const list: SubnetsData = {
 
 const detail: ParentDetail = {
   parent: floor,
+  site_ref: null,
   parts: [
     {
       kind: "netz",
@@ -401,7 +402,8 @@ describe("Ein übergeordnetes Netz", () => {
   it("sagt beim Löschen, was mit den Netzen darin passiert", async () => {
     serve(answers);
     render(<ParentPage id={2} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Löschen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Weitere Aktionen" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Löschen" }));
     const ask = screen.getByRole("alertdialog", { name: "10.0.4.0/22 löschen?" });
     expect(ask.textContent).toContain(
       "steht danach direkt unter 10.0.0.0/16 (Gebäude A): 10.0.4.0/24.",
@@ -420,7 +422,9 @@ describe("Ein übergeordnetes Netz", () => {
     });
     render(<ParentPage id={2} />);
     await screen.findByRole("heading", { name: "10.0.4.0/22", level: 1 });
-    expect(screen.queryByRole("button", { name: /anlegen|Bearbeiten|Löschen/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /anlegen|Bearbeiten|Weitere Aktionen/ }),
+    ).toBeNull();
   });
 
   it("nennt den Weg auch am Netz darin", async () => {

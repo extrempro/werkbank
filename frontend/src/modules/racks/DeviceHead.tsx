@@ -1,12 +1,14 @@
 import { formatDateTime } from "../../api";
 import { CopyButton } from "../../components/CopyButton";
+import { HeadFacts, HeadFigure, HeadFigures } from "../../components/HeadCard";
 import { Link } from "../../components/Link";
-import { SiteTag } from "../../components/SiteTag";
 import { convertPath } from "../../navigation";
 import { Responsible } from "../network/Responsible";
+import { ShareBar } from "../network/UsageBar";
 import { anyRoomPath, type DeviceDetail } from "./api";
 import { besidePath } from "./DeviceStack";
 import { roomLabel } from "./parts";
+import { placeText } from "./placeText";
 import { mainPorts, portCount } from "./portVlans";
 import { RoleTag } from "./RoleTag";
 import { STATE_NAMES, type SwitchVlansDetail } from "./vlanCheckApi";
@@ -19,6 +21,9 @@ function PortUse({ detail }: { detail: DeviceDetail }) {
     <span className="budget-muted">–</span>
   ) : (
     <>
+      <span className="head-ports">
+        <ShareBar parts={[{ art: "vergeben", count: used }]} total={ports.length} />
+      </span>
       {used} belegt, {ports.length - used} frei
     </>
   );
@@ -37,7 +42,7 @@ function ReadState({ read }: { read: SwitchVlansDetail }) {
   return same ? <span className="pill pill-ok">stimmt überein</span> : null;
 }
 
-/** Das Wichtigste zum Gerät, über den Reitern und damit auf jedem zu sehen. */
+/** Kennzahlen und Angaben im Kopf des Geräts, über den Reitern und damit auf jedem zu sehen. */
 export function DeviceHead({
   detail,
   read,
@@ -51,91 +56,35 @@ export function DeviceHead({
   const { device, stack, addresses } = detail;
   const main = addresses.find((entry) => entry.management) ?? addresses[0];
   const source = read?.source;
+  const { place, standing } = device;
+  const room = (place ?? standing)?.room;
+  const spot = place ? placeText(place) : ["ohne Rack", standing?.spot].filter(Boolean).join(", ");
   const master = stack?.members.find((member) => member.master);
   return (
-    <dl className="device-head">
-      {main && (
-        <div>
-          <dt>{main.management ? "Verwaltungsadresse" : "IP-Adresse"}</dt>
-          <dd>
+    <>
+      <HeadFigures>
+        {main && (
+          <HeadFigure label={main.management ? "Verwaltungsadresse" : "IP-Adresse"}>
             <span className="mono dns-wrap">{main.address}</span>
             <CopyButton value={main.address} label={`${main.address} kopieren`} />
-          </dd>
-        </div>
-      )}
-      {detail.site_ref && (
-        <div>
-          <dt>Standort</dt>
-          <dd>
-            <SiteTag site={detail.site_ref} />
-          </dd>
-        </div>
-      )}
-      {device.standing && (
-        <div>
-          <dt>Steht in</dt>
-          <dd>
-            <span>
-              <Link to={anyRoomPath(device.standing.room)}>{roomLabel(device.standing.room)}</Link>
-              {`, ${device.standing.room.floor}`}
-            </span>
-          </dd>
-        </div>
-      )}
-      {device.standing?.spot && (
-        <div>
-          <dt>Wo im Raum</dt>
-          <dd className="dns-wrap">{device.standing.spot}</dd>
-        </div>
-      )}
-      {device.role && (
-        <div>
-          <dt>Rolle</dt>
-          <dd>
-            <RoleTag role={device.role} />
-          </dd>
-        </div>
-      )}
-      <div>
-        <dt>Zuständig</dt>
-        <dd>
-          <Responsible value={device.responsible} links />
-        </dd>
-      </div>
-      {(device.active || detail.ports.length > 0) && (
-        <div>
-          <dt>Anschlüsse</dt>
-          <dd>
+          </HeadFigure>
+        )}
+        {(device.active || detail.ports.length > 0) && (
+          <HeadFigure label="Anschlüsse">
             <PortUse detail={detail} />
-          </dd>
-        </div>
-      )}
-      {cassettes && (
-        <div>
-          <dt>Kassetten</dt>
-          <dd>{cassettes}</dd>
-        </div>
-      )}
-      {read && source?.read_at && (
-        <div>
-          <dt>VLANs am Switch gelesen</dt>
-          <dd>
+          </HeadFigure>
+        )}
+        {cassettes && <HeadFigure label="Kassetten">{cassettes}</HeadFigure>}
+        {read && source?.read_at && (
+          <HeadFigure label="VLANs am Switch gelesen">
             {formatDateTime(source.read_at)}
             <ReadState read={read} />
             {read.can_convert && <Link to={convertPath(device.id)}>Von selbst übernehmen</Link>}
-          </dd>
-        </div>
-      )}
-      {read?.auto && (
-        <div>
-          <dt>Festgehalten</dt>
-          <dd>{portCount(read.held)}</dd>
-        </div>
-      )}
-      {stack && (
-        <div>
-          <dt className="dns-wrap">{stack.name}</dt>
-          <dd>
+          </HeadFigure>
+        )}
+        {read?.auto && <HeadFigure label="Festgehalten">{portCount(read.held)}</HeadFigure>}
+        {stack && (
+          <HeadFigure label={stack.name}>
             {stack.members.map((member) => (
               <Link
                 key={member.device_id}
@@ -150,9 +99,33 @@ export function DeviceHead({
               </Link>
             ))}
             {master && <span className="small">Master: {master.number}</span>}
-          </dd>
-        </div>
-      )}
-    </dl>
+          </HeadFigure>
+        )}
+      </HeadFigures>
+      <HeadFacts
+        sites={detail.site_ref ? [detail.site_ref] : []}
+        noSite="nicht eingebaut"
+        at={
+          room && (
+            <>
+              <Link to={anyRoomPath(room)}>{roomLabel(room)}</Link>, {room.section} › {room.floor},{" "}
+              {spot}
+            </>
+          )
+        }
+        owner={<Responsible value={device.responsible} links />}
+        area={device.area}
+        areaInfo="racks.bereich"
+        facts={[
+          device.role && {
+            label: "Rolle",
+            info: "racks.rolle",
+            value: <RoleTag role={device.role} />,
+          },
+        ]}
+        changed={device}
+        note={detail.note}
+      />
+    </>
   );
 }

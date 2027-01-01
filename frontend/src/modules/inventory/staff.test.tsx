@@ -460,7 +460,7 @@ describe("Arbeitsplätze: Platz im Raum", () => {
     });
     render(<WorkplaceDetailPage workplaceId={2} tab="uebersicht" roles={["Bestand.Editor"]} />);
     expect(await screen.findByRole("link", { name: "0.12, Erdgeschoss" })).toBeTruthy();
-    expect(screen.getByText("Haus Nord", { selector: ".asset-facts .site-tag *" })).toBeVisible();
+    expect(screen.getByText("Haus Nord", { selector: ".head-facts .site-tag *" })).toBeVisible();
     expect(await screen.findByText("Der Platz im Raum ist noch nicht gesetzt.")).toBeTruthy();
     expect(screen.queryByLabelText("Bezeichnung")).toBeNull();
     fireEvent.click(screen.getByText("Platz mit Zahlen eingeben"));

@@ -982,6 +982,7 @@ describe("Feste Leitungen", () => {
   it("zeigt je Nummer, was auf beiden Seiten steckt", async () => {
     const detail: RunDetail = {
       run,
+      sites: [],
       tests: [],
       reaches: [],
       lines: [
@@ -996,7 +997,8 @@ describe("Feste Leitungen", () => {
     render(<RunPage id={9} />);
     expect(await screen.findByText("SW-1, SFP 1")).toBeVisible();
     expect(screen.getByText("frei · Dose 1.02")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Löschen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Weitere Aktionen" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Löschen" }));
     expect(await screen.findByRole("alertdialog")).toHaveTextContent(/bleiben stecken/);
   });
 
@@ -1004,6 +1006,7 @@ describe("Feste Leitungen", () => {
     serve({
       "GET /api/racks/strecken/9": {
         run: { ...run, can_edit: false },
+        sites: [],
         lines: [],
         tests: [],
         reaches: [],
@@ -1011,7 +1014,7 @@ describe("Feste Leitungen", () => {
     });
     render(<RunPage id={9} />);
     await screen.findByRole("heading", { name: "S1" });
-    expect(screen.queryByRole("button", { name: "Löschen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Weitere Aktionen" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Bearbeiten" })).toBeNull();
   });
 });
