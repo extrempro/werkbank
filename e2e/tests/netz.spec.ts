@@ -804,7 +804,7 @@ test("Zuständige Abteilung: an mehreren Zonen und Blöcken auf einmal", async (
   page,
 }, testInfo) => {
   await loginAs(page, ["Bestand.Reader", "Bestand.Editor"], "Bea Bestand");
-  const other = `Leitstelle ${testInfo.project.name}`;
+  const other = `Abteilung B ${testInfo.project.name}`;
   await addDepartment(page, DEPARTMENT);
   await addDepartment(page, other);
   await loginAs(page, ["Netz.Reader", "Netz.Editor"], "Nele Netz");
