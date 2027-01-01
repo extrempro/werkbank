@@ -1,3 +1,3 @@
 """Werkbank - Open-Source-Plattform für IT-Abteilungen."""
 
-__version__ = "0.476.0"
+__version__ = "0.477.0"

@@ -2,18 +2,18 @@ import { useEffect, useState } from "react";
 import { ApiError, errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
 import { Loading } from "../../components/Loading";
-import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
 import { Field } from "../../components/Field";
 import { BulkDialog } from "../../components/BulkDialog";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { DetailSheet } from "../../components/DetailSheet";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
-import { FilterBar } from "../../components/FilterBar";
-import { InfoTip } from "../../components/InfoTip";
-import { Link } from "../../components/Link";
+import { FilterBar, PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
+import { FiltersFolded, useFilterFold } from "../../components/filterFold";
+import { FilterFoldButton } from "../../components/FilterFoldButton";
+import { MenuButton } from "../../components/MenuButton";
 import { PageTabs, PageTabsContext } from "../../components/PageTabs";
-import { PersonName } from "../../components/PersonName";
+import { PickField } from "../../components/PickFilter";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
 import {
@@ -31,12 +31,10 @@ import { navigate, setLeaveGuard, useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
   applyRecordBulk,
-  CHECK_LABELS,
   deleteRecord,
   deleteZone,
   exportRecords,
   fetchZone,
-  KIND_LABELS,
   previewRecordBulk,
   RECORD_STATUS_LABELS,
   RECORD_STATUS_PILL,
@@ -55,11 +53,17 @@ import { isOpen } from "./checkRows";
 import { RecordForm } from "./RecordForm";
 import { RecordSheet } from "./RecordSheet";
 import { ZoneFileImport } from "./ZoneFileImport";
+import { deviceLinker } from "./deviceLinker";
+import { ZoneFacts } from "./ZoneFacts";
 import { ZoneForm } from "./ZoneForm";
+import { DeviceMark } from "./BehindDevice";
+import { deviceGroup, deviceWords, isLinked } from "./behindApi";
+import { artOfRecord, lookOfRecord } from "./recordArt";
+import { ArtBar, RecordTypeTag, RecordValue } from "./RecordType";
 
-type Filter = "alle" | "abweichung" | "ohne_pruefung" | "inaktiv";
+type Filter = "alle" | "geraet" | "ohne" | "abweichung" | "ohne_pruefung" | "inaktiv";
 type Sort = "name" | "typ" | "stand" | "eingetragen";
-type Group = "keine" | "typ" | "stand";
+type Group = "keine" | "typ" | "stand" | "geraet";
 type BulkAction = "" | "ttl" | "pruefung" | "aktiv";
 
 const SORTS: SortOption<Sort>[] = [
@@ -72,6 +76,7 @@ const GROUPS: GroupOption<Group>[] = [
   { key: "keine", label: "nicht gruppieren" },
   { key: "typ", label: "nach Typ" },
   { key: "stand", label: "nach Stand" },
+  { key: "geraet", label: "nach Gerät" },
 ];
 const STEP = 200;
 /** Reihenfolge beim Sortieren nach Stand: was zu tun ist, zuerst. */
@@ -89,6 +94,23 @@ const PROBLEM: RecordStatus[] = ["abweichend", "fehlt", "fehler"];
 
 const text = (value: string) => value.toLocaleLowerCase("de");
 const isProblem = (record: DnsRecord) => PROBLEM.includes(record.status) && !record.accepted;
+const FILTERS: Record<Filter, (record: DnsRecord) => boolean> = {
+  alle: () => true,
+  geraet: ({ behind }) => behind !== null && isLinked(behind),
+  // Nur Einträge, die auf eine bekannte Adresse zeigen: Ein TXT hat nie ein Gerät
+  ohne: ({ behind }) => behind !== null && !isLinked(behind),
+  abweichung: isProblem,
+  ohne_pruefung: (record) => record.status === "ohne_pruefung",
+  inaktiv: (record) => !record.active,
+};
+const FILTER_LABELS: [Filter, string][] = [
+  ["alle", "Alle"],
+  ["geraet", "Mit Gerät"],
+  ["ohne", "Ohne Gerät"],
+  ["abweichung", "Mit Abweichung"],
+  ["ohne_pruefung", "Ohne Prüfung"],
+  ["inaktiv", "Nicht aktiv"],
+];
 /** „@“ zuerst, sonst alphabetisch. */
 const nameKey = (record: DnsRecord) => (record.name === "@" ? "" : text(record.name));
 
@@ -112,6 +134,9 @@ function groupOf(record: DnsRecord, group: Group): string {
   }
   if (group === "stand") {
     return RECORD_STATUS_LABELS[record.status];
+  }
+  if (group === "geraet") {
+    return deviceGroup(record.behind);
   }
   return "";
 }
@@ -152,6 +177,9 @@ export function ZonePage({
   const [round, setRound] = useState(0);
   const [search, setSearch] = useKept("suche");
   const [filter, setFilter] = useState<Filter>("alle");
+  const [art, setArt] = useState("");
+  const phone = useMediaQuery(PHONE_QUERY);
+  const [folded, toggleFold] = useFilterFold("werkbank-netz-zone-filter-ansicht");
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkAction, setBulkAction] = useState<BulkAction>("");
@@ -214,14 +242,18 @@ export function ZonePage({
   const shown = records
     .filter(
       (record) =>
-        (filter === "alle" ||
-          (filter === "abweichung" && isProblem(record)) ||
-          (filter === "ohne_pruefung" && record.status === "ohne_pruefung") ||
-          (filter === "inaktiv" && !record.active)) &&
+        FILTERS[filter](record) &&
+        (art === "" || artOfRecord(record) === art) &&
         (needle === "" ||
-          [record.name, record.fqdn, record.type, record.value, record.note].some((value) =>
-            text(value).includes(needle),
-          )),
+          [
+            record.name,
+            record.fqdn,
+            lookOfRecord(record).name,
+            record.type,
+            record.value,
+            record.note,
+            ...deviceWords(record.behind),
+          ].some((value) => text(value).includes(needle))),
     )
     .sort(
       compareStable(
@@ -237,7 +269,10 @@ export function ZonePage({
     const group = sortGroup.group;
     shown.sort((left, right) => groupOf(left, group).localeCompare(groupOf(right, group), "de"));
   }
-  const more = useShowMore(STEP, `${needle}|${filter}|${sortGroup.sort.key}|${sortGroup.group}`);
+  const more = useShowMore(
+    STEP,
+    `${needle}|${filter}|${art}|${sortGroup.sort.key}|${sortGroup.group}`,
+  );
   const visible = shown.slice(0, more.limit);
   const buckets: { key: string; rows: DnsRecord[] }[] = [];
   for (const record of visible) {
@@ -253,7 +288,7 @@ export function ZonePage({
     visible.map((record) => record.id),
     shown.map((record) => record.id),
   );
-  const filtered = needle !== "" || filter !== "alle";
+  const filtered = needle !== "" || filter !== "alle" || art !== "";
   const noun = (count: number) => (count === 1 ? "1 Eintrag" : `${count} Einträge`);
   const exportRows = (ids: number[] | null) => {
     if (!zone) {
@@ -309,12 +344,14 @@ export function ZonePage({
     close();
   };
   const selectedRecord = records.find((record) => String(record.id) === selected) ?? null;
-  const counts = {
-    abweichung: records.filter(isProblem).length,
-    ohne_pruefung: records.filter((record) => record.status === "ohne_pruefung").length,
-    inaktiv: records.filter((record) => !record.active).length,
-  };
-  const columns = canEdit ? 6 : 5;
+  const options = FILTER_LABELS.map(([value, label]) => ({
+    value,
+    label,
+    count: records.filter(FILTERS[value]).length,
+  }));
+  const columns = canEdit ? 7 : 6;
+
+  const connect = deviceLinker(setMessage, reload);
 
   const removeRecord = (record: DnsRecord) =>
     ask(
@@ -404,128 +441,112 @@ export function ZonePage({
       ? check.rows.filter((row) => inZone(row, checkZone) && isOpen(row)).length
       : zone.problems;
 
+  const foldButton = <FilterFoldButton folded={folded} onToggle={toggleFold} />;
+
   return (
-    <div className="page page-wide">
+    <div className="page page-wide zone-page">
       <BackLink toOrigin to={NETZ_DNS_PATH}>
         DNS-Zonen
       </BackLink>
       <header className="page-head project-head">
         <div>
-          <p className="module-label">IT-Bestand · Netz</p>
           <h1 className="mono dns-wrap">{zone.name}</h1>
-          <p className="page-sub">
-            {KIND_LABELS[zone.kind]} · {CHECK_LABELS[zone.check]}
-            {problems > 0 && (
-              <>
-                {" · "}
-                <Link to={zoneCheckPath(zone.id)}>
-                  {problems === 1 ? "1 Abweichung" : `${problems} Abweichungen`}
-                </Link>
-              </>
-            )}
-          </p>
         </div>
         <div className="actions">
-          <a className="button button-secondary" href={zoneFileUrl(zone.id)} download>
-            Zonendatei herunterladen
-          </a>
           {canEdit && !onCheck && (
-            <>
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => open("datei")}
-              >
-                Zonendatei einlesen
-              </button>
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => open("zone")}
-              >
-                Zone bearbeiten
-              </button>
-              <button type="button" className="button button-primary" onClick={() => open("neu")}>
-                Eintrag anlegen
-              </button>
-            </>
+            <button type="button" className="button button-primary" onClick={() => open("neu")}>
+              Eintrag anlegen
+            </button>
           )}
+          <MenuButton
+            actions={[
+              ...(canEdit && !onCheck
+                ? [
+                    {
+                      label: "Zone bearbeiten",
+                      icon: "bearbeiten",
+                      run: () => open("zone"),
+                    } as const,
+                    {
+                      label: "Zonendatei einlesen",
+                      icon: "import",
+                      run: () => open("datei"),
+                    } as const,
+                  ]
+                : []),
+              {
+                label: "Zonendatei herunterladen",
+                icon: "herunterladen",
+                download: zoneFileUrl(zone.id),
+              },
+            ]}
+          />
         </div>
       </header>
-      {checked && <ZoneTabs zone={zone} onCheck={onCheck} open={problems} />}
+      {checked ? (
+        <>
+          <ZoneFacts zone={zone} />
+          <div className="tabs-row zone-tabs">
+            <ZoneTabs zone={zone} onCheck={onCheck} open={problems} />
+            {foldButton}
+          </div>
+        </>
+      ) : (
+        <div className="zone-facts-row">
+          <ZoneFacts zone={zone} />
+          {foldButton}
+        </div>
+      )}
       {onCheck ? (
-        <CheckView canEdit={canEdit} isAdmin={isAdmin} zone={checkZone} onLoaded={setCheck} />
+        <FiltersFolded value={folded}>
+          <CheckView canEdit={canEdit} isAdmin={isAdmin} zone={checkZone} onLoaded={setCheck} />
+        </FiltersFolded>
       ) : (
         <>
-          <dl className="facts facts-dense">
-            <div>
-              <dt>Anbieter</dt>
-              <dd>{zone.provider || "–"}</dd>
-            </div>
-            <div>
-              <dt>Vertrag</dt>
-              <dd>
-                {!zone.contract ? (
-                  "–"
-                ) : zone.contract.title && zone.contract.link ? (
-                  <Link to={zone.contract.link}>{zone.contract.title}</Link>
-                ) : (
-                  <span className="budget-muted">verknüpft (kein Zugriff aufs IT-Budget)</span>
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>
-                TTL der Zone <InfoTip term="netz.ttl" />
-              </dt>
-              <dd>{zone.default_ttl ?? "–"}</dd>
-            </div>
-            {zone.updated_by && (
-              <div>
-                <dt>Zuletzt geändert</dt>
-                <dd>
-                  <PersonName name={zone.updated_by} oid={zone.updated_by_oid} />
-                </dd>
-              </div>
-            )}
-            {zone.note && (
-              <div>
-                <dt>Notiz</dt>
-                <dd>{zone.note}</dd>
-              </div>
-            )}
-          </dl>
-          <DokuBacklinks kind="zone" id={zone.id} />
-          <h2>Einträge</h2>
-          <FilterBar<Filter>
-            search={{
-              label: "Suchen",
-              value: search,
-              placeholder: "Name, Typ, Wert oder Notiz …",
-              onChange: setSearch,
-            }}
-            status={{
-              label: "Anzeigen",
-              value: filter,
-              onChange: setFilter,
-              options: [
-                { value: "alle", label: "Alle", count: records.length },
-                { value: "abweichung", label: "Mit Abweichung", count: counts.abweichung },
-                { value: "ohne_pruefung", label: "Ohne Prüfung", count: counts.ohne_pruefung },
-                { value: "inaktiv", label: "Nicht aktiv", count: counts.inaktiv },
-              ],
-            }}
-            onReset={
-              filtered || sortGroup.changed
-                ? () => {
-                    setSearch("");
-                    setFilter("alle");
-                    sortGroup.reset();
-                  }
-                : undefined
-            }
-            extra={<SortGroupFields state={sortGroup} />}
-          />
+          <h2 className="visually-hidden">Einträge</h2>
+          {!folded && <ArtBar records={records} value={art} onChange={setArt} />}
+          <FiltersFolded value={folded}>
+            <FilterBar<Filter>
+              search={{
+                label: "Suchen",
+                value: search,
+                placeholder: "Name, Typ, Wert, Gerät oder Notiz …",
+                onChange: setSearch,
+              }}
+              status={
+                phone
+                  ? { label: "Anzeigen", value: filter, onChange: setFilter, options }
+                  : undefined
+              }
+              onReset={
+                filtered || sortGroup.changed
+                  ? () => {
+                      setSearch("");
+                      setFilter("alle");
+                      setArt("");
+                      sortGroup.reset();
+                    }
+                  : undefined
+              }
+              extra={<SortGroupFields state={sortGroup} />}
+              moreActive={(art ? 1 : 0) + (!phone && filter !== "alle" ? 1 : 0)}
+              more={
+                phone ? undefined : (
+                  <PickField
+                    label="Anzeigen"
+                    all={`alle (${records.length})`}
+                    value={filter === "alle" ? "" : filter}
+                    options={options
+                      .filter(
+                        ({ value, count }) => value !== "alle" && (count > 0 || value === filter),
+                      )
+                      .map(({ value, label, count }) => ({ value, label: `${label} (${count})` }))}
+                    onChange={(value) => setFilter((value || "alle") as Filter)}
+                  />
+                )
+              }
+            />
+          </FiltersFolded>
           {records.length > 0 && (
             <div className="list-head">
               <p role="status" className="small budget-muted">
@@ -535,7 +556,7 @@ export function ZonePage({
                 {canEdit && (
                   <button
                     type="button"
-                    className="button button-secondary"
+                    className="button button-ghost button-dense"
                     onClick={() => selection.toggleVisible(!selection.allVisible)}
                   >
                     {selection.allVisible
@@ -545,7 +566,7 @@ export function ZonePage({
                 )}
                 <button
                   type="button"
-                  className="button button-secondary"
+                  className="button button-ghost button-dense"
                   onClick={() => exportRows(filtered ? shown.map((record) => record.id) : null)}
                 >
                   Excel-Export
@@ -591,6 +612,7 @@ export function ZonePage({
                       Typ
                     </SortHeader>
                     <th scope="col">Wert</th>
+                    <th scope="col">Gerät</th>
                     <th scope="col" className="col-wide">
                       TTL
                     </th>
@@ -644,9 +666,14 @@ export function ZonePage({
                               </button>
                               {record.note && <div className="cell-sub">{record.note}</div>}
                             </th>
-                            <td data-label="Typ">{record.type}</td>
+                            <td data-label="Typ">
+                              <RecordTypeTag record={record} />
+                            </td>
                             <td data-label="Wert" className="mono dns-value">
-                              {record.value}
+                              <RecordValue record={record} />
+                            </td>
+                            <td data-label="Gerät">
+                              <DeviceMark behind={record.behind} />
                             </td>
                             <td data-label="TTL" className="col-wide">
                               {record.ttl ?? <span className="budget-muted">Zone</span>}
@@ -788,6 +815,7 @@ export function ZonePage({
                 setEditing(true);
               }}
               onDelete={() => removeRecord(selectedRecord)}
+              onLink={connect}
             />
           )}
           {canEdit && selectedRecord && editing && (

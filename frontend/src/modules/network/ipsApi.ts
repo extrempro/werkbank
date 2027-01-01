@@ -1,3 +1,4 @@
+import type { Behind } from "./behindApi";
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { SiteOption } from "../../components/SiteTag";
@@ -71,6 +72,8 @@ export interface IpAddress {
   device: DeviceRef | null;
   /** Gehört zu einem Rack-Gerät, das ohne Recht „Racks & Kabel“ nicht zu sehen ist */
   device_hidden: boolean;
+  /** Gerät am Ziel im eigenen Netz, sonst das an der Adresse selbst */
+  behind: Behind;
   dns: IpDns;
   firewall: IpFirewall;
   software: IpSoftware | null;

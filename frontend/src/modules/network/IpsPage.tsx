@@ -30,6 +30,8 @@ import { MONITORING_FORTIGATE_OBJECTS_PATH, NETZ_DNS_PATH } from "../../navigati
 import { setLeaveGuard, useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { DeviceFact } from "./DeviceLinkField";
+import { DeviceCard } from "./BehindDevice";
+import { deviceLinker } from "./deviceLinker";
 import { IpBlockSection } from "./IpBlockSection";
 import { AddressForm, BlockForm } from "./IpForms";
 import {
@@ -353,6 +355,13 @@ function ExternalReview({
   );
 }
 
+/** Ob an der Adresse selbst ein anderes Gerät hängt, als die Karte zeigt */
+function ownDevice({ device, device_hidden: hidden, behind }: IpAddress): boolean {
+  return hidden
+    ? behind.state !== "verdeckt"
+    : device !== null && !(behind.device?.source === "rack" && behind.device.id === device.id);
+}
+
 /** IT-Bestand › Netz › Öffentliche IPs: Blöcke, vergebene Adressen, fremde Adressen. */
 export function IpsPage() {
   const [data, setData] = useState<IpsData | null>(null);
@@ -396,6 +405,7 @@ export function IpsPage() {
   }, [round]);
 
   const reload = () => setRound((current) => current + 1);
+  const connect = deviceLinker(setMessage, reload);
   const open = (value: string) => {
     setEditing(false);
     replaceParams({ auswahl: value });
@@ -933,6 +943,13 @@ export function IpsPage() {
             <h2 className="mono dns-wrap">{selectedItem?.address ?? freeAddress}</h2>
             {selectedItem ? <Hints hints={selectedItem.hints} /> : freeFacts}
             {selectedItem && (
+              <DeviceCard
+                behind={selectedItem.behind}
+                start={selectedItem.address}
+                onLink={connect}
+              />
+            )}
+            {selectedItem && (
               <dl className="facts">
                 <div>
                   <dt>Zweck</dt>
@@ -956,7 +973,10 @@ export function IpsPage() {
                   details={data.firewall_details}
                   at={data.firewall_at}
                 />
-                <DeviceFact device={selectedItem.device} hidden={selectedItem.device_hidden} />
+                {/* Die Karte oben zeigt das Gerät am Ziel; hier steht, was an der Adresse selbst hängt */}
+                {ownDevice(selectedItem) && (
+                  <DeviceFact device={selectedItem.device} hidden={selectedItem.device_hidden} />
+                )}
                 <ResponsibleFacts item={selectedItem} />
                 {selectedItem.note && (
                   <div>

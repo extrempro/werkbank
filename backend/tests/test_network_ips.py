@@ -16,7 +16,6 @@ from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring.fortigate.models import FgDevice, FgRun, FgSnapshot
 from werkbank.modules.network.ips import (
     DnsView,
-    _address_from_reverse,
     hints_for,
     parse_address,
     parse_block,
@@ -30,6 +29,7 @@ from werkbank.modules.network.models import (
     NetRecord,
     NetZone,
 )
+from werkbank.modules.network.service import address_from_reverse
 
 API = "/api/netz"
 
@@ -64,10 +64,10 @@ def test_block_and_address_rules() -> None:
     assert reserved_text(net, ipaddress.ip_address("203.0.113.8")) == "Netz"
     assert reserved_text(net, ipaddress.ip_address("203.0.113.15")) == "Broadcast"
     assert reserved_text(net, ipaddress.ip_address("203.0.113.10")) is None
-    assert _address_from_reverse("10.113.0.203.in-addr.arpa") == "203.0.113.10"
-    assert _address_from_reverse("113.0.203.in-addr.arpa") is None
+    assert address_from_reverse("10.113.0.203.in-addr.arpa") == "203.0.113.10"
+    assert address_from_reverse("113.0.203.in-addr.arpa") is None
     six = ipaddress.ip_address("2001:db8::1").reverse_pointer
-    assert _address_from_reverse(six) == "2001:db8::1"
+    assert address_from_reverse(six) == "2001:db8::1"
 
 
 def test_hints() -> None:

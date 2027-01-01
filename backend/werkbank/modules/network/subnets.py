@@ -35,6 +35,13 @@ from werkbank.modules.inventory.models import (
     InventorySite,
 )
 from werkbank.modules.network.areas import NetAccess, OwnAreaRef, access_of
+from werkbank.modules.network.behind import (
+    BehindDevice,
+    BehindOut,
+    behind_hosts,
+    device_cells,
+    suggested,
+)
 from werkbank.modules.network.device_links import (
     PURPOSE_MAX,
     DeviceRef,
@@ -1317,6 +1324,8 @@ class HostOut(BaseModel):
     hardware: HardwareRef | None
     # Ein Gerät ist verknüpft, aber ohne Recht im IT-Bestand nicht zu sehen
     hardware_hidden: bool
+    # Verknüpftes Gerät mit Art und Ort oder ein Vorschlag
+    behind: BehindOut
     in_dhcp: bool
     dns: DnsOut
     hints: list[str]
@@ -1336,6 +1345,8 @@ class SeenOut(BaseModel):
 
 class SubnetDetailOut(BaseModel):
     subnet: SubnetOut
+    # Standort mit Kurzname und Farbe für die Marke
+    site: SiteRef | None
     hosts: list[HostOut]
     seen: list[SeenOut]
     next_free: str | None
@@ -1389,9 +1400,11 @@ def get_subnet(subnet_id: ItemId, user: Reader, db: DbDep) -> SubnetDetailOut:
             )
         }
     linked = device_refs(db, user, state.hosts)
+    behind = behind_hosts(db, user, state.hosts)
     editor = subnet.can_edit and user.has_any_role(Role.NETZ_EDITOR)
     return SubnetDetailOut(
         subnet=subnet,
+        site=next((site for site in site_refs(db) if site.id == row.site_id), None),
         hosts=[
             HostOut(
                 id=host.id,
@@ -1410,6 +1423,7 @@ def get_subnet(subnet_id: ItemId, user: Reader, db: DbDep) -> SubnetDetailOut:
                 if host.hardware_id in devices and host.hardware_id is not None
                 else None,
                 hardware_hidden=host.hardware_id is not None and not labels.inventory,
+                behind=behind[host.id],
                 in_dhcp=ipaddress.ip_address(host.address) in state.dhcp,
                 dns=_dns_out(host.address, outside.dns),
                 hints=hints_for(ipaddress.ip_address(host.address), True, outside.dns),
@@ -1624,6 +1638,55 @@ def update_host(
         _add_history(db, user, host.address, "eingetragen", None, after)
     else:
         _add_history(db, user, host.address, "geaendert", before, after)
+    _audit(
+        db,
+        user,
+        _ip(request),
+        "netz_adresse.geaendert",
+        "netz_adresse",
+        str(host.id),
+        {
+            "netz": subnet.cidr,
+            "vorher": _audit_values(before),
+            "nachher": _audit_values(after),
+        },
+    )
+    db.commit()
+    return {"id": host.id}
+
+
+class HostDeviceIn(BaseModel):
+    source: Literal["rack", "bestand"]
+    id: DbId
+
+
+def _link_device(
+    db: Session, user: CurrentUser, host: NetHost, source: str, device_id: int
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Verknüpft eine Adresse ohne Gerät und schreibt ihren Verlauf: (vorher, nachher)"""
+    before = _host_values(db, host)
+    if source == "rack":
+        set_link(db, user, host, LinkIn(rack_device_id=device_id))
+    else:
+        host.hardware_id = _check_hardware(db, user, device_id, host.hardware_id)
+    _touch(host, user)
+    after = _host_values(db, host)
+    _add_history(db, user, host.address, "geaendert", before, after)
+    return before, after
+
+
+@router.post("/netze/adressen/{host_id}/geraet")
+def link_host(
+    request: Request, host_id: ItemId, body: HostDeviceIn, user: Reader, db: DbDep
+) -> dict[str, int]:
+    """Gerät an einer Adresse, die noch keins hat (Vorschlag mit demselben Namen übernehmen)"""
+    host, subnet = _own_host(db, user, host_id)
+    if host.rack_device_id is not None or host.hardware_id is not None:
+        raise HTTPException(
+            status_code=409, detail="Mit dieser Adresse ist inzwischen ein Gerät verknüpft."
+        )
+    with logged(db, user, [], body.id if body.source == "rack" else None):
+        before, after = _link_device(db, user, host, body.source, body.id)
     _audit(
         db,
         user,
@@ -2047,7 +2110,9 @@ def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
     rows = [row for row in everything if wanted is None or row.id in wanted]
     outside = outside_view(db)
     states = _states(db, rows, outside)
-    linked = device_refs(db, user, [host for row in rows for host in states[row.id].hosts])
+    hosts = [host for row in rows for host in states[row.id].hosts]
+    linked = device_refs(db, user, hosts)
+    behind = behind_hosts(db, user, hosts)
     labels = _labels(db, user)
     nets: list[list[Cell]] = [
         [
@@ -2072,7 +2137,9 @@ def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
             "Netz",
             "Name",
             "Zweck",
-            "Rack-Gerät",
+            "Gerät",
+            "Geräteart",
+            "Ort",
             "Anschluss",
             "Art",
             "DNS",
@@ -2109,7 +2176,7 @@ def export_subnets(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
                     row.cidr,
                     host.name,
                     host.purpose or None,
-                    device.name if device else None,
+                    *device_cells(behind[host.id]),
                     (device.port or None) if device else None,
                     KIND_TEXT.get(host.kind, host.kind),
                     ", ".join(outside.dns.names.get(host.address, [])) or None,
@@ -2292,7 +2359,8 @@ def _apply_subnets(
 
 class HostBulk(BaseModel):
     ids: list[ItemId] = Field(min_length=1, max_length=MAX_IDS)
-    action: Literal["art", "zweck", "freigeben"]
+    # verknuepfen: je Adresse mit dem einzigen Gerät, das genau so heißt
+    action: Literal["art", "zweck", "verknuepfen", "freigeben"]
     kind: HostKind = "vergeben"
     # Bei „zweck“; leer: Zweck entfernen
     purpose: str = Field(default="", max_length=PURPOSE_MAX)
@@ -2303,7 +2371,10 @@ class HostBulk(BaseModel):
         return clean_purpose(value)
 
 
-def _host_plan(db: Session, access: NetAccess, body: HostBulk) -> tuple[Plan, list[NetHost]]:
+def _host_plan(
+    db: Session, user: CurrentUser, body: HostBulk
+) -> tuple[Plan, list[NetHost], dict[int, BehindDevice]]:
+    access = _maintainer(db, user)
     found = db.execute(
         select(NetHost, NetSubnet.area_id)
         .join(NetSubnet, NetSubnet.id == NetHost.subnet_id)
@@ -2312,6 +2383,7 @@ def _host_plan(db: Session, access: NetAccess, body: HostBulk) -> tuple[Plan, li
     ).all()
     plan = Plan(delete=body.action == "freigeben")
     known = {host.id for host, _ in found}
+    hints = suggested(db, user, [host for host, _ in found]) if body.action == "verknuepfen" else {}
     for missing in dict.fromkeys(body.ids):
         if missing not in known:
             plan.add_blocked(missing, "ist nicht mehr eingetragen")
@@ -2322,6 +2394,13 @@ def _host_plan(db: Session, access: NetAccess, body: HostBulk) -> tuple[Plan, li
             plan.add_blocked(host.id, FOREIGN)
         elif body.action == "freigeben":
             plan.add_change(host.id, title, now, "frei")
+        elif body.action == "verknuepfen":
+            if host.id in hints:
+                plan.add_change(host.id, title, "kein Gerät", hints[host.id].name)
+            elif host.rack_device_id is not None or host.hardware_id is not None:
+                plan.add_blocked(host.id, "hat schon ein Gerät")
+            else:
+                plan.add_blocked(host.id, "kein Gerät heißt eindeutig genauso")
         elif body.action == "zweck":
             if host.purpose == body.purpose:
                 plan.same.append(host.id)
@@ -2333,12 +2412,12 @@ def _host_plan(db: Session, access: NetAccess, body: HostBulk) -> tuple[Plan, li
             plan.same.append(host.id)
         else:
             plan.add_change(host.id, title, now, KIND_TEXT[body.kind])
-    return plan, [host for host, _ in found]
+    return plan, [host for host, _ in found], hints
 
 
 @router.post("/netze/adressen/bulk/preview")
 def host_bulk_preview(body: HostBulk, user: Reader, db: DbDep) -> BulkPreview:
-    plan, _ = _host_plan(db, _maintainer(db, user), body)
+    plan, _, _ = _host_plan(db, user, body)
     return plan.preview(len(set(body.ids)))
 
 
@@ -2348,7 +2427,7 @@ def host_bulk_apply(
 ) -> BulkResult:
     _maintainer(db, user)
     lock_nets(db)
-    plan, _ = _host_plan(db, _maintainer(db, user), body)
+    plan, _, _ = _host_plan(db, user, body)
     return run_bulk(db, settings, "netz.adresse", user, body, _ip(request), plan)
 
 
@@ -2358,15 +2437,19 @@ def _apply_hosts(
 ) -> BulkResult:
     lock_nets(db, BULK_WAIT_SECONDS)
     lock_devices(db, BULK_WAIT_SECONDS)
-    plan, found = _host_plan(db, _maintainer(db, user), body)
+    plan, found, hints = _host_plan(db, user, body)
     chosen = set(plan.change)
     lines = []
     gone = [host for host in found if host.id in chosen] if body.action == "freigeben" else []
-    with logged(db, user, gone):
+    racks = [hint.id for hint in hints.values() if hint.source == "rack"]
+    with logged(db, user, gone, *racks):
         for host in found:
             if host.id not in chosen:
                 continue
             lines.append(f"{host.address} {host.name}")
+            if body.action == "verknuepfen":
+                _link_device(db, user, host, hints[host.id].source, hints[host.id].id)
+                continue
             before = _host_values(db, host)
             if body.action == "freigeben":
                 _add_history(db, user, host.address, "freigegeben", before, None)

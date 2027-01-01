@@ -1,3 +1,4 @@
+import type { Behind } from "./behindApi";
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { ComboItem, ComboResult } from "../../components/ComboField";
@@ -140,6 +141,7 @@ export interface Host {
   hardware: { id: number; label: string; link: string } | null;
   /** Ein Gerät ist verknüpft, aber ohne Recht im IT-Bestand nicht zu sehen */
   hardware_hidden: boolean;
+  behind: Behind;
   in_dhcp: boolean;
   dns: IpDns;
   hints: string[];
@@ -157,6 +159,8 @@ export interface SeenAddress {
 
 export interface SubnetDetail {
   subnet: Subnet;
+  /** für die Marke, mit Kurzname und Farbe */
+  site: SiteOption | null;
   hosts: Host[];
   /** nicht eingetragen, aber im DNS oder Monitoring */
   seen: SeenAddress[];
@@ -356,6 +360,8 @@ export function applySubnetBulk(body: SubnetBulk): Promise<BulkDone> {
 export type HostBulk =
   | { ids: number[]; action: "art"; kind: HostKind }
   | { ids: number[]; action: "zweck"; purpose: string }
+  /** je Adresse mit dem einzigen Gerät, das genau so heißt */
+  | { ids: number[]; action: "verknuepfen" }
   | { ids: number[]; action: "freigeben" };
 
 export function previewHostBulk(body: HostBulk): Promise<BulkPreview> {

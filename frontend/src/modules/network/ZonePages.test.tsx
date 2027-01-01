@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DnsRecord, Zone, ZoneDetail } from "./api";
 import { parseZonePath, reverseNet } from "./api";
+import { behind, rackServer } from "./behindFixtures";
 import { navigate, setLeaveGuard } from "../../router";
 import { ZonePage } from "./ZonePage";
 import { ZonesPage } from "./ZonesPage";
@@ -52,6 +53,7 @@ function record(id: number, name: string, type: string, extra: Partial<DnsRecord
     updated_at: "2026-12-01T08:00:00Z",
     updated_by: "Ina Beispiel",
     updated_by_oid: null,
+    behind: null,
     ...extra,
   };
 }
@@ -409,7 +411,9 @@ describe("ZonePage", () => {
     render(<ZonePage id={1} />);
     expect(await screen.findByRole("heading", { level: 1, name: "example.com" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Zurück: DNS-Zonen" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Mit Abweichung · 1" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Anzeigen" }), {
+      target: { value: "abweichung" },
+    });
     expect(screen.getByText("1 von 3 Einträge")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "www" }));
     expect(window.location.search).toBe("?auswahl=2");
@@ -420,6 +424,50 @@ describe("ZonePage", () => {
     ).toHaveAttribute("href", "/bestand/netz/dns/1?reiter=abgleich&auswahl=www%7CA");
     // Im Blatt steht der Eintrag nur zum Lesen
     expect(within(sheet).queryByLabelText(/^Wert/)).toBeNull();
+  });
+
+  it("zeigt Gerät und Typ, filtert nach Art und klappt die Filter ein", async () => {
+    const found = behind({
+      state: "geraet",
+      device: rackServer,
+      way: [
+        { label: "Name", text: "srv.example.com", link: null },
+        { label: "Server, 10.0.0.0/24", text: "10.0.0.1", link: "/bestand/netz/netze/1" },
+      ],
+    });
+    stub({
+      "GET /api/netz/zones/1": {
+        ...detail,
+        records: [
+          record(1, "www", "CNAME", { value: "srv", behind: found }),
+          record(2, "frei", "A", { behind: behind({ state: "fremd" }) }),
+          record(3, "@", "TXT", { value: "v=spf1 -all" }),
+          record(4, "@", "MX", { value: "10 mail.example.com." }),
+        ],
+      },
+    });
+    window.history.replaceState(null, "", "/bestand/netz/dns/1?auswahl=1");
+    render(<ZonePage id={1} />);
+    const sheet = await screen.findByRole("dialog", { name: "Eintrag www.example.com" });
+    const way = within(sheet).getByRole("list", { name: "Weg zum Gerät" });
+    expect(within(way).getAllByRole("listitem")).toHaveLength(3);
+    const table = screen.getByRole("region", { name: "Einträge von example.com" });
+    expect(within(table).getByRole("link", { name: "srv-web-01" })).toBeVisible();
+    expect(within(table).getByText("nicht bei uns")).toBeVisible();
+    expect(within(table).getByText("SPF")).toBeVisible();
+    // Art: Filter und Legende
+    fireEvent.click(screen.getByRole("button", { name: "Mail 2" }));
+    expect(screen.getByText("2 von 4 Einträge")).toBeVisible();
+    expect(within(table).queryByText("srv-web-01")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Filter einklappen" }));
+    expect(screen.queryByRole("group", { name: "Art" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
+    expect(screen.getByText("4 Einträge")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Filter ausklappen" }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Suchen" }), {
+      target: { value: "serverraum" },
+    });
+    expect(screen.getByText("1 von 4 Einträge")).toBeVisible();
   });
 
   it("bearbeitet einen Eintrag im Fenster, das Blatt bleibt dahinter offen", async () => {
