@@ -14403,6 +14403,20 @@ td > .budget-row-actions {
   height: 16px;
 }
 
+@media (max-width: 600px) {
+  .dev-pin {
+    width: 22px;
+    height: 22px;
+    border-width: 1px;
+    border-radius: 5px;
+  }
+
+  .dev-pin .icon {
+    width: 14px;
+    height: 14px;
+  }
+}
+
 .dev-pin:hover,
 .dev-pin:focus-visible {
   z-index: 2;

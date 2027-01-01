@@ -32,6 +32,7 @@ from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship, validates
 from sqlalchemy.sql.elements import ColumnElement
 
+from werkbank.core.floor_points import forget_point
 from werkbank.db import Base
 
 # Rechner: Sie heißen in Listen und auf ihrer Seite nach dem Hostnamen (InventoryHardware.label)
@@ -314,14 +315,14 @@ class InventoryHardware(Base):
         """An einer anderen Stelle gilt der Vermerk zur Nachfolge nicht mehr."""
         if value != self.position_id:
             self.owner_oid, self.owner_name = None, ""
-            self.point_x = self.point_y = None
+            forget_point(self)
         return value
 
     @validates("room_id", "workplace_id")
     def _forget_point(self, key: str, value: int | None) -> int | None:
         """In einem anderen Raum passt der Punkt nicht mehr; am Arbeitsplatz gilt dessen Punkt."""
         if value != getattr(self, key):
-            self.point_x = self.point_y = None
+            forget_point(self)
         return value
 
 

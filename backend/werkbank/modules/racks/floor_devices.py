@@ -287,6 +287,8 @@ def preview_move(device_id: DbId, room_id: DbId, user: Reader, db: DbDep) -> Lea
     """Wie viele Kabel und Leitungen in dem anderen Raum nicht mehr stecken könnten"""
     if db.get(RackDevice, device_id) is None:
         raise HTTPException(status_code=404, detail="Dieses Gerät gibt es nicht.")
+    if db.get(InventoryRoom, room_id) is None:
+        raise HTTPException(status_code=404, detail="Diesen Raum gibt es nicht.")
     return LeavingOut(cables=_leaving(db, device_id, room_id))
 
 

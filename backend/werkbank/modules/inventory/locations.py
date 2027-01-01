@@ -1124,7 +1124,7 @@ def _keep_spots(db: Session, room_id: int, old: Rect, new: Rect) -> None:
         select(InventoryWorkplace)
         .where(InventoryWorkplace.room_id == room_id, InventoryWorkplace.spot_x.is_not(None))
         .order_by(InventoryWorkplace.id)
-        .with_for_update()
+        .with_for_update(key_share=True)
         .execution_options(populate_existing=True)
     )
     for place in rows:
@@ -1135,14 +1135,14 @@ def _keep_spots(db: Session, room_id: int, old: Rect, new: Rect) -> None:
             select(InventoryHardware)
             .where(InventoryHardware.room_id == room_id, InventoryHardware.point_x.is_not(None))
             .order_by(InventoryHardware.id)
-            .with_for_update(of=InventoryHardware)
+            .with_for_update(key_share=True, of=InventoryHardware)
             .execution_options(populate_existing=True)
         ),
         *db.scalars(
             select(RackDevice)
             .where(RackDevice.room_id == room_id, RackDevice.point_x.is_not(None))
             .order_by(RackDevice.id)
-            .with_for_update()
+            .with_for_update(key_share=True)
             .execution_options(populate_existing=True)
         ),
     ]
@@ -1157,12 +1157,18 @@ def update_room(
     request: Request, room_id: ObjectId, body: RoomIn, user: Keeper, db: DbDep
 ) -> FloorOut:
     # Spät importiert: die Racks hängen selbst am Raum
+    from werkbank.modules.inventory.person_change import lock_changes
     from werkbank.modules.racks.common import lock_racks
 
-    # Erst die Reihe der Racks: Sonst hielten sich dies und das Umstellen eines Geräts auf
+    # Erst die Reihen von Bestand und Racks, in dieser Reihenfolge: Sonst hielten sich dies und
+    # das Umstellen eines Geräts gegenseitig auf
+    lock_changes(db)
     lock_racks(db)
-    # Gesperrt lesen: Form und Plätze werden aus dem alten Stand berechnet
-    row = db.get(InventoryRoom, room_id, with_for_update=True, populate_existing=True)
+    # Gesperrt lesen: Form und Plätze werden aus dem alten Stand berechnet. Mit „key_share“ dürfen
+    # andere dem Raum derweil Geräte zuordnen
+    row = db.get(
+        InventoryRoom, room_id, with_for_update={"key_share": True}, populate_existing=True
+    )
     if row is None:
         raise _not_found()
     _room_name_free(db, row.floor_id, body.name, row.id)
@@ -1229,7 +1235,13 @@ def update_room(
 
 @router.delete("/rooms/{room_id}")
 def delete_room(request: Request, room_id: ObjectId, user: Keeper, db: DbDep) -> FloorOut:
-    # Gesperrt, damit nicht gleichzeitig ein Rack in den Raum kommt
+    # Spät importiert: die Racks hängen selbst am Raum
+    from werkbank.modules.inventory.person_change import lock_changes
+    from werkbank.modules.racks.common import lock_racks
+
+    # Gesperrt, damit nicht gleichzeitig ein Gerät oder Rack in den Raum kommt
+    lock_changes(db)
+    lock_racks(db)
     row = db.get(InventoryRoom, room_id, with_for_update=True)
     if row is None:
         raise _not_found()

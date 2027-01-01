@@ -30,6 +30,7 @@ from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, validates
 
+from werkbank.core.floor_points import forget_point
 from werkbank.db import Base
 
 # Art eines Geräts: Schlüssel → Bezeichnung
@@ -389,7 +390,7 @@ class RackDevice(Base):
     def _forget_point(self, _key: str, value: int | None) -> int | None:
         """In einem anderen Raum oder im Rack passt der Punkt nicht mehr."""
         if value != self.room_id:
-            self.point_x = self.point_y = None
+            forget_point(self)
         return value
 
 

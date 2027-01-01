@@ -40,6 +40,32 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.495.0",
+    date: "2027-01-02",
+    summary: "Geräte lassen sich frei auf dem Grundriss platzieren, in Räumen und auf Fluren.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Standorte“ zeichnest du mit „Geräte setzen“ ein, wo Drucker, Displays oder ein kleiner Switch stehen. Dafür brauchst du das Recht, das Gerät zu bearbeiten.",
+          "Tippst du auf ein Gerät im Grundriss, siehst du, was es ist, und kannst es verschieben. Ein anderer Raum wird auch am Gerät eingetragen, „Rückgängig“ nimmt es zurück.",
+          "Am Raum stehen alle Geräte, die dort direkt stehen, in einer Liste.",
+          "Unter „Anzeigen“ blendest du die Geräte aus. PC und Monitor an einem Arbeitsplatz gehören weiter zu dessen Punkt.",
+        ],
+        images: [
+          {
+            file: "0.495.0-geraete.webp",
+            alt: "Grundriss mit Flur und Büros: Eckige dunkle Symbole zeigen Displays, einen Drucker und einen Switch an ihrer Stelle, ein Display ist gewählt.",
+          },
+          {
+            file: "0.495.0-setzen.webp",
+            alt: "Geräte setzen: Ein Drucker ist gewählt, ein Hinweis bittet, auf seine Stelle im Grundriss zu tippen.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.493.0",
     date: "2027-01-01",
     summary: "Flure haben im Grundriss eine eigene Farbe, und Räume lassen sich freier zeichnen.",

@@ -2,16 +2,17 @@
 
 import json
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from tests.test_admin_settings import settings_with_key
+from tests.test_admin_settings import HEADERS, settings_with_key
 from tests.test_auth import client_for, make_app
 from tests.test_rack_room_devices import COPPER, INTERN, Office
 from tests.test_racks import ADMIN, PLACES, PREFIX, READER, STOCK, _clean
@@ -21,6 +22,7 @@ from werkbank.modules.inventory.models import (
     InventoryLoan,
     InventoryLoanItem,
     InventoryRoom,
+    InventoryWorkplace,
 )
 from werkbank.modules.racks.models import RackCable, RackDevice
 from werkbank.modules.racks.plan_models import PlanDevice, PlanPlace
@@ -292,3 +294,82 @@ def test_cables_only_after_asking(plan: Plan) -> None:
     assert plan.count(RackCable) == 1
     plan.put("infrastruktur", device, (5, 5), "0.03", cables=1)
     assert plan.count(RackCable) == 0 and plan.row(device).room_id == room
+
+
+def test_point_set_meanwhile(plan: Plan) -> None:
+    """Wer den Raum ändert, ohne den neuen Punkt zu kennen, nimmt ihn trotzdem weg."""
+    ware, device = plan.stock("Display"), plan.device("Switch", place=plan.at("2.14"))
+    other = Session(plan.db.get_bind())
+    with other:
+        rows = [other.get_one(InventoryHardware, ware), other.get_one(RackDevice, device)]
+        assert [row.point_x for row in rows] == [None, None]
+        plan.put("bestand", ware, (12, 30))
+        plan.put("infrastruktur", device, (14, 30))
+        for row in rows:
+            row.room_id = plan.rooms["2.17"]
+        other.commit()
+    for row in (plan.ware(ware), plan.row(device)):
+        assert (row.room_id, row.point_x, row.point_y) == (plan.rooms["2.17"], None, None)
+
+
+def test_reshape_while_others_work(plan: Plan) -> None:
+    """Raum umformen, während jemand Geräte zuordnet, setzt oder gesammelt umstellt: nie 500."""
+    plan.login([*ADMIN, *STOCK, "Standorte.Admin"])
+    db, room = plan.db, plan.rooms["2.14"]
+    wares = [plan.stock(f"Display {number}") for number in range(3)]
+    desk = InventoryWorkplace(number=f"{PREFIX}-P1", room_id=room, spot_x=50, spot_y=50)
+    db.add(desk)
+    db.commit()
+    desk_id = desk.id
+
+    def reshape(width: float) -> int:
+        body = {"name": "2.14", "x": 10, "y": 20, "w": width, "h": 40}
+        return plan.client.put(
+            f"/api/inventory/rooms/{room}", json=body, headers=HEADERS
+        ).status_code
+
+    def hold(ware: int) -> int:
+        body = {"workplace_id": desk_id, "room_id": room, "before_room_id": room}
+        return plan.client.put(
+            f"/api/inventory/hardware/{ware}/holder", json=body, headers=HEADERS
+        ).status_code
+
+    def spot(ware: int) -> int:
+        body = {"room_id": room, "before_room_id": room, "x": 12, "y": 30}
+        return plan.client.put(
+            f"/api/racks{BASE}/bestand/{ware}", json=body, headers=HEADERS
+        ).status_code
+
+    def bulk(_: int) -> int:
+        body = {"ids": wares, "action": "setzen", "field": "room_id", "value": ""}
+        return plan.client.post(
+            "/api/inventory/hardware/bulk/apply", json=body, headers=HEADERS
+        ).status_code
+
+    try:
+        with ThreadPoolExecutor(8) as pool:
+            for number in range(8):
+                db.execute(
+                    update(InventoryHardware)
+                    .where(InventoryHardware.id.in_(wares))
+                    .values(workplace_id=None, room_id=room, point_x=50, point_y=50)
+                )
+                db.commit()
+                jobs = [
+                    pool.submit(reshape, 15 + number),
+                    pool.submit(hold, wares[0]),
+                    pool.submit(reshape, 16 + number),
+                    pool.submit(spot, wares[1]),
+                    pool.submit(bulk, 0),
+                    pool.submit(hold, wares[2]),
+                ]
+                codes = {job.result() for job in jobs}
+                assert codes <= {200, 409}, codes
+    finally:
+        db.execute(
+            update(InventoryHardware)
+            .where(InventoryHardware.id.in_(wares))
+            .values(workplace_id=None)
+        )
+        db.execute(delete(InventoryWorkplace).where(InventoryWorkplace.id == desk_id))
+        db.commit()
