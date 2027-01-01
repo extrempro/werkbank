@@ -475,6 +475,7 @@ class BlockOut(BaseModel):
     # nicht eingetragene Adressen, die das DNS oder die Firewall nutzt
     free_used: list[FreeUse]
     created_at: datetime
+    updated_at: datetime
     updated_by: str
     updated_by_oid: str | None
 
@@ -739,6 +740,7 @@ def overview(db: Session, user: CurrentUser) -> IpsOut:
                 tiles=network.version == 4 and network.num_addresses <= TILES_MAX,
                 free_used=free,
                 created_at=block.created_at,
+                updated_at=block.updated_at,
                 updated_by=block.updated_by,
                 updated_by_oid=oid_of(oids, block.updated_by_id),
             )

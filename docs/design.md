@@ -75,6 +75,21 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Gruppieren und Sortieren: siehe „Sortieren und Gruppieren“; am Handy sortiert nur die Auswahl, weil die Spaltenköpfe fehlen.
 - Ausnahme Gerätezuordnung: Das Detail öffnet als modale Seitenleiste von rechts (am Handy volle Breite), der Scan als Dialog in drei Schritten (am Handy bildschirmfüllend), weil beide Abläufe vor allem am Handy neben dem Gerät laufen. Am Handy Karten statt Tabelle; der Fortschritt steht als vier Striche neben dem Status-Badge.
 
+### Aufbau einer Listenseite
+
+Die Liste soll so weit oben beginnen wie möglich. Reihenfolge von oben:
+
+1. **Kopf:** Titel, höchstens ein Satz, ein Hauptknopf. Seltenes steht hinter „…“ (`MenuButton`). Keine Kacheln mit Zahlen, die schon an Reitern oder Filtern stehen.
+2. **Zu klären** (`TodoPanel`), nur wenn etwas offen ist.
+3. **Reiter** mit Anzahl, wo es mehrere Ansichten gibt, rechts daneben „Filter einklappen“ (siehe „Filter einklappen“). Ohne Reiter oder bei kurzen Listen entfällt der Knopf.
+4. **Filterkasten** (`FilterBar`): Suche, Auswahlen und Sortieren in einer Zeile, darunter Chips.
+5. **Liste** mit Trefferzahl.
+
+- **Typen als Marke:** Gibt es wenige feste Arten, steht jede als Marke mit Symbol, Farbe und Text, in der Liste, im Detail und im Filter gleich. Die Chips des Filters sind zugleich die Legende.
+- **Farbe nach Aufgabe**, nicht je Typ eine eigene: bei DNS fünf Gruppen für alle Typen. Nie nur Farbe, bei Kabeln auch Strich und Wort. Grün, Gelb und Rot bleiben dem Zustand vorbehalten; das dunkle Gelb für Singlemode ist die festgelegte Ausnahme.
+- **Zuordnung an einer Stelle** im Modul (wie `recordArt.ts`, `fiber.ts`), nicht je Seite.
+- **Keine Marke**, wenn die Art in der Liste überall gleich ist oder die Werte frei eingetragen werden.
+
 ### Klickbare Zeilen
 
 - Führt eine Zeile in einer Tabelle zu einem Detail (eigene Seite, Detail daneben, Seitenblatt oder Dialog), ist die **ganze Zeile** klickbar, nicht nur der Titel. Gilt für bestehende und neue Listen.
@@ -238,7 +253,7 @@ Meldet der Switch VLAN 1 und das wirkliche VLAN kommt erst über den Uplink (`mo
 
 ### Geräte hinter Adressen anzeigen
 
-Welches Gerät hinter einer Adresse oder einem DNS-Eintrag steht, zeigt überall dieselbe Marke (`modules/network/BehindDevice.tsx`, `DeviceMark`, seit 0.477): Symbol der Geräteart auf der Kachel, Name als Link, darunter Art und Ort. Im Blatt steht dasselbe als Karte (`DeviceCard`), bei DNS mit dem Weg vom Eintrag bis zur Adresse. Die Angaben kommen fertig vom Server (`network/behind.py`); die Oberfläche rät nichts.
+Welches Gerät hinter einer Adresse oder einem DNS-Eintrag steht, zeigt überall dieselbe Marke (`modules/network/BehindDevice.tsx`, `DeviceMark`, seit 0.477): Symbol der Geräteart auf der Kachel, Name als Link, darunter Art und Ort. Im Blatt eines DNS-Eintrags steht dasselbe als Karte (`DeviceCard`) mit dem Weg vom Eintrag bis zur Adresse, im Blatt einer Adresse ist es die letzte Station des Wegs (`AddressWay.tsx`, `DeviceStop`). Die Angaben kommen fertig vom Server (`network/behind.py`); die Oberfläche rät nichts.
 
 - Ohne Gerät steht da, warum: „kein Gerät“, „Adresse nicht eingetragen“, „nicht bei uns“ oder „verknüpft, nicht sichtbar“ (fehlendes Leserecht).
 - Ein Gerät mit genau demselben Namen ist nur ein Vorschlag: gestrichelte Kachel, Fragezeichen hinter dem Namen und „Verknüpfen“. Nie von selbst verknüpfen.
@@ -269,6 +284,21 @@ Gibt es in einer Liste Abweichungen oder Hinweise, steht über Suche und Filter 
 - Zusammenhänge (Arbeitsplatz, Stelle, Person) stehen als Kette (`.asset-chain`).
 - Was laut Vorlage fehlt, steht als eigene Zeile über den vorhandenen Geräten, mit „Zuordnen“ (`DeviceRows.tsx`). Tickets haben eine Zahl im Kopf („2 offen“), die zum Block springt.
 - **Verlauf** nach Tagen mit Uhrzeit und Person, je Änderung vorher und nachher (`components/DayHistory.tsx`), zuerst 20 Einträge. Gleiche Klassen wie bei den Rack-Geräten (`history-day`, `history-who`, `history-values`).
+
+### Details im Blatt
+
+Das Blatt beantwortet von oben nach unten: Was ist das? Stimmt etwas nicht? Womit hängt es zusammen? Wer kümmert sich? Was war?
+
+1. **Kopf als Karte**, dieselbe wie auf Detailseiten: Symbol, Name mit Kopieren, Art; im grauen Band Zugehörigkeit, Standort, Zuständig, Geändert. Was im Kopf steht, steht darunter nicht noch einmal.
+2. **Zu klären** direkt darunter, nur wenn etwas offen ist.
+3. **Zusammenhänge als Weg**: Stationen mit Symbol und Linie in der wirklichen Richtung. Was fehlt, ist gestrichelt und sagt, warum. Der Weg zeigt nur, was eingetragen oder gelesen ist, nie Geratenes.
+4. **Abschnitte** mit Überschrift für das Übrige (Software, Notiz, Dokumentation). Leere Abschnitte entfallen. `dl.facts` nur noch für gleichartige Kennwerte.
+5. **Verlauf** zuletzt: die neuesten drei, der Rest auf Knopfdruck; Änderungen als vorher und nachher.
+6. **Fester Rahmen:** oben Blättern und Schließen, unten die Hauptaktion zuerst und „Löschen“ oder „Freigeben“ rechts außen (`paging`, `foot`).
+
+- **Farbe** nur mit Bedeutung: Standort, Abteilung, VLAN, Kabelart, Zustand. Grün, Gelb und Rot bleiben dem Zustand vorbehalten; Symbole und Linien sind neutral oder in der Primärfarbe.
+- **Am Handy** zeigt ein Kopf, der mehrfach untereinander steht, nur das Wichtigste, der Rest kommt über „Mehr“.
+- **Ausgenommen:** Fenster zum Bearbeiten und Entscheiden, Prüfblatt, Tickets, Projekte, Doku.
 
 ## 3. Buttons und Aktionen
 

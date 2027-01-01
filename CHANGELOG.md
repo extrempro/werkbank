@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.487.0] – 2027-01-01
+
+### Geändert
+
+- **Details einer Adresse** (öffentlich und in einem Netz) in einem gemeinsamen Blatt (`modules/network/AddressSheet.tsx`, `PublicSheet.tsx`, `HostSheet.tsx`): Kopf als Karte, „Zu klären“, der Weg vom Namen bis zum Gerät (`AddressWay.tsx`), Software mit Zuständigen, Notiz und Verlauf; dazu „Vorige“ und „Nächste“ und feste Knöpfe unten.
+- **Kopf eines Blocks** öffentlicher IPs als Karte mit Belegung, nächster freier Adresse, Provider, Vertrag, letzter Änderung und Notiz. `GET /api/netz/ips` liefert dafür `updated_at` am Block.
+- **Regeln** (`CLAUDE.md`, `docs/design.md`): aktuelles Design für Listen und für Details.
+
 ## [0.486.0] – 2027-01-01
 
 ### Geändert
