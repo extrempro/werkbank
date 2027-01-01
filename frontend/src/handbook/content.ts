@@ -3232,7 +3232,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Öffne unter „Verwaltung“ den „Abgleich Personalliste“ und zieh die Excel-Datei in die Fläche oder wähle sie aus.",
                   "Prüf, welche Blätter übernommen werden und als was jede Spalte zählt.",
-                  "Ordne die Kostenstellen den Abteilungen zu. Hat sich nur der Name einer Abteilung geändert (zum Beispiel „EDV“ heißt jetzt „IT“), schlägt die Werkbank vor, sie umzubenennen. „Entspricht einer Abteilung“ merkt sich, dass die Kostenstelle zu einer Abteilung mit anderem Namen gehört. Sonst legt die Werkbank eine neue Abteilung an.",
+                  "Ordne die Kostenstellen den Abteilungen zu. Hat sich nur der Name einer Abteilung geändert (zum Beispiel „EDV“ heißt jetzt „IT“), schlägt die Werkbank vor, sie umzubenennen. „Entspricht einer Abteilung“ merkt sich, dass die Kostenstelle zu einer Abteilung mit anderem Namen gehört. Sonst legt die Werkbank eine neue Abteilung an. Namen mit mehr als 80 Zeichen kürzt sie und hängt bei gleichem Anfang eine Zahl an, zum Beispiel „(2)“; umbenennen kannst du die Abteilung danach in den Stammdaten.",
                   "Sieh dir die Vorschau an und entscheide, was offen ist: bei nicht eindeutigen Namen das richtige Konto, bei jedem Wechsel, was passieren soll.",
                   "Wähle „Abgleich übernehmen“.",
                 ],

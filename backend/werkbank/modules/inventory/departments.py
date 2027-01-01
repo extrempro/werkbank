@@ -4,6 +4,7 @@ Beides steht an der Abteilung in den Stammdaten. Ohne Angabe schlägt die Werkba
 seltensten genutzte Farbe und ein Kürzel aus dem Namen, das es noch nicht gibt.
 """
 
+import hashlib
 import re
 import unicodedata
 from collections.abc import Collection, Iterator
@@ -17,6 +18,7 @@ from werkbank.core.palette import PaletteColor, least_used
 from werkbank.modules.inventory.models import InventoryDepartment
 
 SHORT_MAX = 3
+ALIAS_KEY_MAX = 200
 
 
 class DepartmentRef(BaseModel):
@@ -27,6 +29,17 @@ class DepartmentRef(BaseModel):
     # Schlüssel aus core/palette.py, der Name steht immer daneben
     color: str
     short: str
+
+
+def alias_key(key: str) -> str:
+    """Schlüssel einer gemerkten Kostenstelle aus ihrem normalisierten Namen.
+
+    Überlange enden auf eine Prüfsumme, sonst teilten sich zwei mit gleichem Anfang einen Eintrag.
+    """
+    if len(key) <= ALIAS_KEY_MAX:
+        return key
+    digest = hashlib.sha256(key.encode()).hexdigest()[:16]
+    return f"{key[: ALIAS_KEY_MAX - 17]} {digest}"
 
 
 def _candidates(name: str) -> Iterator[str]:
