@@ -16,7 +16,6 @@ from werkbank.core.sessions import now_utc
 from werkbank.modules.monitoring.fortigate.models import FgDevice, FgRun, FgSnapshot
 from werkbank.modules.network.ips import (
     DnsView,
-    address_from_reverse,
     hints_for,
     parse_address,
     parse_block,
@@ -30,6 +29,7 @@ from werkbank.modules.network.models import (
     NetRecord,
     NetZone,
 )
+from werkbank.modules.network.service import address_from_reverse
 
 API = "/api/netz"
 
