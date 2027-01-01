@@ -1504,12 +1504,12 @@ def test_tags_statistics_and_search(db: Session) -> None:
 
     found = hits(reader, "projekt")
     assert [(hit["kind"], hit["title"], hit["link"]) for hit in found] == [
-        ("Budgetposten", "Datensicherung", "/budget/posten?suche=BP-2026-002")
+        ("Budgetposten", "Datensicherung", f"/budget/posten?suche=BP-{year}-002")
     ]
     assert "Tags: Cloud, Projekt" in found[0]["subtitle"]
-    assert found[0]["subtitle"].startswith("BP-2026-002 · ")
+    assert found[0]["subtitle"].startswith(f"BP-{year}-002 · ")
     # auch über die Nummer
-    assert [hit["title"] for hit in hits(reader, "bp-2026-002")] == ["Datensicherung"]
+    assert [hit["title"] for hit in hits(reader, f"bp-{year}-002")] == ["Datensicherung"]
     assert [(hit["kind"], hit["title"]) for hit in hits(reader, "office")] == [
         ("Budgetposten", "Office-Lizenzen"),
         ("Rechnung", "RE-1 · Beispiel Software GmbH"),
