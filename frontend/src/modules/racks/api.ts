@@ -580,6 +580,8 @@ export interface Way {
   poe_hint: string;
   /** Nur bei einem Stromanschluss, an dem ein Kabel steckt */
   supply: Supply | null;
+  /** Was der ganze Weg voraussichtlich überträgt; nur bei verbundenem LWL */
+  reach: Reach | null;
 }
 
 /** Vom Verbraucher zur Quelle; ohne `via` geht es im selben Gerät weiter */
@@ -808,6 +810,9 @@ export interface Run {
   faults: number;
   /** Datum der jüngsten Messung */
   tested_on: string | null;
+  /** Gbit/s, die voraussichtlich gehen, und wie viele Nummern sie schaffen; null: unbekannt */
+  reach: number | null;
+  reach_count: number;
   a: RunEnd;
   b: RunEnd;
   /** Bereiche der beiden Patchfelder */
@@ -826,6 +831,38 @@ export interface RunPort {
   connected: string;
 }
 
+/** ja: voraussichtlich; knapp: unsicher; nein: nicht vorgesehen; offen: nicht beurteilbar */
+export type ReachState = "ja" | "knapp" | "nein" | "offen";
+
+export interface ReachLevel {
+  speed: number;
+  state: ReachState;
+  /** Übliches Modul zur Faser; leer: über ein Paar nicht vorgesehen */
+  module: string;
+  /** Nur mit besonderen Modulen, zählt nicht für `top` */
+  special: boolean;
+  limit_m: number | null;
+  limit_db: number | null;
+  why: string;
+}
+
+/** Einschätzung des Servers für ein Faserpaar (reach.py) */
+export interface Reach {
+  levels: ReachLevel[];
+  top: number | null;
+  /** Warum sich nichts sagen lässt; leer: beurteilt */
+  open: string;
+  /** Woran die nächste Stufe scheitert */
+  stop: "" | "laenge" | "daempfung" | "maengel";
+  meters: number;
+  measured: number;
+  /** Patchfelder auf dem Weg */
+  plugs: number;
+  fiber: string;
+  failed: boolean;
+  days: string[];
+}
+
 export interface RunDetail {
   run: Run;
   lines: { no: number; a: RunPort | null; b: RunPort | null }[];
@@ -833,6 +870,8 @@ export interface RunDetail {
   tests: RunTest[];
   /** Standorte der beiden Enden; einer, wenn es derselbe ist */
   sites: SiteOption[];
+  /** ab Nr. 1; nur bei LWL */
+  reaches: Reach[];
 }
 
 /** Prüfprotokoll einer festen Leitung */
