@@ -41693,3 +41693,324 @@ td .device-mark[data-vorschlag] {
     min-width: 200px;
   }
 }
+
+/* Kompakter Kopf über Listen (components/ListHead.tsx) */
+.list-head .actions {
+  flex-wrap: nowrap;
+  align-items: center;
+  margin: 0;
+}
+
+.list-head-year select {
+  min-height: 44px;
+  padding: 0 var(--abstand-3);
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 8px;
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text);
+  font: inherit;
+}
+
+.list-head .menu-button-list,
+.zk-person-row .menu-button-list {
+  right: 0;
+  left: auto;
+  width: max-content;
+}
+
+.type-tag {
+  font-family: inherit;
+}
+
+/* Blatt zu einem Eintrag (components/EntrySheet.tsx) */
+.entry-sheet {
+  gap: var(--abstand-5);
+}
+
+.entry-sheet h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+  margin: 0 0 var(--abstand-2);
+}
+
+/* Name und Wert in ruhigen Zeilen */
+.fact-rows {
+  display: grid;
+  margin: 0;
+}
+
+.fact-rows > div {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: var(--abstand-3);
+  padding: var(--abstand-2) 0;
+}
+
+.fact-rows > div + div {
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.fact-rows dt {
+  color: var(--farbe-text-leise);
+}
+
+.fact-rows dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Zuständige je Rolle; was vorgesehen ist und fehlt, gestrichelt */
+.zk-roles {
+  display: grid;
+  gap: var(--abstand-2);
+  margin: 0;
+}
+
+.zk-roles > div {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--abstand-3);
+  padding: var(--abstand-2) var(--abstand-3);
+  border: 1px solid var(--farbe-rand);
+  border-radius: 10px;
+}
+
+.zk-roles > [data-leer] {
+  border-style: dashed;
+  border-color: var(--farbe-rand-kontrast);
+}
+
+/* So hoch wie der Knopf daneben, damit Rolle und Person auf einer Linie stehen */
+.zk-roles dt {
+  padding-top: var(--abstand-2);
+  color: var(--farbe-text-leise);
+  overflow-wrap: anywhere;
+}
+
+.zk-roles > [data-leer] dt {
+  padding: 0;
+}
+
+.zk-roles dd {
+  margin: 0;
+}
+
+.zk-role-people {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.zk-person-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-height: 44px;
+}
+
+.zk-person-row .zk-person-who {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Laufzeit eines Vertrags als Linie: bis heute gefüllt, Ring am letzten Tag zum Kündigen */
+.term-line-track {
+  position: relative;
+  height: 6px;
+  margin: var(--abstand-3) 7px;
+  border-radius: 3px;
+  background: var(--farbe-rand);
+}
+
+.term-line-track i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--farbe-primaer);
+}
+
+.term-line-track b {
+  position: absolute;
+  top: -4px;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border: 3px solid var(--farbe-warn-rand-stark);
+  border-radius: 50%;
+  background: var(--farbe-flaeche);
+}
+
+.term-line-track b[data-heute] {
+  border-color: var(--farbe-primaer);
+  background: var(--farbe-primaer);
+}
+
+.term-line dl {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--abstand-3);
+  margin: 0 0 var(--abstand-2);
+}
+
+.term-line dl > div:last-child:not(:first-child) {
+  text-align: right;
+}
+
+.term-line dt {
+  color: var(--farbe-text-leise);
+  font-size: 0.8125rem;
+}
+
+.term-line dd {
+  margin: 0;
+}
+
+/* Rechenweg eines geplanten Betrags */
+.plan-steps {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 10px;
+  list-style: none;
+}
+
+.plan-steps li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--abstand-4);
+  padding: var(--abstand-3) var(--abstand-4);
+}
+
+.plan-steps li + li {
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.plan-steps li > span:first-child {
+  min-width: 0;
+}
+
+.plan-steps .small {
+  display: block;
+}
+
+.plan-steps .betrag {
+  flex: none;
+  white-space: nowrap;
+}
+
+.plan-steps [data-summe] {
+  border-radius: 0 0 9px 9px;
+  background: var(--farbe-neutral-flaeche);
+  font-weight: 600;
+}
+
+.plan-compact {
+  padding-block: var(--abstand-3);
+}
+
+/* Plan, Ist und Hochrechnung eines Kontos auf derselben Skala */
+.account-bars {
+  display: grid;
+  gap: var(--abstand-3);
+  margin: 0;
+}
+
+.account-bars > div {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--abstand-3);
+}
+
+.account-bars dt {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+  color: var(--farbe-text-leise);
+}
+
+.account-bars dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem 3rem;
+  align-items: center;
+  gap: var(--abstand-3);
+  margin: 0;
+}
+
+.account-bars .betrag {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.account-bars-track {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--farbe-neutral-flaeche);
+}
+
+.account-bars-track i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--farbe-primaer);
+}
+
+.account-bars-track i[data-plan] {
+  background: var(--farbe-rand-kontrast);
+}
+
+.account-bars-track i[data-over] {
+  background: var(--farbe-fehler);
+}
+
+@media (max-width: 760px) {
+  .fact-rows > div,
+  .zk-roles > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--abstand-1);
+  }
+
+  .zk-roles dt {
+    padding: 0;
+  }
+
+  .account-bars > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--abstand-1);
+  }
+
+  /* Nur Titel und Knöpfe; reicht der Platz nicht, rücken die Knöpfe darunter */
+  .list-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--abstand-2);
+  }
+
+  .list-head > div:first-child {
+    flex: 1 1 min-content;
+    min-width: min-content;
+  }
+
+  .list-head .module-label,
+  .list-head .page-sub {
+    display: none;
+  }
+
+  .list-head h1 {
+    margin: 0;
+    font-size: 1.25rem;
+  }
+
+  .list-head .button {
+    min-height: 44px;
+    padding-inline: var(--abstand-3);
+  }
+}

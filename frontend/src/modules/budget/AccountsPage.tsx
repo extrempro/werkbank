@@ -1,3 +1,6 @@
+import { EntrySheet, sheetPaging } from "../../components/EntrySheet";
+import { ListHead } from "../../components/ListHead";
+import { TypeTag, type TypeLook } from "../../components/TypeTag";
 import { useEffect, useState } from "react";
 import {
   ErrorSummary,
@@ -12,7 +15,6 @@ import { FormDialog } from "../../components/FormDialog";
 import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import { errorText } from "../../api";
-import { DetailSheet } from "../../components/DetailSheet";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
@@ -45,7 +47,7 @@ import {
   type Overview,
   type OverviewRow,
 } from "./api";
-import { BudgetHead, ReadOnlyNote } from "./shared";
+import { ReadOnlyNote } from "./shared";
 import { Feedback } from "../../components/Feedback";
 
 interface FormProps {
@@ -244,6 +246,12 @@ function compareValues(left: number | string, right: number | string): number {
     : String(left).localeCompare(String(right), "de", { numeric: true });
 }
 
+/** Marke je Art; die Farbe steht auch im Filter und in den Einzelheiten */
+const KIND_LOOK: Record<AccountKind, TypeLook> = {
+  laufend: { icon: "kalender", color: "blau" },
+  investition: { icon: "bestand", color: "violett" },
+};
+
 /** IT-Budget › Konten: Konten des Budgets mit Plan, Ist und Hochrechnung; anlegen, ändern, stilllegen. */
 export function AccountsPage({ roles }: { roles: readonly string[] }) {
   const canEdit = BUDGET_EDITOR_ROLES.some((role) => roles.includes(role));
@@ -356,34 +364,26 @@ export function AccountsPage({ roles }: { roles: readonly string[] }) {
 
   return (
     <div className="page page-wide budget-page">
-      <BudgetHead
-        title="Konten"
-        sub="Die Konten, auf die das IT-Budget verteilt ist, mit Plan, Ist und Hochrechnung. Konten werden nicht gelöscht, sondern stillgelegt, damit frühere Jahre vollständig bleiben."
-      >
+      <ListHead module="IT-Budget" title="Konten" sub="Plan, Ist und Hochrechnung je Konto.">
         {overview && (
-          <div className="settings-form">
-            <label className="narrow">
-              {label}
-              <select
-                value={overview.year}
-                onChange={(event) => {
-                  rememberYear(Number(event.target.value));
-                  setYear(Number(event.target.value));
-                }}
-              >
-                {overview.years.map((entry) => (
-                  <option key={entry.year} value={entry.year}>
-                    {entry.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+          <label className="list-head-year">
+            <span className="visually-hidden">{label}</span>
+            <select
+              value={overview.year}
+              onChange={(event) => {
+                rememberYear(Number(event.target.value));
+                setYear(Number(event.target.value));
+              }}
+            >
+              {overview.years.map((entry) => (
+                <option key={entry.year} value={entry.year}>
+                  {entry.name}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
-      </BudgetHead>
-      <ReadOnlyNote roles={roles} />
-      {canEdit && accounts && (
-        <div className="budget-toolbar">
+        {canEdit && accounts && (
           <button
             type="button"
             className="button button-primary"
@@ -394,8 +394,9 @@ export function AccountsPage({ roles }: { roles: readonly string[] }) {
           >
             Konto anlegen
           </button>
-        </div>
-      )}
+        )}
+      </ListHead>
+      <ReadOnlyNote roles={roles} />
       {canEdit && accounts && creating && (
         <AccountForm
           key={`neu-${creating.round}`}
@@ -534,7 +535,11 @@ export function AccountsPage({ roles }: { roles: readonly string[] }) {
                               </span>
                             )}
                           </th>
-                          <td data-label="Art">{KIND_LABELS[line.account.kind]}</td>
+                          <td data-label="Art">
+                            <TypeTag look={KIND_LOOK[line.account.kind]}>
+                              {KIND_LABELS[line.account.kind]}
+                            </TypeTag>
+                          </td>
                           <td className="betrag" data-label="Geplant">
                             {formatEuro(line.expected)}
                           </td>
@@ -567,52 +572,42 @@ export function AccountsPage({ roles }: { roles: readonly string[] }) {
         </div>
       )}
       {chosen && (
-        <DetailSheet
+        <EntrySheet
+          id={chosen.account.id}
           label={`Konto ${chosen.account.number} ${chosen.account.name}`}
           onClose={() => open(null)}
-        >
-          <div className="detail-body">
-            <p className="module-label">Konto</p>
-            <h2>
-              <span className="mono">{chosen.account.number}</span> {chosen.account.name}
-            </h2>
-            <p className="budget-badges">
-              <span className="pill pill-neutral">{KIND_LABELS[chosen.account.kind]}</span>
-              <span className={chosen.account.active ? "pill pill-ok" : "pill pill-neutral"}>
-                {chosen.account.active ? "aktiv" : "stillgelegt"}
-              </span>
-            </p>
-            {chosen.account.note && <p>{chosen.account.note}</p>}
-            <dl className="facts">
-              <div>
-                <dt>Geplant {overview?.year_name}</dt>
-                <dd>{formatEuro(chosen.expected)}</dd>
-              </div>
-              <div>
-                <dt>Ist</dt>
-                <dd>
-                  {formatEuro(chosen.actual)}
-                  {chosen.expected > 0
-                    ? ` · ${share(chosen.actual, chosen.expected)} % ausgeschöpft`
-                    : ""}
-                </dd>
-              </div>
-              <div>
-                <dt>
-                  Hochrechnung <InfoTip term="budget.hochrechnung" />
-                </dt>
-                <dd className={chosen.projection > chosen.expected ? "budget-bad" : undefined}>
-                  {formatEuro(chosen.projection)}
-                </dd>
-              </div>
-            </dl>
-            <p>
-              <Link to={`${BUDGET_ITEMS_PATH}?suche=${encodeURIComponent(chosen.account.number)}`}>
-                Budgetposten dieses Kontos
+          paging={sheetPaging(
+            buckets.flatMap((bucket) => bucket.rows),
+            (line) => line.account.id === chosen.account.id,
+            (line) => open(line.account.id),
+          )}
+          icon="konten"
+          title={chosen.account.name}
+          sub={
+            <>
+              <span className="mono">{chosen.account.number}</span> ·{" "}
+              {KIND_LABELS[chosen.account.kind]}
+              {!chosen.account.active && (
+                <>
+                  {" "}
+                  <span className="pill pill-neutral">stillgelegt</span>
+                </>
+              )}
+            </>
+          }
+          facts={{
+            facts: [{ label: label, value: overview?.year_name ?? "" }],
+            note: chosen.account.note,
+          }}
+          foot={
+            <>
+              <Link
+                className="button button-primary"
+                to={`${BUDGET_ITEMS_PATH}?suche=${encodeURIComponent(chosen.account.number)}`}
+              >
+                Budgetposten zeigen
               </Link>
-            </p>
-            {canEdit && (
-              <div className="actions">
+              {canEdit && (
                 <button
                   type="button"
                   className="button button-secondary"
@@ -623,10 +618,15 @@ export function AccountsPage({ roles }: { roles: readonly string[] }) {
                 >
                   Bearbeiten
                 </button>
-              </div>
-            )}
-          </div>
-        </DetailSheet>
+              )}
+            </>
+          }
+        >
+          <section>
+            <h3>Ausschöpfung {overview?.year_name}</h3>
+            <AccountBars line={chosen} />
+          </section>
+        </EntrySheet>
       )}
       {canEdit && chosen && editing && (
         <AccountForm
@@ -641,5 +641,40 @@ export function AccountsPage({ roles }: { roles: readonly string[] }) {
         onClose={() => setStatus(null)}
       />
     </div>
+  );
+}
+
+/** Plan, Ist und Hochrechnung auf einer gemeinsamen Skala; rot nur, was über den Plan geht */
+function AccountBars({ line }: { line: Line }) {
+  const top = Math.max(line.expected, line.actual, line.projection, 1);
+  const rows: [string, number, boolean][] = [
+    ["Geplant", line.expected, false],
+    ["Ist", line.actual, line.actual > line.expected],
+    ["Hochrechnung", line.projection, line.projection > line.expected],
+  ];
+  return (
+    <dl className="account-bars">
+      {rows.map(([name, value, over]) => (
+        <div key={name}>
+          <dt>
+            {name}
+            {name === "Hochrechnung" && <InfoTip term="budget.hochrechnung" />}
+          </dt>
+          <dd>
+            <span className="account-bars-track">
+              <i
+                data-over={over ? "" : undefined}
+                data-plan={name === "Geplant" ? "" : undefined}
+                style={{ width: `${(value / top) * 100}%` }}
+              />
+            </span>
+            <span className={over ? "betrag budget-bad" : "betrag"}>{formatEuro(value)}</span>
+            <span className="small budget-muted">
+              {name !== "Geplant" && line.expected > 0 ? `${share(value, line.expected)} %` : ""}
+            </span>
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }

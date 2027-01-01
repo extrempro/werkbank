@@ -1,14 +1,17 @@
+import { sheetPaging } from "../../components/EntrySheet";
+import { ListHead } from "../../components/ListHead";
+import { TypeTag } from "../../components/TypeTag";
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
 import { Field } from "../../components/Field";
 import { BulkDialog } from "../../components/BulkDialog";
 import { useConfirm } from "../../components/ConfirmDialog";
-import { DetailSheet } from "../../components/DetailSheet";
+import { MenuButton } from "../../components/MenuButton";
+import { SUBJECT_LOOK } from "./subjectLook";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
-import { Link } from "../../components/Link";
 import { Loading } from "../../components/Loading";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
@@ -23,7 +26,7 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { RESPONSIBILITY_ROLES_PATH } from "../../navigation";
-import { useSearchParam } from "../../router";
+import { navigate, setLeaveGuard, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { TargetPicker, targetRef, type Target } from "./TargetPicker";
 import {
@@ -274,35 +277,35 @@ export function ResponsibilitiesPage() {
 
   return (
     <div className="page page-wide">
-      <header className="page-head project-head">
-        <div>
-          <p className="module-label">IT-Bestand</p>
-          <h1>Zuständigkeiten</h1>
-          <p className="page-sub">
-            Wer für eine Software, ein Laufwerk oder ein Team zuständig ist und in welcher Rolle.
-            Nur für die IT sichtbar; eingetragene Personen werden nicht benachrichtigt.
-          </p>
-        </div>
-        <div className="actions">
-          <Link to={RESPONSIBILITY_ROLES_PATH} className="button button-secondary">
-            Rollen
-          </Link>
-          {data?.can_add_teams && (
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => open("team-neu")}
-            >
-              Team eintragen
-            </button>
-          )}
-          {data?.can_add_drives && (
-            <button type="button" className="button button-primary" onClick={() => open("neu")}>
-              Laufwerk eintragen
-            </button>
-          )}
-        </div>
-      </header>
+      <ListHead
+        module="IT-Bestand"
+        title="Zuständigkeiten"
+        sub="Wer für Software, Laufwerke und Teams zuständig ist. Nur für die IT sichtbar."
+      >
+        {data?.can_add_drives && (
+          <button type="button" className="button button-primary" onClick={() => open("neu")}>
+            Laufwerk eintragen
+          </button>
+        )}
+        <MenuButton
+          actions={[
+            ...(data?.can_add_teams
+              ? [
+                  {
+                    label: "Team eintragen",
+                    icon: "benutzer" as const,
+                    run: () => open("team-neu"),
+                  },
+                ]
+              : []),
+            {
+              label: "Rollen",
+              icon: "einstellungen",
+              run: () => navigate(RESPONSIBILITY_ROLES_PATH),
+            },
+          ]}
+        />
+      </ListHead>
       {failed && (
         <p role="alert" className="panel panel-empty">
           Die Zuständigkeiten konnten nicht geladen werden.
@@ -459,10 +462,12 @@ export function ResponsibilitiesPage() {
                               {row.detail}
                             </div>
                           )}
-                          <div className="cell-sub when-narrow">{KIND_LABELS[row.kind]}</div>
+                          <div className="cell-sub when-narrow">
+                            <TypeTag look={SUBJECT_LOOK[row.kind]}>{KIND_LABELS[row.kind]}</TypeTag>
+                          </div>
                         </th>
                         <td data-label="Art" className="col-wide">
-                          {KIND_LABELS[row.kind]}
+                          <TypeTag look={SUBJECT_LOOK[row.kind]}>{KIND_LABELS[row.kind]}</TypeTag>
                           {row.retired && (
                             <span className="small budget-muted"> · außer Betrieb</span>
                           )}
@@ -593,36 +598,33 @@ export function ResponsibilitiesPage() {
         </BulkDialog>
       )}
       {sheetOpen && (
-        <DetailSheet
-          label={
-            creating === "laufwerk"
-              ? "Laufwerk eintragen"
-              : creating === "team"
-                ? "Team eintragen"
-                : "Zuständigkeiten des Eintrags"
-          }
+        <SubjectSheet
+          key={creating ?? "eintrag"}
+          id={selectedId}
+          creating={creating ?? "laufwerk"}
+          paging={sheetPaging(
+            shown,
+            (row) => row.id === selectedId,
+            (row) => open(row.id),
+          )}
           onClose={close}
-        >
-          <SubjectSheet
-            key={selected}
-            id={selectedId}
-            creating={creating ?? "laufwerk"}
-            roles={roles}
-            onChanged={(changed, note) => {
-              setMessage({ kind: "status", text: note });
-              if (changed && creating !== null) {
-                replaceParams({ auswahl: String(changed.id) });
-              }
-              reload();
-            }}
-            onDeleted={(note) => {
-              close();
-              setMessage({ kind: "status", text: note });
-              reload();
-            }}
-            onFailed={(note) => setMessage({ kind: "alert", text: note })}
-          />
-        </DetailSheet>
+          roles={roles}
+          onChanged={(changed, note) => {
+            setMessage({ kind: "status", text: note });
+            if (changed && creating !== null) {
+              // Gespeichert: Der Wechsel zum neuen Eintrag fragt nicht nach den Eingaben
+              setLeaveGuard(null);
+              replaceParams({ auswahl: String(changed.id) });
+            }
+            reload();
+          }}
+          onDeleted={(note) => {
+            close();
+            setMessage({ kind: "status", text: note });
+            reload();
+          }}
+          onFailed={(note) => setMessage({ kind: "alert", text: note })}
+        />
       )}
       {confirmDialog}
       <Feedback message={message} onClose={() => setMessage(null)} />
