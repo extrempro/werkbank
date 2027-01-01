@@ -677,6 +677,28 @@ describe("Verbindungen und Kabelliste", () => {
     expect(screen.getByText("1 von 3 Verbindungen")).toBeVisible();
   });
 
+  it("klappt den Kopf ein und sagt trotzdem, dass gefiltert ist", async () => {
+    serve(answers);
+    await open("/bestand/racks/kabel");
+    fireEvent.click(screen.getByRole("button", { name: /^Ziel offen/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Kopf einklappen" }));
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Kabel" })).toBeInTheDocument();
+    expect(screen.getByText("Die Liste ist gefiltert.")).toBeVisible();
+    expect(lines()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
+    expect(screen.queryByText("Die Liste ist gefiltert.")).toBeNull();
+    expect(screen.getByText("3 Verbindungen")).toBeVisible();
+    // Gilt für alle Reiter und beim nächsten Mal
+    fireEvent.click(screen.getByRole("tab", { name: /^Feste Leitungen/ }));
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.getByRole("button", { name: "Feste Leitung anlegen" })).toBeVisible();
+    cleanup();
+    await open("/bestand/racks/kabel");
+    fireEvent.click(screen.getByRole("button", { name: "Kopf ausklappen" }));
+    expect(screen.getByRole("searchbox")).toBeVisible();
+  });
+
   it("gruppiert nach Raum oder gar nicht, jede Verbindung je Gruppe einmal", async () => {
     serve(answers);
     await open("/bestand/racks/kabel");

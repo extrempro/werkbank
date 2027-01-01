@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { FiltersFolded } from "./headFold";
 import { Icon } from "./Icon";
 import { SearchField, type SearchHit } from "./SearchField";
 import { useModal } from "./nav/useModal";
@@ -152,6 +153,19 @@ export function FilterBar<T extends string>({
   const statusId = useId();
   const hasMore = more !== undefined || chips !== undefined;
   const sheetShown = phone && sheetOpen && hasMore;
+  if (useContext(FiltersFolded)) {
+    // Dass etwas fehlt, steht auch da, wenn Suche und Filter eingeklappt sind
+    const narrowed =
+      search?.value.trim() || moreActive > 0 || status?.value !== status?.options[0]?.value;
+    return narrowed && onReset ? (
+      <p className="filter-folded">
+        Die Liste ist gefiltert.
+        <button type="button" className="button button-secondary" onClick={onReset}>
+          Filter aufheben
+        </button>
+      </p>
+    ) : null;
+  }
   return (
     <div
       className={[

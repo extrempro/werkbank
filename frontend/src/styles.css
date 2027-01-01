@@ -12549,6 +12549,61 @@ td > .budget-row-actions {
 }
 
 /* Seite „Kabel“: Filter und Liste untereinander */
+/* Reiter mit Knöpfen rechts; die Linie läuft unter beiden durch */
+.tabs-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--abstand-1) var(--abstand-2);
+  border-bottom: 1px solid var(--farbe-rand);
+}
+
+.tabs-row > .tabs {
+  flex: 1 1 0;
+  border-bottom: 0;
+}
+
+.tabs-row > .button {
+  margin-bottom: var(--abstand-1);
+}
+
+/* Am Handy nur das Symbol, der Name bleibt für Screenreader */
+@media (max-width: 760px) {
+  .tabs-row {
+    position: relative;
+  }
+
+  .tabs-row > .tabs {
+    flex-basis: 100%;
+  }
+
+  /* Neben dem ersten Reiter: Alle drei passen nie in eine Zeile */
+  .head-fold {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 44px;
+    padding: 0;
+  }
+
+  .head-fold > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.filter-folded {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-3);
+  margin: 0;
+}
+
 .cables-panel:not([hidden]) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
