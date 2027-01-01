@@ -644,6 +644,10 @@ test("Öffentliche IPs: Block, freie Bereiche, Adresse eintragen und freigeben",
     .getByRole("region", { name: "Verlauf" });
   await expect(verlauf.getByText("Eingetragen", { exact: true })).toBeVisible();
   await expect(verlauf).toContainText("Nele Netz");
+  const weg = page.getByRole("region", { name: "Weg nach innen" });
+  await expect(weg).toContainText("Kein Name zeigt hierher");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
   await page.getByRole("button", { name: "Detail schließen" }).click();
   await expect(
     table.getByRole("button", { name: used, exact: true }),

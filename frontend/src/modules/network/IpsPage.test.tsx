@@ -316,7 +316,7 @@ describe("IpsPage", () => {
     expect(within(head).getByText("203.0.113.11")).toBeVisible();
     expect(head).toHaveTextContent("Provider C");
     expect(head).toHaveTextContent(note);
-    expect(head).toHaveTextContent("01.12.2026");
+    expect(head).toHaveTextContent("1.12.2026");
     fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "203.0.113.10" } });
     expect(within(head).getByText("203.0.113.11")).toBeVisible();
   });
