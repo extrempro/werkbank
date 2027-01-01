@@ -18,6 +18,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Tickets an Stelle und Arbeitsplatz:** Der Abschnitt fehlte auch mit Zugang zum Ticketsystem, weil `Layout.tsx` nur die App-Rollen weitergab.
 - Steht in der Adresse ein unbekannter Standort oder eine unbekannte Abteilung, zeigen Stellen, Arbeitsplätze und Hardware nichts statt der Einträge „ohne“.
 
+## [0.481.1] – 2027-01-01
+
+### Behoben
+
+- **Abgleich mit der Personalliste:** Kostenstellen mit mehr als 80 Zeichen brechen das Übernehmen nicht mehr ab, weder bei gleichem Anfang noch beim nächsten Abgleich. Gekürzte Namen werden gezählt („… (2)“) und die Zuordnung gemerkt.
+
 ## [0.481.0] – 2027-01-01
 
 ### Neu

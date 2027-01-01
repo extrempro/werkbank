@@ -33,6 +33,7 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.core.tasks import TaskItem
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
 from werkbank.modules.inventory.api import _audit, single_line
+from werkbank.modules.inventory.departments import alias_key
 from werkbank.modules.inventory.duplicates import (
     KIND_DUPLICATE,
     REASON_ACCOUNTS,
@@ -236,7 +237,7 @@ def _cost_name(row: InventoryPositionReview) -> str:
 
 
 def _cost_key(row: InventoryPositionReview) -> str:
-    return normalize(_cost_name(row))[:200]
+    return alias_key(normalize(_cost_name(row)))
 
 
 def _open_cost_reviews(db: Session) -> dict[str, list[InventoryPositionReview]]:

@@ -75,6 +75,20 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.481.1",
+    date: "2027-01-01",
+    summary: "Der Abgleich mit der Personalliste kommt jetzt mit langen Kostenstellen zurecht.",
+    sections: [
+      {
+        area: "IT-Bestand und Lizenzverwaltung",
+        entries: [
+          "Der Abgleich bricht nicht mehr ab, wenn eine Kostenstelle mehr als 80 Zeichen hat oder mehrere gleich beginnen. Gekürzte Namen bekommen bei gleichem Anfang eine Zahl, zum Beispiel „(2)“.",
+          "Die Werkbank merkt sich, welche lange Kostenstelle zu welcher Abteilung gehört. Gibt es schon eine Abteilung mit dem gekürzten Namen, schlägt sie diese vor, und du entscheidest.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.481.0",
     date: "2027-01-01",
     summary: "In der Hardware-Liste siehst du jetzt, welche Abteilung ein Gerät nutzt.",
