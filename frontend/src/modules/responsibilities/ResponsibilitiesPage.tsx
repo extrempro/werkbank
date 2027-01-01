@@ -10,6 +10,7 @@ import { useConfirm } from "../../components/ConfirmDialog";
 import { MenuButton } from "../../components/MenuButton";
 import { SUBJECT_LOOK } from "./subjectLook";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { DEPT_PARAM, deptOptions, NO_DEPT, PickField, usePick } from "../../components/PickFilter";
 import { FilterBar } from "../../components/FilterBar";
 import { InfoTip } from "../../components/InfoTip";
 import { Loading } from "../../components/Loading";
@@ -40,14 +41,14 @@ import {
   type Subject,
   type TeamOwner,
   type SubjectBulk,
-  type SubjectKind,
   type SubjectList,
 } from "./api";
 import { cellEntries, personText } from "./people";
 import { SubjectSheet } from "./SubjectSheet";
 import { EntryName } from "./EntryName";
 
-type Filter = "alle" | SubjectKind | "hinweis";
+const FILTERS = ["alle", "software", "laufwerk", "team", "hinweis"] as const;
+type Filter = (typeof FILTERS)[number];
 type Sort = "name" | "art" | "hinweis" | "angelegt";
 type Group = "keine" | "art" | "hinweis";
 type BulkAction = "" | "hinzufuegen" | "entfernen" | "ersetzen";
@@ -128,12 +129,25 @@ export function PeopleCell({
 }
 
 /** IT-Bestand › Zuständigkeiten: wer für Software und Laufwerke zuständig ist. */
+/** Zuständig ist eine Abteilung über ihre Stellen; direkt eingetragene Personen haben keine */
+function ofDepartment(row: Subject, wanted: string): boolean {
+  if (wanted === "") {
+    return true;
+  }
+  const own = row.people.flatMap((person) => person.department_id ?? []);
+  return wanted === NO_DEPT ? own.length === 0 : own.some((id) => String(id) === wanted);
+}
+
 export function ResponsibilitiesPage() {
   const [data, setData] = useState<SubjectList | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<Filter>("alle");
+  // In der Adresse, damit die Seite einer Abteilung gleich die gemeinte Art öffnet
+  const [filterParam, setFilterParam] = usePick("art");
+  const filter = FILTERS.find((value) => value === filterParam) ?? "alle";
+  const setFilter = (next: Filter) => setFilterParam(next === "alle" ? "" : next);
+  const [department, setDepartment] = usePick(DEPT_PARAM);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkAction, setBulkAction] = useState<BulkAction>("");
@@ -178,7 +192,8 @@ export function ResponsibilitiesPage() {
       (row) =>
         (filter === "alle" ||
           (filter === "hinweis" ? row.hints.length > 0 : row.kind === filter)) &&
-        matches(row),
+        matches(row) &&
+        ofDepartment(row, department),
     )
     .sort(
       compareStable(
@@ -196,7 +211,10 @@ export function ResponsibilitiesPage() {
     const group = sortGroup.group;
     shown.sort((left, right) => groupOf(left, group).localeCompare(groupOf(right, group), "de"));
   }
-  const more = useShowMore(STEP, `${needle}|${filter}|${sortGroup.sort.key}|${sortGroup.group}`);
+  const more = useShowMore(
+    STEP,
+    `${needle}|${filter}|${department}|${sortGroup.sort.key}|${sortGroup.group}`,
+  );
   const visible = shown.slice(0, more.limit);
   const buckets: { key: string; rows: Subject[] }[] = [];
   for (const row of visible) {
@@ -216,7 +234,7 @@ export function ResponsibilitiesPage() {
     visible.map((row) => row.id),
     shown.map((row) => row.id),
   );
-  const filtered = needle !== "" || filter !== "alle";
+  const filtered = needle !== "" || filter !== "alle" || department !== "";
   const noun = (count: number) => (count === 1 ? "1 Eintrag" : `${count} Einträge`);
   const exportRows = (ids: number[] | null) =>
     exportSubjects(ids).catch((problem: unknown) =>
@@ -337,10 +355,20 @@ export function ResponsibilitiesPage() {
               ? () => {
                   setSearch("");
                   setFilter("alle");
+                  setDepartment("");
                   sortGroup.reset();
                 }
               : undefined
           }
+          more={
+            <PickField
+              label="Abteilung"
+              value={department}
+              options={deptOptions(data.departments)}
+              onChange={setDepartment}
+            />
+          }
+          moreActive={department ? 1 : 0}
           extra={<SortGroupFields state={sortGroup} />}
         />
       )}

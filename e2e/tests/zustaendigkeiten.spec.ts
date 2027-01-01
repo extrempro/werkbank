@@ -265,6 +265,14 @@ test("Zuständigkeiten: Stelle eintragen, Person aus der Stelle, Stelle löschen
   await expect(sheet.getByText(/fehlt: gibt Zugriffe frei/)).toHaveCount(0);
   await expectNoA11yViolations(page);
 
+  // Auf der Seite der Stelle steht, wofür sie zuständig ist
+  await page.goto(`/bestand/stellen/${stelle.id}`);
+  const duties = page.getByRole("region", { name: /^Zuständig für/ });
+  await expect(duties.getByText("gibt Zugriffe frei")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await duties.getByRole("link", { name }).click();
+  await expect(sheet.getByRole("heading", { name })).toBeVisible();
+
   // Wird die Stelle frei, steht der Hinweis da
   const freed = await page.request.put(
     `/api/inventory/positions/${stelle.id}`,

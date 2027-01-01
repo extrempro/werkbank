@@ -8,6 +8,7 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { Loading } from "../../components/Loading";
 import { PageTabs } from "../../components/PageTabs";
+import { DEPT_PARAM, deptOptions, inDept, PickField, usePick } from "../../components/PickFilter";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
 import { TodoCompare, TodoPanel, TodoPill, type TodoItem } from "../../components/TodoPanel";
@@ -203,10 +204,11 @@ const isIn = (zone: Zone, filter: Filter) => {
   }
 };
 
-/** Die Zonen zu Filter und Suche, sortiert und nach Gruppen beisammen */
+/** Die Zonen zu Filter, Abteilung und Suche, sortiert und nach Gruppen beisammen */
 function zonesFor(
   all: Zone[],
   filter: Filter,
+  department: string,
   needle: string,
   sort: { key: Sort; up: boolean },
   group: Group,
@@ -215,6 +217,7 @@ function zonesFor(
     .filter(
       (zone) =>
         isIn(zone, filter) &&
+        inDept(department, zone.department?.id) &&
         (needle === "" ||
           [
             zone.name,
@@ -319,6 +322,7 @@ export function ZonesPage() {
   const [round, setRound] = useState(0);
   const [search, setSearch] = useKept("suche");
   const [filter, setFilter] = useState<Filter>("alle");
+  const [department, setDepartment] = usePick(DEPT_PARAM);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [check, setCheck] = useState<DnsOverview | null>(null);
   useEffect(() => {
@@ -358,9 +362,12 @@ export function ZonesPage() {
   const canEdit = data?.can_edit ?? false;
   const hasDepartments = (data?.departments.length ?? 0) > 0;
   const needle = text(query);
-  const shown = zonesFor(all, filter, needle, sortGroup.sort, sortGroup.group);
+  const shown = zonesFor(all, filter, department, needle, sortGroup.sort, sortGroup.group);
   const ids = (zones: Zone[]) => zones.map((zone) => zone.id);
-  const more = useShowMore(STEP, `${needle}|${filter}|${sortGroup.sort.key}|${sortGroup.group}`);
+  const more = useShowMore(
+    STEP,
+    `${needle}|${filter}|${department}|${sortGroup.sort.key}|${sortGroup.group}`,
+  );
   const visible = shown.slice(0, more.limit);
   const selection = useSelection(ids(visible), ids(shown));
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -384,7 +391,7 @@ export function ZonesPage() {
       buckets.push({ key, rows: [zone] });
     }
   }
-  const filtered = needle !== "" || filter !== "alle";
+  const filtered = needle !== "" || filter !== "alle" || department !== "";
   const counts = {
     oeffentlich: all.filter((zone) => zone.kind === "oeffentlich").length,
     intern: all.filter((zone) => zone.kind === "intern").length,
@@ -454,11 +461,23 @@ export function ZonesPage() {
                 : []),
             ],
           }}
+          more={
+            (hasDepartments || department !== "") && (
+              <PickField
+                label="Abteilung"
+                value={department}
+                options={deptOptions(data.departments)}
+                onChange={setDepartment}
+              />
+            )
+          }
+          moreActive={department === "" ? 0 : 1}
           onReset={
             filtered || sortGroup.changed
               ? () => {
                   setSearch("");
                   setFilter("alle");
+                  setDepartment("");
                   sortGroup.reset();
                 }
               : undefined

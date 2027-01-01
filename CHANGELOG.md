@@ -33,14 +33,89 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Kopf eines Blocks** öffentlicher IPs als Karte mit Belegung, nächster freier Adresse, Provider, Vertrag, letzter Änderung und Notiz. `GET /api/netz/ips` liefert dafür `updated_at` am Block.
 - **Regeln** (`CLAUDE.md`, `docs/design.md`): aktuelles Design für Listen und für Details.
 
+## [0.486.0] – 2027-01-01
+
+### Geändert
+
+- **Konten ohne Stelle:** „Zuständig“ ist jetzt eine Stelle (`lic_accounts.responsible_position_id`, Migration 0223); angezeigt wird, wer sie gerade besetzt. Auch für mehrere Konten, in der Suche und im Excel-Export. `GET /api/licensing/accounts/choices/positions` ersetzt `/people`.
+- **M365-Einstellungen:** „Verantwortlich“ ist jetzt eine Stelle (`cfg_setting_meta.owner_position_id`, Migration 0223) statt freiem Text, auch für mehrere Einstellungen und im Excel-Export.
+- Die Migration ersetzt Personen und Namen, die zu genau einer Stelle gehören. Andere Angaben bleiben, bis jemand eine Stelle wählt oder sie entfernt.
+- **Seite der Stelle:** „Zuständig für“ nennt auch Konten ohne Stelle und M365-Einstellungen, je nach Leserecht. Eine zuständige Stelle lässt sich nicht löschen; beim Zusammenführen wandern die Einträge mit.
+- **Seite der Abteilung** nennt beides ebenfalls, über die Abteilung der zuständigen Stelle und je nach Leserecht.
+- **Suche:** M365-Einstellungen sind auch über die verantwortliche Stelle und ihre Person zu finden.
+- Eine vorgemerkte Mehrfachaktion, deren Angaben nach einem Update nicht mehr passen, meldet das über die Glocke.
+
+## [0.485.0] – 2027-01-01
+
+### Neu
+
+- **Seite der Stelle** zeigt, wofür die Stelle zuständig ist (Software, Laufwerke, Teams mit Rollen), dazu Software und offene Verleihe der Person (`inventory/position_links.py`, `GET /api/inventory/positions/{id}/links`). Software nur mit Leserecht, sonst steht dort nur, dass es Zugänge gibt.
+- **Personenwechsel an der Stelle** nennt die Software-Zugänge der bisherigen Person mit Link zur Nutzerliste (`inventory/LeavingSoftware.tsx`, `POST /api/inventory/exits/leaving/software`), überall, wo nach den Geräten gefragt wird. Nur ein Hinweis, geändert wird nichts; läuft ein Austritt, entfällt er.
+
+### Behoben
+
+- **Software-Liste:** „Zuständig“ zeigt auch, wer über eine Stelle eingetragen ist, und nennt unbesetzte Stellen. Der Reiter „Software“ im Projekt zeigt diese Personen mit Bild und Link.
+
+## [0.484.0] – 2027-01-01
+
+### Neu
+
+- **Zuständige Abteilung an DNS-Zonen und öffentlichen IP-Blöcken** (`department_id`, Migration 0222): Pflicht beim Anlegen und Bearbeiten, sobald es Abteilungen gibt; vorhandene Einträge bleiben ohne, bis sie jemand bearbeitet. Marke in Liste und Kopf, Filter „Ohne Abteilung“ und nach Abteilung (`?abteilung=`), Gruppieren bei den Zonen, Spalte im Excel-Export.
+- **Mehrere auf einmal zuordnen:** Auswahl in der Liste der DNS-Zonen und „Abteilung für mehrere Blöcke“ bei den öffentlichen IPs, mit Vorschau (`POST /api/netz/zones/bulk/…`, `/api/netz/ip-blocks/bulk/…`).
+- Die Seite einer Abteilung nennt unter „Zuständig für“ auch DNS-Zonen und öffentliche IP-Blöcke, nur mit dem Recht „Netz“.
+
+### Geändert
+
+- Import (CSV, NetBox): Die gewählte Abteilung gilt auch für neue DNS-Zonen und öffentliche Blöcke.
+- Die Liste der IP-Adressen findet öffentliche Blöcke auch über den Filter nach Abteilung.
+- Läuft gerade eine andere Mehrfachänderung, kommt eine verständliche Meldung statt eines Fehlers.
+
 ## [0.483.0] – 2027-01-01
 
 ### Geändert
 
-- **Einheitlicher Kopf der Detailseiten** (`components/HeadCard.tsx`) bei Netz, übergeordnetem Netz, VLAN, DNS-Zone, Rack-Gerät, fester Leitung, Hardware, Arbeitsplatz und Stelle: oben Zeichen, Name und Knöpfe, darunter Kennzahlen, unten ein Band mit Standort, Zuständig, Bereich, letzter Änderung mit Datum und Notiz. Löschen und „Liste einfügen“ stehen hinter „…“. Ersetzt fünf verschiedene Bauarten.
+- **Einheitlicher Kopf der Detailseiten** (`components/HeadCard.tsx`) bei Netz, übergeordnetem Netz, VLAN, DNS-Zone, Rack-Gerät, fester Leitung, Hardware, Arbeitsplatz, Stelle und Abteilung: oben Zeichen, Name und Knöpfe, darunter Kennzahlen, unten ein Band mit Standort, Zuständig, Bereich, letzter Änderung mit Datum und Notiz. Löschen und „Liste einfügen“ stehen hinter „…“. Ersetzt fünf verschiedene Bauarten.
 - Feste Leitungen zeigen ihre beiden Enden mit einer Linie in der Kabelfarbe, Rack-Geräte die Belegung der Anschlüsse als Balken.
 - `GET /api/netz/vlans/{id}` und `/api/netz/uebergeordnet/{id}` liefern den Standort mit Farbe (`site_ref`), `GET /api/racks/strecken/{id}` die Standorte beider Enden (`sites`).
 - **Regeln** (`CLAUDE.md`, `docs/design.md`): zuständige Abteilung immer als Marke, einheitlicher Kopf für Detailseiten.
+## [0.482.0] – 2027-01-01
+
+### Neu
+
+- **Seite je Abteilung** unter „Abteilungen“ im IT-Bestand (`inventory/department_page.py`, `GET /api/inventory/departments` und `/{id}`): Stellen, Arbeitsplätze, Geräte, M365-Pakete, Kontingente und Software, dazu Netze, VLANs, Racks, Rack-Geräte, Software, Laufwerke und Teams, für die sie zuständig ist. Alles wird zusammengestellt, ohne eigenes Feld und ohne Migration. Jeder Teil fehlt ohne das passende Leserecht ganz, auch seine Anzahl.
+- **Offene Tickets der Abteilung** (`GET /api/tickets/by-department/{id}`) mit denselben Rechten wie an der Stelle; fremde Bereiche nur als Anzahl.
+- **Filter „Abteilung“** (`?abteilung=`) in Stellen, Arbeitsplätzen (beide auch im Excel-Export), IP-Adressen, VLANs, Racks, Rack-Geräten und Zuständigkeiten.
+- Die Suche findet Abteilungen, die Marke an der Stelle führt zu ihrer Seite.
+
+### Behoben
+
+- **Tickets an Stelle und Arbeitsplatz:** Der Abschnitt fehlte auch mit Zugang zum Ticketsystem, weil `Layout.tsx` nur die App-Rollen weitergab.
+- Steht in der Adresse ein unbekannter Standort oder eine unbekannte Abteilung, zeigen Stellen, Arbeitsplätze und Hardware nichts statt der Einträge „ohne“.
+
+## [0.481.1] – 2027-01-01
+
+### Behoben
+
+- **Abgleich mit der Personalliste:** Kostenstellen mit mehr als 80 Zeichen brechen das Übernehmen nicht mehr ab, weder bei gleichem Anfang noch beim nächsten Abgleich. Gekürzte Namen werden gezählt („… (2)“) und die Zuordnung gemerkt.
+
+## [0.481.0] – 2027-01-01
+
+### Neu
+
+- **Abteilung in der Hardware-Liste** (`inventory/hardware_usage.py`, `departments` in `GET /api/inventory/hardware`): ermittelt aus Verleih (Stelle der Person im Stellenplan), Stelle, Arbeitsplatz samt Pool oder Rack-Gerät, ohne eigenes Feld und ohne Migration. Spalte, Filter `department` (0 = ohne), Sortieren, Gruppieren, Suche, gespeicherte Filter und Spalte „Abteilung“ im Excel-Export.
+
+### Geändert
+
+- **Statistik der Hardware nach Abteilung** nutzt dieselbe Ermittlung: Geräte an Pool-Arbeitsplätzen, verliehene Geräte und Geräte im Rack zählen jetzt bei ihrer Abteilung statt unter „ohne Abteilung“.
+- In schmaleren Fenstern weicht in der Hardware-Liste die Spalte „Garantie bis“.
+
+## [0.480.0] – 2027-01-01
+
+### Neu
+
+- **Was eine LWL-Leitung schafft** (`racks/reach.py`, `reach` und `reach_count` in `GET /api/racks/strecken`, `reaches` in `GET /api/racks/strecken/{id}`, `reach` in `GET /api/racks/anschluesse/{id}`): Einschätzung für 1, 10, 25, 40 und 100 Gbit/s je Nummer und für den ganzen Weg, aus Messwerten, Fasertyp und veröffentlichten Grenzwerten. Genannt wird das übliche Modul zur Faser (SR an Multimode, LR an Singlemode); 40 und 100 Gbit/s stehen an Multimode getrennt, weil sie über ein Faserpaar nur mit besonderen Modulen gehen.
+- **Feste Leitungen:** Zeile und Filter „Schafft voraussichtlich“, zwei Spalten im Excel-Export.
+
 ## [0.479.0] – 2027-01-01
 
 ### Geändert

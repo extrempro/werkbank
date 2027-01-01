@@ -30,7 +30,8 @@ export function HeadCard({
   /** Unter dem Namen, z. B. ein Link zum selben Gerät in einem anderen Modul */
   more?: ReactNode;
   actions?: ReactNode;
-  children: ReactNode;
+  /** Kennzahlen und Band; fehlt, wenn es beides nicht gibt (Abteilung) */
+  children?: ReactNode;
 }) {
   return (
     <div className="head-card">

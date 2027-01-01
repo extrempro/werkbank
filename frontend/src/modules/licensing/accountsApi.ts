@@ -1,5 +1,6 @@
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
+import type { PositionChoice, PositionRef } from "../responsibilities/api";
 
 /** Konten ohne Stelle: Konten in Entra ohne Stelle im Stellenplan und ohne Kontingent. */
 const BASE = "/api/licensing/accounts";
@@ -37,6 +38,9 @@ export interface Account {
   kind_id: number | null;
   kind_name: string;
   reason: string;
+  /** Zuständige Stelle */
+  responsible: PositionRef | null;
+  /** Person direkt: Einträge von vor 0.486.0, bis jemand eine Stelle wählt */
   responsible_oid: string | null;
   responsible_name: string;
   recheck_on: string | null;
@@ -71,6 +75,8 @@ export interface AccountEvent {
 export interface ClassifyBody {
   kind_id: number;
   reason: string;
+  responsible_position_id: number | null;
+  /** Nur um die schon eingetragene Person zu behalten */
   responsible_oid: string | null;
   recheck_on: string | null;
   /** Gewolltes Paket; null: keine Lizenz */
@@ -86,7 +92,7 @@ export interface BulkClassifyBody {
   reason: string;
   license_package_id: number | null;
   /** Für alle gleich; null: je Konto bleibt, was dort steht */
-  responsible_oid: string | null;
+  responsible_position_id: number | null;
   recheck_on: string | null;
   /** `classified_at` je Konto; inzwischen geänderte überspringt der Server */
   seen: Record<number, string | null>;
@@ -108,10 +114,8 @@ export const classifyAccount = (id: number, body: ClassifyBody): Promise<Account
   putJson(`${BASE}/${id}`, body);
 export const reopenAccount = (id: number, seen: string | null): Promise<Account> =>
   deleteJson(`${BASE}/${id}/classification${seen ? `?seen=${encodeURIComponent(seen)}` : ""}`);
-export const searchAccountPeople = (
-  query: string,
-): Promise<{ oid: string; name: string; upn: string }[]> =>
-  getJson(`${BASE}/people?q=${encodeURIComponent(query)}`);
+export const searchAccountPositions = (query: string): Promise<PositionChoice[]> =>
+  getJson(`${BASE}/choices/positions?q=${encodeURIComponent(query)}`);
 export const previewAccountBulk = (body: BulkClassifyBody): Promise<BulkPreview> =>
   postJson(`${BASE}/bulk/preview`, body, { quiet: true });
 export const applyAccountBulk = (body: BulkClassifyBody): Promise<BulkDone> =>

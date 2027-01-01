@@ -7,6 +7,10 @@ export const OWN_AREAS = "meine";
 export const NO_SITE = "ohne";
 export const SITE_PARAM = "standort";
 export const AREA_PARAM = "bereich";
+/** Abteilung; derselbe Name in allen Listen, damit die Seite einer Abteilung dorthin führen kann */
+export const DEPT_PARAM = "abteilung";
+/** Wert für „Ohne Abteilung“ in der Adresse */
+export const NO_DEPT = "ohne";
 
 export interface PickOption {
   value: string;
@@ -88,9 +92,29 @@ export const siteOptions = (sites: readonly Named[] | undefined): PickOption[] =
   { value: NO_SITE, label: "Ohne Standort" },
 ];
 
-/** Standort für den Server: 0 heißt „ohne“, null alle */
-export const siteParam = (value: string): number | null =>
-  value === "" ? null : Number(value) || 0;
+/** Abteilungen zur Auswahl */
+export const deptOptions = (departments: readonly Named[] | undefined): PickOption[] => [
+  ...(departments ?? []).map(({ id, name }) => ({ value: String(id), label: name })),
+  { value: NO_DEPT, label: "Ohne Abteilung" },
+];
+
+/** Ob ein Eintrag zur gewählten Abteilung gehört */
+export const inDept = (value: string, department: number | null | undefined) =>
+  value === "" || (value === NO_DEPT ? department == null : String(department) === value);
+
+/** Nummer, die es nie gibt: Eine unbekannte Angabe in der Adresse findet nichts */
+const NOWHERE = 2_000_000_000;
+
+/** Standort oder Abteilung für den Server: 0 heißt „ohne“, null alle */
+export function siteParam(value: string): number | null {
+  if (value === "") {
+    return null;
+  }
+  if (value === NO_SITE) {
+    return 0;
+  }
+  return /^[1-9]\d{0,8}$/.test(value) ? Number(value) : NOWHERE;
+}
 
 /** Adresse, mit der die Liste beim Zurückgehen wieder so dasteht */
 export function listAddress(params: Record<string, string>): string {

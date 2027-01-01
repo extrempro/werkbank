@@ -213,12 +213,12 @@ def _room_refs(db: Session, where: ColumnElement[bool]) -> dict[int, RoomRef]:
     for _, rooms in groupby(found, key=lambda room: (room.floor_id, bool(room.kind))):
         listed = list(rooms)
         if not listed[0].kind:
-            listed.sort(key=lambda room: (_name_order(room.name), room.id))
+            listed.sort(key=lambda room: (name_order(room.name), room.id))
         out.update((room.id, room) for room in listed)
     return out
 
 
-def _name_order(name: str) -> list[str | int]:
+def name_order(name: str) -> list[str | int]:
     """Wie in den Listen im Browser: „R-2“ vor „R-10“, „Ä“ bei „A“."""
     text = "".join(
         char for char in unicodedata.normalize("NFKD", name.casefold()) if not combining(char)
@@ -229,7 +229,7 @@ def _name_order(name: str) -> list[str | int]:
 
 def row_order(rack: Rack) -> tuple[bool, int, list[str | int], int]:
     """Reihenfolge der Racks eines Raums, von links nach rechts; überall dieselbe."""
-    return rack.position is None, rack.position or 0, _name_order(rack.name), rack.id
+    return rack.position is None, rack.position or 0, name_order(rack.name), rack.id
 
 
 # --- Namen ------------------------------------------------------------------------------------

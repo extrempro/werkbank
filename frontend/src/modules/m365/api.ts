@@ -1,5 +1,6 @@
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
+import type { PositionChoice, PositionRef } from "../responsibilities/api";
 
 const BASE = "/api/m365-config";
 
@@ -70,6 +71,9 @@ export interface Meta {
   description: string | null;
   reasoning: string | null;
   criticality: string | null;
+  /** Verantwortliche Stelle */
+  owner_position: PositionRef | null;
+  /** Freier Text von vor 0.486.0, bis jemand eine Stelle wählt */
   owner: string | null;
   learn_url: string | null;
   target_set: boolean;
@@ -91,7 +95,10 @@ export interface MetaUpdate {
   description: string;
   reasoning: string;
   criticality: string | null;
-  owner: string;
+  /** Nur, wenn geändert; null: entfernt die Stelle */
+  owner_position_id?: number | null;
+  /** Nur leer: entfernt den alten freien Text */
+  owner?: "";
   learn_url: string;
   target_set: boolean;
   target_value: unknown;
@@ -271,8 +278,14 @@ export function fetchSettingIds(filter: SettingFilter): Promise<{ ids: number[];
 export interface SettingBulk {
   ids: number[];
   field: "criticality" | "owner" | "target_current";
-  /** Kritikalität bzw. Verantwortlich; leer: Feld leeren */
+  /** Kritikalität; leer: Feld leeren */
   value?: string;
+  /** Verantwortliche Stelle; null: Feld leeren */
+  position_id?: number | null;
+}
+
+export function searchOwnerPositions(query: string): Promise<PositionChoice[]> {
+  return getJson(`${BASE}/choices/positions?q=${encodeURIComponent(query)}`);
 }
 
 export function previewSettingBulk(body: SettingBulk): Promise<BulkPreview> {

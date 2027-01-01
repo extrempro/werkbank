@@ -295,6 +295,7 @@ const way: Way = {
   poe_hint: "",
   line: null,
   supply: null,
+  reach: null,
 };
 const catalog: Catalog = {
   models: [

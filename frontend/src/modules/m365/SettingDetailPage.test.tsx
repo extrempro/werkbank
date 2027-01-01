@@ -29,6 +29,7 @@ const detail = {
     description: "Erzwingt MFA",
     reasoning: null,
     criticality: "hoch",
+    owner_position: null,
     owner: null,
     learn_url: "https://learn.microsoft.com/de-de/entra/",
     target_set: true,
@@ -53,13 +54,14 @@ function me(roles: string[]): Me {
   return { display_name: "Rita", email: null, roles, authenticated_at: "2026-11-14T08:00:00Z" };
 }
 
-function stubFetch() {
+function stubFetch(meta: object = {}) {
   const calls: { url: string; init?: RequestInit }[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url, init });
-      const body = init?.method === "PUT" ? detail.meta : detail;
+      const shown = { ...detail, meta: { ...detail.meta, ...meta } };
+      const body = init?.method === "PUT" ? shown.meta : shown;
       return new Response(JSON.stringify(body), { status: 200 });
     }),
   );
@@ -123,11 +125,57 @@ describe("SettingDetailPage", () => {
       description: "Erzwingt MFA",
       reasoning: "Vorgabe der IT-Leitung",
       criticality: "hoch",
-      owner: "",
       learn_url: "",
       target_set: true,
       target_value: ["mfa"],
     });
+  });
+
+  it("zeigt den alten Text als Verantwortliche und entfernt ihn auf Wunsch", async () => {
+    const calls = stubFetch({ owner: "Team IT" });
+    render(<SettingDetailPage id={3} me={me(["Config.Reviewer"])} />);
+    expect(await screen.findByText("Team IT")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Angaben bearbeiten" }));
+    expect(screen.getByText(/Bisher eingetragen: Team IT/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Bisherigen Eintrag entfernen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await screen.findByRole("button", { name: "Angaben bearbeiten" });
+    const put = calls.find((call) => call.init?.method === "PUT");
+    expect(JSON.parse(String(put?.init?.body))).toMatchObject({ owner: "" });
+  });
+
+  it("schickt die Stelle nur mit, wenn sie geändert ist", async () => {
+    const calls = stubFetch({
+      owner_position: { id: 12, label: "ST-012 Identität", person: "", oid: null, link: null },
+    });
+    render(<SettingDetailPage id={3} me={me(["Config.Reviewer"])} />);
+    const save = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+      await screen.findByRole("button", { name: "Angaben bearbeiten" });
+      const put = calls.filter((call) => call.init?.method === "PUT").at(-1);
+      return JSON.parse(String(put?.init?.body)) as Record<string, unknown>;
+    };
+    fireEvent.click(await screen.findByRole("button", { name: "Angaben bearbeiten" }));
+    expect(await save()).not.toHaveProperty("owner_position_id");
+    fireEvent.click(screen.getByRole("button", { name: "Angaben bearbeiten" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Verantwortliche Stelle ändern/ }));
+    expect(await save()).toMatchObject({ owner_position_id: null });
+  });
+
+  it("zeigt die verantwortliche Stelle mit Person", async () => {
+    stubFetch({
+      owner_position: {
+        id: 12,
+        label: "ST-012 Identität",
+        person: "Zoe Muster",
+        oid: "o-zoe",
+        link: null,
+      },
+    });
+    render(<SettingDetailPage id={3} me={me(["Config.Reader"])} />);
+    expect(await screen.findByText("Zoe Muster")).toBeVisible();
+    expect(screen.getByText("ST-012 Identität")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "ST-012 Identität" })).toBeNull();
   });
 
   it("zeigt den Verlauf als Zeitleiste", async () => {

@@ -11,6 +11,7 @@ from datetime import date, datetime
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Column,
     Date,
     DateTime,
@@ -358,6 +359,11 @@ class LicAccount(Base):
     """
 
     __tablename__ = "lic_accounts"
+    __table_args__ = (
+        CheckConstraint(
+            "responsible_position_id IS NULL OR responsible_oid IS NULL", name="zustaendig"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     oid: Mapped[str] = mapped_column(String(36), unique=True)
@@ -373,7 +379,11 @@ class LicAccount(Base):
         ForeignKey("lic_account_kinds.id", ondelete="RESTRICT"), index=True
     )
     reason: Mapped[str] = mapped_column(String(300), default="", server_default="")
-    # Zuständige Person (Konto aus Entra)
+    # Zuständige Stelle; die Person kommt beim Lesen aus dem Stellenplan
+    responsible_position_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_positions.id", ondelete="RESTRICT"), index=True
+    )
+    # Person direkt: nur noch Altbestand, der keiner Stelle eindeutig zuzuordnen war
     responsible_oid: Mapped[str | None] = mapped_column(String(36))
     responsible_name: Mapped[str] = mapped_column(String(200), default="", server_default="")
     recheck_on: Mapped[date | None] = mapped_column(Date)

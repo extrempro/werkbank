@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AUTH_EVENT, notifyTasksChanged } from "./api";
 import { App } from "./App";
@@ -14,6 +14,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   window.localStorage.clear();
+  window.history.replaceState(null, "", "/");
   delete document.documentElement.dataset.theme;
 });
 
@@ -164,6 +165,88 @@ describe("App", () => {
     ).toHaveAttribute("href", "/budget/rechnungen");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(bell).toHaveAttribute("aria-expanded", "false");
+  });
+
+  // Die Rechte im Ticketsystem stehen nicht in den App-Rollen, sondern kommen eigens vom Server
+  it.each([
+    ["/bestand/abteilungen/3", "/api/tickets/by-department/3"],
+    ["/bestand/stellen/7", "/api/tickets/by-position/7"],
+  ])("lädt auf %s die Tickets, wenn die Person Zugang hat", async (path, wanted) => {
+    const ina = { oid: "oid-1", name: "Ina Beispiel", upn: "ina@example.com" };
+    const answers: Record<string, unknown> = {
+      "/api/me": {
+        display_name: "Erika Beispiel",
+        email: "erika@example.com",
+        roles: ["Bestand.Reader"],
+        authenticated_at: "2026-11-14T08:00:00Z",
+      },
+      "/api/tickets/me": {
+        oid: "oid-9",
+        manager: false,
+        settings: false,
+        areas: [{ id: 1, name: "Service", role: "edit" }],
+      },
+      "/api/inventory/departments/3": {
+        id: 3,
+        name: "Einkauf",
+        color: "violett",
+        short: "EK",
+        positions: [
+          {
+            id: 7,
+            number: "ST-001",
+            name: "Leitung",
+            person: ina,
+            seats: [],
+            kinds: [],
+            todo: [],
+            packages: { names: [], quota: false },
+          },
+        ],
+        hidden: 0,
+        workplaces: [],
+        pool: [],
+        devices: [],
+        shared_devices: 0,
+        kinds: [],
+        packages: [],
+        quotas: null,
+        software: null,
+        duties: [],
+        duty_keys: [],
+      },
+      "/api/inventory/positions/7": {
+        id: 7,
+        number: "ST-001",
+        name: "Leitung",
+        department_id: null,
+        department: "",
+        department_ref: null,
+        person: ina,
+        note: "",
+        workplaces: 0,
+        hardware: 0,
+        workplace_list: [],
+        hardware_list: [],
+        workplace_hardware: [],
+        seats: [],
+        kinds: [],
+        todo: [],
+        events: [],
+      },
+    };
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        calls.push(url);
+        const answer = answers[url.split("?")[0] ?? ""];
+        return new Response(JSON.stringify(answer ?? {}), { status: answer ? 200 : 404 });
+      }),
+    );
+    window.history.replaceState(null, "", path);
+    render(<App />);
+    await waitFor(() => expect(calls).toContain(wanted));
   });
 
   it("zeigt bei Serverfehler einen Hinweis", async () => {

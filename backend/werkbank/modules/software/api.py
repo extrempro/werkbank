@@ -1,6 +1,7 @@
 """API des Bereichs Software: Software und Pakete, Bestandteile, Kontingente, IT-Budget,
 Ansprechpartner (docs/spec.md, IT-Bestand, Software)."""
 
+from collections.abc import Iterable
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
@@ -319,6 +320,17 @@ class SoftwareContactOut(ContactPersonOut):
     position_link: str | None = None
     vacant: bool = False
     needs_position: bool = False
+
+
+def distinct_contacts(
+    contacts: Iterable[SoftwareContactOut], limit: int
+) -> list[SoftwareContactOut]:
+    """Wer mehrere Rollen hat, steht in kurzen Listen nur einmal und verdrängt niemanden."""
+    found: dict[tuple[str, object], SoftwareContactOut] = {}
+    for contact in contacts:
+        key = contact.position_id or contact.oid or f"id-{contact.id}"
+        found.setdefault((contact.kind, key), contact)
+    return list(found.values())[:limit]
 
 
 class SoftwareSummary(BaseModel):
@@ -777,7 +789,9 @@ def list_software(user: Reader, db: DbDep) -> list[SoftwareSummary]:
                 groups=len(groups.get(row.id, [])),
                 group_purposes=sorted(set(groups.get(row.id, []))),
                 mismatches=open_mismatches.get(row.id, 0),
-                responsible=[c for c in contacts.get(row.id, []) if c.kind == "intern"][:3],
+                responsible=distinct_contacts(
+                    (c for c in contacts.get(row.id, []) if c.kind != "extern"), 3
+                ),
                 retired_on=row.retired_on,
                 created_at=row.created_at,
             )

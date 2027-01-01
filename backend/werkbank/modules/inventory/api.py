@@ -331,6 +331,8 @@ class HardwareSummary(BaseModel):
     where: str | None = None
     lent: LoanBrief | None = None
     todo: list[HardwareTodo] = []
+    # Wer das Gerät nutzt, nach Name; leer, solange es niemand nutzt
+    departments: list[DepartmentRef] = []
     # Raum, Etage und Standort zu `where` einzeln (in der Liste und am Gerät selbst)
     room: str | None = None
     floor: str | None = None
@@ -663,6 +665,7 @@ def _summary(
     known: Holders | None = None,
     guarantees: Warranties | None = None,
     usage: Usage | None = None,
+    departments: dict[int, DepartmentRef] | None = None,
 ) -> HardwareSummary:
     maker, model = models.get(row.model_id, (None, None)) if row.model_id else (None, None)
     state, ends = (guarantees or {}).get(row.id, (None, None))
@@ -692,6 +695,10 @@ def _summary(
         where=(places or {}).get(usage.room_id) if usage.room_id else None,
         lent=usage.loan,
         todo=usage.todo,
+        # `departments` ist nach Name sortiert; Ausgemusterte nutzt niemand mehr
+        departments=[]
+        if row.status == STATUS_RETIRED
+        else [ref for key, ref in (departments or {}).items() if key in usage.departments],
     )
 
 
@@ -805,6 +812,7 @@ def hardware_out(db: Session, row: InventoryHardware) -> HardwareOut:
         known,
         {row.id: (guarantee.status, guarantee.ends_on)} if guarantee else None,
         usage,
+        department_refs(db),
     )
     kind = db.get(InventoryKind, row.kind_id)
     model = db.get(InventoryModel, row.model_id) if row.model_id else None
@@ -989,6 +997,8 @@ class HardwareListOut(BaseModel):
     todo: TodoSummary = TodoSummary()
     # Standorte, an denen etwas ist, für den Filter und die Marke
     sites: list[SiteRef] = []
+    # Abteilungen, die Geräte nutzen, für den Filter
+    departments: list[DepartmentRef] = []
 
 
 def _matches(needle: str, values: list[str | None]) -> bool:
@@ -1008,7 +1018,12 @@ HardwareState = Literal[
 ]
 ReasonFilter = Literal["", "ueberfaellig", "weg", "rueckgabe"]
 
+
 # Sortieren und Gruppieren der Liste (Schlüssel wie in der Oberfläche)
+def _department_names(entry: HardwareSummary) -> str:
+    return ", ".join(department.name for department in entry.departments)
+
+
 HARDWARE_SORTS: dict[str, Callable[[HardwareSummary], object]] = {
     "geraet": lambda entry: entry.label,
     "art": lambda entry: entry.kind,
@@ -1019,11 +1034,14 @@ HARDWARE_SORTS: dict[str, Callable[[HardwareSummary], object]] = {
     "bei": lambda entry: (
         entry.lent.person.name if entry.lent else ", ".join(person.name for person in entry.people)
     ),
+    "abteilung": _department_names,
     "herkunft": lambda entry: entry.source,
     "angelegt": lambda entry: entry.created_at,
     "garantie": lambda entry: entry.warranty_end,
 }
 HARDWARE_GROUPS: dict[str, Callable[[HardwareSummary], str]] = {
+    # Geteilter Arbeitsplatz: je Kombination eine eigene Gruppe
+    "abteilung": _department_names,
     "art": lambda entry: entry.kind,
     "hersteller": lambda entry: entry.maker or "",
     "standort": lambda entry: entry.where or "",
@@ -1083,11 +1101,12 @@ def all_hardware(db: Session) -> list[HardwareSummary]:
     found = usages(db, rows)
     spots = room_spots(db)
     lifetimes = dict(db.execute(select(InventoryKind.id, InventoryKind.lifetime_years)).all())
+    departments = department_refs(db)
     today = now_utc().date()
     summaries = []
     for row in rows:
         usage = found[row.id]
-        entry = _summary(row, kinds, models, places, known, guarantees, usage)
+        entry = _summary(row, kinds, models, places, known, guarantees, usage, departments)
         if usage.room_id and (spot := spots.get(usage.room_id)):
             entry.room, entry.floor, entry.site_id = spot.room, spot.floor, spot.site_id
         entry.renewal_due = row.status == STATUS_ACTIVE and is_due(
@@ -1106,15 +1125,22 @@ def filtered_hardware(
     reason: ReasonFilter = "",
     site: int | None = None,
     renewal: bool = False,
+    department: int | None = None,
 ) -> tuple[list[HardwareSummary], dict[int, str]]:
-    """Treffer nach Status, Art, Garantie, offenem Punkt, Standort (0 = ohne), fälliger Erneuerung
-    und Suche; zweiter Wert: Arten mit diesem Status."""
+    """Treffer nach Status, Art, Garantie, offenem Punkt, Standort (0 = ohne), fälliger Erneuerung,
+    Abteilung (0 = ohne) und Suche; zweiter Wert: Arten mit diesem Status."""
     summaries = [entry for entry in everything if state_matches(entry, state)]
     present = {entry.kind_id: entry.kind for entry in summaries}
     if kind is not None:
         summaries = [entry for entry in summaries if entry.kind_id == kind]
     if site is not None:
         summaries = [entry for entry in summaries if (entry.site_id or 0) == site]
+    if department is not None:
+        summaries = [
+            entry
+            for entry in summaries
+            if department in ([ref.id for ref in entry.departments] or [0])
+        ]
     if renewal:
         summaries = [entry for entry in summaries if entry.renewal_due]
     if warranty:
@@ -1144,6 +1170,7 @@ def filtered_hardware(
                     entry.holder,
                     entry.lent.person.name if entry.lent else None,
                     *(person.name for person in entry.people),
+                    *(department.name for department in entry.departments),
                 ],
             )
         ]
@@ -1165,14 +1192,16 @@ def list_hardware(
     reason: Annotated[ReasonFilter, Query()] = "",
     site: Annotated[int | None, Query(ge=0, le=MAX_DB_ID)] = None,
     renewal: bool = False,
+    department: Annotated[int | None, Query(ge=0, le=MAX_DB_ID)] = None,
 ) -> HardwareListOut:
     """Geräte seitenweise nach Status; ``q`` sucht in Bezeichnung, Art, Hersteller, Modell,
-    Serien- und Inventurnummer, Hostname, Standort, Zuordnung und Personen."""
+    Serien- und Inventurnummer, Hostname, Standort, Zuordnung, Personen und Abteilung."""
     everything = all_hardware(db)
     summaries, present = filtered_hardware(
-        everything, state, q, kind, warranty, reason, site, renewal
+        everything, state, q, kind, warranty, reason, site, renewal, department
     )
     summaries, groups = arranged_hardware(summaries, sort, group)
+    used = {ref.id for entry in everything for ref in entry.departments}
     return HardwareListOut(
         items=summaries[offset : offset + limit],
         total=len(summaries),
@@ -1188,6 +1217,7 @@ def list_hardware(
         },
         todo=todo_summary({entry.id: entry.todo for entry in everything}),
         sites=site_choices(db, (entry.site_id for entry in everything)),
+        departments=[ref for key, ref in department_refs(db).items() if key in used],
     )
 
 

@@ -772,7 +772,16 @@ export interface ProjectSoftwareItem {
       notice_deadline: string | null;
       yearly_net_cents: number | null;
     } | null;
-    contacts: { kind: string; name: string; oid: string | null; partner: string; email: string }[];
+    contacts: {
+      id: number;
+      kind: string;
+      name: string;
+      oid: string | null;
+      /** Nummer und Name, wenn eine Stelle zuständig ist */
+      position: string;
+      partner: string;
+      email: string;
+    }[];
     open_tickets: number;
     groups: number;
   } | null;

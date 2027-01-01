@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { ComboField, type ComboItem } from "../../components/ComboField";
 import { PersonName } from "../../components/PersonName";
-import { searchPositions, type PositionChoice } from "./api";
+import { searchPositions, type PositionChoice, type PositionRef } from "./api";
 
 export interface PositionItem extends ComboItem {
   position: PositionChoice;
@@ -16,6 +16,18 @@ export function positionItem(position: PositionChoice): PositionItem {
   };
 }
 
+/** Schon eingetragene Stelle als gewählter Wert */
+export function refItem(ref: PositionRef | null): PositionItem | null {
+  return (
+    ref && {
+      id: ref.id,
+      label: ref.label,
+      detail: ref.person || "unbesetzt",
+      position: { id: ref.id, number: "", name: ref.label, person: ref.person, oid: ref.oid },
+    }
+  );
+}
+
 /**
  * Stelle aus dem Stellenplan wählen (Suche nach Nummer, Bezeichnung und Person). Zuständig ist
  * dann, wer die Stelle gerade besetzt.
@@ -26,26 +38,33 @@ export function PositionPicker({
   label = "Stelle",
   error = null,
   autoFocus = false,
+  required = true,
+  hint = "Nummer, Bezeichnung oder Person",
+  search = searchPositions,
 }: {
   value: PositionItem | null;
   onChange: (item: PositionItem | null) => void;
   label?: string;
   error?: string | null;
   autoFocus?: boolean;
+  required?: boolean;
+  hint?: string;
+  /** Suche des Moduls; jedes prüft dort seine eigenen Rechte */
+  search?: (query: string) => Promise<PositionChoice[]>;
 }) {
   const find = useCallback(
     (query: string) =>
-      searchPositions(query.trim()).then((found) => ({
+      search(query.trim()).then((found) => ({
         items: found.map(positionItem),
         total: found.length,
       })),
-    [],
+    [search],
   );
   return (
     <ComboField<PositionItem>
       label={label}
-      hint="Nummer, Bezeichnung oder Person"
-      required
+      hint={hint}
+      required={required}
       minLength={2}
       placeholder="Nummer, Bezeichnung oder Person"
       search={find}
