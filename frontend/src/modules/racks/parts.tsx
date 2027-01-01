@@ -1,3 +1,4 @@
+import { isTech } from "../inventory/roomKinds";
 import type { ReactNode } from "react";
 import { ListChoice } from "../../components/ListChoice";
 import { Field, problemFor, type Problem } from "../../components/Field";
@@ -13,13 +14,13 @@ export const roomPlace = (room: TechRoom) => `${room.site} › ${room.section} �
 /** „SW-1, SFP 1“, „SW-1, Anschluss 5“ oder ohne Gerät nur der Anschluss */
 export const portTitle = (device: string, port: string) =>
   [device, /^\d+$/.test(port) ? `Anschluss ${port}` : port].filter(Boolean).join(", ");
-/** „Serverraum“; bei Büros leer */
+/** „Serverraum“, „Flur“; bei Büros leer */
 export const kindText = ({ kind }: Pick<TechRoom, "kind">) => (kind ? ROOM_KINDS[kind] : "");
 /** Name für sich; ein Büro hat nur seine Nummer, also „Raum 2.14“ */
 export const roomName = ({ kind, name }: Pick<TechRoom, "kind" | "name">) =>
-  kind || !/^[^ ]*\d/.test(name) ? name : `Raum ${name}`;
+  isTech(kind) || !/^[^ ]*\d/.test(name) ? name : `Raum ${name}`;
 export const roomLabel = (room: TechRoom) =>
-  room.kind ? `${kindText(room)} ${room.name}` : roomName(room);
+  isTech(room.kind) ? `${kindText(room)} ${room.name}` : roomName(room);
 /** „Raum 2.14, ohne Rack“ */
 export const standingText = ({ room }: Standing) => `${roomLabel(room)}, ohne Rack`;
 

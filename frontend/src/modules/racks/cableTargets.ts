@@ -1,3 +1,4 @@
+import { isTech } from "../inventory/roomKinds";
 import { useEffect, useState } from "react";
 import {
   fetchRoom,
@@ -32,7 +33,7 @@ export function otherRooms(
   const start = stops.findIndex((stop) => stop.port_id === port);
   const far = stops
     .map((stop, index) => ({
-      id: stop.room?.kind ? stop.room.id : null,
+      id: stop.room && isTech(stop.room.kind) ? stop.room.id : null,
       steps: Math.abs(index - start),
     }))
     .sort((one, two) => one.steps - two.steps);

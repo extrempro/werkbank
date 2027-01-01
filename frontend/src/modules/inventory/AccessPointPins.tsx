@@ -9,6 +9,7 @@ import {
   type Position,
 } from "../racks/accessPoints";
 import { pointToPlan, pointToView, type Floor, type PlanRotation } from "./api";
+import { roomTitle } from "./roomKinds";
 
 /** Zeichen am Symbol; die Farbe trägt nichts allein, „online“ ist der schlichte Punkt. */
 const BADGES: Partial<Record<PinState, string>> = {
@@ -103,7 +104,7 @@ export function AccessPointPins({
         const room = roomAt(floor, at);
         const title = [
           point.name,
-          room ? `Raum ${room.name}` : "außerhalb der Räume",
+          room ? roomTitle(room.name) : "außerhalb der Räume",
           STATE_TEXT[state],
         ];
         const drag = {

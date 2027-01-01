@@ -3361,7 +3361,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Serverräume und Etagenverteiler sind grün schraffiert und tragen ein Rack-Symbol, Büros und übrige Räume sind blau. Mit „Räume zeigen“ siehst du nur eine der beiden Arten.",
+                  "Serverräume und Etagenverteiler sind grün schraffiert und tragen ein Rack-Symbol, Flure sind gelbbraun und gestrichelt, Büros und übrige Räume sind blau. Mit „Räume zeigen“ siehst du nur eine der beiden Arten.",
                   "Ist ein Serverraum oder Etagenverteiler zu klein für seine Nummer, steht sie auf einem Fähnchen daneben. Wählst du einen kleinen Raum, fährt der Grundriss heran; „Alle Räume“ zeigt wieder den ganzen Plan.",
                   "Am Raum steht nur die Nummer. Zeigst du mit der Maus darauf, siehst du Name, Nutzung und Arbeitsplätze.",
                   "Ein Punkt ist ein belegter Arbeitsplatz oder ein Pool-Arbeitsplatz, ein Ring ein freier. Unter „Anzeigen“ blendest du Raumnummern, Arbeitsplätze und Access Points aus und wieder ein; „1 aus“ am Knopf erinnert dich daran.",
@@ -3431,8 +3431,8 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Tippe auf „Räume bearbeiten“. Mit zwei Fingern, dem Trackpad oder „+“ und „−“ zoomst du heran.",
-                  "Gerader Raum: „Rechteck“ wählen und zwei gegenüberliegende Ecken antippen. Schräger oder verwinkelter Raum: „Ecken“ wählen, sie der Reihe nach antippen, dann „Raum schließen“.",
-                  "Prüf die vorgeschlagene Nummer und wähl die „Art des Raums“: „Serverraum“ oder „Etagenverteiler“, wenn dort Racks stehen sollen, sonst „Raum“. Der Raum bekommt gleich die passende Farbe; der orange Rand zeigt nur, welchen du gerade bearbeitest.",
+                  "Gerader Raum: „Rechteck“ wählen und zwei gegenüberliegende Ecken antippen. Schräger oder verwinkelter Raum: „Ecken“ wählen, sie der Reihe nach antippen, dann „Raum schließen“. Solange „Rechtwinklig“ an ist, bleiben alle Seiten gerade; für schräge Wände schaltest du es aus.",
+                  "Prüf die vorgeschlagene Nummer und wähl die „Art des Raums“: „Serverraum“ oder „Etagenverteiler“, wenn dort Racks stehen sollen, „Flur“ für Gänge, sonst „Raum“. Der Raum bekommt gleich die passende Farbe; der orange Rand zeigt nur, welchen du gerade bearbeitest.",
                   "Trag auf Wunsch die Nutzung ein und tippe auf „Raum anlegen“. Sind alle Räume da, tippe auf „Fertig“.",
                 ],
               },
@@ -3441,7 +3441,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Unter „Auswählen“ wählst du einen Raum und ziehst ihn oder seine Punkte. Genauer geht es mit den Feinschritten oder Pfeiltasten.",
-                  "„Ecken einzeln ändern“ macht aus einem Rechteck einen Raum mit freien Ecken. Ein kleiner Punkt in der Mitte einer Seite wird zur neuen Ecke, wenn du ihn antippst oder ziehst.",
+                  "„Ecken einzeln ändern“ macht aus einem Rechteck einen Raum mit freien Ecken. Ein kleiner Punkt in der Mitte einer Seite wird zur neuen Ecke, wenn du ihn antippst oder ziehst. Ist „Rechtwinklig“ an, verschiebt er stattdessen die ganze Wand.",
                   "Bei einem kleinen Raum fährt der Grundriss von selbst heran, damit du seine Punkte gut greifen kannst. Ziehst du mit dem Finger, zeigt eine Lupe die Stelle darunter.",
                   "Räume rasten an ihren Nachbarn ein; „Einrasten“ schaltet das aus. Jede Änderung ist sofort gespeichert, „Rückgängig“ nimmt sie zurück, solange du die Räume bearbeitest.",
                   "Verschiebst du einen Raum, wandern seine Arbeitsplätze mit. Änderst du nur die Größe, bleiben sie stehen, und ein Hinweis sagt dir, wenn einer danach außerhalb liegt.",

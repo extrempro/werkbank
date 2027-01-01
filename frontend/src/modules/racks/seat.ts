@@ -116,6 +116,7 @@ export const roomChoices = (tree: Locations): RoomChoice[] =>
             detail: [
               room.kind === "serverraum" && "Serverraum",
               room.kind === "verteiler" && "Etagenverteiler",
+              room.kind === "flur" && !/^flur/i.test(room.name) && "Flur",
               floor.name,
               section.name,
               site.name,

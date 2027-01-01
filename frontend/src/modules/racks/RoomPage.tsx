@@ -1,3 +1,4 @@
+import { isTech } from "../inventory/roomKinds";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ApiError, errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
@@ -84,7 +85,7 @@ function RoomPlan({
   }
   return (
     <PlanView
-      floor={{ ...data.floor, rooms: data.floor.rooms.filter((room) => room.kind) }}
+      floor={{ ...data.floor, rooms: data.floor.rooms.filter((room) => isTech(room.kind)) }}
       selectedId={roomId}
       byKind
       label={`Technikräume auf ${data.floor.name}`}

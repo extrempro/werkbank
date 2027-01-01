@@ -30,6 +30,7 @@ import { heText } from "../racks/layout";
 import { geraete } from "../racks/parts";
 import { PlanBar, type PlanSwitch } from "./PlanBar";
 import { RoomKey } from "./RoomKey";
+import { isHallway, isTech, roomTitle } from "./roomKinds";
 import { RoomList } from "./RoomList";
 import { PlanEditor } from "./PlanEditor";
 import { planRatio, planSpots, PlanView } from "./PlanView";
@@ -975,6 +976,7 @@ function RoomPanel({
     return { x: String(shown.x), y: String(shown.y), w: String(shown.w), h: String(shown.h) };
   });
   const [error, setError] = useState<string | null>(null);
+  const line = roomLine(room, stock || canEdit);
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -1010,13 +1012,11 @@ function RoomPanel({
         <Icon name="zurueck" small />
         Alle Räume
       </button>
-      <h3 id="raum-titel">Raum {room.name}</h3>
-      {roomLine(room, stock || canEdit) && (
-        <p className="room-description">{roomLine(room, stock || canEdit)}</p>
-      )}
-      {room.kind && showRacks && <RoomRacks room={room} racks={racks} />}
+      <h3 id="raum-titel">{roomTitle(room.name)}</h3>
+      {line && line !== room.name && <p className="room-description">{line}</p>}
+      {isTech(room.kind) && showRacks && <RoomRacks room={room} racks={racks} />}
       <LooseDevices devices={loose} />
-      {!stock && (canEdit || !room.kind) && (
+      {!stock && (canEdit || !isTech(room.kind)) && (
         <p className="small">
           {canEdit ? "Arbeitsplätze" : "Nutzung, Arbeitsplätze"}, Personen und Geräte sieht nur, wer
           „IT-Bestand“ lesen darf.
@@ -1128,7 +1128,7 @@ function RoomPanel({
               disabled={room.hardware > 0}
               title={room.hardware > 0 ? "Im Raum steht noch Hardware" : undefined}
               confirm={{
-                title: `Raum ${room.name} löschen?`,
+                title: `${roomTitle(room.name)} löschen?`,
                 text: "Der Raum verschwindet aus dem Grundriss.",
                 action: "Raum löschen",
                 danger: true,
@@ -1847,12 +1847,17 @@ export function LocationsPage({
                               <p className="small plan-legend plan-kinds">
                                 {shownFloor.rooms.length > 0 && show !== "buero" && (
                                   <span className="plan-kind">
-                                    <RoomKey tech /> Technik, schraffiert
+                                    <RoomKey part="technik" /> Technik, schraffiert
                                   </span>
                                 )}
                                 {shownFloor.rooms.length > 0 && show !== "technik" && (
                                   <span className="plan-kind">
-                                    <RoomKey tech={false} /> Büro &amp; übrige
+                                    <RoomKey part="buero" /> Büro &amp; übrige
+                                  </span>
+                                )}
+                                {visible.rooms.some((entry) => isHallway(entry.kind)) && (
+                                  <span className="plan-kind">
+                                    <RoomKey part="flur" /> Flur
                                   </span>
                                 )}
                                 {spotsShown && visible.workplaces.length > 0 && (

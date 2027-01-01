@@ -1,3 +1,4 @@
+import { isTech } from "../inventory/roomKinds";
 import type { Area } from "./cableCamera";
 import {
   exitsOf,
@@ -206,8 +207,8 @@ function chained(units: readonly NetUnit[], parent: ReadonlyMap<number, number>)
 
 /** Rand des gestrichelten Rahmens neben den Geräten */
 export const LOOSE = 8;
-/** Büros: Racks gibt es nur in Technikräumen */
-const noRacks = (room: NetUnit["room"]) => room !== null && room.kind === "";
+/** Büros und Flure: Racks gibt es nur in Technikräumen */
+const noRacks = (room: NetUnit["room"]) => room !== null && !isTech(room.kind);
 
 /** Räume auf Spalten verteilen; ein großer Raum bekommt mehrere */
 function columnsOf(rooms: readonly Room[], rows: number): Room[][] {

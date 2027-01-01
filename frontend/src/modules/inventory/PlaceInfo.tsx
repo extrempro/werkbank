@@ -17,6 +17,7 @@ import {
 } from "./api";
 import { planSpots, PlanView, type PlanSpot } from "./PlanView";
 import { Loading } from "../../components/Loading";
+import { roomTitle } from "./roomKinds";
 
 function usePlaceInfo(kind: PlaceKind, id: number, reload: number) {
   const [state, setState] = useState<{ key: string; data: PlaceInfo } | null>(null);
@@ -124,7 +125,8 @@ function SpotEditor({
       </div>
       {placing && (
         <p className="small" role="status">
-          Klick im Grundriss auf die Stelle in Raum {room.name}, an der der Arbeitsplatz steht.
+          Klick im Grundriss auf die Stelle in {roomTitle(room.name)}, an der der Arbeitsplatz
+          steht.
         </p>
       )}
       <details>
@@ -293,7 +295,7 @@ export function LocationPanel({
     const room = shown.rooms.find((entry) => entry.id === workplace.room_id);
     const spot = room ? spotInRoom(point, room) : null;
     if (!spot) {
-      setPlaceError(`Bitte klicke innerhalb von Raum ${room?.name ?? ""}.`);
+      setPlaceError(`Bitte klicke innerhalb von ${room ? roomTitle(room.name) : "einem Raum"}.`);
       return;
     }
     setPlaceError(null);
@@ -362,7 +364,7 @@ export function LocationPanel({
           <ul className="place-list">
             {places.rooms.map((room) => (
               <li key={room.room_id}>
-                <strong>Raum {room.room}</strong>{" "}
+                <strong>{roomTitle(room.room)}</strong>{" "}
                 {places.pool_in_own.includes(room.room_id) && (
                   <>
                     <span className="pill pill-neutral">dazu möglich über den Pool</span>{" "}
@@ -375,7 +377,7 @@ export function LocationPanel({
             ))}
             {places.pool_rooms.map((room) => (
               <li key={`pool-${room.room_id}`}>
-                <strong>Raum {room.room}</strong>{" "}
+                <strong>{roomTitle(room.room)}</strong>{" "}
                 <span className="pill pill-neutral">möglich über den Pool</span>{" "}
                 <span className="small">
                   {room.city} › {room.site} › {room.section} › {room.floor}
@@ -399,7 +401,7 @@ export function LocationPanel({
               spots={spots}
               placing={placing}
               label={`Grundriss ${first?.floor ?? ""}: ${[...places.rooms, ...places.pool_rooms]
-                .map((room) => `Raum ${room.room}`)
+                .map((room) => roomTitle(room.room))
                 .join(", ")} hervorgehoben${
                 spots.some((spot) => spot.on)
                   ? `; Platz von ${spots

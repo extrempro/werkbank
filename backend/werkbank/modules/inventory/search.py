@@ -17,6 +17,7 @@ from werkbank.modules.inventory.models import (
     InventorySite,
     InventoryWorkplace,
 )
+from werkbank.modules.inventory.room_kinds import room_label
 
 MODULE = "IT-Bestand"
 
@@ -159,7 +160,7 @@ def _workplaces(ctx: SearchContext) -> list[SearchHit]:
                 part
                 for part in (
                     "Pool" if row.pool else "geteilt" if row.shared else "einzeln",
-                    f"Raum {room}" if room else "",
+                    room_label(room) if room else "",
                     former_hint(ctx, row.former_numbers),
                 )
                 if part
@@ -217,7 +218,7 @@ def _rooms(ctx: SearchContext) -> list[SearchHit]:
         SearchHit(
             module=MODULE,
             kind="Raum",
-            title=f"Raum {name}",
+            title=room_label(name),
             subtitle=" · ".join(part for part in (description, site, floor) if part),
             link=f"/bestand/standorte/etage/{floor_id}/raum/{room_id}",
         )

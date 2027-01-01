@@ -31,6 +31,7 @@ import {
   type DepartmentPosition,
   type Duty,
 } from "./departmentsApi";
+import { roomTitle } from "./roomKinds";
 
 const STEP = 10;
 
@@ -114,7 +115,7 @@ function PositionRow({ row }: { row: DepartmentPosition }) {
           <Few
             items={seats.map((seat) => (
               <span key={seat.id} className="seat-line">
-                {seat.room ? `Raum ${seat.room}` : "ohne Raum"}
+                {seat.room ? roomTitle(seat.room) : "ohne Raum"}
                 <span className="fg-sub">
                   {[seat.number, seat.shared && "geteilt"].filter(Boolean).join(", ")}
                 </span>

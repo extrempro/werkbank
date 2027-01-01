@@ -4,6 +4,7 @@ import { INVENTORY_LOCATIONS_PATH, RACK_ACCESS_POINTS_PATH } from "../../navigat
 import type { OwnArea } from "../network/ownArea";
 import type { NetHistory, Ref } from "../network/subnetsApi";
 import { contains, type Pt } from "../inventory/planGeometry";
+import { roomTitle } from "../inventory/roomKinds";
 
 const BASE = "/api/racks/access-points";
 export const NAME_MAX = 40;
@@ -355,7 +356,7 @@ export const siteOf = (point: ListedPoint) =>
   [point.site, point.section].filter(Boolean).join(", ");
 export const floorOf = (point: ListedPoint) => `${siteOf(point)}, ${point.floor}`;
 export const roomText = (point: Pick<ListedPoint, "room">) =>
-  point.room ? `Raum ${point.room.name}` : "außerhalb der Räume";
+  point.room ? roomTitle(point.room.name) : "außerhalb der Räume";
 /** Vom Eintrag der Liste zum Grundriss, mit Rückweg */
 export const planPath = ({ id, floor_id }: ListedPoint) =>
   floor_id === null

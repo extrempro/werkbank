@@ -23,6 +23,7 @@ from werkbank.modules.inventory.models import (
     InventoryRoom,
 )
 from werkbank.modules.inventory.places import room_place
+from werkbank.modules.inventory.room_kinds import is_tech
 from werkbank.modules.inventory.staff import format_number
 from werkbank.modules.network.areas import NetAccess, OwnAreaRef
 from werkbank.modules.network.ips import HistoryOut, _note
@@ -465,7 +466,7 @@ def _check_room(db: Session, room_id: int) -> InventoryRoom:
     room = db.get(InventoryRoom, room_id, with_for_update={"read": True})
     if room is None:
         raise invalid("Diesen Raum gibt es nicht.")
-    if not room.kind:
+    if not is_tech(room.kind):
         raise invalid("Racks stehen nur in einem Serverraum oder Etagenverteiler.")
     return room
 

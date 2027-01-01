@@ -11,7 +11,8 @@ Point = tuple[float, float]
 Rect = tuple[float, float, float, float]
 
 MIN_CORNERS = 3
-MAX_CORNERS = 24
+# Genug für verwinkelte Flure; jede Seite wird mit jeder anderen verglichen
+MAX_CORNERS = 60
 # Kleinste Fläche in Prozent mal Prozent, damit ein Raum nicht zur Linie wird
 MIN_AREA = 0.04
 

@@ -168,7 +168,7 @@ def _inside(corners: list[list[float]], x: float, y: float) -> bool:
 
 
 def room_at(rooms: Iterable[InventoryRoom], x: float, y: float) -> InventoryRoom | None:
-    """Der kleinste Raum an dieser Stelle; auf dem Flur keiner."""
+    """Der kleinste Raum an dieser Stelle; außerhalb aller Räume keiner."""
     found = [
         room
         for room in rooms

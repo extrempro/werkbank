@@ -89,6 +89,7 @@ import {
   type PositionSummary,
 } from "./api";
 import { MoreButton, rememberList, useDebounced, useLast, usePagedList } from "./paged";
+import { roomTitle } from "./roomKinds";
 
 /** Maske für eine Stelle; beim Anlegen und Bearbeiten gleich. */
 export function PositionForm({
@@ -415,7 +416,7 @@ function SeatCell({ entry }: { entry: PositionSummary }) {
     <Few
       items={seats.map((seat) => (
         <span key={seat.id} className="seat-line">
-          {seat.room ? `Raum ${seat.room}` : "ohne Raum"}
+          {seat.room ? roomTitle(seat.room) : "ohne Raum"}
           <span className="fg-sub">
             {[seat.number, seat.shared && "geteilt", seat.place?.split(" · ")[1]]
               .filter(Boolean)

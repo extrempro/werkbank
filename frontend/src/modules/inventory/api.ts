@@ -1,3 +1,4 @@
+import { isTech, roomTitle } from "./roomKinds";
 import type { DeviceChoice } from "./PersonDevices";
 import { contains } from "./planGeometry";
 import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
@@ -612,15 +613,16 @@ export interface Locations {
   cities: CityNode[];
 }
 
-/** leer: kein Technikraum */
-export type RoomKind = "" | "serverraum" | "verteiler";
+/** leer: „Büro & übrige“; Technikräume erkennt `isTech` */
+export type RoomKind = "" | "flur" | "serverraum" | "verteiler";
 export const ROOM_KIND_OPTIONS: readonly { value: RoomKind; label: string }[] = [
   { value: "", label: "Raum" },
+  { value: "flur", label: "Flur" },
   { value: "serverraum", label: "Serverraum" },
   { value: "verteiler", label: "Etagenverteiler" },
 ];
 
-/** „Serverraum“ oder „Etagenverteiler“; leer bei anderen Räumen */
+/** „Serverraum“, „Etagenverteiler“ oder „Flur“; leer bei anderen Räumen */
 export const roomKindText = (kind: RoomKind) =>
   kind ? (ROOM_KIND_OPTIONS.find((option) => option.value === kind)?.label ?? "") : "";
 
@@ -633,7 +635,7 @@ export const ROOM_SHOW_OPTIONS: readonly { value: RoomShow; label: string }[] = 
 ];
 
 export const roomFits = (room: { kind: RoomKind }, show: RoomShow) =>
-  show === "alle" || (show === "technik") === Boolean(room.kind);
+  show === "alle" || (show === "technik") === isTech(room.kind);
 
 /** Baum nur mit den Räumen der Auswahl, damit alle Zahlen dazu passen. */
 export function showRooms(tree: Locations, show: RoomShow): Locations {
@@ -737,7 +739,7 @@ export interface FloorSpot {
 export function spotInfo(spot: FloorSpot, room: string | null): { title: string; lines: string[] } {
   const title = [
     spot.number,
-    room ? `Raum ${room}` : "",
+    room ? roomTitle(room) : "",
     spot.pool ? "Pool" : spot.shared ? "geteilt" : "einzeln",
   ]
     .filter(Boolean)
@@ -1140,7 +1142,7 @@ export function lastLocationPath(tree: Locations): string | null {
 export function locationItem(location: DeviceLocation): LookupItem {
   return {
     id: location.room_id,
-    label: `Raum ${location.room}`,
+    label: roomTitle(location.room),
     detail: `${location.city} / ${location.site} / ${location.section} / ${location.floor}`,
     floor_id: location.floor_id,
   };
@@ -1158,7 +1160,7 @@ export function roomItem(tree: Locations, roomId: number | null): LookupItem | n
           if (room) {
             return {
               id: room.id,
-              label: `Raum ${room.name}`,
+              label: roomTitle(room.name),
               detail: `${city.name} / ${site.name} / ${section.name} / ${floor.name}`,
               floor_id: floor.id,
             };
@@ -1766,7 +1768,7 @@ export function spotInRoom(
 /** „Raum 2.14 · 1. OG · Abschnitt A · Verwaltung Nord · Beispielstadt“ */
 export function placeLine(location: DeviceLocation): string {
   return [
-    `Raum ${location.room}`,
+    roomTitle(location.room),
     location.floor,
     location.section,
     location.site,

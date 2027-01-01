@@ -70,6 +70,7 @@ from werkbank.modules.inventory.rack_roles import (
     free_role_color,
     rack_role_free,
 )
+from werkbank.modules.inventory.room_kinds import room_label
 from werkbank.modules.licensing.models import LicQuota
 from werkbank.modules.network.sites import SiteRef, site_ref, site_refs
 
@@ -614,7 +615,7 @@ def position_label(row: InventoryPosition) -> str:
 
 def workplace_label(row: InventoryWorkplace, room: str | None = None) -> str:
     """Arbeitsplätze heißen nach Nummer und Raum, z. B. „AP-012 · Raum 2.14“."""
-    return f"{row.number} · Raum {room}" if room else row.number
+    return f"{row.number} · {room_label(room)}" if room else row.number
 
 
 Holders = tuple[dict[int, str], dict[int, str]]
@@ -958,7 +959,7 @@ def place_label(place: RoomPlace | None) -> str:
     """Kurzform für den Verlauf, z. B. „Raum 1.12 (Verwaltung Nord, 1. OG)“."""
     if place is None:
         return "kein Raum"
-    return f"Raum {place.room} ({place.site}, {place.floor})"
+    return f"{room_label(place.room)} ({place.site}, {place.floor})"
 
 
 def _model_label(db: Session, model: InventoryModel | None) -> str:

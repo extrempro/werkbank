@@ -4,7 +4,7 @@ import { PHONE_QUERY } from "../../components/FilterBar";
 import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
 import { SearchField } from "../../components/SearchField";
-import { ROOM_KINDS, roomPath, type FROM_LOCATIONS, type RoomKind, type TechRoom } from "./api";
+import { ROOM_KINDS, roomPath, type FROM_LOCATIONS, type TechKind, type TechRoom } from "./api";
 import { MOST_ROOMS, useRoomList, type RoomLists } from "./cableRooms";
 import { racks, roomLabel } from "./parts";
 import { linkedRooms, matchesRoom, rackCounts, roomsBySite, runCount } from "./roomList";
@@ -15,7 +15,7 @@ export type Display = "racks" | "kabel" | "3d";
 
 /** So viele verbundene Räume stehen gleich da, der Rest auf Knopfdruck */
 const FIRST_LINKED = 8;
-const KINDS: { value: RoomKind | ""; label: string }[] = [
+const KINDS: { value: TechKind | ""; label: string }[] = [
   { value: "", label: "Alle" },
   { value: "serverraum", label: "Serverräume" },
   { value: "verteiler", label: ROOM_KINDS.verteiler },
@@ -163,7 +163,7 @@ function RoomPicker(props: PickerProps) {
   const { lists, failed } = useRoomList();
   const box = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState("");
-  const [kind, setKind] = useState<RoomKind | "">("");
+  const [kind, setKind] = useState<TechKind | "">("");
   // Gleich tippen können; am Handy verdeckte die Tastatur sonst die Räume
   useEffect(() => {
     if (!window.matchMedia(PHONE_QUERY).matches) {
@@ -216,7 +216,7 @@ function PickerList({
   lists,
   search,
   kind,
-}: PickerProps & { lists: RoomLists; search: string; kind: RoomKind | "" }) {
+}: PickerProps & { lists: RoomLists; search: string; kind: TechKind | "" }) {
   const counts = rackCounts(lists.racks);
   const links = linkedRooms(lists.runs, own.id);
   // Neben den eigenen stellen lässt sich nur ein Raum mit Racks

@@ -36,6 +36,7 @@ from werkbank.modules.inventory.models import (
     InventorySite,
 )
 from werkbank.modules.inventory.personnel_list import KEEP
+from werkbank.modules.inventory.room_kinds import HALLWAY, TECH_KINDS, is_tech, tech_room
 from werkbank.modules.network.areas import NetAccess, access_of
 from werkbank.modules.network.ips import HistoryChange, HistoryOut
 from werkbank.modules.network.models import NetArea
@@ -82,7 +83,8 @@ def he_text(value: float) -> str:
 
 DIGITS = re.compile(r"([0-9]+)")
 
-ROOM_KINDS: dict[str, str] = {"serverraum": "Serverraum", "verteiler": "Etagenverteiler"}
+# Art des Raums für Listen und Excel; „Büro und übrige“ haben keine
+ROOM_KINDS: dict[str, str] = {**TECH_KINDS, HALLWAY: "Flur"}
 
 # Einbauen und Umbauen nacheinander, damit nie zwei Geräte auf demselben Platz sitzen
 RACKS_LOCK = 715_302
@@ -142,7 +144,7 @@ class RoomRef(BaseModel):
     id: int
     name: str
     description: str
-    # serverraum, verteiler oder leer
+    # serverraum, verteiler, flur oder leer
     kind: str
     floor_id: int
     floor: str
@@ -154,13 +156,13 @@ class RoomRef(BaseModel):
 
 def room_refs(db: Session) -> dict[int, RoomRef]:
     """Alle Technikräume, sortiert nach Ort. Racks stehen nur dort (locations.py hält das ein)."""
-    return _room_refs(db, InventoryRoom.kind != "")
+    return _room_refs(db, tech_room())
 
 
 def device_rooms(db: Session) -> dict[int, RoomRef]:
     """Alle Technikräume und jeder andere Raum, in dem ein Gerät ohne Rack steht"""
     used = select(RackDevice.room_id).where(RackDevice.room_id.is_not(None))
-    return _room_refs(db, or_(InventoryRoom.kind != "", InventoryRoom.id.in_(used)))
+    return _room_refs(db, or_(tech_room(), InventoryRoom.id.in_(used)))
 
 
 def all_rooms(db: Session, ids: Collection[int] | None = None) -> dict[int, RoomRef]:
@@ -190,8 +192,8 @@ def _room_refs(db: Session, where: ColumnElement[bool]) -> dict[int, RoomRef]:
             InventoryFloor.id,
             # Die übrigen folgen unten nach ihrer Nummer: Die Reihenfolge des ganzen Namens
             # verriete seinen Anfang
-            case((InventoryRoom.kind != "", 0), else_=1),
-            case((InventoryRoom.kind != "", func.lower(InventoryRoom.name)), else_=""),
+            case((tech_room(), 0), else_=1),
+            case((tech_room(), func.lower(InventoryRoom.name)), else_=""),
             InventoryRoom.id,
         )
     ).all()
@@ -199,7 +201,7 @@ def _room_refs(db: Session, where: ColumnElement[bool]) -> dict[int, RoomRef]:
         RoomRef(
             id=room.id,
             name=shown_name(room.name, room.kind),
-            description=room.description if room.kind else "",
+            description=room.description if is_tech(room.kind) else "",
             kind=room.kind,
             floor_id=room.floor_id,
             floor=floor,
@@ -210,9 +212,9 @@ def _room_refs(db: Session, where: ColumnElement[bool]) -> dict[int, RoomRef]:
         for room, floor, section, site_id, site, city in rows
     ]
     out: dict[int, RoomRef] = {}
-    for _, rooms in groupby(found, key=lambda room: (room.floor_id, bool(room.kind))):
+    for _, rooms in groupby(found, key=lambda room: (room.floor_id, is_tech(room.kind))):
         listed = list(rooms)
-        if not listed[0].kind:
+        if not is_tech(listed[0].kind):
             listed.sort(key=lambda room: (name_order(room.name), room.id))
         out.update((room.id, room) for room in listed)
     return out
