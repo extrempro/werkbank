@@ -1,4 +1,5 @@
 import { DeptTag } from "../../components/DeptTag";
+import type { Problem } from "../../components/Field";
 import { Link } from "../../components/Link";
 import { ListChoice } from "../../components/ListChoice";
 import { PersonName } from "../../components/PersonName";
@@ -57,6 +58,25 @@ export const lacksDepartment = (value: SubnetResponsible | null) => !value?.depa
 /** Zuständige als Texte für die Suche */
 export const responsibleWords = (value: SubnetResponsible | null) =>
   value ? [value.department?.name ?? "", value.position, value.name] : [];
+
+/** Gibt es nur eine Abteilung, ist sie bei neuen Einträgen ohne Bereich schon gewählt. */
+export const firstDepartment = (
+  current: Ref | null | undefined,
+  departments: readonly Ref[],
+): string => {
+  const [only, ...others] = departments;
+  return String(current?.id ?? (only && others.length === 0 ? only.id : ""));
+};
+
+/** Fehlt die Abteilung, obwohl es welche gibt? */
+export const departmentProblems = (
+  value: string,
+  departments: readonly Ref[],
+  id: string,
+): Problem[] =>
+  value === "" && departments.length > 0
+    ? [{ id, label: "Zuständige Abteilung", text: "Wähl eine Abteilung." }]
+    : [];
 
 /** Zuständige Abteilung wählen (Pflicht); ohne Abteilungen in den Stammdaten gibt es nichts zu wählen. */
 export function DepartmentField({

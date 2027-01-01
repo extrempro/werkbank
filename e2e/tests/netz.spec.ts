@@ -7,8 +7,11 @@ import {
   loginAs,
   openPage,
 } from "./helpers";
+import { addDepartment, chooseDepartment, postOwned } from "./raeume";
 
 const ORIGIN = new URL(BASE_URL).origin;
+/** Zuständig für alles, was hier über die Masken entsteht: Dort ist sie Pflicht */
+const DEPARTMENT = "Technik (E2E)";
 
 const ZONEFILE = `$ORIGIN example.org.
 $TTL 3600
@@ -24,6 +27,8 @@ mail  IN A   192.0.2.20
 test("Netz: Zone anlegen, Zonendatei einlesen und Eintrag ändern", async ({
   page,
 }) => {
+  await loginAs(page, ["Bestand.Reader", "Bestand.Editor"], "Bea Bestand");
+  await addDepartment(page, DEPARTMENT);
   await loginAs(page, ["Netz.Reader", "Netz.Editor"], "Nele Netz");
   await page.goto("/");
   await openPage(page, "IT-Bestand", "DNS-Zonen");
@@ -38,6 +43,7 @@ test("Netz: Zone anlegen, Zonendatei einlesen und Eintrag ändern", async ({
   await page.getByRole("button", { name: "Zone anlegen" }).click();
   const create = page.getByRole("dialog", { name: "Zone anlegen" });
   await create.getByLabel(/Name der Zone/).fill(name);
+  await chooseDepartment(create, DEPARTMENT);
   await expectNoA11yViolations(page);
   await create.getByRole("button", { name: "Zone anlegen" }).click();
   await expect(page).toHaveURL(/\/bestand\/netz\/dns\/\d+$/);
@@ -125,11 +131,7 @@ test("Netz: Ein Eintrag zeigt, was er bewirkt, SPF in Teilen", async ({
   await page.goto("/bestand/netz/dns");
   const headers = { Origin: ORIGIN };
   const name = `spf-${Date.now()}.example.org`;
-  const zone = await page.request.post("/api/netz/zones", {
-    headers,
-    data: { name },
-  });
-  const { id } = (await zone.json()) as { id: number };
+  const { id } = await postOwned(page, "/api/netz/zones", { name });
   const ids: Record<string, number> = {};
   for (const [type, value] of [
     ["TXT", '"v=spf1 mx ip4:192.0.2.0/27 include:mail.example.net ~all"'],
@@ -329,12 +331,11 @@ test("DNS-Abgleich: in der Zone nur ihre Abweichungen, vom Eintrag direkt zur En
   await loginAs(page, ["Netz.Reader", "Netz.Editor"], "Nele Netz");
   const headers = { Origin: ORIGIN };
   const zone = `e2e-reiter-${Date.now()}.example.org`;
-  const created = await page.request.post("/api/netz/zones", {
-    headers,
-    data: { name: zone, kind: "oeffentlich", check: "oeffentlich" },
+  const { id } = await postOwned(page, "/api/netz/zones", {
+    name: zone,
+    kind: "oeffentlich",
+    check: "oeffentlich",
   });
-  expect(created.ok()).toBe(true);
-  const { id } = (await created.json()) as { id: number };
   await mockCheck(page, () => [
     checkRow(`www.${zone}`, { zone }),
     checkRow("www.example.com"),
@@ -580,6 +581,8 @@ test("DNS-Abgleich: interner Eintrag zeigt die DNS-Server und den zweiten Server
 test("Öffentliche IPs: Block, freie Bereiche, Adresse eintragen und freigeben", async ({
   page,
 }, testInfo) => {
+  await loginAs(page, ["Bestand.Reader", "Bestand.Editor"], "Bea Bestand");
+  await addDepartment(page, DEPARTMENT);
   await loginAs(page, ["Netz.Reader", "Netz.Editor"], "Nele Netz");
   // Je Profil ein eigener Block, damit parallele Läufe sich nicht überschneiden
   const base =
@@ -611,6 +614,7 @@ test("Öffentliche IPs: Block, freie Bereiche, Adresse eintragen und freigeben",
   const create = page.getByRole("dialog", { name: "Block anlegen" });
   await create.getByLabel(/^Netz/).fill(cidr);
   await create.getByLabel(/Bezeichnung/).fill("Leitung Test");
+  await chooseDepartment(create, DEPARTMENT);
   await expectNoA11yViolations(page);
   await create.getByRole("button", { name: "Block anlegen" }).click();
   await expect(page.getByText("Der Block ist angelegt.")).toBeVisible();
@@ -731,7 +735,10 @@ test("Standorte: Leiste filtert VLANs, Netze und Blöcke, Block bekommt einen St
     }
   };
   await clear();
-  await add("/api/netz/ip-blocks", { cidr, label: `Leitung ${stamp}` });
+  await postOwned(page, "/api/netz/ip-blocks", {
+    cidr,
+    label: `Leitung ${stamp}`,
+  });
 
   // Der Standort fehlt noch: Der Knopf am Block führt ins Fenster
   await page.goto("/bestand/netz/ips");
@@ -791,4 +798,115 @@ test("Standorte: Leiste filtert VLANs, Netze und Blöcke, Block bekommt einen St
   await page.request.delete(`/api/inventory/cities/${own(tree).id}`, {
     headers,
   });
+});
+
+test("Zuständige Abteilung: an mehreren Zonen und Blöcken auf einmal", async ({
+  page,
+}, testInfo) => {
+  await loginAs(page, ["Bestand.Reader", "Bestand.Editor"], "Bea Bestand");
+  const other = `Abteilung B ${testInfo.project.name}`;
+  await addDepartment(page, DEPARTMENT);
+  await addDepartment(page, other);
+  await loginAs(page, ["Netz.Reader", "Netz.Editor"], "Nele Netz");
+  const { departments } = (await (
+    await page.request.get("/api/netz/zones")
+  ).json()) as { departments: { id: number; name: string }[] };
+  const department_id = departments.find((row) => row.name === DEPARTMENT)!.id;
+  const stamp = `${Date.now()}`;
+  const names = [`a-${stamp}.example.org`, `b-${stamp}.example.org`];
+  for (const name of names) {
+    await postOwned(page, "/api/netz/zones", { name, department_id });
+  }
+  await page.goto("/bestand/netz/dns");
+  await page.getByLabel("Suchen").fill(stamp);
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "2 Zonen bearbeiten" });
+  await chooseDepartment(dialog, other);
+  const save = dialog.getByRole("button", { name: "2 Zonen ändern" });
+  await expect(save).toBeEnabled();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await save.click();
+  await expect(dialog).toBeHidden();
+  const row = page.getByRole("row", { name: new RegExp(names[0]!) });
+  await expect(row.getByText(other, { exact: true })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  // Gruppiert steht die Abteilung nur noch im Kopf der Gruppe
+  await chooseView(page, "Gruppieren", "zustaendig");
+  await expect(row.getByText(other, { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: new RegExp(other) }),
+  ).toBeVisible();
+
+  const block = `198.51.100.${128 + ["desktop", "tablet", "handy"].indexOf(testInfo.project.name) * 16}`;
+  const before = (await (await page.request.get("/api/netz/ips")).json()) as {
+    blocks: { id: number; cidr: string }[];
+  };
+  const cidrs = [
+    `${block}/29`,
+    `${block.replace(/\d+$/, (last) => `${Number(last) + 8}`)}/29`,
+  ];
+  for (const old of before.blocks.filter((entry) =>
+    cidrs.includes(entry.cidr),
+  )) {
+    await page.request.delete(`/api/netz/ip-blocks/${old.id}`, {
+      headers: { Origin: ORIGIN },
+    });
+  }
+  for (const cidr of cidrs) {
+    await postOwned(page, "/api/netz/ip-blocks", {
+      cidr,
+      label: `Leitung ${stamp}`,
+      department_id,
+    });
+  }
+  await page.goto("/bestand/netz/ips");
+  await page.getByRole("button", { name: "Weitere Aktionen" }).click();
+  await page
+    .getByRole("menuitem", { name: "Abteilung für mehrere Blöcke" })
+    .click();
+  const many = page.getByRole("dialog", {
+    name: "Abteilung für mehrere Blöcke",
+  });
+  // Nur die eigenen: Andere Tests können Blöcke ohne Abteilung angelegt haben
+  for (const pick of await many.getByRole("checkbox").all()) {
+    await pick.uncheck();
+  }
+  for (const cidr of cidrs) {
+    await many.getByRole("checkbox", { name: new RegExp(cidr) }).check();
+  }
+  await chooseDepartment(many, other);
+  const change = many.getByRole("button", { name: "2 Blöcke ändern" });
+  await expect(change).toBeEnabled();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await change.click();
+  await expect(many).toBeHidden();
+  const section = page.getByRole("region", { name: cidrs[0]!, exact: true });
+  await expect(section.getByText(other, { exact: true })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  // Aufräumen
+  const zones = (await (await page.request.get("/api/netz/zones")).json()) as {
+    zones: { id: number; name: string }[];
+  };
+  for (const zone of zones.zones.filter((entry) =>
+    names.includes(entry.name),
+  )) {
+    await page.request.delete(`/api/netz/zones/${zone.id}`, {
+      headers: { Origin: ORIGIN },
+    });
+  }
+  const after = (await (
+    await page.request.get("/api/netz/ips")
+  ).json()) as typeof before;
+  for (const made of after.blocks.filter((entry) =>
+    cidrs.includes(entry.cidr),
+  )) {
+    await page.request.delete(`/api/netz/ip-blocks/${made.id}`, {
+      headers: { Origin: ORIGIN },
+    });
+  }
 });

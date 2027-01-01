@@ -46,6 +46,13 @@ test("Listen als CSV exportieren, einlesen, Vorschau, übernehmen", async ({
   const zone = `${tag}.example.com`;
   await loginAs(page, NETZ, "Nora Netz");
   await cleanUp(page, tag);
+  await page.route("**/api/austausch", async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({
+      response: answer,
+      json: oneDepartment((await answer.json()) as Record<string, unknown>),
+    });
+  });
   await page.goto("/");
   await openPage(page, "IT-Bestand", "Import und Export");
   await expect(
@@ -510,9 +517,10 @@ test("Vor dem Holen Bereich und zuständige Abteilung wählen", async ({
   ).toBeVisible();
   await expectControlsApart(page);
   await expectNoA11yViolations(page);
-  // DNS-Zonen allein gehören zu keinem von beiden
+  // DNS-Zonen allein haben keinen Bereich, aber eine Abteilung
   for (const name of ["Netze (Präfixe)", "VLANs", "IP-Adressen"]) {
     await dialog.getByRole("checkbox", { name, exact: true }).uncheck();
   }
-  await expect(dialog.getByRole("radio", { name: "Technik" })).toHaveCount(0);
+  await expect(dialog.getByRole("radio", { name: "Bereich A" })).toHaveCount(0);
+  await expect(dialog.getByRole("radio", { name: "Technik" })).toBeVisible();
 });

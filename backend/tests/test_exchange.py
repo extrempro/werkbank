@@ -878,11 +878,47 @@ def test_department_is_required(ex: Exchange) -> None:
     assert (result["area_missing"], result["department_missing"]) == (0, 1)
     reasons = {row["title"].split(" ")[0]: row["reason"] for row in result["rows"]}
     assert reasons["ALT"] == "" and "zuständige Abteilung fehlt" in reasons["NEU"]
-    # DNS-Zonen haben keine Abteilung
-    assert ex.preview("Zone\nexample.com\n")["department_missing"] == 0
     ex.apply(text, area_id=a, department_id=department.id)
     found = {name: number for name, number in ex.db.execute(select(Rack.name, Rack.department_id))}
     assert found == {"ALT": None, "NEU": department.id}
+
+
+@pytest.mark.db
+def test_zones_and_blocks_need_a_department(ex: Exchange) -> None:
+    """Ohne Bereich, aber mit Abteilung: Neue brauchen eine, vorhandene behalten ihre"""
+    ex.login(ALL)
+    zones, blocks = "Zone;Anbieter\n{0};{1}\n", "Block;Bezeichnung\n{0};{1}\n"
+    ex.apply(zones.format("example.com", "Alt"), blocks.format("192.0.2.0/28", "Alt"))
+    department = InventoryDepartment(name=f"{PREFIX} Technik")
+    ex.db.add(department)
+    ex.db.commit()
+    files = (
+        "Zone;Anbieter\nexample.com;Neu\nexample.org;\n",
+        "Block;Bezeichnung\n192.0.2.0/28;Neu\n198.51.100.0/28;\n",
+    )
+    result = ex.preview(*files)
+    assert (result["area_missing"], result["department_missing"]) == (0, 2), result["rows"]
+    assert sorted(row["status"] for row in result["rows"]) == ["fehler"] * 2 + ["geaendert"] * 2
+    ex.apply(*files, department_id=department.id)
+    ex.db.rollback()
+    found = ex.db.execute(select(NetZone.name, NetZone.provider, NetZone.department_id)).all()
+    assert {tuple(row) for row in found} == {
+        ("example.com", "Neu", None),
+        ("example.org", "", department.id),
+    }
+    found = ex.db.execute(select(NetIpBlock.cidr, NetIpBlock.label, NetIpBlock.department_id)).all()
+    assert {tuple(row) for row in found} == {
+        ("192.0.2.0/28", "Neu", None),
+        ("198.51.100.0/28", "", department.id),
+    }
+    # Wer schon eine hat, behält sie, auch wenn für den Import eine andere gewählt ist
+    other = InventoryDepartment(name=f"{PREFIX} Büro")
+    ex.db.add(other)
+    ex.db.commit()
+    ex.apply("Zone;Anbieter\nexample.org;B\n", department_id=other.id)
+    ex.db.rollback()
+    zone = ex.db.scalars(select(NetZone).where(NetZone.name == "example.org")).one()
+    assert (zone.provider, zone.department_id) == ("B", department.id)
 
 
 def test_fiber_columns(ex: Exchange) -> None:
