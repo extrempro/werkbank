@@ -1,3 +1,7 @@
+import { sheetPaging } from "../../components/EntrySheet";
+import { ListHead } from "../../components/ListHead";
+import { KindTile } from "./kindIcons";
+import { ModelSheet } from "./ModelSheet";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, errorText } from "../../api";
 import { SelectionBar } from "../../components/Bulk";
@@ -12,14 +16,12 @@ import {
 } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { InfoTip } from "../../components/InfoTip";
-import { Link } from "../../components/Link";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
 import { ColorChoice } from "../../components/ColorChoice";
 import { Loading } from "../../components/Loading";
 import { useDirty } from "../../components/useDirty";
 import { ModelDevicesDialog } from "./ModelDevices";
 import { freeColor, PALETTE_OPTIONS, paletteColor, type PaletteColor } from "../../palette";
-import { RACK_DEVICES_PATH } from "../../navigation";
 import { setLeaveGuard, useSearchParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import {
@@ -537,6 +539,7 @@ export function ModelsPage() {
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [ask, confirmDialog] = useConfirm();
   const selected = useSearchParam("auswahl");
+  const [editing, setEditing] = useState(false);
   // Modelle im Fenster zum Zusammenlegen; `clear` hebt danach die Auswahl in der Liste auf
   // Modell, dessen Geräte noch die alten Anschlüsse haben, samt Rückmeldung
   const [outdated, setOutdated] = useState<{ id: number; text: string } | null>(null);
@@ -554,7 +557,10 @@ export function ModelsPage() {
   }, [round]);
 
   const open = (value: string) => replaceParams({ auswahl: value });
-  const close = () => replaceParams({ auswahl: "" });
+  const close = () => {
+    setEditing(false);
+    replaceParams({ auswahl: "" });
+  };
   const reload = () => setRound((current) => current + 1);
   const saved = (text: string) => {
     close();
@@ -572,6 +578,20 @@ export function ModelsPage() {
           setMessage({ kind: "alert", text: errorText(problem, "Löschen hat nicht geklappt.") }),
       ),
     );
+  const removeModel = (entry: RackModel) =>
+    remove(
+      entry.name,
+      `${
+        photoText(entry)
+          ? "Die Fotos werden gelöscht, vorhandene Geräte zeigen dann keine mehr. Sonst bleiben sie, wie sie sind. Neue lassen sich mit dem Modell nicht mehr anlegen."
+          : "Vorhandene Geräte bleiben, wie sie sind. Neue lassen sich damit nicht mehr anlegen."
+      }${
+        entry.former.length > 0
+          ? " Die darin zusammengelegten Modelle gehen mit verloren und lassen sich nicht mehr trennen."
+          : ""
+      }`,
+      () => deleteModel(entry.id),
+    );
   const model = data?.models.find((entry) => `modell-${entry.id}` === selected);
   const field = data?.fields.find((entry) => `feld-${entry.id}` === selected);
   const role = data?.roles.find((entry) => `rolle-${entry.id}` === selected);
@@ -581,16 +601,11 @@ export function ModelsPage() {
 
   return (
     <div className="page page-wide">
-      <header className="page-head project-head">
-        <div>
-          <p className="module-label">IT-Bestand · Verwaltung</p>
-          <h1>Rack-Modelle</h1>
-          <p className="page-sub">
-            Vorlagen mit Größe und Anschlüssen für neue <Link to={RACK_DEVICES_PATH}>Geräte</Link>,
-            dazu die Rollen und eigenen Felder der Geräte und die Nummern der Kabel.
-            {data && !manage && " Ändern und löschen kann sie, wer „Verwalten“ hat."}
-          </p>
-        </div>
+      <ListHead
+        module="IT-Bestand · Verwaltung"
+        title="Rack-Modelle"
+        sub={`Vorlagen mit Größe und Anschlüssen, dazu Rollen und eigene Felder.${data && !manage ? " Ändern und löschen kann sie, wer „Verwalten“ hat." : ""}`}
+      >
         {data?.can_create && (
           <button
             type="button"
@@ -600,7 +615,7 @@ export function ModelsPage() {
             Modell anlegen
           </button>
         )}
-      </header>
+      </ListHead>
       {failed && (
         <p role="alert" className="panel panel-empty">
           Die Modelle konnten nicht geladen werden.
@@ -662,7 +677,25 @@ export function ModelsPage() {
               {photoText(entry) && <div className="cell-sub">{photoText(entry)}</div>}
             </>
           )}
-          target={(entry) => (manage ? { open: () => open(`modell-${entry.id}`) } : {})}
+          target={(entry) => ({ open: () => open(`modell-${entry.id}`) })}
+          lead={(entry) => <KindTile kind={entry.kind} passive={entry.passive} />}
+          sheet={(rows) =>
+            model &&
+            !editing && (
+              <ModelSheet
+                model={model}
+                onClose={close}
+                paging={sheetPaging(
+                  rows,
+                  (row) => row.id === model.id,
+                  (row) => open(`modell-${row.id}`),
+                )}
+                photos={photoText(model)}
+                onEdit={manage ? () => setEditing(true) : undefined}
+                onDelete={() => removeModel(model)}
+              />
+            )
+          }
           columns={[
             {
               label: "Art",
@@ -751,10 +784,11 @@ export function ModelsPage() {
       {data?.can_create && selected === "modell-neu" && (
         <ModelForm {...formProps} onPartly={reload} model={null} catalog={data} />
       )}
-      {data && manage && model && (
+      {data && manage && model && editing && (
         <ModelForm
           key={model.id}
           {...formProps}
+          onCancel={() => setEditing(false)}
           onPartly={reload}
           onOutdated={(id, text) => {
             close();
@@ -763,21 +797,7 @@ export function ModelsPage() {
           }}
           model={model}
           catalog={data}
-          onDelete={() =>
-            remove(
-              model.name,
-              `${
-                photoText(model)
-                  ? "Die Fotos werden gelöscht, vorhandene Geräte zeigen dann keine mehr. Sonst bleiben sie, wie sie sind. Neue lassen sich mit dem Modell nicht mehr anlegen."
-                  : "Vorhandene Geräte bleiben, wie sie sind. Neue lassen sich damit nicht mehr anlegen."
-              }${
-                model.former.length > 0
-                  ? " Die darin zusammengelegten Modelle gehen mit verloren und lassen sich nicht mehr trennen."
-                  : ""
-              }`,
-              () => deleteModel(model.id),
-            )
-          }
+          onDelete={() => removeModel(model)}
         />
       )}
       {outdated && (
