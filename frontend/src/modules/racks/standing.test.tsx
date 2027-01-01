@@ -389,7 +389,7 @@ describe("Platz ohne Rack: Gerät", () => {
       detailOf({ uplink: "patchfeld" }, [port(8, { connected: "PF-1, 15", lined: true })]),
       {
         "/api/racks/anschluesse/108": way,
-        "/api/racks/anschluesse/402/frei": {
+        "/api/racks/anschluesse/402/freie": {
           ...targets,
           kind_text: "Kupfer",
           devices: [],
@@ -399,7 +399,9 @@ describe("Platz ohne Rack: Gerät", () => {
     );
     expect(screen.getByText(/Die Leitung liegt an PF-1, 15/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Patchkabel eintragen" }));
-    expect(await screen.findByRole("dialog", { name: /PF-1/ })).toBeVisible();
+    const dialog = await screen.findByRole("dialog", { name: /PF-1/ });
+    // Erst mit den freien Anschlüssen ist das Fenster fertig geladen
+    expect(await within(dialog).findByText(/gibt es keinen freien Anschluss/)).toBeVisible();
   });
 
   it("bietet ohne Recht zum Ändern keinen Knopf", async () => {
