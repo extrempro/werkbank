@@ -6,8 +6,9 @@ Ansehen darf, wer „Racks & Kabel“ lesen darf; pflegen, wer eins der beiden P
 """
 
 import json
+from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
@@ -32,7 +33,9 @@ from werkbank.modules.projects.evidence import (
 from werkbank.modules.racks.common import DbId, Reader, audit, invalid, request_ip
 from werkbank.modules.racks.models import RackRun, RackRunTest
 from werkbank.modules.racks.poe import PORTS_TEXT, parse_ports, ports_text
-from werkbank.modules.racks.run_tests import tests_dir
+from werkbank.modules.racks.report import Report
+from werkbank.modules.racks.report_read import ReportBusyError, read_pdf
+from werkbank.modules.racks.run_tests import FiberReading, FiberValues, Readings, tests_dir
 from werkbank.modules.racks.runs import own_run
 
 router = APIRouter(prefix="/api/racks/strecken/{run_id}/protokolle")
@@ -42,6 +45,27 @@ HEADER_MAX = 8000
 GONE = "Dieses Prüfprotokoll gibt es nicht mehr."
 
 
+class Assignment(BaseModel):
+    """Welche Fasern des Protokolls zu welchen Nummern der Leitung gehören"""
+
+    # Fasern, z. B. „1-24“
+    fibers: str = Field(min_length=1, max_length=PORTS_TEXT)
+    # Nummer der Leitung für die erste Faser
+    first: int = Field(default=1, ge=1, le=10_000)
+    per_number: Literal[1, 2] = 2
+
+
+class ReportOut(BaseModel):
+    """Was im Protokoll steht, zum Prüfen vor dem Hochladen"""
+
+    device: str
+    measured_on: date | None
+    measured_by: str
+    waves: list[int]
+    fibers: list[FiberValues]
+    note: str
+
+
 class TestIn(BaseModel):
     measured_on: date
     measured_by: str = Field(default="", max_length=200)
@@ -49,6 +73,8 @@ class TestIn(BaseModel):
     # Nummern, z. B. „1-4, 7“; leer: die ganze Leitung
     numbers: str = Field(default="", max_length=PORTS_TEXT)
     note: str = Field(default="", max_length=500)
+    # Nur beim Hochladen: Messwerte aus dem PDF übernehmen. Gelesen werden sie auf dem Server
+    assignment: Assignment | None = None
 
     @field_validator("measured_by")
     @classmethod
@@ -81,9 +107,54 @@ def _numbers(run: RackRun, text: str) -> list[int]:
 def _fill(row: RackRunTest, run: RackRun, body: TestIn) -> None:
     row.measured_on = body.measured_on
     row.measured_by = body.measured_by
-    row.passed = body.passed
-    row.numbers = _numbers(run, body.numbers)
     row.note = body.note
+    if row.readings is None:
+        row.passed = body.passed
+        row.numbers = _numbers(run, body.numbers)
+        return
+    # Mit Messwerten stehen die Nummern fest und, wo das Messgerät eins nennt, das Ergebnis
+    fibers = Readings.model_validate(row.readings).fibers
+    row.numbers = sorted({entry.no for entry in fibers})
+    row.faults = sorted({entry.no for entry in fibers if entry.passed is False})
+    known = all(entry.passed is not None for entry in fibers)
+    row.passed = not row.faults and (known or body.passed)
+
+
+def _read(db: Session, data: bytes) -> Report | None:
+    """Das Lesen kann dauern: vorher die Verbindung zur Datenbank und ihre Sperren zurückgeben"""
+    db.close()
+    if not data.startswith(b"%PDF-"):
+        return None
+    try:
+        return read_pdf(data)
+    except ReportBusyError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Gerade werden andere Prüfprotokolle gelesen. Versuch es gleich noch einmal.",
+        ) from None
+
+
+def _readings(run: RackRun, report: Report | None, wanted: Assignment) -> Readings:
+    """Die gewählten Fasern der Reihe nach auf die Nummern der Leitung verteilt"""
+    found = {entry.fiber: entry for entry in report.fibers} if report else {}
+    if report is None or not found:
+        raise invalid("Aus dieser Datei lassen sich keine Messwerte lesen.")
+    try:
+        chosen = sorted(parse_ports(wanted.fibers, max(found)))
+    except ValueError:
+        chosen = []
+    if not chosen or not found.keys() >= set(chosen):
+        raise invalid(f"Trag Fasern aus dem Protokoll ein, es hat {ports_text(found)}.")
+    if wanted.first + (len(chosen) - 1) // wanted.per_number > run.count:
+        raise invalid(f"{run.name} hat nur {run.count} Nummern, das sind zu viele Fasern.")
+    return Readings(
+        device=report.device,
+        waves=report.waves,
+        fibers=[
+            FiberReading(no=wanted.first + at // wanted.per_number, **asdict(found[fiber]))
+            for at, fiber in enumerate(chosen)
+        ],
+    )
 
 
 def _facts(row: RackRunTest) -> dict[str, Any]:
@@ -91,6 +162,7 @@ def _facts(row: RackRunTest) -> dict[str, Any]:
         "gemessen_am": row.measured_on.isoformat(),
         "bestanden": row.passed,
         "nummern": ports_text(row.numbers) or "alle",
+        **({"nummern_mit_maengeln": ports_text(row.faults)} if row.faults else {}),
     }
 
 
@@ -113,6 +185,29 @@ def _test(db: Session, run_id: int, test_id: int) -> RackRunTest:
     if row is None or row.run_id != run_id:
         raise HTTPException(status_code=404, detail=GONE)
     return row
+
+
+@router.post("/lesen")
+async def read_report_file(
+    request: Request, run_id: DbId, user: Reader, db: DbDep
+) -> ReportOut | None:
+    """Liest Datum, Firma und Messwerte aus dem PDF und speichert nichts. Leer: nicht lesbar"""
+
+    def save(_run: RackRun, data: bytes) -> ReportOut | None:
+        report = _read(db, data)
+        if report is None:
+            return None
+        found = asdict(report)
+        return ReportOut(**{**found, "measured_by": plain_text(report.measured_by, 200)})
+
+    return await receive_file(
+        request,
+        db,
+        user,
+        load=lambda: own_run(db, user, run_id)[0],
+        save=save,
+        max_bytes=FILE_MAX_MB * 1024 * 1024,
+    )
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -144,6 +239,11 @@ async def upload_test(
                 status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
                 detail="Erlaubt sind PDF, PNG und JPG.",
             )
+        readings = None
+        if body.assignment:
+            report = _read(db, data)
+            run = load()
+            readings = _readings(run, report, body.assignment)
         key = store_evidence(tests_dir(settings), data)
         try:
             row = RackRunTest(
@@ -154,6 +254,7 @@ async def upload_test(
                 content_type=content_type,
                 created_by=user.display_name[:200],
                 created_by_id=user.user_id,
+                readings=readings.model_dump() if readings else None,
             )
             _fill(row, run, body)
             db.add(row)
