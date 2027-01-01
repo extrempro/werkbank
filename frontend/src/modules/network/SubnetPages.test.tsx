@@ -32,7 +32,7 @@ const clients: Subnet = {
   area: areaA,
   site,
   responsible: {
-    department: { id: 3, name: "Abteilung A" },
+    department: { id: 3, name: "Abteilung A", color: "rot", short: "AA" },
     position: "",
     name: "",
     oid: null,
@@ -275,6 +275,18 @@ describe("IP-Adressen", () => {
     const todo = screen.getByRole("region", { name: "1 Punkt zu klären" });
     fireEvent.click(within(todo).getByRole("button", { name: "Eintragen, 10.0.0.3" }));
     expect(window.location.search).toBe("?auswahl=10.0.0.3");
+  });
+
+  it("zeigt die Abteilung gleich hinter dem Netz, gruppiert nur im Kopf", async () => {
+    serve({ "GET /api/netz/netze": list });
+    render(<SubnetsPage />);
+    await screen.findAllByText("Abteilung A");
+    const tag = document.querySelector("td .dept-tag.bereich-rot");
+    expect(tag).toHaveTextContent("AAAbteilung A");
+    expect(tag?.closest("td")?.previousElementSibling?.tagName).toBe("TH");
+    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "zustaendig" } });
+    expect(screen.getByRole("button", { name: /^Abteilung A/ })).toBeVisible();
+    expect(document.querySelectorAll("td .dept-tag")).toHaveLength(0);
   });
 
   it("grenzt auf einen Standort ein", async () => {

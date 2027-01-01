@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { useEffect, useState, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
@@ -73,9 +74,11 @@ function WorkplaceFacts({ workplace, tickets }: { workplace: Workplace; tickets:
         <dt>{positions.length > 1 ? "Hier sitzen" : "Hier sitzt"}</dt>
         <dd>
           {workplace.pool ? (
-            [`Pool${workplace.department ? ` ${workplace.department}` : ""}`, workplace.purpose]
-              .filter(Boolean)
-              .join(", ")
+            <span className="dept-line">
+              Pool{" "}
+              {workplace.department_ref && <DeptTag department={workplace.department_ref} small />}
+              {workplace.purpose && <span>{workplace.purpose}</span>}
+            </span>
           ) : positions.length === 0 ? (
             <span className="pill pill-info">frei</span>
           ) : (

@@ -197,6 +197,15 @@ Ein Standort steht in Listen und Angaben zu Netz, Racks, Rack-Geräten, Hardware
 
 Steht der Standort nur bei einer Angabe zum Ort (Hardware, Arbeitsplätze, Rack-Geräte), kommt die kleine Marke unter Raum und Etage (`RoomLines` in `modules/inventory/devices.tsx`), auf der Seite des Eintrags neben sie. Diese Listen behalten den Filter „Standort“ und haben keine Leiste. Im Baum der Standorte trägt nur das Gebäude-Symbol die Farbe. Wo Farben schon einen Zustand zeigen (IT-Monitoring), gibt es keine farbige Marke.
 
+### Abteilungen anzeigen
+
+Die zuständige Abteilung, die Abteilung einer Stelle, eines Arbeitsplatzes und eines Kontingents steht immer als Marke (`components/DeptTag.tsx`, `DeptTag`): eckiges, voll gefülltes Feld mit dem Kürzel, daneben der Name auf getönter Fläche in derselben Farbe (`palette.ts`). Farbe und Kürzel (1 bis 3 Zeichen, je Abteilung eindeutig) stehen in den Stammdaten; der Server liefert sie an jedem Verweis mit (`DepartmentRef`). Die Farbe ist nur Zusatz und wiederholt sich ab der neunten Abteilung, darum fehlt der Name nie. Heißt die Abteilung wie ihr Kürzel, steht es nur einmal da. Ohne Abteilung ist die Marke gestrichelt und sagt, was gilt („ohne Abteilung“, „niemand“).
+
+- **Nicht verwechseln:** Personen haben einen runden Avatar, Standorte das Gebäude-Symbol, VLANs die Nummer, Rollen einen Punkt.
+- **Platz in Tabellen:** eigene Spalte direkt hinter dem Namen, nie als Unterzeile unter dem Namen, auch nicht bei mittlerer Breite (Ausnahme von „Breite Tabellen“). Wird es eng, weichen andere Spalten (Klasse `table-dept`): zuerst Knöpfe und „Nächste freie“ bei den Netzen, dann „Anschlüsse“ bei den VLANs. In Karten am Handy ist sie eine eigene Zeile.
+- **Nach Abteilung gruppiert** steht die Marke nur im Kopf der Gruppe, nicht noch einmal an jeder Zeile.
+- **Bewusst als Text:** Auswahlfelder, Sätze, Verläufe, Statistik und die Abteilung aus Entra an Personen; sie ist nicht die aus den Stammdaten.
+
 ### Kabel und Verbindungen anzeigen
 
 Kabelarten unterscheiden sich überall durch Symbol, Strich und Wort, nie nur durch Farbe (`modules/racks/kindIcons.tsx`, Attribute `data-art` und `data-faser` aus `lookOf` in `fiber.ts`); fest Verlegtes ist dick, ein Patchkabel dünn. Farbe und Strich sind seit 0.475 auf der Seite „Kabel“, in der Kabelansicht und in 3D gleich:

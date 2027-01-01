@@ -18,6 +18,13 @@ from werkbank.core.palette import PaletteColor
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.inventory.age import is_due
+from werkbank.modules.inventory.departments import (
+    DepartmentRef,
+    change_look,
+    clean_short,
+    department_refs,
+    new_department,
+)
 from werkbank.modules.inventory.hardware_usage import (
     HardwareTodo,
     LoanBrief,
@@ -173,9 +180,7 @@ class ReasonOut(BaseModel):
     used: int
 
 
-class DepartmentOut(BaseModel):
-    id: int
-    name: str
+class DepartmentOut(DepartmentRef):
     used: int
 
 
@@ -1672,12 +1677,8 @@ def master_data(db: Session) -> MasterDataOut:
             ).all()
         ],
         departments=[
-            DepartmentOut(id=row.id, name=row.name, used=department_use.get(row.id, 0))
-            for row in db.scalars(
-                select(InventoryDepartment).order_by(
-                    func.lower(InventoryDepartment.name), InventoryDepartment.id
-                )
-            ).all()
+            DepartmentOut(**ref.model_dump(), used=department_use.get(ref.id, 0))
+            for ref in department_refs(db).values()
         ],
         purposes=[
             PurposeOut(id=row.id, name=row.name, used=purpose_use.get(row.id, 0))
@@ -2032,25 +2033,38 @@ def delete_reason(request: Request, reason_id: ObjectId, user: Editor, db: DbDep
     return master_data(db)
 
 
+class DepartmentIn(NameIn):
+    # Ohne Angabe: beim Anlegen schlägt die Werkbank es vor, beim Ändern bleibt es
+    color: PaletteColor | None = None
+    short: str | None = Field(default=None, max_length=20)
+
+    @field_validator("short")
+    @classmethod
+    def short_text(cls, value: str | None) -> str | None:
+        return None if value is None else clean_short(value)
+
+
 @router.post("/departments", status_code=status.HTTP_201_CREATED)
-def create_department(request: Request, body: NameIn, user: Editor, db: DbDep) -> MasterDataOut:
+def create_department(
+    request: Request, body: DepartmentIn, user: Editor, db: DbDep
+) -> MasterDataOut:
     _name_free(db, InventoryDepartment, body.name, None)
-    row = InventoryDepartment(name=body.name)
-    db.add(row)
-    db.flush()
-    _audit(db, request, user, "abteilung_angelegt", "abteilung", row.id, {"name": row.name})
+    row = new_department(db, body.name, body.color, body.short)
+    details: dict[str, object] = {"name": row.name, "farbe": row.color, "kuerzel": row.short}
+    _audit(db, request, user, "abteilung_angelegt", "abteilung", row.id, details)
     db.commit()
     return master_data(db)
 
 
 @router.put("/departments/{department_id}")
 def update_department(
-    request: Request, department_id: ObjectId, body: NameIn, user: Editor, db: DbDep
+    request: Request, department_id: ObjectId, body: DepartmentIn, user: Editor, db: DbDep
 ) -> MasterDataOut:
     row = db.get(InventoryDepartment, department_id, with_for_update=True)
     if row is None:
         raise _not_found()
     _name_free(db, InventoryDepartment, body.name, row.id)
+    look = change_look(db, row, body.color, body.short)
     before = row.name
     row.name = body.name
     _audit(
@@ -2060,7 +2074,7 @@ def update_department(
         "abteilung_geaendert",
         "abteilung",
         row.id,
-        {"vorher": before, "nachher": row.name},
+        {"vorher": before, "nachher": row.name, **look},
     )
     db.commit()
     return master_data(db)

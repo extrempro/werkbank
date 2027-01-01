@@ -13,6 +13,7 @@ from tests.test_m365_api import ORIGIN, client_for
 from werkbank.core.branding import PNG_SIGNATURE, ImageError
 from werkbank.core.models import AuditLog
 from werkbank.modules.inventory.api import single_line
+from werkbank.modules.inventory.departments import suggest_short
 from werkbank.modules.inventory.models import (
     InventoryCity,
     InventoryDepartment,
@@ -680,3 +681,73 @@ def test_workplace_spot_and_whereabouts(db: Session) -> None:
     listed = reader.get(f"{BASE}/hardware/{device['id']}").json()
     assert listed["holder"] == f"{workplace['number']} · Raum 2.15"
     assert editor.put(spot_url, json={"x": None, "y": None}, headers=HEADERS).status_code == 200
+
+
+def departments(client: Any) -> dict[str, dict[str, Any]]:
+    rows = client.get(f"{BASE}/master-data").json()["departments"]
+    return {row["name"]: row for row in rows}
+
+
+def test_department_gets_color_and_short(db: Session) -> None:
+    with client_for(["Bestand.Editor"], "bestand-abteilung") as client:
+        for name in ("Alpha", "Alpha Beta", "Albatros"):
+            reply = client.post(f"{BASE}/departments", json={"name": name}, headers=HEADERS)
+            assert reply.status_code == 201
+        rows = departments(client)
+        # „AL“ ist vergeben, dann nimmt die Werkbank die nächsten Buchstaben
+        assert [rows[name]["short"] for name in ("Alpha", "Alpha Beta", "Albatros")] == [
+            "AL",
+            "AB",
+            "AA",
+        ]
+        assert len({row["color"] for row in rows.values()}) == 3
+
+
+def test_change_department_look(db: Session) -> None:
+    with client_for(["Bestand.Editor"], "bestand-abteilung") as client:
+        for name in ("Alpha", "Beta"):
+            client.post(f"{BASE}/departments", json={"name": name}, headers=HEADERS)
+        rows = departments(client)
+        url = f"{BASE}/departments/{rows['Alpha']['id']}"
+
+        def put(**body: str) -> Any:
+            return client.put(url, json={"name": "Alpha", **body}, headers=HEADERS)
+
+        assert put(color="rot", short=" ax ").status_code == 200
+        assert {key: departments(client)["Alpha"][key] for key in ("color", "short")} == {
+            "color": "rot",
+            "short": "AX",
+        }
+        # Nur umbenennen lässt Farbe und Kürzel stehen
+        assert client.put(url, json={"name": "Gamma"}, headers=HEADERS).status_code == 200
+        assert departments(client)["Gamma"]["short"] == "AX"
+        twin = put(short="be")
+        assert (twin.status_code, twin.json()["detail"]) == (409, "Das Kürzel BE hat schon Beta.")
+        for wrong in ("", "ABCD", "A-", "<b>"):
+            assert put(short=wrong).status_code == 422
+        assert put(color="gold").status_code == 422
+        entry = db.scalars(
+            select(AuditLog)
+            .where(AuditLog.action == "bestand.abteilung_geaendert")
+            .order_by(AuditLog.id)
+            .limit(1)
+        ).one()
+        assert entry.details is not None
+        assert entry.details["kuerzel_nachher"] == "AX"
+    with client_for(["Bestand.Reader"], "bestand-abteilung-leser") as client:
+        assert client.put(url, json={"name": "X", "short": "X"}, headers=HEADERS).status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("name", "taken", "short"),
+    [
+        ("Technik", (), "TE"),
+        ("Service und Montage", (), "SM"),
+        ("Technik", ("TE", "TC"), "TH"),
+        ("X", ("X",), "X2"),
+        ("...", (), "A"),
+        ("Große-Ärzte Nord Süd", (), "GÄN"),
+    ],
+)
+def test_suggested_short(name: str, taken: tuple[str, ...], short: str) -> None:
+    assert suggest_short(name, taken) == short

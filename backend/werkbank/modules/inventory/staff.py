@@ -49,6 +49,7 @@ from werkbank.modules.inventory.api import (
     warranties,
     workplace_label,
 )
+from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.inventory.hardware_usage import usages
 from werkbank.modules.inventory.models import (
     InventoryCase,
@@ -281,6 +282,8 @@ class PositionSummary(BaseModel):
     name: str
     department_id: int | None
     department: str
+    # Dieselbe Abteilung mit Farbe und Kürzel für ihre Marke
+    department_ref: DepartmentRef | None = None
     person: PersonOut | None
     # Name ohne Konto in Entra (nur ohne Person)
     person_text: str = ""
@@ -414,6 +417,7 @@ class WorkplaceSummary(BaseModel):
     purpose: str | None
     department_id: int | None
     department: str | None
+    department_ref: DepartmentRef | None = None
     room_id: int | None
     place: str | None
     positions: list[PositionBrief]
@@ -722,7 +726,7 @@ def position_summaries(db: Session, only: int | None = None) -> list[PositionSum
     if only is not None:
         query = query.where(InventoryPosition.id == only)
     rows = db.scalars(query.order_by(InventoryPosition.number, InventoryPosition.id)).all()
-    departments = {row.id: row.name for row in db.scalars(select(InventoryDepartment)).all()}
+    departments = department_refs(db)
     rooms_of_workplace = dict(
         db.execute(select(InventoryWorkplace.id, InventoryWorkplace.room_id)).all()
     )
@@ -748,6 +752,7 @@ def position_summaries(db: Session, only: int | None = None) -> list[PositionSum
     result: list[PositionSummary] = []
     for row in rows:
         own = workplaces_of.get(row.id, [])
+        department = departments.get(row.department_id or 0)
         names = {
             sites[room]
             for room in (rooms_of_workplace.get(workplace_id) for workplace_id in own)
@@ -760,7 +765,8 @@ def position_summaries(db: Session, only: int | None = None) -> list[PositionSum
                 former_numbers=row.former_numbers,
                 name=row.name,
                 department_id=row.department_id,
-                department=departments.get(row.department_id, "") if row.department_id else "",
+                department=department.name if department else "",
+                department_ref=department,
                 person=_person(row),
                 person_text="" if row.person_oid else row.person_text,
                 staff_group=row.staff_group,
@@ -926,7 +932,7 @@ def workplace_summaries(
     spots = room_spots(db)
     kits = {row.id: row.name for row in db.scalars(select(InventoryKit)).all()}
     purposes = {row.id: row.name for row in db.scalars(select(InventoryWorkplacePurpose)).all()}
-    departments = {row.id: row.name for row in db.scalars(select(InventoryDepartment)).all()}
+    departments = department_refs(db)
     positions = {row.id: row for row in db.scalars(select(InventoryPosition)).all()}
     positions_of: dict[int, list[PositionBrief]] = {}
     for workplace_id, position_id in _links(db):
@@ -939,6 +945,7 @@ def workplace_summaries(
     for row in rows:
         stock = stocks[row.id]
         spot = spots.get(row.room_id) if row.room_id else None
+        department = departments.get(row.department_id or 0)
         seated = sorted(positions_of.get(row.id, []), key=lambda entry: entry.number)
         result.append(
             WorkplaceSummary(
@@ -951,7 +958,8 @@ def workplace_summaries(
                 purpose_id=row.purpose_id,
                 purpose=purposes.get(row.purpose_id) if row.purpose_id else None,
                 department_id=row.department_id,
-                department=departments.get(row.department_id) if row.department_id else None,
+                department=department.name if department else None,
+                department_ref=department,
                 room_id=row.room_id,
                 place=places.get(row.room_id) if row.room_id else None,
                 positions=seated,

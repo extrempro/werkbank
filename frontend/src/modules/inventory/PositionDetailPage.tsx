@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { useEffect, useState, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
@@ -148,7 +149,9 @@ function PositionFacts({ position, tickets }: { position: Position; tickets: Rea
       </div>
       <div>
         <dt>Abteilung</dt>
-        <dd>{position.department || "keine"}</dd>
+        <dd>
+          <DeptTag department={position.department_ref} none="keine" />
+        </dd>
       </div>
       {position.staff_group && (
         <div>

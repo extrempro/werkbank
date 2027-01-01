@@ -26,6 +26,7 @@ from werkbank.core.locks import WAIT_SECONDS, advisory_lock
 from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
+from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.inventory.models import (
     InventoryCity,
     InventoryFloor,
@@ -41,7 +42,6 @@ from werkbank.modules.network.models import NetArea
 from werkbank.modules.network.responsible import (
     Ref,
     ResponsibleOut,
-    department_names,
     responsible_out,
 )
 from werkbank.modules.network.subnets import INVENTORY_ROLES, READ_ROLES
@@ -241,7 +241,7 @@ class Labels:
 
     access: NetAccess
     inventory: bool
-    departments: dict[int, str]
+    departments: dict[int, DepartmentRef]
     # Nur für ältere Einträge ohne Abteilung
     positions: dict[int, InventoryPosition]
 
@@ -262,7 +262,7 @@ def labels_for(db: Session, user: CurrentUser) -> Labels:
     return Labels(
         access=rack_access(db, user),
         inventory=user.has_any_role(*INVENTORY_ROLES),
-        departments=department_names(db),
+        departments=department_refs(db),
         positions={
             row.id: row
             for row in db.scalars(select(InventoryPosition).where(InventoryPosition.id.in_(used)))

@@ -252,9 +252,16 @@ export interface Reason {
   used: number;
 }
 
-export interface Department {
+/** Abteilung mit Farbe und Kürzel für ihre Marke (components/DeptTag.tsx) */
+export interface DepartmentRef {
   id: number;
   name: string;
+  /** Schlüssel aus palette.ts */
+  color: string;
+  short: string;
+}
+
+export interface Department extends DepartmentRef {
   used: number;
 }
 
@@ -494,7 +501,7 @@ export function createEntry(
 export function updateEntry(
   kind: MasterKind,
   id: number,
-  body: { name: string; has_storage?: boolean; color?: string },
+  body: { name: string; has_storage?: boolean; color?: string; short?: string },
 ): Promise<MasterData> {
   return putJson(`${BASE}/${kind}/${id}`, body, { quiet: true });
 }
@@ -1192,6 +1199,7 @@ export interface PositionSummary {
   name: string;
   department_id: number | null;
   department: string;
+  department_ref: DepartmentRef | null;
   person: Person | null;
   /** Name ohne Konto in Entra (nur ohne Person) */
   person_text?: string;
@@ -1357,6 +1365,7 @@ export interface WorkplaceSummary {
   purpose: string | null;
   department_id: number | null;
   department: string | null;
+  department_ref: DepartmentRef | null;
   room_id: number | null;
   place: string | null;
   positions: PositionBrief[];

@@ -4,7 +4,7 @@ import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import { NETZ_VLANS_PATH } from "../../navigation";
 import type { PaletteColor } from "../../palette";
 import type { OwnArea } from "./ownArea";
-import type { Placement, Ref } from "./subnetsApi";
+import type { Placement, DepartmentRef, Ref } from "./subnetsApi";
 
 const BASE = "/api/netz/vlans";
 const VLAN_MAX = 4094;
@@ -39,7 +39,7 @@ export interface Vlan extends VlanColored {
   /** null: gilt überall */
   site: Ref | null;
   area: Ref | null;
-  department: Ref | null;
+  department: DepartmentRef | null;
   nets: VlanNet[];
   can_edit: boolean;
   /** Steht an Netzen in Bereichen, die ich nicht pflege */

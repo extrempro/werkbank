@@ -643,6 +643,38 @@ describe("Stammdaten", () => {
     );
   });
 
+  it("pflegt Farbe und Kürzel einer Abteilung", async () => {
+    const filled = {
+      ...master,
+      departments: [{ id: 5, name: "Technik", color: "rot", short: "TE", used: 2 }],
+    };
+    const calls = stubFetch({
+      "GET /api/inventory/master-data": filled,
+      "PUT /api/inventory/departments/5": filled,
+    });
+    render(<MasterDataPage roles={["Bestand.Editor"]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Abteilungen" }));
+    expect(screen.getByText("Technik").closest(".dept-tag")).toHaveClass("bereich-rot");
+    fireEvent.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    const short = screen.getByLabelText("Kürzel");
+    fireEvent.change(short, { target: { value: " " } });
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(screen.getByText("Bitte trag ein Kürzel ein.")).toBeVisible();
+    fireEvent.change(short, { target: { value: "tk" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Blau" }));
+    const preview = screen.getByText(/So sieht sie aus/).querySelector(".dept-tag");
+    expect(preview).toHaveClass("bereich-blau");
+    expect(preview).toHaveTextContent("TKTechnik");
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === "PUT")?.body).toEqual({
+        name: "Technik",
+        color: "blau",
+        short: "TK",
+      }),
+    );
+  });
+
   it("speichert die Nutzungsdauer einer Art", async () => {
     const calls = stubFetch({
       "GET /api/inventory/master-data": master,

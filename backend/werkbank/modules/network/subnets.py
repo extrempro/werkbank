@@ -29,6 +29,7 @@ from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
+from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.inventory.models import (
     InventoryHardware,
     InventoryPosition,
@@ -406,7 +407,7 @@ class ParentOut(BaseModel):
     note: str
     area: Ref | None
     site: Ref | None
-    department: Ref | None
+    department: DepartmentRef | None
     # Netze darin, über alle Stufen, und wie viel Prozent der Adressen sie belegen
     nets: int
     share: float
@@ -442,7 +443,7 @@ class SubnetsOut(BaseModel):
     own_areas: list[OwnAreaRef]
     sites: list[SiteRef]
     # Zur Auswahl für „Zuständig“
-    departments: list[Ref]
+    departments: list[DepartmentRef]
     vlans: list[VlanChoice]
     # Darf die Person ein Netz ohne Bereich anlegen?
     without_area: bool
@@ -458,7 +459,7 @@ class Labels:
     access: NetAccess
     inventory: bool
     sites: dict[int, str]
-    departments: dict[int, str]
+    departments: dict[int, DepartmentRef]
     # Nur für ältere Einträge ohne Abteilung
     positions: dict[int, InventoryPosition]
     vlans: dict[int, NetVlan]
@@ -484,7 +485,7 @@ def _labels(db: Session, user: CurrentUser) -> Labels:
         access=access_of(db, user),
         inventory=user.has_any_role(*INVENTORY_ROLES),
         sites=site_names(db),
-        departments=department_names(db),
+        departments=department_refs(db),
         positions={
             row.id: row
             for row in db.scalars(select(InventoryPosition).where(InventoryPosition.id.in_(used)))
@@ -642,7 +643,7 @@ def parent_out(row: NetParent, node: Node, labels: Labels, oids: dict[uuid.UUID,
         note=row.note,
         area=labels.ref(labels.access.areas, row.area_id),
         site=labels.ref(labels.sites, row.site_id),
-        department=labels.ref(labels.departments, row.department_id),
+        department=labels.departments.get(row.department_id or 0),
         nets=node.nets,
         share=node.share,
         can_edit=labels.access.may_edit(row.area_id),
@@ -714,7 +715,7 @@ def list_subnets(user: Reader, db: DbDep) -> SubnetsOut:
         areas=_refs(access.areas),
         own_areas=access.own_areas(),
         sites=site_refs(db),
-        departments=_refs(labels.departments),
+        departments=list(labels.departments.values()),
         vlans=[
             VlanChoice(
                 id=row.id, number=row.number, name=row.name, color=row.color, site_id=row.site_id

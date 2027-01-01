@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { DeptTag } from "../../components/DeptTag";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { DetailSheet, type SheetPaging } from "../../components/DetailSheet";
@@ -155,8 +156,8 @@ function PositionBody({
   const person = personLabel(detail);
   const basis = detail.packages.filter((pack) => pack.kind === "basis");
   const extra = detail.packages.filter((pack) => pack.kind === "zusatz");
-  const facts: [string, string][] = [
-    ["Abteilung", detail.department_name],
+  const facts: [string, ReactNode][] = [
+    ["Abteilung", detail.department_ref && <DeptTag department={detail.department_ref} />],
     ["Gruppe", detail.group_label],
     ["Beschäftigungsgruppe", detail.staff_group],
     ["Personalliste", LIST_STATUS_LABELS[detail.list_status ?? ""] ?? ""],
@@ -171,7 +172,8 @@ function PositionBody({
           {detail.title}
         </h2>
         <p className="small">
-          {[detail.number, detail.department_name || "ohne Abteilung"].join(" · ")}
+          {detail.number} ·{" "}
+          <DeptTag department={detail.department_ref} none="ohne Abteilung" small />
         </p>
       </header>
       {detail.deviation_details.length > 0 && (

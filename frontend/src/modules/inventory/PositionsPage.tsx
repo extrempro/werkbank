@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -417,9 +418,12 @@ function SeatCell({ entry }: { entry: PositionSummary }) {
 /** Eine Zeile der Liste; die ganze Zeile führt zur Stelle */
 function PositionRow({
   entry,
+  grouped,
   pick,
 }: {
   entry: PositionSummary;
+  /** Nach Abteilung gruppiert: Dann steht sie im Kopf der Gruppe */
+  grouped: boolean;
   /** Kästchen für die Mehrfachbearbeitung, nur wer bearbeiten darf */
   pick: { checked: boolean; toggle: (checked: boolean) => void } | null;
 }) {
@@ -444,7 +448,6 @@ function PositionRow({
         <Link to={positionPath(entry.id)}>{entry.name}</Link>
         <span className="fg-sub">
           <span className="mono">{entry.number}</span>
-          {entry.department && ` · ${entry.department}`}
         </span>
         {todo.map(({ reason }) => (
           <span key={reason} className="pill pill-todo">
@@ -452,6 +455,11 @@ function PositionRow({
           </span>
         ))}
       </th>
+      {!grouped && (
+        <td data-label="Abteilung">
+          <DeptTag department={entry.department_ref} none="ohne Abteilung" />
+        </td>
+      )}
       <td data-label="Besetzt durch">
         <PersonCell entry={entry} />
       </td>
@@ -600,7 +608,9 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
   const groupKey = sortGroup.group === "keine" ? null : POSITION_GROUP_OF[sortGroup.group];
   const counts = new Map((paged.extra?.groups ?? []).map((group) => [group.key, group.count]));
   const runs = groupRuns(list ?? [], groupKey);
-  const columnCount = canEdit ? 5 : 4;
+  // Dann steht die Abteilung nur im Kopf der Gruppe
+  const byDepartment = sortGroup.group === "abteilung";
+  const columnCount = (canEdit ? 5 : 4) + (byDepartment ? 0 : 1);
   const hiddenCount = paged.extra?.hidden ?? 0;
 
   const resetFilters =
@@ -842,7 +852,8 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
               aria-label="Liste der Stellen"
               tabIndex={0}
             >
-              <table ref={columnsRef} className="table-cards">
+              {/* Eigene Tabelle je Spaltenzahl, sonst passen gezogene Breiten nicht mehr */}
+              <table key={columnCount} ref={columnsRef} className="table-cards">
                 <caption className="visually-hidden">Stellen im IT-Bestand</caption>
                 <thead>
                   <tr>
@@ -860,6 +871,11 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
                     <SortHeader state={sortGroup} sortKey="stelle">
                       Stelle
                     </SortHeader>
+                    {!byDepartment && (
+                      <SortHeader state={sortGroup} sortKey="abteilung">
+                        Abteilung
+                      </SortHeader>
+                    )}
                     <SortHeader state={sortGroup} sortKey="person">
                       Besetzt durch
                     </SortHeader>
@@ -882,7 +898,13 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
                       {groupKey && (
                         <GroupHead
                           colSpan={columnCount}
-                          title={name}
+                          title={
+                            byDepartment ? (
+                              <DeptTag department={run.rows[0]?.department_ref} none={name} />
+                            ) : (
+                              name
+                            )
+                          }
                           meta={noun(counts.get(run.key) ?? run.rows.length)}
                           open={open}
                           onToggle={() => groupsOpen.toggle(run.key)}
@@ -893,6 +915,7 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
                           <PositionRow
                             key={entry.id}
                             entry={entry}
+                            grouped={byDepartment}
                             pick={
                               canEdit
                                 ? {

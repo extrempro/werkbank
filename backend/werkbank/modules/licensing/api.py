@@ -21,6 +21,7 @@ from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.models import User
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.inventory.models import (
     InventoryDepartment,
     InventoryEvent,
@@ -489,9 +490,7 @@ def refresh_all_packages(
 # --- Abteilungen ------------------------------------------------------------------------------
 
 
-class DepartmentOut(BaseModel):
-    id: int
-    name: str
+class DepartmentOut(DepartmentRef):
     positions: int
     quotas: int
 
@@ -512,12 +511,9 @@ def departments(db: Session) -> list[DepartmentOut]:
     )
     return [
         DepartmentOut(
-            id=row.id,
-            name=row.name,
-            positions=counts.get(row.id, 0),
-            quotas=quotas.get(row.id, 0),
+            **ref.model_dump(), positions=counts.get(ref.id, 0), quotas=quotas.get(ref.id, 0)
         )
-        for row in db.scalars(select(InventoryDepartment).order_by(InventoryDepartment.name))
+        for ref in department_refs(db).values()
     ]
 
 
@@ -608,6 +604,8 @@ class PositionOut(BaseModel):
     title: str
     department_id: int | None
     department_name: str
+    # Dieselbe Abteilung mit Farbe und Kürzel für ihre Marke
+    department_ref: DepartmentRef | None = None
     staff_group: str
     group_label: str
     person_oid: str | None
@@ -657,7 +655,7 @@ def positions_out(db: Session, rows: list[LicPosition]) -> list[PositionOut]:
     for item in compute(db):
         if item.position_id is not None:
             by_position.setdefault(item.position_id, []).append(item.kind)
-    dept_names = dict(db.execute(select(InventoryDepartment.id, InventoryDepartment.name)).all())
+    departments_by_id = department_refs(db)
     pack_rows = {row.id: row for row in packages(db)}
     names = _sku_names(db)
     last = last_list_at(db)
@@ -667,6 +665,7 @@ def positions_out(db: Session, rows: list[LicPosition]) -> list[PositionOut]:
             (pack_rows[pid] for pid in row.package_ids if pid in pack_rows),
             key=lambda pack: (pack.kind != "basis", pack.sort, pack.name.lower()),
         )
+        department = departments_by_id.get(row.department_id or 0)
         result.append(
             PositionOut(
                 id=row.id,
@@ -675,7 +674,8 @@ def positions_out(db: Session, rows: list[LicPosition]) -> list[PositionOut]:
                 former_numbers=row.stelle.former_numbers,
                 title=row.title,
                 department_id=row.department_id,
-                department_name=dept_names.get(row.department_id, "") if row.department_id else "",
+                department_name=department.name if department else "",
+                department_ref=department,
                 staff_group=row.staff_group,
                 group_label=row.group_label,
                 person_oid=row.person_oid,

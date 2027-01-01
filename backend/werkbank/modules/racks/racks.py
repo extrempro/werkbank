@@ -16,6 +16,7 @@ from werkbank.core.people import oid_of, user_oids
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.inventory.api import place_label
+from werkbank.modules.inventory.departments import DepartmentRef
 from werkbank.modules.inventory.locations import plan_response
 from werkbank.modules.inventory.models import (
     InventoryFloorPlan,
@@ -136,7 +137,7 @@ class RacksOut(BaseModel):
     areas: list[Ref]
     own_areas: list[OwnAreaRef]
     # Zur Auswahl für „Zuständig“
-    departments: list[Ref]
+    departments: list[DepartmentRef]
     without_area: bool
     can_create: bool
     can_manage: bool
@@ -225,7 +226,7 @@ def list_racks(user: Reader, db: DbDep) -> RacksOut:
         sites=[site for site in site_refs(db) if site.id in used],
         areas=refs(access.areas),
         own_areas=access.own_areas(),
-        departments=refs(labels.departments),
+        departments=list(labels.departments.values()),
         without_area=access.may_place(None),
         can_create=access.any,
         can_manage=access.admin,
