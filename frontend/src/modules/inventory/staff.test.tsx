@@ -364,6 +364,69 @@ describe("Stellen: Seiten", () => {
     expect(screen.queryByRole("heading", { name: /Tickets/ })).toBeNull();
   });
 
+  it("zeigt Zuständigkeiten, Software und Verleih an der Stelle", async () => {
+    stubFetch({
+      "GET /api/inventory/positions/4": position,
+      "GET /api/inventory/positions/4/links": {
+        duties: [
+          {
+            subject_id: 3,
+            kind: "laufwerk",
+            name: "Ablage",
+            software_id: null,
+            roles: ["Leitung"],
+          },
+        ],
+        software: [{ id: 5, name: "Planung", quota_id: 6, quota_name: "Standard", follows: false }],
+        software_hidden: false,
+        loans: [
+          {
+            id: 9,
+            number: "VL-9",
+            start_on: "2026-11-01",
+            planned: false,
+            due_on: "2026-12-01",
+            overdue: true,
+            devices: ["Beamer"],
+          },
+          {
+            id: 10,
+            number: "VL-10",
+            start_on: "2027-02-01",
+            planned: true,
+            due_on: "2027-02-08",
+            overdue: false,
+            devices: ["Kamera"],
+          },
+        ],
+      },
+    });
+    render(<PositionDetailPage positionId={4} tab="uebersicht" roles={["Bestand.Reader"]} />);
+    expect(await screen.findByRole("heading", { name: /Zuständig für \(1\)/ })).toBeTruthy();
+    const href = (name: string) => screen.getByRole("link", { name }).getAttribute("href");
+    expect(href("Ablage")).toBe("/bestand/zustaendigkeiten?auswahl=3");
+    expect(href("Planung")).toBe("/bestand/software/5/nutzer");
+    expect(href("Beamer")).toBe("/bestand/verleih/9");
+    expect(screen.getByText(/überfällig seit/)).toBeTruthy();
+    expect(screen.getByText(/geplant ab 01.02.2027/)).toBeTruthy();
+  });
+
+  it("nennt ohne Recht auf Software nur, dass es Zugänge gibt", async () => {
+    stubFetch({
+      "GET /api/inventory/positions/4": position,
+      "GET /api/inventory/positions/4/links": {
+        duties: [],
+        software: [],
+        software_hidden: true,
+        loans: [],
+      },
+    });
+    render(<PositionDetailPage positionId={4} tab="uebersicht" roles={["Bestand.Reader"]} />);
+    expect(await screen.findByText(/nur mit Leserecht für Software/)).toBeTruthy();
+    expect(screen.getByText("Die Stelle ist für nichts eingetragen.")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: /^Verleih/ })).toBeNull();
+  });
+
   it("führt vom offenen Punkt dorthin, wo er geklärt wird", async () => {
     stubFetch({
       "GET /api/inventory/positions/4": {

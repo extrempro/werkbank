@@ -44,6 +44,7 @@ import { DeviceRows } from "./DeviceRows";
 import { successionText } from "./entriesApi";
 import { listPath } from "./paged";
 import { LocationPanel } from "./PlaceInfo";
+import { PositionLinksPanels } from "./PositionLinks";
 import { PositionPoolPanel } from "./PoolPanel";
 import { PositionForm } from "./PositionsPage";
 import { useJump } from "./useJump";
@@ -380,6 +381,10 @@ export function PositionDetailPage({
                 />
               </div>
               <div>
+                <PositionLinksPanels
+                  key={`bezug-${position.id}-${position.person?.oid ?? ""}`}
+                  positionId={position.id}
+                />
                 {withTickets && (
                   <PersonTickets
                     data={tickets}

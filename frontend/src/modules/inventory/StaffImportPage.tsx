@@ -28,6 +28,7 @@ import {
   toDeviceChoices,
   type DeviceChoices,
 } from "./PersonDevices";
+import { LeavingSoftware } from "./LeavingSoftware";
 import { StaffImportExtras } from "./StaffImportExtras";
 import {
   applyStaffImport,
@@ -635,6 +636,12 @@ export function StaffImportPage({
             onChange={setExtras}
             deviceChoices={deviceChoices}
             onDevices={setDeviceChoices}
+          />
+          <LeavingSoftware
+            source={{
+              area: "bestand",
+              ids: [...new Set(leavingRefs(check, extras).map((ref) => ref.id))],
+            }}
           />
           {openMoves > 0 && (
             <p className="hint-box hint-warn">

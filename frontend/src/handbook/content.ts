@@ -3154,7 +3154,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Wechselst oder entfernst du die Person einer Stelle, erscheinen in der Maske ihre Geräte. Je Gerät wählst du „zurückgeben“, „bleibt hier“ (die neue Person übernimmt es, oder es bleibt an der freien Stelle) oder „geht mit“ zu einer anderen Stelle der Person. Nichts ist vorausgewählt, und ohne Wahl lässt sich nicht speichern. „Zurückgeben“ legt sofort eine Rückgabe für die bisherige Person an, auch wenn ihr Konto noch aktiv ist; läuft für sie schon eine, kommt das Gerät dort dazu. Arbeitsplätze und das geplante Lizenzpaket bleiben an der Stelle. Bei einem Namen ohne Konto fragt die Werkbank nicht nach.",
+                text: "Wechselst oder entfernst du die Person einer Stelle, erscheinen in der Maske ihre Geräte. Je Gerät wählst du „zurückgeben“, „bleibt hier“ (die neue Person übernimmt es, oder es bleibt an der freien Stelle) oder „geht mit“ zu einer anderen Stelle der Person. Nichts ist vorausgewählt, und ohne Wahl lässt sich nicht speichern. „Zurückgeben“ legt sofort eine Rückgabe für die bisherige Person an, auch wenn ihr Konto noch aktiv ist; läuft für sie schon eine, kommt das Gerät dort dazu. Arbeitsplätze und das geplante Lizenzpaket bleiben an der Stelle. Hat die bisherige Person Software-Zugänge, nennt ein Hinweis sie mit einem Link zur Nutzerliste. Die Werkbank ändert sie nicht, denn vielleicht braucht die Person sie weiter; prüfe sie dort. Läuft für die Person ein Austritt, klärt der die Zugänge, und der Hinweis entfällt. Bei einem Namen ohne Konto fragt die Werkbank nicht nach.",
               },
               {
                 kind: "text",
@@ -3170,7 +3170,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Die Seite einer Stelle zeigt im „Überblick“ alles zusammen. Unter „Geräte“ stehen zwei Teile: „Gehört zur Stelle“ sind Geräte, die der Stelle selbst zugeordnet sind. „Steht am Arbeitsplatz“ sind Geräte an ihren Arbeitsplätzen, bei geteilten mit dem Hinweis, mit wie vielen weiteren Stellen. Mit „Gerät zuordnen“ gibst du ein freies Gerät der Stelle oder einem ihrer Arbeitsplätze; das sehen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. Hast du Zugang zu den Tickets, siehst du auch die Tickets der Person, offene zuerst.",
+                text: "Die Seite einer Stelle zeigt im „Überblick“ alles zusammen. Unter „Geräte“ stehen zwei Teile: „Gehört zur Stelle“ sind Geräte, die der Stelle selbst zugeordnet sind. „Steht am Arbeitsplatz“ sind Geräte an ihren Arbeitsplätzen, bei geteilten mit dem Hinweis, mit wie vielen weiteren Stellen. Mit „Gerät zuordnen“ gibst du ein freies Gerät der Stelle oder einem ihrer Arbeitsplätze; das sehen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. „Zuständig für“ nennt Software, Laufwerke und Teams, für die die Stelle eingetragen ist. Darunter stehen die Software der Person und Geräte, die sie ausgeliehen oder vorgemerkt hat; beides gehört der Person, nicht der Stelle. Welche Software es ist, siehst du nur mit Leserecht für Software. Hast du Zugang zu den Tickets, siehst du auch die Tickets der Person, offene zuerst.",
               },
               {
                 kind: "text",

@@ -578,12 +578,16 @@ export function SoftwarePage({ roles }: { roles: readonly string[] }) {
                                 ? "–"
                                 : row.responsible.map((person) => (
                                     <span key={person.id} className="software-person">
-                                      <PersonName
-                                        oid={person.oid}
-                                        name={person.name}
-                                        size="small"
-                                        link={false}
-                                      />
+                                      {person.name ? (
+                                        <PersonName
+                                          oid={person.oid}
+                                          name={person.name}
+                                          size="small"
+                                          link={false}
+                                        />
+                                      ) : (
+                                        `${person.position_label ?? "Stelle"} (unbesetzt)`
+                                      )}
                                     </span>
                                   ))}
                             </td>

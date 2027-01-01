@@ -85,6 +85,7 @@ from werkbank.modules.inventory.person_change import (
 )
 from werkbank.modules.inventory.personnel_list import KEEP, last_list_at, list_status, usage
 from werkbank.modules.inventory.places import room_place, room_spots
+from werkbank.modules.inventory.position_links import PositionLinksOut, position_links
 from werkbank.modules.inventory.position_usage import (
     PositionReason,
     PositionTodo,
@@ -1344,6 +1345,12 @@ def create_position(request: Request, body: PositionIn, user: Editor, db: DbDep)
 @router.get("/positions/{position_id}")
 def read_position(position_id: ObjectId, user: Reader, db: DbDep) -> PositionOut:
     return position_out(db, _position(db, position_id))
+
+
+@router.get("/positions/{position_id}/links")
+def read_position_links(position_id: ObjectId, user: Reader, db: DbDep) -> PositionLinksOut:
+    """Zuständigkeiten der Stelle, dazu Software und Verleih der Person darauf."""
+    return position_links(db, user, _position(db, position_id))
 
 
 @router.put("/positions/{position_id}")

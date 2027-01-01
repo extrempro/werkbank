@@ -164,6 +164,11 @@ export const HELP = {
     text: "Geräte hängen an der Stelle. Wechselt oder geht die Person, wählst du je Gerät: zurückgeben (legt sofort eine Rückgabe an), hier lassen oder zu einer anderen Stelle der Person mitgeben.",
     topic: ["it-bestand", "stellen"],
   },
+  "stellenplan.wechsel-software": {
+    term: "Software-Zugänge beim Wechsel",
+    text: "Software-Zugänge gehören der Person, nicht der Stelle. Prüfe auf der Seite der Software, was die bisherige Person noch braucht.",
+    topic: ["it-bestand", "stellen"],
+  },
   "stellenplan.zusammenfuehrung": {
     term: "Zusammenführung prüfen",
     text: "Hier stehen doppelte Stellen und andere Fragen zum Stellenplan. Beim Zusammenführen wandern Geräte, Arbeitsplätze und Pakete mit; gelöscht wird nur die Stelle, die in der anderen aufgeht.",
@@ -1124,6 +1129,16 @@ export const HELP = {
   "bestand.hardware-direkt": {
     term: "Gehört zur Stelle",
     text: "Geräte, die genau dieser Stelle zugeordnet sind, zum Beispiel ein Notebook. Beim Wechsel des Arbeitsplatzes bleiben sie bei der Stelle.",
+    topic: ["it-bestand", "stellen"],
+  },
+  "bestand.stelle-zustaendig": {
+    term: "Zuständig für",
+    text: "Software, Laufwerke und Teams, für die diese Stelle eingetragen ist. Wechselt die Person, bleibt die Zuständigkeit an der Stelle.",
+    topic: ["it-bestand", "stellen"],
+  },
+  "bestand.stelle-software": {
+    term: "Software der Person",
+    text: "Software, auf deren Nutzerliste die Person steht. Der Zugang gehört der Person und geht beim Wechsel nicht auf die nächste über.",
     topic: ["it-bestand", "stellen"],
   },
   "bestand.pool-stelle": {

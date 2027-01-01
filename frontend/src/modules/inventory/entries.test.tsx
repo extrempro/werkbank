@@ -143,6 +143,10 @@ function stub(answers: Record<string, unknown> = {}) {
     "fetch",
     vi.fn((url: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
+      // Nur eine Abfrage, sie ändert nichts
+      if (url.endsWith("/leaving/software")) {
+        return Promise.resolve(new Response("[]", { status: 200 }));
+      }
       if (method !== "GET") {
         calls.push({ method, url, body: init?.body ? JSON.parse(init.body as string) : null });
       }

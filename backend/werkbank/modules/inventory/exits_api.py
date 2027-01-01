@@ -8,7 +8,7 @@ von den anderen Teilen steht dort nur, ob sie erledigt sind. Audit ohne Namen.
 import unicodedata
 from collections.abc import Collection
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.audit import write_audit
-from werkbank.core.bulk import BulkId
+from werkbank.core.bulk import MAX_IDS, BulkId
 from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
@@ -52,6 +52,7 @@ from werkbank.modules.inventory.models import (
     InventoryPosition,
 )
 from werkbank.modules.inventory.person_change import change_person, lock_changes
+from werkbank.modules.inventory.position_links import PersonSoftware, leaving_software
 from werkbank.modules.inventory.staff import position_state, record_changes
 from werkbank.modules.licensing.models import LicPosition, LicQuotaMember
 
@@ -410,6 +411,28 @@ def remove_from_quotas(
             details={"austritt": row.id},
         )
     return _done(db, request, user, row, "kontingente", {"kontingente": len(members)})
+
+
+class LeavingIn(BaseModel):
+    # Woher die IDs kommen: Stellen im IT-Bestand oder ihr Teil in der Lizenzverwaltung
+    area: Literal["bestand", "lizenz"]
+    ids: list[BulkId] = Field(min_length=1, max_length=MAX_IDS)
+
+
+@router.post("/leaving/software")
+def read_leaving_software(body: LeavingIn, user: PositionEditor, db: DbDep) -> list[PersonSoftware]:
+    """Personenwechsel ohne Austritt: Software-Zugänge der Personen an diesen Stellen.
+
+    Nur ein Hinweis, geändert wird nichts. Welche Software es ist, sieht nur, wer sie lesen darf.
+    """
+    query = select(InventoryPosition).order_by(InventoryPosition.number)
+    if body.area == "lizenz":
+        query = query.join(
+            LicPosition, LicPosition.inventory_position_id == InventoryPosition.id
+        ).where(LicPosition.id.in_(set(body.ids)))
+    else:
+        query = query.where(InventoryPosition.id.in_(set(body.ids)))
+    return leaving_software(db, user, db.scalars(query))
 
 
 @router.post("/{exit_id}/software/remove")

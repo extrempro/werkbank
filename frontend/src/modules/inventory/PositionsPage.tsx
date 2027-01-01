@@ -49,12 +49,14 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { INVENTORY_MASTER_PATH, INVENTORY_POSITIONS_PATH } from "../../navigation";
 import { navigate, setLeaveGuard, useSearchParam, useKept, viewParam } from "../../router";
+import { LeavingSoftware } from "./LeavingSoftware";
 import {
   deviceProblems,
   DevicesError,
   devicesPart,
   PersonDevices,
   useLeavingDevices,
+  type DeviceSource,
 } from "./PersonDevices";
 import { PersonPicker } from "./PersonPicker";
 import {
@@ -117,7 +119,8 @@ export function PositionForm({
   const [tried, setTried] = useState(false);
   const changing =
     positionId !== null && initial.person !== null && person?.oid !== initial.person.oid;
-  const leaving = useLeavingDevices(changing ? { area: "bestand", ids: [positionId] } : null);
+  const left: DeviceSource | null = changing ? { area: "bestand", ids: [positionId] } : null;
+  const leaving = useLeavingDevices(left);
   const all: Problem[] = [
     ...(name.trim()
       ? []
@@ -258,6 +261,7 @@ export function PositionForm({
           successor={person?.name ?? personText.trim()}
           problems={problems}
         />
+        <LeavingSoftware source={left} />
         <Field label="Notiz" hint="freiwillig" wide>
           {(control) => (
             <input

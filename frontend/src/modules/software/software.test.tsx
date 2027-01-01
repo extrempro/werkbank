@@ -173,6 +173,34 @@ describe("Liste", () => {
     expect(screen.queryByRole("button", { name: "Software hinzufügen" })).toBeNull();
   });
 
+  it("nennt Zuständige über die Stelle, auch wenn sie unbesetzt ist", async () => {
+    const contact = {
+      role: "Ansprechpartner",
+      kind: "stelle" as const,
+      oid: null,
+      name: "",
+      title: "",
+      partner_id: null,
+      partner_name: "",
+      email: "",
+      phone: "",
+      mobile: "",
+      url: "",
+      is_primary: false,
+      active: true,
+      contact: "",
+    };
+    const responsible = [
+      { ...contact, id: 1, oid: "a-1", name: "Pia Beispiel", position_label: "ST-001 Technik" },
+      { ...contact, id: 2, position_label: "ST-002 Empfang", vacant: true },
+    ];
+    stubFetch({ "GET /api/software": [{ ...summary, responsible }] });
+    render(<SoftwarePage roles={["Software.Reader"]} />);
+    const row = (await screen.findByRole("link", { name: "Zeiterfassung Plus" })).closest("tr")!;
+    expect(within(row).getByText("Pia Beispiel")).toBeTruthy();
+    expect(within(row).getByText("ST-002 Empfang (unbesetzt)")).toBeTruthy();
+  });
+
   it("legt Software an (nur mit Verwalten)", async () => {
     const calls = stubFetch({
       "GET /api/software": [],
@@ -838,6 +866,42 @@ describe("Tickets und Projekte", () => {
     expect(screen.getByText(/Recht „Software lesen“/)).toBeTruthy();
     const post = calls.find((c) => c.method === "POST")!;
     expect(post.body).toEqual({ software_id: 4, kind: "abloesung", replaced_by_id: 5 });
+  });
+
+  it("verlinkt im Projekt auch Personen, die über ihre Stelle zuständig sind", async () => {
+    const contact = { kind: "stelle", oid: null, name: "", partner: "", email: "" };
+    stubFetch({
+      "GET /api/software/projects/3": {
+        can_edit: false,
+        can_read_software: true,
+        choices: [],
+        items: [
+          {
+            id: 1,
+            software_id: 4,
+            name: "Alte Suite",
+            kind: "einfuehrung",
+            status: "betrieb",
+            replaced_by: null,
+            details: {
+              partner: null,
+              quotas: [],
+              contract: null,
+              contacts: [
+                { ...contact, id: 1, oid: "a-1", name: "Pia Beispiel", position: "ST-001 Technik" },
+                { ...contact, id: 2, position: "ST-002 Empfang" },
+              ],
+              open_tickets: 0,
+              groups: 0,
+            },
+          },
+        ],
+      },
+    });
+    render(<ProjectSoftwareTab projectId={3} closed={false} />);
+    const link = await screen.findByRole("link", { name: /Pia Beispiel/ });
+    expect(link.getAttribute("href")).toBe("/personen/a-1");
+    expect(screen.getByText("ST-002 Empfang (unbesetzt)")).toBeTruthy();
   });
 
   it("zeigt nach dem Projektabschluss Vorschläge und übernimmt die angehakten", async () => {
