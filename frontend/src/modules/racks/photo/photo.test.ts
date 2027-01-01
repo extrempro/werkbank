@@ -19,9 +19,17 @@ import {
   targetsOf,
 } from "./layout";
 import { findInlets } from "./inlets";
-import { guessCount, pairsOf, searchPorts, shownUnits, snap } from "./search";
+import { fitsPorts, guessCount, pairsOf, searchPorts, shownUnits, snap } from "./search";
 import { sizeFor, straighten, wholeOf, type Corners } from "./pixels";
-import { blank, box, colorAt, productPhoto, switchBack, switchFront } from "./testPictures";
+import {
+  blank,
+  box,
+  colorAt,
+  productPhoto,
+  smallDevice,
+  switchBack,
+  switchFront,
+} from "./testPictures";
 
 const line = (count: number, x = 0): Hole[] =>
   Array.from({ length: count }, (_, index) => ({ x: x + index * 0.02, y: 0.2, w: 0.015, h: 0.3 }));
@@ -64,6 +72,71 @@ describe("Front im Foto", () => {
     const front = cut(photo, found!.corners, 1);
     expect(isFront(front, 1)).toBe(true);
     expect(colorAt(front, 30, 50)).toEqual([150, 155, 165]);
+  });
+
+  it("findet ein schmales Gerät ohne seine Oberseite und seine Netzwerkbuchsen", () => {
+    const photo = smallDevice();
+    const found = findFront(photo, 1);
+    expect(found?.sure).toBe(true);
+    const wanted = wholeOf(blank(820, 176)).map(([x, y]) => [x + 110, y + 400]);
+    found!.corners.forEach((corner, index) => {
+      expect(Math.abs(corner[0] - wanted[index]![0]!)).toBeLessThan(6);
+      expect(Math.abs(corner[1] - wanted[index]![1]!)).toBeLessThan(4);
+    });
+    const front = cut(photo, found!.corners, 1);
+    expect(front.width / front.height).toBeCloseTo(820 / 176, 0);
+    const groups = searchPorts(front, 1, "vorn", "switch");
+    expect(groups.map(({ holes, kind }) => [holes.length, kind])).toEqual([[8, "kupfer"]]);
+    expect(fitsPorts(found!.corners, 1, groups)).toBe(true);
+    // Mit der Oberseite ist die Front für ihre Anschlüsse zu hoch
+    const withTop: Corners = [
+      [110, 290],
+      [930, 290],
+      [930, 576],
+      [110, 576],
+    ];
+    const high = cut(photo, withTop, 1);
+    expect(fitsPorts(withTop, 1, searchPorts(high, 1, "vorn", "switch"))).toBe(false);
+    // Ohne Anschlüsse sagt die Form eines schmalen Geräts zu wenig, volle Rackbreite reicht
+    expect(fitsPorts(found!.corners, 1, [])).toBe(false);
+    expect(fitsPorts(wholeOf(switchFront()), 1, [])).toBe(true);
+  });
+
+  it("nimmt eine schmale helle Oberseite nicht zur Front", () => {
+    const photo = productPhoto();
+    box(photo, 170, 285, 1060, 15, [200, 203, 208]);
+    const found = findFront(photo, 1);
+    expect(found?.sure).toBe(true);
+    expect(Math.abs(found!.corners[0][1] - 300)).toBeLessThan(4);
+  });
+
+  it("bleibt bei einem Schatten neben dem Gerät bei der Front", () => {
+    const photo = blank(1600, 700);
+    box(photo, 110, 396, 1380, 24, [225, 225, 225]);
+    const front = switchFront();
+    for (let y = 0; y < front.height; y += 1) {
+      const row = front.data.slice(y * front.width * 4, (y + 1) * front.width * 4);
+      photo.data.set(row, ((300 + y) * photo.width + 270) * 4);
+    }
+    const found = findFront(photo, 1);
+    expect(found?.sure).toBe(true);
+    expect(Math.abs(found!.corners[0][0] - 270)).toBeLessThan(6);
+    expect(Math.abs(found!.corners[1][0] - 1330)).toBeLessThan(6);
+  });
+
+  it("hält ein Teil des Geräts nie für die Front und nimmt dann das ganze", () => {
+    const photo = blank(1000, 700);
+    // Fast quadratisches Gerät, nur das Schild darauf hat die Form einer Front
+    box(photo, 100, 60, 800, 580, [225, 225, 225]);
+    box(photo, 300, 300, 420, 40, [20, 20, 20]);
+    const found = findFront(photo, 1);
+    expect(found?.sure).toBe(false);
+    expect(found!.corners).toEqual([
+      [100, 60],
+      [900, 60],
+      [900, 640],
+      [100, 640],
+    ]);
   });
 
   it("findet auf einer leeren Fläche nichts und bietet einen Rahmen an", () => {

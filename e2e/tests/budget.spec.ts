@@ -281,7 +281,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     .fill(`RE-${number}`);
   await invoiceForm
     .getByLabel(/^Rechnungsdatum/)
-    .fill(`${new Date().getFullYear()}-02-01`);
+    .fill(`${new Date().getFullYear()}-01-01`);
   // Die Position hängt am Budgetposten; den Vertrag gibt der Posten vor.
   const first = invoiceForm.getByRole("group", {
     name: "Position",

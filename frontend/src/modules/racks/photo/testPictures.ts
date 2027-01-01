@@ -66,3 +66,22 @@ export function productPhoto(): Pixels {
   }
   return photo;
 }
+/** Kleines weißes Gerät mit acht Netzwerkbuchsen, leicht von oben auf weißem Grund. Die Front liegt
+ * bei 110, 400 und ist 820 mal 176 groß; über den ersten vier Buchsen sitzt ein dunkles Schild. */
+export function smallDevice(): Pixels {
+  const photo = blank(1040, 1000);
+  for (let row = 0; row < 80; row += 1) {
+    const inset = Math.round(60 - row * 0.75);
+    box(photo, 110 + inset, 320 + row, 820 - inset * 2, 1, [228, 228, 228]);
+  }
+  box(photo, 110, 400, 820, 176, [90, 92, 95]);
+  box(photo, 113, 403, 814, 170, [240, 240, 240]);
+  box(photo, 150, 452, 300, 28, [50, 50, 52]);
+  for (let index = 0; index < 8; index += 1) {
+    const x = 156 + index * 75 + (index > 3 ? 20 : 0);
+    // Oben im Schatten heller als unten: Bei dunkler Stufe zählt nur der flache untere Teil
+    box(photo, x, 490, 62, 18, [70, 70, 70]);
+    box(photo, x, 508, 62, 32, HOLE);
+  }
+  return photo;
+}

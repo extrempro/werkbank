@@ -27,12 +27,12 @@ export const middle = (values: readonly number[]) =>
 /** Reicht auch für die große Ansicht am Gerät */
 export const PIXELS_MAX = 1600;
 /** Breite und Höhe des Ergebnisses. Leichte Verkürzung durch schräge Sicht gleicht die
- * Höheneinheit aus. */
+ * Höheneinheit aus; schmale Geräte behalten ihre Form. */
 export function sizeFor(corners: Corners, units: number, max = PIXELS_MAX) {
   const ratio = ratioOf(corners),
     low = NARROW / units,
     high = WIDE / units;
-  const near = ratio > low * 0.7 && ratio < high * 1.3;
+  const near = ratio > low * 0.85 && ratio < high * 1.3;
   const right = near ? Math.min(high, Math.max(low, ratio)) : ratio;
   const width = Math.min(
     max,
