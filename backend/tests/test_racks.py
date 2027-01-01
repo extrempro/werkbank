@@ -1125,7 +1125,9 @@ def test_department_is_responsible(world: World) -> None:
     device = world.device("SRV-1", department_id=ids[0], place={"rack_id": rack, "unit": 1})
     listed = world.send("get", "")
     assert listed["racks"][0]["responsible"]["department"]["name"] == f"{PREFIX} A"
-    assert {"id": ids[1], "name": f"{PREFIX} B"} in listed["departments"]
+    assert {"id": ids[1], "name": f"{PREFIX} B", "color": "blau", "short": "RB"} in listed[
+        "departments"
+    ]
     assert f"{PREFIX} A" in sheet_rows(world.send("post", "/export", {"ids": None}))[1]
     bulk = {"ids": [device], "action": "abteilung", "value": ids[1]}
     preview = world.send("post", "/geraete/bulk/preview", bulk)["samples"][0]

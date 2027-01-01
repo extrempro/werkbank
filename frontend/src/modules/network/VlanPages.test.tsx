@@ -16,7 +16,7 @@ const clients: Vlan = {
   note: "",
   site: siteA,
   area,
-  department: { id: 3, name: "Abteilung A" },
+  department: { id: 3, name: "Abteilung A", color: "rot", short: "AA" },
   nets: [{ id: 11, cidr: "10.0.20.0/24", name: "Clients A", site: "Standort A", site_id: 7 }],
   can_edit: true,
   foreign_nets: false,
@@ -111,6 +111,22 @@ afterEach(() => {
 });
 
 describe("VLANs", () => {
+  it("zeigt die Abteilung gleich hinter dem Namen, gruppiert nur im Kopf", async () => {
+    serve({ "GET /api/netz/vlans": list });
+    render(<VlansPage canCheck={false} />);
+    const link = await screen.findByRole("link", { name: "20 Clients" });
+    const row = link.closest("tr")!;
+    expect(row.querySelector("th")?.nextElementSibling).toHaveTextContent(
+      "AAAbteilung ABereich Haustechnik",
+    );
+    expect(row.querySelector("th .dept-tag")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "zustaendig" } });
+    const heads = [...document.querySelectorAll(".group-head .dept-tag")];
+    expect(heads.map((head) => head.textContent)).toEqual(["AAAbteilung A", "Ohne Abteilung"]);
+    expect(document.querySelectorAll("td .dept-tag")).toHaveLength(0);
+    expect(screen.getByRole("columnheader", { name: "Bereich" })).toBeVisible();
+  });
+
   it("liest die Adresse und nennt ein VLAN ohne eigenen Namen nur einmal", () => {
     expect(parseVlanPath("/bestand/netz/vlans/41")).toBe(41);
     expect(parseVlanPath("/bestand/netz/vlans")).toBeNull();

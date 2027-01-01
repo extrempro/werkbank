@@ -25,6 +25,7 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.inventory.api import STATUS_ACTIVE, HardwareCreate, new_hardware
+from werkbank.modules.inventory.departments import DepartmentRef
 from werkbank.modules.inventory.models import (
     InventoryHardware,
     InventoryIssue,
@@ -274,7 +275,7 @@ class DevicesOut(BaseModel):
     areas: list[Ref]
     own_areas: list[OwnAreaRef]
     # Zur Auswahl für „Zuständig“
-    departments: list[Ref]
+    departments: list[DepartmentRef]
     roles: list[RoleRef]
     # Standorte mit Farbe, für die Marke am Platz
     sites: list[SiteRef]
@@ -430,7 +431,7 @@ def list_devices(user: Reader, db: DbDep) -> DevicesOut:
         devices=_devices_out(db, rows, labels, oids),
         areas=refs(access.areas),
         own_areas=access.own_areas(),
-        departments=refs(labels.departments),
+        departments=list(labels.departments.values()),
         roles=list(role_refs(db).values()),
         sites=site_refs(db),
         kinds=kinds_out(),

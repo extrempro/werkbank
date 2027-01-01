@@ -34,9 +34,10 @@ from werkbank.core.deps import DbDep, require_recent_login, require_roles
 from werkbank.core.models import PermissionProfile, User, UserPermissionProfile
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
+from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.network.ips import ID_MAX, MODULE, ItemId, lock_nets
 from werkbank.modules.network.models import NetArea, NetAreaGrant, NetParent, NetSubnet, NetVlan
-from werkbank.modules.network.responsible import Ref, check_department, department_names
+from werkbank.modules.network.responsible import Ref, check_department
 from werkbank.modules.network.service import plain_text
 
 router = APIRouter(prefix="/api/netz")
@@ -154,7 +155,7 @@ class AreaOut(BaseModel):
     id: int
     name: str
     note: str
-    department: Ref | None
+    department: DepartmentRef | None
     subnets: int
     parents: int
     vlans: int
@@ -188,7 +189,7 @@ class AreasOut(BaseModel):
     people: list[PersonOut]
     profiles: list[ProfileOut]
     # Zur Auswahl als zuständige Abteilung
-    departments: list[Ref]
+    departments: list[DepartmentRef]
 
 
 # Rechte, mit denen eine Freigabe wirkt
@@ -230,7 +231,7 @@ def _overview(db: Session) -> AreasOut:
             select(PermissionProfile).order_by(func.lower(PermissionProfile.name))
         )
     }
-    departments = {key: Ref(id=key, name=name) for key, name in department_names(db).items()}
+    departments = department_refs(db)
     grants: dict[int, list[GrantOut]] = {}
     for grant in db.scalars(select(NetAreaGrant)):
         person = users.get(grant.user_id) if grant.user_id else None

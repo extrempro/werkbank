@@ -375,9 +375,21 @@ class InventoryDepartment(Base):
     """Eine Abteilung, der Stellen angehören (Stammdaten)."""
 
     __tablename__ = "inventory_departments"
+    __table_args__ = (
+        Index(
+            "uq_inventory_departments_short",
+            "short",
+            unique=True,
+            postgresql_where=sql_text("short <> ''"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(80), unique=True)
+    # Schlüssel aus core/palette.py, der Name steht immer daneben
+    color: Mapped[str] = mapped_column(String(12), default="blau", server_default="blau")
+    # Kürzel auf der Marke, ein bis drei Zeichen; angelegt wird über departments.new_department
+    short: Mapped[str] = mapped_column(String(3), default="", server_default="")
 
 
 class InventoryDepartmentAlias(Base):

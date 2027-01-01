@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { useEffect, useState } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
@@ -310,6 +311,7 @@ const NETS_SHOWN = 3;
 /** Eine Zeile der Liste */
 function VlanRow({
   vlan,
+  grouped,
   open,
   needle,
   site,
@@ -317,6 +319,8 @@ function VlanRow({
   pick,
 }: {
   vlan: Vlan;
+  /** Nach Abteilung gruppiert: Dann steht sie im Kopf der Gruppe, in der Spalte nur der Bereich */
+  grouped: boolean;
   /** Offene Abweichungen */
   open: number;
   /** Suchtext */
@@ -352,12 +356,17 @@ function VlanRow({
           <TodoPill count={open} />
         </div>
         {vlan.note && <div className="cell-sub dns-wrap">{vlan.note}</div>}
-        {(area || vlan.department) && (
-          <div className="cell-sub when-narrow">
-            {[area && `Bereich ${area}`, vlan.department?.name].filter(Boolean).join(" · ")}
-          </div>
-        )}
       </th>
+      {grouped ? (
+        <td data-label="Bereich" className={area ? undefined : "net-no-card"}>
+          {area ?? <span className="budget-muted">–</span>}
+        </td>
+      ) : (
+        <td data-label="Zuständig">
+          <DeptTag department={vlan.department} />
+          {area && <div className="cell-sub">Bereich {area}</div>}
+        </td>
+      )}
       <td data-label="Standort">
         <SiteTag site={siteMark(sites, vlan.site)} none={EVERYWHERE} />
       </td>
@@ -388,7 +397,7 @@ function VlanRow({
           <span className="budget-muted">kein Netz</span>
         )}
       </td>
-      <td data-label="Anschlüsse">
+      <td data-label="Anschlüsse" className="col-ports">
         {vlan.ports > 0 ? (
           <>
             {vlan.ports}
@@ -399,10 +408,6 @@ function VlanRow({
         ) : (
           <span className="budget-muted">an keinem</span>
         )}
-      </td>
-      <td data-label="Zuständig" className="col-wide">
-        {vlan.department?.name ?? <span className="budget-muted">niemand</span>}
-        {area && <div className="cell-sub">Bereich {area}</div>}
       </td>
     </tr>
   );
@@ -724,7 +729,7 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
       )}
       {visible.length > 0 && (
         <div
-          className="table-wrap card-wrap table-sticky table-adapt"
+          className="table-wrap card-wrap table-sticky table-adapt table-dept"
           tabIndex={0}
           role="region"
           aria-label="VLANs"
@@ -747,16 +752,14 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
                 <SortHeader state={sortGroup} sortKey="nummer">
                   VLAN
                 </SortHeader>
+                <th scope="col">{group === "zustaendig" ? "Bereich" : "Zuständig"}</th>
                 <th scope="col">Standort</th>
                 <SortHeader state={sortGroup} sortKey="netze">
                   Netze
                 </SortHeader>
-                <SortHeader state={sortGroup} sortKey="anschluesse">
+                <SortHeader state={sortGroup} sortKey="anschluesse" className="col-ports">
                   Anschlüsse
                 </SortHeader>
-                <th scope="col" className="col-wide">
-                  Zuständig
-                </th>
               </tr>
             </thead>
             {[...buckets].map(([key, rows]) => {
@@ -769,6 +772,8 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
                       title={
                         group === "standort" ? (
                           <SiteTag site={siteMark(data?.sites, rows[0]?.site)} none={EVERYWHERE} />
+                        ) : group === "zustaendig" ? (
+                          <DeptTag department={rows[0]?.department} none={key} />
                         ) : (
                           key
                         )
@@ -783,6 +788,7 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
                       <VlanRow
                         key={vlan.id}
                         vlan={vlan}
+                        grouped={group === "zustaendig"}
                         open={openCounts.get(vlan.id) ?? 0}
                         needle={needle}
                         site={site}

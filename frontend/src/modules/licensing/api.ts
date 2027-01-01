@@ -1,3 +1,4 @@
+import type { DepartmentRef } from "../inventory/api";
 import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import type { Person } from "../inventory/api";
@@ -87,9 +88,7 @@ export interface GroupHit {
 }
 
 /** Abteilung des gemeinsamen Stellenplans (gepflegt im IT-Bestand, Stammdaten) */
-export interface Department {
-  id: number;
-  name: string;
+export interface Department extends DepartmentRef {
   positions: number;
   quotas: number;
 }
@@ -111,6 +110,7 @@ export interface Position {
   title: string;
   department_id: number | null;
   department_name: string;
+  department_ref: DepartmentRef | null;
   staff_group: string;
   group_label: string;
   person_oid: string | null;
@@ -548,6 +548,7 @@ export interface Quota {
   id: number;
   department_id: number;
   department_name: string;
+  department_ref: DepartmentRef | null;
   name: string;
   package_id: number | null;
   package_name: string | null;

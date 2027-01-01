@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { EmptyList } from "../../components/EmptyList";
 import { useEffect, useRef, useState } from "react";
 import { Loading } from "../../components/Loading";
@@ -588,7 +589,9 @@ function SittingCell({ entry }: { entry: WorkplaceSummary }) {
   if (entry.pool) {
     return (
       <>
-        Pool{entry.department ? ` ${entry.department}` : ""}
+        <span className="dept-line">
+          Pool {entry.department_ref && <DeptTag department={entry.department_ref} small />}
+        </span>
         {entry.purpose && <span className="fg-sub">{entry.purpose}</span>}
       </>
     );

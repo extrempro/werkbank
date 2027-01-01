@@ -47,8 +47,21 @@ import { FirewallImport, ListImport, netze, SubnetForm } from "./SubnetForms";
 import { arrange } from "./netTree";
 import { ParentForm } from "./ParentForm";
 import { parentPath, shareText, type ParentNet } from "./parentsApi";
-import { PlaceFields, placementOf, placeOf, placeProblems, type PlaceOptions } from "./PlaceFields";
-import { lacksDepartment, Responsible, responsibleGroup, responsibleWords } from "./Responsible";
+import {
+  onlyDepartment,
+  PlaceFields,
+  placementOf,
+  placeOf,
+  placeProblems,
+  type PlaceOptions,
+} from "./PlaceFields";
+import {
+  lacksDepartment,
+  Responsible,
+  responsibleGroup,
+  responsibleHead,
+  responsibleWords,
+} from "./Responsible";
 import { UsageBar } from "./UsageBar";
 import {
   applySubnetBulk,
@@ -67,6 +80,7 @@ import {
   type SubnetBulk,
   usageText,
   type SubnetsData,
+  type SubnetResponsible,
 } from "./subnetsApi";
 import { vlanText } from "./vlansApi";
 import { VlanTag } from "./VlanTag";
@@ -215,6 +229,8 @@ const text = (value: string) => value.toLocaleLowerCase("de");
 /** Eingetragen, bevor es Bereiche gab */
 const createdAt = (row: Row) => (row.subnet ?? row.parent)?.created_at ?? "";
 const withoutArea = (row: Row) => row.subnet !== null && !row.subnet.area;
+const responsibleOf = ({ subnet, parent }: Row): SubnetResponsible | null =>
+  subnet ? subnet.responsible : onlyDepartment(parent?.department ?? null);
 const withoutDepartment = (row: Row) =>
   row.subnet !== null && lacksDepartment(row.subnet.responsible);
 const netKey = (row: Row) => {
@@ -522,11 +538,15 @@ export function SubnetsPage() {
         ? nets.get(hit.net_id)?.site
         : data?.public.find((block) => block.id === hit.net_id)?.site,
     );
-  /** Kopf einer Gruppe; nach Standort mit derselben Marke wie in den Zeilen */
+  // Dann steht die Abteilung nur im Kopf der Gruppe, in der Spalte bleibt der Bereich
+  const byDepartment = sortGroup.group === "zustaendig";
+  /** Kopf einer Gruppe; nach Standort und Abteilung mit derselben Marke wie in den Zeilen */
   const groupTitle = ({ key, rows }: { key: string; rows: Row[] }) => {
     const [first] = rows;
     return sortGroup.group === "standort" && first ? (
       <SiteTag site={siteMark(data?.sites, siteOf(first))} />
+    ) : byDepartment && first && (first.subnet ?? first.parent) ? (
+      responsibleHead(responsibleOf(first))
     ) : (
       key
     );
@@ -793,7 +813,7 @@ export function SubnetsPage() {
       )}
       {visible.length > 0 && (
         <div
-          className="table-wrap card-wrap table-sticky table-adapt"
+          className="table-wrap card-wrap table-sticky table-adapt table-dept"
           tabIndex={0}
           role="region"
           aria-label="Netze"
@@ -816,6 +836,7 @@ export function SubnetsPage() {
                 <SortHeader state={sortGroup} sortKey="netz">
                   Netz
                 </SortHeader>
+                <th scope="col">{byDepartment ? "Bereich" : "Zuständig"}</th>
                 <th scope="col">Standort</th>
                 <SortHeader state={sortGroup} sortKey="vlan">
                   VLAN
@@ -823,9 +844,8 @@ export function SubnetsPage() {
                 <SortHeader state={sortGroup} sortKey="belegung">
                   Belegung
                 </SortHeader>
-                <th scope="col">Nächste freie</th>
-                <th scope="col" className="col-wide">
-                  Zuständig
+                <th scope="col" className="col-next">
+                  Nächste freie
                 </th>
               </tr>
             </thead>
@@ -848,9 +868,6 @@ export function SubnetsPage() {
                       const to = rowPath(row);
                       const entry = subnet ?? parent;
                       const area = entry?.area?.name;
-                      const who = parent
-                        ? parent.department?.name
-                        : responsibleGroup(subnet?.responsible ?? null);
                       return (
                         <Fragment key={row.key}>
                           {row.key === firstBlock && (
@@ -904,9 +921,21 @@ export function SubnetsPage() {
                                   {row.name}
                                   {parent && ` · ${netze(parent.nets)}`}
                                 </div>
-                                {entry && who && <div className="cell-sub when-narrow">{who}</div>}
                               </TreeCell>
                             </th>
+                            {byDepartment ? (
+                              <td data-label="Bereich" className={area ? undefined : "net-no-card"}>
+                                {area ?? (entry && <span className="budget-muted">–</span>)}
+                              </td>
+                            ) : (
+                              <td
+                                data-label="Zuständig"
+                                className={entry ? undefined : "net-no-card"}
+                              >
+                                {entry && <Responsible value={responsibleOf(row)} />}
+                                {area && <div className="cell-sub">Bereich {area}</div>}
+                              </td>
+                            )}
                             <td data-label="Standort">
                               <SiteTag site={siteMark(data?.sites, siteOf(row))} />
                             </td>
@@ -936,7 +965,7 @@ export function SubnetsPage() {
                             </td>
                             <td
                               data-label="Nächste freie"
-                              className={subnet && subnet.free > 0 ? undefined : "net-no-card"}
+                              className={`col-next${subnet && subnet.free > 0 ? "" : " net-no-card"}`}
                             >
                               {subnet?.next_free && (
                                 <div className="net-next">
@@ -959,22 +988,6 @@ export function SubnetsPage() {
                                 <span className="small budget-muted">
                                   alle freien schon genutzt
                                 </span>
-                              )}
-                            </td>
-                            <td data-label="Zuständig" className="col-wide">
-                              {entry && (
-                                <>
-                                  <div>
-                                    {parent ? (
-                                      (parent.department?.name ?? "Niemand zuständig")
-                                    ) : subnet?.responsible ? (
-                                      <Responsible value={subnet.responsible} />
-                                    ) : (
-                                      "Niemand zuständig"
-                                    )}
-                                  </div>
-                                  {area && <div className="cell-sub">Bereich {area}</div>}
-                                </>
                               )}
                             </td>
                           </tr>

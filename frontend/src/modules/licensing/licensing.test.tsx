@@ -78,8 +78,8 @@ const PACKAGES: Package[] = [
 ];
 
 const DEPARTMENTS: Department[] = [
-  { id: 1, name: "Fachgruppe A", positions: 2, quotas: 1 },
-  { id: 2, name: "Fachgruppe B", positions: 1, quotas: 0 },
+  { id: 1, color: "blau", short: "A1", name: "Fachgruppe A", positions: 2, quotas: 1 },
+  { id: 2, color: "rot", short: "A2", name: "Fachgruppe B", positions: 1, quotas: 0 },
 ];
 
 function position(overrides: Partial<Position>): Position {
@@ -90,6 +90,7 @@ function position(overrides: Partial<Position>): Position {
     title: "Sachbearbeitung",
     department_id: 1,
     department_name: "Fachgruppe A",
+    department_ref: { id: 1, name: "Fachgruppe A", color: "blau", short: "A1" },
     staff_group: "",
     group_label: "Gruppe 1",
     person_oid: null,
@@ -118,6 +119,7 @@ const POSITIONS: Position[] = [
     title: "Assistenz",
     department_id: 2,
     department_name: "Fachgruppe B",
+    department_ref: { id: 2, name: "Fachgruppe B", color: "rot", short: "A2" },
     person_text: "Max Muster",
   }),
   position({
@@ -987,6 +989,7 @@ describe("Kontingente", () => {
     id: 5,
     department_id: 1,
     department_name: "Fachgruppe A",
+    department_ref: { id: 1, name: "Fachgruppe A", color: "blau", short: "A1" },
     name: "Bereich A",
     package_id: 1,
     package_name: "E3 full",

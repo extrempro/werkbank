@@ -18,6 +18,7 @@ from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
+from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
 from werkbank.modules.inventory.personnel_list import KEEP
 from werkbank.modules.licensing.accounts import DELETED_KEEP
@@ -85,6 +86,8 @@ class QuotaOut(BaseModel):
     id: int
     department_id: int
     department_name: str
+    # Dieselbe Abteilung mit Farbe und Kürzel für ihre Marke
+    department_ref: DepartmentRef | None = None
     name: str
     package_id: int | None
     package_name: str | None
@@ -98,7 +101,7 @@ class QuotaOut(BaseModel):
 
 def _quota_out(db: Session, rows: list[LicQuota]) -> list[QuotaOut]:
     packs = {row.id: row for row in db.scalars(select(LicPackage))}
-    dept_names = dict(db.execute(select(InventoryDepartment.id, InventoryDepartment.name)).all())
+    departments = department_refs(db)
     synced = {pid for pid, row in packs.items() if row.members is not None}
     group_rows = list(db.scalars(select(LicGroupMember)))
     in_group = {(row.package_id, row.oid) for row in group_rows}
@@ -115,11 +118,13 @@ def _quota_out(db: Session, rows: list[LicQuota]) -> list[QuotaOut]:
     result: list[QuotaOut] = []
     for row in rows:
         pack = packs.get(row.package_id) if row.package_id else None
+        department = departments.get(row.department_id)
         result.append(
             QuotaOut(
                 id=row.id,
                 department_id=row.department_id,
-                department_name=dept_names.get(row.department_id, ""),
+                department_name=department.name if department else "",
+                department_ref=department,
                 name=row.name,
                 package_id=row.package_id,
                 package_name=pack.name if pack else None,

@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { Link } from "../../components/Link";
 import { ListChoice } from "../../components/ListChoice";
 import { PersonName } from "../../components/PersonName";
@@ -10,15 +11,16 @@ import type { Ref, SubnetResponsible } from "./subnetsApi";
 export function Responsible({
   value,
   links = false,
+  none,
+  small,
 }: {
   value: SubnetResponsible | null;
   links?: boolean;
+  none?: string;
+  small?: boolean;
 }) {
-  if (!value) {
-    return <span className="budget-muted">–</span>;
-  }
-  if (value.department) {
-    return <>{value.department.name}</>;
+  if (!value || value.department) {
+    return <DeptTag department={value?.department} none={none} small={small} />;
   }
   return (
     <>
@@ -35,9 +37,19 @@ export function Responsible({
   );
 }
 
+const NOBODY = "Niemand zuständig";
+
 /** Zuständige als Text zum Gruppieren */
 export const responsibleGroup = (value: SubnetResponsible | null) =>
-  value ? (value.department?.name ?? `Stelle ${value.position}`) : "Niemand zuständig";
+  value ? (value.department?.name ?? `Stelle ${value.position}`) : NOBODY;
+
+/** Kopf der Gruppe dazu: die Abteilung als Marke, eine ältere Stelle als Text */
+export const responsibleHead = (value: SubnetResponsible | null) =>
+  value && !value.department ? (
+    responsibleGroup(value)
+  ) : (
+    <DeptTag department={value?.department} none={NOBODY} />
+  );
 
 /** Für den Filter „Ohne Abteilung“; eine ältere Stelle zählt nicht als Abteilung */
 export const lacksDepartment = (value: SubnetResponsible | null) => !value?.department;

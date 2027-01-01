@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.478.0] – 2027-01-01
+
+### Neu
+
+- **Abteilungen mit Farbe und Kürzel** (`inventory/departments.py`, Migration 0221: `color` und `short` an `inventory_departments`): in den Stammdaten einstellbar, sonst vorgeschlagen. Die Antworten zu Netzen, VLANs, Racks, Rack-Geräten, Bereichen, Stellen, Arbeitsplätzen, Lizenz-Stellen und Kontingenten liefern beides mit.
+- **Marke der Abteilung** (`components/DeptTag.tsx`) in Listen, Gruppenköpfen und Details.
+
+### Geändert
+
+- **„Zuständig“** steht bei IP-Adressen, VLANs, Racks und Rack-Geräten direkt hinter dem Namen; **Stellen** haben eine eigene, sortierbare Spalte „Abteilung“. Nach Abteilung gruppiert steht sie nur im Kopf der Gruppe.
+
+### Behoben
+
+- Gleichzeitig angelegte oder umbenannte Abteilungen mit gleichem Namen weist der Server jetzt immer verständlich ab.
+
 ## [0.477.0] – 2027-01-01
 
 ### Neu

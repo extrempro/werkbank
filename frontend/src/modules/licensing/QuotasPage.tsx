@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
@@ -458,7 +459,7 @@ function QuotaSheet({
             {quota.name}
           </h2>
           <p className="small">
-            {quota.department_name} ·{" "}
+            <DeptTag department={quota.department_ref} small /> ·{" "}
             {quota.package_name ? `Paket ${quota.package_name}` : "kein Paket"}
           </p>
           {quota.note && <p>{quota.note}</p>}
@@ -894,7 +895,7 @@ export function QuotasPage() {
                 <tbody key={group.key}>
                   <GroupHead
                     colSpan={4}
-                    title={group.rows[0]?.department_name ?? ""}
+                    title={<DeptTag department={group.rows[0]?.department_ref} />}
                     meta={`${group.rows.length} ${group.rows.length === 1 ? "Kontingent" : "Kontingente"}`}
                     open={isOpen}
                     onToggle={() => groupsOpen.toggle(group.key)}

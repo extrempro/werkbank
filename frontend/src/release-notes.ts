@@ -40,6 +40,43 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.478.0",
+    date: "2027-01-01",
+    summary: "Die zuständige Abteilung erkennst du jetzt überall an ihrer Farbe und ihrem Kürzel.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Abteilungen stehen bei Netzen, VLANs, Racks, Rack-Geräten, Stellen und Arbeitsplätzen als farbige Marke mit Kürzel da.",
+          "In den Listen steht die Abteilung gleich hinter dem Namen. Bei den Stellen hat sie eine eigene Spalte, nach der du sortieren kannst.",
+          "Gruppierst du nach Abteilung, steht sie nur noch einmal über der Gruppe.",
+          "Farbe und Kürzel hat die Werkbank für alle Abteilungen schon vergeben. Ändern kannst du sie unter „Stammdaten“, „Abteilungen“ mit „Bearbeiten“.",
+        ],
+        images: [
+          {
+            file: "0.478.0-abteilung-vorher.webp",
+            label: "Vorher",
+            alt: "Liste der VLANs: Die zuständige Abteilung steht klein und grau unter dem Namen, hinter dem Bereich.",
+          },
+          {
+            file: "0.478.0-abteilung-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Liste: In einer eigenen Spalte hinter dem Namen steht die Abteilung als farbige Marke mit Kürzel.",
+          },
+          {
+            file: "0.478.0-stammdaten.webp",
+            label: "Stammdaten",
+            alt: "Abteilung in den Stammdaten bearbeiten: Name, Kürzel und acht Farben zur Auswahl, darunter die Vorschau der Marke.",
+          },
+        ],
+      },
+      {
+        area: "Lizenzverwaltung",
+        entries: ["Auch bei Stellen und Kontingenten steht die Abteilung als farbige Marke."],
+      },
+    ],
+  },
+  {
     version: "0.477.0",
     date: "2027-01-01",
     summary: "Bei DNS-Einträgen und IP-Adressen siehst du jetzt, welches Gerät dahintersteht.",

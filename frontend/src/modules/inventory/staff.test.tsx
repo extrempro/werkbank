@@ -60,6 +60,7 @@ const summary: PositionSummary = {
   name: "Sachbearbeitung Einkauf",
   department_id: 2,
   department: "Einkauf",
+  department_ref: { id: 2, name: "Einkauf", color: "blau", short: "EK" },
   person: {
     oid: "11111111-2222-3333-4444-555555555555",
     name: "Alex Beispiel",
@@ -129,6 +130,7 @@ const workplaceSummary: WorkplaceSummary = {
   purpose: null,
   department_id: null,
   department: null,
+  department_ref: null,
   room_id: 9,
   place: "0.12 · Haus Nord, EG",
   positions: [
