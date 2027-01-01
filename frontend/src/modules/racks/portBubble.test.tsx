@@ -115,6 +115,7 @@ const used: Way = {
   poe_hint: "",
   line: null,
   supply: null,
+  reach: null,
 };
 const free: Way = {
   ...used,

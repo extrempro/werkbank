@@ -23,6 +23,7 @@ from werkbank.core.deps import DbDep, SettingsDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
+from werkbank.modules.inventory.departments import DepartmentRef, department_ref
 from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
 from werkbank.modules.inventory.person_change import (
     DEVICES_OPEN,
@@ -81,6 +82,8 @@ class CaseOut(BaseModel):
     position_id: int
     number: str
     department: str
+    # Farbe und Kürzel dazu
+    department_ref: DepartmentRef | None
     title: str
     staff_group: str
     # Person auf der Stelle (aus Entra oder als Text)
@@ -128,7 +131,7 @@ def settle(db: Session) -> int:
     return closed
 
 
-def _out(case: LicCase, position: LicPosition, department: str) -> CaseOut:
+def _out(case: LicCase, position: LicPosition, department: DepartmentRef | None) -> CaseOut:
     detail = case.detail or {}
     raw = detail.get("candidates")
     candidates = [
@@ -149,7 +152,8 @@ def _out(case: LicCase, position: LicPosition, department: str) -> CaseOut:
         status=case.status,
         position_id=position.id,
         number=position.number,
-        department=department,
+        department=department.name if department else "",
+        department_ref=department,
         title=position.title,
         staff_group=position.staff_group,
         person_oid=position.person_oid,
@@ -168,7 +172,7 @@ def _out(case: LicCase, position: LicPosition, department: str) -> CaseOut:
 
 def _query(db: Session, status: str, ids: list[int] | None = None) -> list[CaseOut]:
     query = (
-        select(LicCase, LicPosition, InventoryDepartment.name)
+        select(LicCase, LicPosition, InventoryDepartment)
         .join(LicPosition, LicPosition.id == LicCase.position_id)
         .join(InventoryPosition, InventoryPosition.id == LicPosition.inventory_position_id)
         .outerjoin(InventoryDepartment, InventoryDepartment.id == InventoryPosition.department_id)
@@ -178,7 +182,10 @@ def _query(db: Session, status: str, ids: list[int] | None = None) -> list[CaseO
         query = query.where(LicCase.status == status)
     if ids is not None:
         query = query.where(LicCase.id.in_(set(ids)))
-    return [_out(case, position, dept or "") for case, position, dept in db.execute(query).all()]
+    return [
+        _out(case, position, department_ref(dept) if dept else None)
+        for case, position, dept in db.execute(query).all()
+    ]
 
 
 @router.get("")
@@ -223,7 +230,7 @@ def _done(
     _audit(db, request, user, f"vorgang_{action}", "vorgang", case.id, {"art": case.kind})
     db.commit()
     dept = db.get(InventoryDepartment, position.department_id) if position.department_id else None
-    return _out(case, position, dept.name if dept else "")
+    return _out(case, position, department_ref(dept) if dept else None)
 
 
 @router.post("/{case_id}/person")

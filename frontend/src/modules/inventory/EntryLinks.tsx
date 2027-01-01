@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
@@ -160,7 +161,10 @@ export function ReportedPeople({
               <span>
                 {row.name}
                 <span className="fg-sub">
-                  {[`${row.number} ${row.title}`, row.department].filter(Boolean).join(" · ")}
+                  <span className="dept-line">
+                    {row.number} {row.title}
+                    {row.department_ref && <DeptTag department={row.department_ref} small />}
+                  </span>
                 </span>
               </span>
               <span className="actions">

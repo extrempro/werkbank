@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { BackLink } from "../../components/BackLink";
 import { Loading } from "../../components/Loading";
 import { TicketProcessesPanel } from "../inventory/TicketProcessesPanel";
@@ -1437,7 +1438,12 @@ function ReporterInventorySection({ data }: { data: ReporterInventory }) {
           <Link to={positionPath(pos.id)}>
             <span className="mono">{pos.number}</span> {pos.name}
           </Link>
-          {pos.department && <span className="small"> · {pos.department}</span>}
+          {pos.department_ref && (
+            <>
+              {" "}
+              <DeptTag department={pos.department_ref} small />
+            </>
+          )}
           {pos.workplaces.length > 0 && (
             <p className="small">
               Arbeitsplatz:{" "}

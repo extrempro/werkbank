@@ -82,6 +82,7 @@ def test_context_fix_and_accept(manager: tuple[TestClient, FakeDirectory], db: S
         "number": stelle["number"],
         "title": "Sachbearbeitung",
         "department": "",
+        "department_ref": None,
     }
     assert other["fixes"] == [
         {"action": "paket_tauschen", "label": "Plan an Entra anpassen", "after": "E3 limited"}

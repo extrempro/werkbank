@@ -1,3 +1,4 @@
+import type { DepartmentRef } from "../inventory/api";
 import { ApiError, deleteJson, getJson, postJson, putJson } from "../../api";
 import { DOKU_ADMIN_PATH, DOKU_PATH } from "../../navigation";
 import type { GroupPurpose, LicenseModel, SoftwareKind, SoftwareStatus } from "../software/api";
@@ -713,6 +714,8 @@ export interface LiveDeviceData {
   maintenance_until: string | null;
   /** Zuständige Abteilung */
   responsible: string;
+  /** Farbe und Kürzel, leer bei älteren Einträgen mit Stelle */
+  department: DepartmentRef | null;
 }
 
 export interface LiveRackDevice {

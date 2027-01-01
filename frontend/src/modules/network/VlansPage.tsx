@@ -11,7 +11,10 @@ import { Loading } from "../../components/Loading";
 import {
   AREA_PARAM,
   areaPicks,
+  DEPT_PARAM,
+  deptOptions,
   inArea,
+  inDept,
   PickField,
   SITE_PARAM,
   usePick,
@@ -428,6 +431,7 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
   });
   const [site, setSite] = usePick(SITE_PARAM);
   const [area, setArea] = usePick(AREA_PARAM);
+  const [department, setDepartment] = usePick(DEPT_PARAM);
   const [message, setMessage] = usePageMessage();
   const [created, setCreated] = useState<{ round: number; notice: string | null; kept?: Chosen }>({
     round: 0,
@@ -511,6 +515,7 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
         matchesFilter(vlan, filter, openCounts) &&
         matchesSite(vlan, site) &&
         inArea(area, vlan.area, myAreas) &&
+        inDept(department, vlan.department?.id) &&
         matchesSearch(vlan, needle),
     )
     .sort(compareStable(COMPARE[sortGroup.sort.key], sortGroup.sort.up, byNumber));
@@ -519,7 +524,7 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
   }
   const more = useShowMore(
     STEP,
-    `${needle}|${filter}|${site}|${area}|${sortGroup.sort.key}|${group}`,
+    `${needle}|${filter}|${site}|${area}|${department}|${sortGroup.sort.key}|${group}`,
   );
   const visible = shown.slice(0, more.limit);
   const totals = new Map<string, number>();
@@ -537,7 +542,8 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
   const canEdit = data?.can_create ?? false;
   const editable = (rows: Vlan[]) => rows.filter((vlan) => vlan.can_edit).map((vlan) => vlan.id);
   const selection = useSelection(editable(visible), editable(shown));
-  const filtered = needle !== "" || filter !== "alle" || site !== "" || area !== "";
+  const filtered =
+    needle !== "" || filter !== "alle" || site !== "" || area !== "" || department !== "";
   const exportRows = (ids: number[] | null) =>
     void exportVlans(ids).catch((problem: unknown) =>
       setMessage({
@@ -676,22 +682,30 @@ export function VlansPage({ canCheck }: { canCheck: boolean }) {
             })),
           }}
           more={
-            data.areas.length > 0 ? (
+            <>
+              {data.areas.length > 0 && (
+                <PickField
+                  label="Bereich"
+                  value={area}
+                  options={areaPicks(data.areas, myAreas.length > 0)}
+                  onChange={setArea}
+                />
+              )}
               <PickField
-                label="Bereich"
-                value={area}
-                options={areaPicks(data.areas, myAreas.length > 0)}
-                onChange={setArea}
+                label="Abteilung"
+                value={department}
+                options={deptOptions(data.departments)}
+                onChange={setDepartment}
               />
-            ) : undefined
+            </>
           }
-          moreActive={area ? 1 : 0}
+          moreActive={[area, department].filter(Boolean).length}
           onReset={
             filtered || sortGroup.changed
               ? () => {
                   setSearch("");
                   setFilter("alle");
-                  replaceParams({ [SITE_PARAM]: "", [AREA_PARAM]: "" });
+                  replaceParams({ [SITE_PARAM]: "", [AREA_PARAM]: "", [DEPT_PARAM]: "" });
                   sortGroup.reset();
                 }
               : undefined

@@ -292,7 +292,7 @@ def found(roles: list[str], query: str = WORD, name: str = "Ina Beispiel") -> di
         # Der Eintritt hat nur eine Aufgabe der Software, der Austritt nur einen Teil des Bestands
         (
             ["Bestand.Reader"],
-            {"Stelle", "Zuständigkeit", "Ausgabe", "Rückgabe", "Verleih", "Austritt"},
+            {"Abteilung", "Stelle", "Zuständigkeit", "Ausgabe", "Rückgabe", "Verleih", "Austritt"},
         ),
         (["Software.Reader"], {"Zuständigkeit", "Eintritt"}),
         (

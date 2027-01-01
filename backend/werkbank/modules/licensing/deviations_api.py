@@ -24,7 +24,7 @@ from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import XLSX_TYPE, Cell, Sheet, workbook
-from werkbank.modules.inventory.models import InventoryDepartment
+from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.inventory.person_change import lock_changes
 from werkbank.modules.inventory.successions import by_account, shared_positions
 from werkbank.modules.licensing.accounts import planned_accounts
@@ -75,6 +75,8 @@ class PlaceOut(BaseModel):
     number: str
     title: str
     department: str
+    # Farbe und Kürzel dazu
+    department_ref: DepartmentRef | None
 
 
 class FixOut(BaseModel):
@@ -124,7 +126,7 @@ class Context:
     groups_of: dict[str, set[int]]
     upn_of: dict[str, str]
     positions: dict[int, LicPosition]
-    departments: dict[int, str]
+    departments: dict[int, DepartmentRef]
     quotas: dict[int, LicQuota]
     # Was für eine Person insgesamt geplant ist: alle Stellen und Kontingente
     planned_of: dict[str, set[int]]
@@ -160,7 +162,7 @@ def context(db: Session) -> Context:
         groups_of=groups_of,
         upn_of=upn_of,
         positions=positions,
-        departments={row.id: row.name for row in db.scalars(select(InventoryDepartment))},
+        departments=department_refs(db),
         quotas=quotas,
         planned_of=planned_of,
         disabled=disabled,
@@ -238,6 +240,7 @@ def _out(
 ) -> DeviationOut:
     position = ctx.positions.get(item.position_id) if item.position_id else None
     quota = ctx.quotas.get(item.quota_id) if item.quota_id else None
+    department = ctx.departments.get(position.department_id or 0) if position else None
     if position is not None:
         planned = _groups(ctx, position.package_ids)
     elif quota is not None and quota.package_id is not None:
@@ -267,7 +270,8 @@ def _out(
             id=position.id,
             number=position.number,
             title=position.title,
-            department=ctx.departments.get(position.department_id or 0, ""),
+            department=department.name if department else "",
+            department_ref=department,
         )
         if position
         else None,
@@ -748,13 +752,15 @@ def adopt_preview(body: AdoptPreviewIn, user: Manager, db: DbDep) -> AdoptPrevie
     lines = []
     for position in found.values():
         after = _adopted(ctx, position)
+        department = ctx.departments.get(position.department_id or 0)
         lines.append(
             AdoptLine(
                 position=PlaceOut(
                     id=position.id,
                     number=position.number,
                     title=position.title,
-                    department=ctx.departments.get(position.department_id or 0, ""),
+                    department=department.name if department else "",
+                    department_ref=department,
                 ),
                 person_oid=position.person_oid or "",
                 person_name=position.person_name or position.person_upn,

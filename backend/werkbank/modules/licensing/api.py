@@ -990,6 +990,8 @@ class LicenseSumOut(BaseModel):
 class DepartmentRowOut(BaseModel):
     # Leer: Konten ohne Stelle; sie gehören zu keiner Abteilung
     department: str
+    # Farbe und Kürzel dazu
+    department_ref: DepartmentRef | None = None
     # Paket → geplante Lizenzen (Stellen und Kontingente)
     counts: dict[int, int]
 
@@ -1089,8 +1091,9 @@ def overview(user: Reader, db: DbDep) -> OverviewOut:
         row_counts = counts.setdefault(name, {})
         if quota.package_id is not None:
             row_counts[quota.package_id] = row_counts.get(quota.package_id, 0) + quota.amount
+    refs = {ref.name: ref for ref in department_refs(db).values()}
     departments = [
-        DepartmentRowOut(department=name, counts=values)
+        DepartmentRowOut(department=name, department_ref=refs.get(name), counts=values)
         for name, values in sorted(
             counts.items(), key=lambda item: (item[0] == NO_DEPARTMENT, item[0].lower())
         )

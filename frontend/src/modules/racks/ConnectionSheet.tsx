@@ -10,6 +10,7 @@ import { targetOf } from "./connections";
 import { CableIcon } from "./kindIcons";
 import { fiberHint, fibersOf, fibersText } from "./fiber";
 import { portTitle } from "./parts";
+import { ReachPill, WayReach } from "./ReachPanel";
 import { POE_WAY_OUT } from "./poe";
 import { Stations } from "./WayStations";
 
@@ -95,6 +96,7 @@ export function ConnectionSheet({
             <h2 ref={heading} tabIndex={-1} className="dns-wrap">
               {title}
             </h2>
+            {way?.reach && <ReachPill reach={way.reach} />}
           </header>
           {open.map((stop) => (
             <p key={stop.port_id} className="hint-box hint-warn">
@@ -122,6 +124,7 @@ export function ConnectionSheet({
               <p className="small">Der Weg ist noch länger, gezeigt ist nur ein Teil.</p>
             )}
           </section>
+          {way?.reach && <WayReach reach={way.reach} stops={way.stops} />}
           {inside.length > 0 && (
             <section>
               <h3>{inside.length === 1 ? "Patchkabel" : `${inside.length} Patchkabel darin`}</h3>

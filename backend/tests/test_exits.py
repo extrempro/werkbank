@@ -407,12 +407,21 @@ def test_missing_device_leaves_its_room(db: Session) -> None:
 
 def test_position_can_stay_for_now(db: Session) -> None:
     first, second = place(db, devices=0), place(db, "AT-2", devices=0)
+    department = InventoryDepartment(name="AT-Abteilung", color="blau", short="AT")
+    db.add(department)
+    db.flush()
+    first.department_id = department.id
+    db.commit()
     entra = leave(db)
     row = the_exit(db)
     client = client_for(["Lizenzen.Verwaltung"], "austritt-lizenz")
     body = post(client, row, "position/keep", position_id=first.id).json()
     assert parts(body) == {"stelle": False}
     assert [item["kept"] for item in body["positions"]] == [True, False]
+    # Mit Farbe und Kürzel, ohne Abteilung leer
+    ref, empty = (item["department_ref"] for item in body["positions"])
+    assert (ref["name"], ref["color"], ref["short"]) == ("AT-Abteilung", "blau", "AT")
+    assert empty is None
     body = post(client, row, "position/keep", position_id=second.id).json()
     assert body["state"] == "abgeschlossen"
     sync(db, entra)

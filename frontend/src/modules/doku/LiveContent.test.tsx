@@ -281,6 +281,7 @@ describe("Darstellung je Baustein", () => {
     firmware_on: "2026-12-02",
     maintenance_until: "2028-12-31",
     responsible: "IT",
+    department: { id: 1, name: "IT", color: "rot", short: "IT" },
   };
 
   it("Gerätekarte: Angaben mit Link zum Platz; Leeres entfällt", async () => {

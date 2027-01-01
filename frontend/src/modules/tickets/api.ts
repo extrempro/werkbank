@@ -1,3 +1,4 @@
+import type { DepartmentRef } from "../inventory/api";
 import { addView, type GroupCount, type ListView } from "../../components/SortGroup";
 import {
   ApiError,
@@ -273,6 +274,7 @@ export interface ReporterInventory {
     number: string;
     name: string;
     department: string;
+    department_ref: DepartmentRef | null;
     workplaces: { id: number; number: string; room: string }[];
     devices: { id: number; name: string; kind: string; inventory_no: string }[];
   }[];
@@ -1110,6 +1112,11 @@ export function auditDetails(details: Record<string, unknown>): string {
 
 export function fetchPositionTickets(positionId: number): Promise<TicketRefs> {
   return getJson(`${BASE}/by-position/${positionId}`);
+}
+
+/** Offene Tickets der Personen auf den Stellen einer Abteilung */
+export function fetchDepartmentTickets(departmentId: number): Promise<TicketRefs> {
+  return getJson(`${BASE}/by-department/${departmentId}`);
 }
 
 export function fetchWorkplaceTickets(workplaceId: number): Promise<TicketRefs> {

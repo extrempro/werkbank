@@ -42,6 +42,7 @@ import {
   usePick,
 } from "../../components/PickFilter";
 import { optionLabel, SavedFilters } from "../../components/SavedFilters";
+import { DeptTag } from "../../components/DeptTag";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { MenuButton } from "../../components/MenuButton";
@@ -64,6 +65,8 @@ import {
   SOURCE_LABELS,
   today,
   WHEREABOUTS_LABELS,
+  type DepartmentRef,
+  type DeviceUse,
   type Hardware,
   type HardwareBulk,
   type HardwareBulkField,
@@ -86,12 +89,13 @@ type HardwareSort =
   | "modell"
   | "seriennummer"
   | "inventurnummer"
+  | "abteilung"
   | "bei"
   | "standort"
   | "herkunft"
   | "angelegt"
   | "garantie";
-type HardwareGroup = "keine" | "art" | "hersteller" | "standort" | "herkunft";
+type HardwareGroup = "keine" | "abteilung" | "art" | "hersteller" | "standort" | "herkunft";
 
 const HARDWARE_SORTS: SortOption<HardwareSort>[] = [
   { key: "geraet", label: "Gerät", up: "A bis Z", down: "Z bis A" },
@@ -99,6 +103,7 @@ const HARDWARE_SORTS: SortOption<HardwareSort>[] = [
   { key: "modell", label: "Hersteller und Modell", up: "A bis Z", down: "Z bis A" },
   { key: "seriennummer", label: "Seriennummer", up: "aufsteigend", down: "absteigend" },
   { key: "inventurnummer", label: "Inventurnummer", up: "aufsteigend", down: "absteigend" },
+  { key: "abteilung", label: "Abteilung", up: "A bis Z", down: "Z bis A" },
   { key: "bei", label: "Bei wem", up: "A bis Z", down: "Z bis A" },
   { key: "standort", label: "Standort", up: "A bis Z", down: "Z bis A" },
   { key: "herkunft", label: "Herkunft", up: "A bis Z", down: "Z bis A" },
@@ -115,6 +120,7 @@ const WARRANTY_FILTERS: { value: WarrantyFilter; label: string }[] = [
 ];
 const HARDWARE_GROUPS: GroupOption<HardwareGroup>[] = [
   { key: "keine", label: "nicht gruppieren" },
+  { key: "abteilung", label: "nach Abteilung" },
   { key: "art", label: "nach Art" },
   { key: "hersteller", label: "nach Hersteller" },
   { key: "standort", label: "nach Standort" },
@@ -124,18 +130,23 @@ const HARDWARE_GROUP_OF: Record<
   Exclude<HardwareGroup, "keine">,
   (row: HardwareSummary) => string
 > = {
+  // Wie auf dem Server: geteilte Plätze bilden je Kombination eine eigene Gruppe
+  abteilung: (row) => (row.departments ?? []).map((department) => department.name).join(", "),
   art: (row) => row.kind,
   hersteller: (row) => row.maker ?? "",
   standort: (row) => row.where ?? "",
   herkunft: (row) => row.source,
 };
 const HARDWARE_GROUP_EMPTY: Record<Exclude<HardwareGroup, "keine">, string> = {
+  abteilung: "ohne Abteilung",
   art: "ohne Art",
   hersteller: "ohne Hersteller",
   standort: "ohne Standort",
   herkunft: "",
 };
 
+/** Wert für „Ohne Abteilung“ in der Adresse */
+const NO_DEPARTMENT = "ohne";
 /** Älter als die Nutzungsdauer der Art, die in den Stammdaten steht */
 const DUE = "faellig";
 const RENEWALS = [{ value: DUE, label: "abgelaufen" }];
@@ -516,13 +527,48 @@ function HolderCell({ device }: { device: HardwareSummary }) {
   );
 }
 
+/** Vergeben: Hier fehlt die Abteilung, statt dass es keine geben kann */
+const GIVEN: readonly DeviceUse[] = ["zugeordnet", "verliehen", "rack"];
+
+/** Wer das Gerät nutzt; bei freien und ausgemusterten nur ein Strich */
+function DepartmentCell({ device }: { device: HardwareSummary }) {
+  const departments = device.departments ?? [];
+  if (departments.length > 0) {
+    return <DepartmentTags departments={departments} />;
+  }
+  if (GIVEN.includes(device.use)) {
+    return <DeptTag department={null} none="ohne Abteilung" />;
+  }
+  return (
+    <>
+      <span aria-hidden="true">–</span>
+      <span className="visually-hidden">keine</span>
+    </>
+  );
+}
+
+function DepartmentTags({ departments }: { departments: readonly DepartmentRef[] }) {
+  return (
+    <span className="dept-line">
+      <Few
+        items={departments.map((department) => (
+          <DeptTag key={department.id} department={department} />
+        ))}
+      />
+    </span>
+  );
+}
+
 /** Eine Zeile der Liste; die ganze Zeile führt zum Gerät */
 function DeviceRow({
   device,
+  grouped,
   sites,
   pick,
 }: {
   device: HardwareSummary;
+  /** Nach Abteilung gruppiert: Sie steht schon im Kopf der Gruppe */
+  grouped: boolean;
   /** Mit Farbe, für die Marke */
   sites: readonly SiteOption[] | undefined;
   /** Kästchen für die Mehrfachbearbeitung, nur wer bearbeiten darf */
@@ -564,6 +610,11 @@ function DeviceRow({
           </span>
         </span>
       </th>
+      {!grouped && (
+        <td role="cell" data-label="Abteilung">
+          <DepartmentCell device={device} />
+        </td>
+      )}
       <td role="cell" data-label="Bei wem">
         <HolderCell device={device} />
       </td>
@@ -574,7 +625,7 @@ function DeviceRow({
         {device.inventory_no ?? "ohne Inventurnummer"}
         {device.serial && <span className="fg-sub">SN {device.serial}</span>}
       </td>
-      <td role="cell" data-label="Garantie bis">
+      <td role="cell" data-label="Garantie bis" className="col-warranty">
         {device.warranty_end ? formatDay(device.warranty_end) : null}{" "}
         {warranty && warranty.tone !== "ok" && (
           <WarrantyPill end={device.warranty_end} status={device.warranty_status} />
@@ -605,6 +656,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
   const kindId = Number(kindParam) || null;
   const setKindId = (id: number | null) => setKindParam(id === null ? "" : String(id));
   const [site, setSite] = usePick(SITE_PARAM);
+  const [department, setDepartment] = usePick("abteilung");
   const [renewalParam, setRenewal] = usePick("erneuerung");
   const renewal = renewalParam === DUE;
   const [warranty, setWarranty] = useState<WarrantyFilter>("");
@@ -637,7 +689,6 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
 
   const search = useDebounced(query);
   const columnsRef = useRef<HTMLTableElement>(null);
-  const columns = useColumnResize(columnsRef, "bestand-hardware-2");
   const sortGroup = useSortGroup<HardwareSort, HardwareGroup>({
     storageKey: "werkbank-bestand-hardware-ansicht",
     sorts: HARDWARE_SORTS,
@@ -645,18 +696,27 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
     sort: { key: "geraet", up: true },
     group: "keine",
   });
+  const byDepartment = sortGroup.group === "abteilung";
+  const columnCount = (canEdit ? 7 : 6) - (byDepartment ? 1 : 0);
+  const columns = useColumnResize(
+    columnsRef,
+    byDepartment ? "bestand-hardware-3-abteilung" : "bestand-hardware-3",
+  );
   const groupsOpen = useClosedGroups(sortGroup.group);
   const view = listView(sortGroup);
   const paged = usePagedList<
     HardwareSummary,
-    Pick<HardwareList, "kinds" | "ids" | "counts" | "todo" | "sites"> & { groups: GroupCount[] }
+    Pick<HardwareList, "kinds" | "ids" | "counts" | "todo" | "sites" | "departments"> & {
+      groups: GroupCount[];
+    }
   >(
-    `${state}|${kindId ?? ""}|${site}|${renewal}|${warranty}|${reason}|${search}|${view.sort}|${view.group}`,
+    `${state}|${kindId ?? ""}|${site}|${department}|${renewal}|${warranty}|${reason}|${search}|${view.sort}|${view.group}`,
     round,
     (offset, limit) =>
       fetchHardwareList(state, search, kindId, offset, limit, view, warranty, reason, {
         site: siteParam(site),
         renewal,
+        department: siteParam(department),
       }).then((result) => ({
         items: result.items,
         total: result.total,
@@ -667,12 +727,17 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
           counts: result.counts,
           todo: result.todo,
           sites: result.sites,
+          departments: result.departments,
         },
       })),
     "Die Hardware konnte nicht geladen werden.",
   );
   const last = useLast(paged.extra);
   const sites = siteOptions(last?.sites);
+  const departments = [
+    ...(last?.departments ?? []).map(({ id, name }) => ({ value: String(id), label: name })),
+    { value: NO_DEPARTMENT, label: "Ohne Abteilung" },
+  ];
   const todoGroups: TodoGroupItem[] = (last?.todo.groups ?? []).map((group) => {
     const device = group.hardware_id;
     return {
@@ -689,9 +754,15 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
   useEffect(() => {
     rememberList(
       INVENTORY_HARDWARE_PATH,
-      listAddress({ grund: reason, art: kindParam, standort: site, erneuerung: renewalParam }),
+      listAddress({
+        grund: reason,
+        art: kindParam,
+        standort: site,
+        abteilung: department,
+        erneuerung: renewalParam,
+      }),
     );
-  }, [reason, kindParam, site, renewalParam]);
+  }, [reason, kindParam, site, department, renewalParam]);
   const setReason = (next: string) => replaceParams({ grund: next });
   const shown = paged.items;
   const kindsInList = paged.extra?.kinds ?? [];
@@ -728,6 +799,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
             reason,
             site: siteParam(site),
             renewal,
+            department: siteParam(department),
           },
     ).catch((problem: unknown) =>
       setMessage({
@@ -770,12 +842,13 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
     state !== "aktiv" ||
     kindId !== null ||
     site !== "" ||
+    department !== "" ||
     renewal ||
     warranty !== "" ||
     reason !== "" ||
     sortGroup.changed
       ? () => {
-          replaceParams({ grund: "", art: "", [SITE_PARAM]: "", erneuerung: "" });
+          replaceParams({ grund: "", art: "", [SITE_PARAM]: "", abteilung: "", erneuerung: "" });
           setQuery("");
           setState("aktiv");
           setWarranty("");
@@ -889,7 +962,9 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
             })),
           }}
           moreActive={
-            [kindId !== null, warranty !== "", site !== "", renewal].filter(Boolean).length
+            [kindId !== null, warranty !== "", site !== "", department !== "", renewal].filter(
+              Boolean,
+            ).length
           }
           onReset={resetFilters}
           extra={<SortGroupFields state={sortGroup} />}
@@ -937,6 +1012,14 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                   text: (value) => (last ? optionLabel(sites)(value) : undefined),
                 },
                 {
+                  key: "abteilung",
+                  label: "Abteilung",
+                  value: department,
+                  standard: "",
+                  set: setDepartment,
+                  text: (value) => (last ? optionLabel(departments)(value) : undefined),
+                },
+                {
                   key: "erneuerung",
                   label: "Nutzungsdauer",
                   value: renewal ? DUE : "",
@@ -968,6 +1051,13 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
           }
           more={
             <>
+              <PickField
+                label="Abteilung"
+                value={department}
+                options={departments}
+                onChange={setDepartment}
+              />
+              <InfoTip term="bestand.geraet-abteilung" />
               <label className="filter-field">
                 Garantie
                 <select
@@ -1047,12 +1137,12 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
         )}
         {shown && shown.length > 0 && (
           <div
-            className="table-wrap card-wrap table-sticky"
+            className="table-wrap card-wrap table-sticky table-hardware"
             role="region"
             aria-label="Liste der Geräte"
             tabIndex={0}
           >
-            <table ref={columnsRef} className="table-cards" role="table">
+            <table key={columnCount} ref={columnsRef} className="table-cards" role="table">
               <caption className="visually-hidden">Geräte im IT-Bestand</caption>
               <thead role="rowgroup">
                 <tr role="row">
@@ -1070,6 +1160,11 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                   <SortHeader state={sortGroup} sortKey="geraet">
                     Gerät
                   </SortHeader>
+                  {!byDepartment && (
+                    <SortHeader state={sortGroup} sortKey="abteilung">
+                      Abteilung
+                    </SortHeader>
+                  )}
                   <SortHeader state={sortGroup} sortKey="bei">
                     Bei wem
                   </SortHeader>
@@ -1079,7 +1174,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                   <SortHeader state={sortGroup} sortKey="inventurnummer">
                     Nummern
                   </SortHeader>
-                  <SortHeader state={sortGroup} sortKey="garantie">
+                  <SortHeader state={sortGroup} sortKey="garantie" className="col-warranty">
                     Garantie bis
                   </SortHeader>
                 </tr>
@@ -1090,8 +1185,14 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                   <tbody role="rowgroup" key={run.key || "ohne"}>
                     {groupKey && (
                       <GroupHead
-                        colSpan={canEdit ? 6 : 5}
-                        title={groupName(run.key)}
+                        colSpan={columnCount}
+                        title={
+                          byDepartment && run.key ? (
+                            <DepartmentTags departments={run.rows[0]?.departments ?? []} />
+                          ) : (
+                            groupName(run.key)
+                          )
+                        }
                         meta={noun(groupCounts.get(run.key) ?? run.rows.length)}
                         open={open}
                         onToggle={() => groupsOpen.toggle(run.key)}
@@ -1102,6 +1203,7 @@ export function HardwarePage({ roles }: { roles: readonly string[] }) {
                         <DeviceRow
                           key={device.id}
                           device={device}
+                          grouped={byDepartment}
                           sites={last?.sites}
                           pick={
                             canEdit
