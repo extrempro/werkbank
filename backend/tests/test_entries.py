@@ -330,13 +330,19 @@ def test_positions_free_named_or_occupied(db: Session) -> None:
 
 @pytest.mark.db
 def test_new_position(db: Session) -> None:
-    department = InventoryDepartment(name="ET-Abteilung")
+    department = InventoryDepartment(name="ET-Abteilung", color="rot", short="ETA")
     db.add(department)
     db.commit()
     wanted = {"name": "Neue Stelle", "department_id": department.id}
     made = client().post(BASE, json=body(db, None, new_position=wanted), headers=HEADERS).json()
     assert made["position"]["name"] == "Neue Stelle"
     assert made["position"]["department"] == "ET-Abteilung"
+    assert made["position"]["department_ref"] == {
+        "id": department.id,
+        "name": "ET-Abteilung",
+        "color": "rot",
+        "short": "ETA",
+    }
     # Beim Absagen bleibt sie als freie Stelle
     post(client(), f"{made['id']}/cancel")
     row = db.get(InventoryPosition, made["position"]["id"])

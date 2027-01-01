@@ -1,3 +1,4 @@
+import type { DepartmentRef } from "../inventory/api";
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import { SOFTWARE_PATH } from "../../navigation";
@@ -428,6 +429,7 @@ export interface QuotaPerson {
   entra_state: "aktiv" | "deaktiviert" | "gast" | "geloescht";
   position: string;
   department: string;
+  department_ref: DepartmentRef | null;
   status: "passt" | "offen" | "bewusst" | "ungeprueft";
   issues: {
     kind: "nur_liste" | "nur_gruppe" | "deaktiviert" | "gast" | "zugang" | "abgang";
@@ -497,8 +499,18 @@ export interface PersonDecision {
 
 export interface Costs {
   quotas: { id: number; name: string; price_cents: number | null }[];
-  rows: { department: string; counts: number[]; cents: number }[];
-  free: { department: string; counts: number[]; cents: number } | null;
+  rows: {
+    department: string;
+    department_ref: DepartmentRef | null;
+    counts: number[];
+    cents: number;
+  }[];
+  free: {
+    department: string;
+    department_ref: DepartmentRef | null;
+    counts: number[];
+    cents: number;
+  } | null;
   total_cents: number;
   missing_price: string[];
 }

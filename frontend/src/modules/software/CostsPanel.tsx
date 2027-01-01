@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { useEffect, useState } from "react";
 import { downloadFile, errorText } from "../../api";
 import { InfoTip } from "../../components/InfoTip";
@@ -85,7 +86,13 @@ export function CostsPanel({ software }: { software: Software }) {
             <tbody>
               {rows.map((row) => (
                 <tr key={row.department}>
-                  <th scope="row">{row.department}</th>
+                  <th scope="row">
+                    {row.department_ref ? (
+                      <DeptTag department={row.department_ref} />
+                    ) : (
+                      row.department
+                    )}
+                  </th>
                   {row.counts.map((count, index) => (
                     <td
                       key={costs.quotas[index]?.id ?? index}

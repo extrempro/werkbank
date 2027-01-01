@@ -12,6 +12,7 @@ from werkbank.core.audit import write_audit
 from werkbank.core.deps import DbDep
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import Money, Sheet, as_cell, download
+from werkbank.modules.inventory.departments import DepartmentRef
 from werkbank.modules.licensing.entra import (
     DirectoryError,
     LicenseDirectory,
@@ -315,6 +316,8 @@ def sync_now(
 
 class CostRowOut(BaseModel):
     department: str
+    # Leer bei Zeilen ohne Abteilung („ohne Stelle“, „frei“)
+    department_ref: DepartmentRef | None = None
     # Anzahl je Kontingent (gleiche Reihenfolge wie quotas)
     counts: list[int]
     cents: int
@@ -347,20 +350,26 @@ def costs(software_id: SoftwareId, user: Reader, db: DbDep) -> CostsOut:
     positions = positions_of(db, {u.oid for u in users})
     index = {q.id: i for i, q in enumerate(quotas)}
     table: dict[str, list[int]] = {}
+    refs: dict[str, DepartmentRef] = {}
     # Lizenzen ohne Personen lassen sich keiner Abteilung zuordnen
     numbers = by_number(db, quotas)
     for quota in quotas:
         if quota.id in numbers and quota.used:
             table.setdefault(WITHOUT_PERSONS, [0] * len(quotas))[index[quota.id]] = quota.used
     for entry in users:
-        department = positions.get(entry.oid, ("", ""))[1] or NO_POSITION
+        found = positions.get(entry.oid, ("", None))[1]
+        department = found.name if found else NO_POSITION
+        if found:
+            refs[department] = found
         table.setdefault(department, [0] * len(quotas))[index[entry.quota_id]] += 1
 
     def cents_of(counts: list[int]) -> int:
         return sum(c * (p or 0) for c, p in zip(counts, prices, strict=True))
 
     rows = [
-        CostRowOut(department=name, counts=counts, cents=cents_of(counts))
+        CostRowOut(
+            department=name, department_ref=refs.get(name), counts=counts, cents=cents_of(counts)
+        )
         for name, counts in sorted(
             table.items(),
             key=lambda kv: (kv[0] in (NO_POSITION, WITHOUT_PERSONS), -cents_of(kv[1]), kv[0]),

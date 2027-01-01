@@ -1,3 +1,4 @@
+import type { DepartmentRef } from "../inventory/api";
 import { addView, type GroupCount, type ListView } from "../../components/SortGroup";
 import {
   ApiError,
@@ -273,6 +274,7 @@ export interface ReporterInventory {
     number: string;
     name: string;
     department: string;
+    department_ref: DepartmentRef | null;
     workplaces: { id: number; number: string; room: string }[];
     devices: { id: number; name: string; kind: string; inventory_no: string }[];
   }[];

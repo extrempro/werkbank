@@ -199,12 +199,13 @@ Steht der Standort nur bei einer Angabe zum Ort (Hardware, Arbeitsplätze, Rack-
 
 ### Abteilungen anzeigen
 
-Die zuständige Abteilung, die Abteilung einer Stelle, eines Arbeitsplatzes und eines Kontingents steht immer als Marke (`components/DeptTag.tsx`, `DeptTag`): eckiges, voll gefülltes Feld mit dem Kürzel, daneben der Name auf getönter Fläche in derselben Farbe (`palette.ts`). Farbe und Kürzel (1 bis 3 Zeichen, je Abteilung eindeutig) stehen in den Stammdaten; der Server liefert sie an jedem Verweis mit (`DepartmentRef`). Die Farbe ist nur Zusatz und wiederholt sich ab der neunten Abteilung, darum fehlt der Name nie. Heißt die Abteilung wie ihr Kürzel, steht es nur einmal da. Ohne Abteilung ist die Marke gestrichelt und sagt, was gilt („ohne Abteilung“, „niemand“).
+Die zuständige Abteilung, die Abteilung einer Stelle, eines Arbeitsplatzes und eines Kontingents steht immer als Marke (`components/DeptTag.tsx`, `DeptTag`): eckiges, voll gefülltes Feld mit dem Kürzel, daneben der Name auf getönter Fläche in derselben Farbe (`palette.ts`). Farbe und Kürzel (1 bis 3 Zeichen, je Abteilung eindeutig) stehen in den Stammdaten; der Server liefert sie an jedem Verweis mit (`DepartmentRef`). Die Farbe ist nur Zusatz und wiederholt sich ab der neunten Abteilung, darum fehlt der Name nie. Heißt die Abteilung wie ihr Kürzel, steht es nur einmal da. Neben anderem in einer Zeile steht sie kleiner (`small`). Ohne Abteilung ist die Marke gestrichelt und sagt, was gilt („ohne Abteilung“, „niemand“).
 
 - **Nicht verwechseln:** Personen haben einen runden Avatar, Standorte das Gebäude-Symbol, VLANs die Nummer, Rollen einen Punkt.
 - **Platz in Tabellen:** eigene Spalte direkt hinter dem Namen, nie als Unterzeile unter dem Namen, auch nicht bei mittlerer Breite (Ausnahme von „Breite Tabellen“). Wird es eng, weichen andere Spalten (Klasse `table-dept`): zuerst Knöpfe und „Nächste freie“ bei den Netzen, dann „Anschlüsse“ bei den VLANs. In Karten am Handy ist sie eine eigene Zeile.
 - **Nach Abteilung gruppiert** steht die Marke nur im Kopf der Gruppe, nicht noch einmal an jeder Zeile.
-- **Bewusst als Text:** Auswahlfelder, Sätze, Verläufe, Statistik und die Abteilung aus Entra an Personen; sie ist nicht die aus den Stammdaten.
+- **Auch hier (seit 0.479):** Kosten je Abteilung und Personen an Kontingenten einer Software, Eintritte und Austritte, Übersicht, Vorgänge und Abgleich der Lizenzverwaltung, Stelle des Melders am Ticket und Gerätekarte in der Dokumentation.
+- **Bewusst als Text:** Auswahlfelder, Sätze, Verläufe, Statistik, globale Suche, Excel und die Abteilung aus Entra an Personen; sie ist nicht die aus den Stammdaten.
 
 ### Kabel und Verbindungen anzeigen
 

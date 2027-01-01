@@ -38510,11 +38510,12 @@ a.vlan-tag .vlan-number:last-child {
 /* Netze und VLANs: Die Abteilung behält bei jeder Breite ihre Spalte gleich hinter dem Namen und
    rückt nie darunter. Den Platz geben andere Angaben ab, die auch auf der Seite des Eintrags stehen. */
 @container (min-width: 761px) {
-  .table-dept td[data-label="Zuständig"],
+  .table-dept td:is([data-label="Zuständig"], [data-label="Abteilung"], [data-label="Stelle"]),
   .table-dept td .vlan-name {
     overflow-wrap: break-word;
   }
 
+  .table-dept td[data-label="Stelle"],
   .table-dept td .vlan-name {
     hyphens: auto;
   }

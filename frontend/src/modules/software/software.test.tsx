@@ -361,6 +361,7 @@ describe("Nutzer & Lizenzen", () => {
     entra_state: "aktiv",
     position: "Technik",
     department: "Abteilung A",
+    department_ref: { id: 1, name: "Abteilung A", color: "rot", short: "AA" },
     status: "passt",
     issues: [],
     reason: "",
@@ -397,6 +398,7 @@ describe("Nutzer & Lizenzen", () => {
     since: null,
     position: "",
     department: "",
+    department_ref: null,
     status: "offen",
     issues: [{ kind: "nur_gruppe", label: "nur in der Gruppe" }],
     actions: [
