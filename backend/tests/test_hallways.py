@@ -1,4 +1,4 @@
-"""Flur als Art eines Raums: kein Technikraum, und andere Abteilungen sehen nur „Flur“ und Nummer."""
+"""Flur als Art eines Raums: kein Technikraum, andere Abteilungen sehen nur „Flur“ und Nummer."""
 
 from typing import Any
 
@@ -80,7 +80,7 @@ def test_no_racks_in_a_hallway(world: World) -> None:  # noqa: F811
 def test_other_departments(world: World, roles: list[str]) -> None:  # noqa: F811
     hallway = _hallway(world)
     world.login(EDITOR)
-    device = world.device("SW-FLUR", "switch", ={"room_id": hallway, "spot": "Decke"})
+    device = world.device("SW-FLUR", "switch", place={"room_id": hallway, "spot": "Decke"})
 
     world.login(roles, "flur-leser")
     tree = world.send("get", "/standorte")
