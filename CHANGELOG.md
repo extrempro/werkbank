@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- **Abhängigkeiten (Dependabot):** `minimatch` 11.0.25 samt `brace-expansion` 5.1.6 und `@isaacs/nonrecursive-glob-match` 1.1.13, nur für die Entwicklung (ESLint). Nachprüfung der Lieferkette in docs/security/asvs-l2.md.
+
 ## [0.472.2] – 2027-01-01
 
 ### Behoben
