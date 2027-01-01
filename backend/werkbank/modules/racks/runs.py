@@ -57,12 +57,10 @@ from werkbank.modules.racks.models import (
 )
 from werkbank.modules.racks.places import seat_text
 from werkbank.modules.racks.plan_models import PlanPlace
-from werkbank.modules.racks.ports import kind_text
+from werkbank.modules.racks.ports import kind_text, plug_name
 from werkbank.modules.racks.room_names import room_title
 
 router = APIRouter(prefix="/api/racks/strecken")
-# Kupfer hat keine Auswahl (plugs.ts)
-COPPER_PLUG = "RJ45"
 NAME_TAKEN = "Eine feste Leitung mit diesem Namen gibt es schon."
 # Wie in bulk_api.py: im Hintergrund länger auf die Reihe warten
 BULK_WAIT_SECONDS = 30
@@ -126,7 +124,7 @@ def _plugs(db: Session, run_ids: Collection[int]) -> dict[tuple[int, int], str]:
         .distinct()
         .order_by(RackPortGroup.plug)
     ):
-        if run_id is not None and (text := COPPER_PLUG if kind == "kupfer" else plug):
+        if run_id is not None and (text := plug_name(kind, plug)):
             found.setdefault((run_id, device_id), []).append(text)
     return {key: ", ".join(dict.fromkeys(plugs)) for key, plugs in found.items()}
 

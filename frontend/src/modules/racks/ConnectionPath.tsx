@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import { Icon, type IconName } from "../../components/Icon";
 import type { ConnectionStop, TechRoom } from "./api";
 import { roomOf, targetOf, type View } from "./connections";
-import { deviceIcon } from "./kindIcons";
+import { deviceIcon, PlugTag } from "./kindIcons";
 import { portTitle, roomLabel } from "./parts";
 
 const viaText = ({ via }: ConnectionStop) =>
@@ -68,7 +68,7 @@ export function ConnectionTarget({ view, rooms }: { view: View; rooms: readonly 
       <span className="kind-tile">
         <Icon name={TARGET_ICONS[target.kind] ?? deviceIcon(to.device_kind)} />
       </span>
-      <span>
+      <span className="connection-target-name">
         <strong>{target.title}</strong>
         <span className="cell-sub">
           {target.kind === "geraet"
@@ -76,6 +76,10 @@ export function ConnectionTarget({ view, rooms }: { view: View; rooms: readonly 
             : `${target.kind === "offen" ? "endet an" : "an"} ${to.device}, ${port}`}
         </span>
       </span>
+      {/* Access Point und Dose liegen hinten auf, der Stecker vorn sagt dort nichts */}
+      {(target.kind === "geraet" || target.kind === "offen") && (
+        <PlugTag plug={to.plug} kind={view.connection.kind} />
+      )}
     </span>
   );
 }

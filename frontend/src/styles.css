@@ -12738,15 +12738,20 @@ td > .budget-row-actions {
   border-top: 1px solid var(--farbe-trenner);
 }
 
+.connection-group li {
+  padding: var(--abstand-1);
+}
+
 .connection-row {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) minmax(200px, 290px);
+  grid-template-columns: 112px minmax(0, 1fr) minmax(240px, 350px);
   align-items: center;
   gap: var(--abstand-3);
   width: 100%;
-  min-height: 60px;
-  padding: var(--abstand-2) var(--abstand-4);
+  min-height: 52px;
+  padding: var(--abstand-1) var(--abstand-3);
   border: 0;
+  border-radius: 8px;
   background: none;
   color: inherit;
   font: inherit;
@@ -12755,7 +12760,7 @@ td > .budget-row-actions {
 }
 
 [data-von="geraet"] .connection-row {
-  grid-template-columns: 160px minmax(0, 1fr) minmax(200px, 290px);
+  grid-template-columns: 160px minmax(0, 1fr) minmax(240px, 350px);
 }
 
 .connection-row[aria-current="true"] {
@@ -12867,7 +12872,12 @@ td > .budget-row-actions {
   min-width: 0;
 }
 
-.connection-target > span:last-child {
+.connection-target .plug-tag {
+  flex: none;
+  margin-left: auto;
+}
+
+.connection-target-name {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -12929,7 +12939,21 @@ td > .budget-row-actions {
   }
 
   .connection-target {
+    flex-wrap: wrap;
     align-items: start;
+    gap: 0 var(--abstand-3);
+  }
+
+  .connection-target-name {
+    flex: 1 1 0;
+  }
+
+  /* Eigene Zeile unter dem Namen, nicht unter dem Symbol */
+  .connection-target .plug-tag {
+    flex-basis: 100%;
+    box-sizing: border-box;
+    margin: 0;
+    padding-left: calc(36px + var(--abstand-3));
   }
 
   .connection-short {
@@ -13059,27 +13083,33 @@ td > .budget-row-actions {
   left: -8px;
 }
 
-.run-plug {
-  display: flex;
+.plug-tag {
+  display: inline-flex;
   align-items: center;
-  gap: var(--abstand-2);
-  margin-top: var(--abstand-2);
-  font-size: 0.875rem;
-  font-weight: 600;
+  gap: var(--abstand-1);
+  color: var(--farbe-text-mittel);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
-.run-plug[data-leer] {
+.plug-tag[data-leer] {
   color: var(--farbe-text-leise);
   font-weight: 400;
 }
 
-.run-plug .icon {
+.plug-tag .icon {
   color: inherit;
 }
 
-.run-plug .port-drawing {
-  width: 34px;
-  height: 24px;
+.plug-tag .port-drawing {
+  width: 28px;
+  height: 20px;
+}
+
+.run-end .plug-tag {
+  margin-top: var(--abstand-2);
+  font-size: 0.875rem;
 }
 
 .run-trunk {
@@ -13279,6 +13309,13 @@ td > .budget-row-actions {
 
 .cable-end > span {
   min-width: 0;
+}
+
+.cable-end-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--abstand-2);
 }
 
 .cable-place {

@@ -518,6 +518,7 @@ describe("Verbindungen und Kabelliste", () => {
     device_kind: { PF: "patchfeld", SW: "switch" }[device.slice(0, 2)] ?? "server",
     patch: device.startsWith("PF"),
     place: "Rack A1, HE 5",
+    plug: "",
     ...more,
   });
   const entry = (id: number, label: string, more: Partial<Cable> = {}): Cable => ({
@@ -546,7 +547,7 @@ describe("Verbindungen und Kabelliste", () => {
     entry(2, "", {
       kind: "kupfer",
       kind_text: "Kupfer (RJ45)",
-      a: end(5, "SRV-1", "1"),
+      a: end(5, "SRV-1", "1", { plug: "RJ45" }),
       b: end(6, "PF-K", "7", { label: "Dose 1.07" }),
       can_edit: false,
       can_rename: false,
@@ -581,15 +582,18 @@ describe("Verbindungen und Kabelliste", () => {
   const far = { room_id: 6 };
   const connections = [
     connection([
-      station(1, "SW-1"),
-      station(2, "PF-1", plug(1, "L-001")),
+      station(1, "SW-1", null, { plug: "SFP" }),
+      station(2, "PF-1", plug(1, "L-001"), { plug: "LC" }),
       station(4, "PF-2", fixed(4), far),
       station(3, "SW-9", plug(7, "L-007"), far),
     ]),
-    connection([station(5, "SRV-1"), station(6, "PF-K", plug(2, ""), { label: "Dose 1.07" })], {
-      kind: "kupfer",
-      kind_text: "Kupfer (RJ45)",
-    }),
+    connection(
+      [station(5, "SRV-1"), station(6, "PF-K", plug(2, ""), { label: "Dose 1.07", plug: "RJ45" })],
+      {
+        kind: "kupfer",
+        kind_text: "Kupfer (RJ45)",
+      },
+    ),
     connection(
       [
         station(7, "SW-1", null, { device_id: 10 }),
@@ -642,7 +646,7 @@ describe("Verbindungen und Kabelliste", () => {
     // Zuerst offen ist nur das erste Gerät; jedes Ende hat seine eigene Gruppe, Patchfelder nicht
     const [first, second] = lines();
     expect(lines()).toHaveLength(2);
-    expect(first).toMatch(/^Anschluss 1L-001PF-1.*2S1 · Nr\. 4PF-2.*4L-007/);
+    expect(first).toMatch(/^Anschluss 1SFPL-001PF-1.*2S1 · Nr\. 4PF-2.*4L-007/);
     expect(first).toContain("SW-9Anschluss 3 · Etagenverteiler 1.02");
     expect(second).toContain("Ziel offenendet an PF-2, Anschluss 8");
     expect(heads().filter((head) => head?.includes("SW-9"))).toHaveLength(1);
@@ -664,7 +668,8 @@ describe("Verbindungen und Kabelliste", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Kupfer/ }));
     expect(window.location.search).toBe("?art=kupfer");
     expect(lines()).toHaveLength(1);
-    expect(lines()[0]).toContain("Dose 1.07an PF-K, Anschluss 6");
+    // Die Dose liegt hinten auf: kein Stecker
+    expect(lines()[0]).toMatch(/Dose 1\.07an PF-K, Anschluss 6$/);
     fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
     // Auch über die feste Leitung dazwischen; mit Suche ist jede Gruppe offen
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "l-007" } });

@@ -124,6 +124,11 @@ def plug_text(prefix: str, flow: str, plug: str) -> str:
     return FLOWS.get(flow, "")
 
 
+def plug_name(kind: str, plug: str) -> str:
+    """Steckerform zum Lesen. Kupfer hat keine Auswahl (plugs.ts); leer: nicht angegeben"""
+    return "RJ45" if kind == "kupfer" else plug
+
+
 def kind_text(kind: str) -> str:
     return PORT_KINDS.get(kind, kind)
 

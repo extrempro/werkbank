@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from werkbank.modules.racks.cables import MAX_STOPS, PATCH, PortRef, has_line, port_refs
 from werkbank.modules.racks.common import area_ids
 from werkbank.modules.racks.models import KINDS, RackCable, RackPort, RackRun
-from werkbank.modules.racks.ports import kind_text
+from werkbank.modules.racks.ports import kind_text, plug_name
 from werkbank.modules.racks.supply import POWER
 
 # An diesen Geräten sucht man zuerst: Hier fängt eine Verbindung an
@@ -37,6 +37,8 @@ class CableEnd(BaseModel):
     device_kind: str
     patch: bool
     place: str
+    # Steckerform, z. B. „RJ45“ oder „LC“; leer: nicht angegeben
+    plug: str
 
 
 class LinkOut(BaseModel):
@@ -142,6 +144,7 @@ def end_of(ref: PortRef) -> CableEnd:
         device_kind=ref.device_kind,
         patch=ref.device_kind == PATCH,
         place=ref.place,
+        plug=plug_name(ref.kind, ref.plug),
     )
 
 

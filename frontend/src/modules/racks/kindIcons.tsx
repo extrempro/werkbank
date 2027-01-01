@@ -32,21 +32,27 @@ export function CableIcon({ kind }: { kind: string }) {
   );
 }
 
-/** „RJ45“, „LC“ oder „LC, SC“ (gemischte Anschlüsse): je Form ihre Zeichnung */
-const plugArts = (plug: string, kind: string) =>
-  plug.split(", ").map((name) => (kind === "lwl" ? `lwl:${name}` : kind));
+/** Steckerform, gezeichnet und mit Namen. An einer festen Leitung auch „LC, SC“, wenn das
+ * Patchfeld dort gemischte Anschlüsse hat: je Form ihre Zeichnung. */
+export function PlugTag({ plug, kind }: { plug: string; kind: string }) {
+  return plug ? (
+    <span className="plug-tag">
+      {plug.split(", ").map((name) => (
+        <PortDrawing key={name} art={kind === "kupfer" ? kind : `${kind}:${name}`} />
+      ))}
+      {plug}
+    </span>
+  ) : null;
+}
 
-/** Steckerform an einem Ende einer festen Leitung, gezeichnet und mit Namen. Bei LWL steht auch
- * da, dass sie fehlt. */
+/** Stecker an einem Ende einer festen Leitung. Bei LWL steht auch da, dass er fehlt. */
 export function RunPlug({ end, kind }: { end: RunEnd; kind: string }) {
-  return end.plug || kind === "lwl" ? (
-    <span className="run-plug" data-leer={end.plug ? undefined : ""}>
-      {end.plug ? (
-        plugArts(end.plug, kind).map((art) => <PortDrawing key={art} art={art} />)
-      ) : (
-        <CableIcon kind={kind} />
-      )}
-      {end.plug || "Stecker nicht angegeben"}
+  return end.plug ? (
+    <PlugTag plug={end.plug} kind={kind} />
+  ) : kind === "lwl" ? (
+    <span className="plug-tag" data-leer="">
+      <CableIcon kind={kind} />
+      Stecker nicht angegeben
     </span>
   ) : null;
 }

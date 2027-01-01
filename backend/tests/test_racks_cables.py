@@ -334,6 +334,10 @@ def test_connections(net: Net) -> None:
     assert paths(net) == {}  # An der festen Leitung steckt noch nichts
     left, right = (net.pid(panel, "3") for panel in net.pf)
     sfp = [net.pid(switch, "SFP 1") for switch in net.sw]
+    net.db.execute(
+        update(RackPortGroup).where(RackPortGroup.device_id == net.pf[0]).values(plug="LC")
+    )
+    net.db.commit()
     first = net.plug(right, sfp[1], "L-002")
     half = paths(net)["SW-2 SFP 1 > PF-2 3 > PF-1 3"]
     assert half["open_ends"] == [left]
@@ -353,6 +357,9 @@ def test_connections(net: Net) -> None:
         {"type": "strecke", "id": run, "name": "S1", "no": 3},
         {"type": "kabel", "id": first, "name": "L-002", "no": None},
     ]
+    # Kupfer ist immer RJ45; bei LWL steht die Steckerform am Gerät, hier nur am ersten Patchfeld
+    assert [stop["plug"] for stop in whole["stops"]] == ["", "LC", "", ""]
+    assert {stop["plug"] for stop in found["SW-1 1 > SRV-1 NIC 1"]["stops"]} == {"RJ45"}
     way = net.way(sfp[0])
     assert [stop["port_id"] for stop in way["stops"]] == [s["port_id"] for s in whole["stops"]]
     # Export in der gewählten Reihenfolge, jede einmal, mit Eintrag im Audit-Log
@@ -360,7 +367,7 @@ def test_connections(net: Net) -> None:
     body = {"ids": [direct, whole["id"], direct, 2_000_000_000]}
     sheet = sheet_rows(net.send("post", "/kabel/verbindungen/export", body))
     assert [row[2] for row in sheet] == ["Von: Gerät", "SW-1", "SW-1"]
-    assert "K-001" in sheet[1] and server
+    assert {"K-001", "RJ45"} <= set(sheet[1]) and server
     assert {"PF-1 3, PF-2 3", "L-001, L-002", "S1 Nr. 3", "SW-2"} <= set(sheet[2])
     assert len(sheet_rows(net.send("post", "/kabel/verbindungen/export", {"ids": None}))) == 3
     net.send("post", "/kabel/verbindungen/export", {"ids": [0]}, 422)

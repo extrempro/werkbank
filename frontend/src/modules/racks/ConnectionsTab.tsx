@@ -25,7 +25,7 @@ import {
 } from "./connections";
 import { textMatch } from "./GroupedList";
 import { hasKind, KIND_PARAM, KindBar } from "./KindBar";
-import { CableIcon, deviceIcon, roomIcon, shortKind } from "./kindIcons";
+import { CableIcon, deviceIcon, roomIcon, shortKind, PlugTag } from "./kindIcons";
 import { placePicks } from "./placePicks";
 import { portTitle, roomLabel } from "./parts";
 
@@ -152,8 +152,7 @@ function Head({
   ];
   return (
     <header>
-      {/* Kopf und Zeilen füllen die Karte ganz aus und stehen mit Linie aneinander */}
-      <h3 data-abstand="verbunden">
+      <h3>
         <button type="button" className="connection-head" aria-expanded={open} onClick={onToggle}>
           <Icon name={open ? "pfeil-unten" : "pfeil-rechts"} small />
           <span className="kind-tile">
@@ -225,6 +224,7 @@ function Row({
             </strong>
           )}
           <span>{portTitle("", from.port)}</span>
+          <PlugTag plug={from.plug} kind={view.connection.kind} />
           <span className="cable-line" data-art={view.connection.kind} aria-hidden="true" />
         </span>
         <ConnectionPath view={view} />
@@ -380,7 +380,7 @@ export function ConnectionsTab({
               />
             )}
             {group.shown.length > 0 && (
-              <ul data-abstand="verbunden" data-von={by === "geraet" ? undefined : "geraet"}>
+              <ul data-von={by === "geraet" ? undefined : "geraet"}>
                 {group.shown.map((row) => (
                   <Row
                     key={`${row.connection.id} ${row.from.port_id}`}

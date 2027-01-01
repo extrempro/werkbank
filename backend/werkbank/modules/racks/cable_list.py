@@ -195,12 +195,13 @@ class ExportIn(BaseModel):
 
 
 NEXT_HEAD = ("Gerät", "Anschluss", "Raum", "Feste Leitungen", "Access Point")
+END_HEAD = ("Gerät", "Anschluss", "Stecker", "Platz")
 HEAD = (
     "Bezeichnung",
     "Art",
     "Standort",
     "Raum",
-    *(f"{side}: {part}" for side in ("Von", "Nach") for part in ("Gerät", "Anschluss", "Platz")),
+    *(f"{side}: {part}" for side in ("Von", "Nach") for part in END_HEAD),
     "Dose",
     *(f"{side}: {part}" for side in ("Weiter nach", "Davor") for part in NEXT_HEAD),
     "Kassette",
@@ -237,7 +238,7 @@ def export_cables(request: Request, body: ExportIn, user: Reader, db: DbDep) -> 
             room.name if room else None,
         ]
         for end in (row.a, row.b):
-            line += [end.device, end.port, end.place]
+            line += [end.device, end.port, end.plug or None, end.place]
         line.append((row.b.label or None) if row.b.patch else None)
         for far in (row.next, row.back):
             line += _next_cells(far, rooms)
@@ -257,7 +258,7 @@ CONNECTION_HEAD = (
     *(
         f"{side}: {part}"
         for side in ("Von", "Nach")
-        for part in ("Gerät", "Anschluss", "Platz", "Raum", "Dose", "Access Point")
+        for part in (*END_HEAD, "Raum", "Dose", "Access Point")
     ),
     "Über Patchfelder",
     "Kabel",
@@ -272,6 +273,7 @@ def _stop_cells(stop: ConnectionStop, rooms: dict[int, RoomRef]) -> list[Cell]:
     return [
         stop.device,
         stop.port,
+        stop.plug or None,
         stop.place,
         room.name if room else None,
         (stop.label or None) if stop.patch else None,

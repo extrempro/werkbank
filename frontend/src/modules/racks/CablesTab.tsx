@@ -18,7 +18,7 @@ import { seatName } from "./cassettes";
 import { CableSheet } from "./CableSheet";
 import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { KindBar, kindPick } from "./KindBar";
-import { CableIcon, deviceIcon, shortKind } from "./kindIcons";
+import { CableIcon, deviceIcon, PlugTag, shortKind } from "./kindIcons";
 import { placePicks } from "./placePicks";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { portTitle, roomLabel, roomPlace } from "./parts";
@@ -81,20 +81,23 @@ export function cableTexts(cable: Cable, rooms: readonly TechRoom[]) {
       return room ? [roomLabel(room), roomPlace(room)] : [];
     }),
     ...[cable.a, cable.b, ...onward.map((next) => next.end)].flatMap((end) =>
-      end ? [endTitle(end), end.label, end.place] : [],
+      end ? [endTitle(end), end.label, end.place, end.plug] : [],
     ),
     ...onward.flatMap((next) => [...next.runs, next.access_point]),
   ];
 }
 
-/** Gerät, Anschluss und Platz eines Endes */
-function End({ end }: { end: CableEnd }) {
+/** Gerät, Anschluss, Platz und Stecker eines Endes */
+function End({ end, kind }: { end: CableEnd; kind: string }) {
   return (
     <span className="cable-end">
       <Icon name={deviceIcon(end.device_kind)} />
       <span>
         <strong className="dns-wrap">{end.device}</strong>, {portTitle("", end.port)}
-        <span className="cell-sub">{end.place}</span>
+        <span className="cable-end-place">
+          <span className="cell-sub">{end.place}</span>
+          <PlugTag plug={end.plug} kind={kind} />
+        </span>
       </span>
     </span>
   );
@@ -165,6 +168,7 @@ function CableCard({
           <span key={end.port_id}>
             <strong className="dns-wrap">{end.device}</strong>
             <span>{portTitle("", end.port)}</span>
+            <PlugTag plug={end.plug} kind={cable.kind} />
           </span>
         ))}
       </span>
@@ -296,8 +300,8 @@ export function CablesTab({
             : undefined
         }
         columns={[
-          { label: "Von", sort: "von", cell: (row) => <End end={row.a} /> },
-          { label: "Nach", sort: "nach", cell: (row) => <End end={row.b} /> },
+          { label: "Von", sort: "von", cell: (row) => <End end={row.a} kind={row.kind} /> },
+          { label: "Nach", sort: "nach", cell: (row) => <End end={row.b} kind={row.kind} /> },
           {
             label: "Raum",
             notBy: "raum",

@@ -703,6 +703,8 @@ export interface CableEnd {
   device_kind: string;
   patch: boolean;
   place: string;
+  /** Steckerform, z. B. „RJ45“ oder „LC“; leer: nicht angegeben */
+  plug: string;
 }
 
 /** Wohin es hinter einem Patchfeld weitergeht */

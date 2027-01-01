@@ -114,6 +114,8 @@ class PortRef:
     # am Gerät
     panel_port_id: int | None
     line_port_id: int | None
+    # Steckerform der Gruppe; leer: nicht angegeben
+    plug: str
 
     @property
     def loose(self) -> bool:
@@ -182,6 +184,7 @@ def port_refs(db: Session, *where: ColumnElement[bool]) -> list[PortRef]:
             InventoryRoom.kind,
             RackPort.panel_port_id,
             _Line.id,
+            RackPortGroup.plug,
         )
         .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
         .join(RackDevice, RackDevice.id == RackPortGroup.device_id)
