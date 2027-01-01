@@ -9,7 +9,7 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { Loading } from "../../components/Loading";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
-import { KIND_LABELS, subjectPath } from "../responsibilities/api";
+import { KIND_LABELS } from "../responsibilities/api";
 import { softwarePath } from "../software/api";
 import {
   fetchPositionLinks,
@@ -22,6 +22,11 @@ import {
 } from "./api";
 
 const STEP = 10;
+const DUTY_LABELS: Record<PositionDuty["kind"], string> = {
+  ...KIND_LABELS,
+  konto: "Konto ohne Stelle",
+  einstellung: "M365-Einstellung",
+};
 
 function Duties({ duties }: { duties: readonly PositionDuty[] }) {
   const paging = useShowMore(STEP, "");
@@ -37,12 +42,12 @@ function Duties({ duties }: { duties: readonly PositionDuty[] }) {
       ) : (
         <ul className="asset-rows">
           {duties.slice(0, paging.limit).map((duty) => (
-            <li key={duty.subject_id}>
+            <li key={duty.key}>
               <span className="asset-row-name">
-                <Link to={subjectPath(duty.subject_id)}>{duty.name}</Link>
+                <Link to={duty.link}>{duty.name}</Link>
                 <span className="fg-sub">{duty.roles.join(", ")}</span>
               </span>
-              <span className="pill pill-neutral">{KIND_LABELS[duty.kind]}</span>
+              <span className="pill pill-neutral">{DUTY_LABELS[duty.kind]}</span>
             </li>
           ))}
         </ul>

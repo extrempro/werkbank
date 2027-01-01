@@ -2,7 +2,15 @@ import { Field } from "../../components/Field";
 import { useId, useState, type FormEvent } from "react";
 import { ApiError } from "../../api";
 import { InfoTip } from "../../components/InfoTip";
-import { parseTargetInput, targetInputText, updateMeta, type Meta } from "./api";
+import { LegacyOwner } from "../responsibilities/LegacyOwner";
+import { PositionPicker, refItem } from "../responsibilities/PositionPicker";
+import {
+  parseTargetInput,
+  searchOwnerPositions,
+  targetInputText,
+  updateMeta,
+  type Meta,
+} from "./api";
 
 interface MetaFormProps {
   settingId: number;
@@ -17,7 +25,8 @@ export function MetaForm({ settingId, meta, onSaved, onCancel }: MetaFormProps) 
   const [description, setDescription] = useState(meta.description ?? "");
   const [reasoning, setReasoning] = useState(meta.reasoning ?? "");
   const [criticality, setCriticality] = useState(meta.criticality ?? "");
-  const [owner, setOwner] = useState(meta.owner ?? "");
+  const [owner, setOwner] = useState(() => refItem(meta.owner_position));
+  const [legacyOwner, setLegacyOwner] = useState(meta.owner ?? "");
   const [learnUrl, setLearnUrl] = useState(meta.learn_url ?? "");
   const [targetSet, setTargetSet] = useState(meta.target_set);
   const [target, setTarget] = useState(meta.target_set ? targetInputText(meta.target_value) : "");
@@ -41,7 +50,11 @@ export function MetaForm({ settingId, meta, onSaved, onCancel }: MetaFormProps) 
       description,
       reasoning,
       criticality: criticality === "" ? null : criticality,
-      owner,
+      // Nur geändert mitschicken: Was jemand anders inzwischen gewählt hat, bleibt sonst stehen
+      ...((owner?.position.id ?? null) !== (meta.owner_position?.id ?? null)
+        ? { owner_position_id: owner?.position.id ?? null }
+        : {}),
+      ...(meta.owner && !legacyOwner ? { owner: "" } : {}),
       learn_url: url,
       target_set: targetSet,
       target_value: targetSet ? parseTargetInput(target) : null,
@@ -96,17 +109,17 @@ export function MetaForm({ settingId, meta, onSaved, onCancel }: MetaFormProps) 
           <option value="hoch">Hoch</option>
         </select>
       </div>
-      <Field label="Verantwortlich">
-        {(control) => (
-          <input
-            {...control}
-            type="text"
-            value={owner}
-            maxLength={256}
-            onChange={(event) => setOwner(event.target.value)}
-          />
-        )}
-      </Field>
+      <PositionPicker
+        label="Verantwortliche Stelle"
+        value={owner}
+        onChange={setOwner}
+        search={searchOwnerPositions}
+        required={false}
+        hint="Verantwortlich ist, wer die Stelle gerade besetzt."
+      />
+      {owner === null && legacyOwner && (
+        <LegacyOwner name={legacyOwner} onRemove={() => setLegacyOwner("")} />
+      )}
       <Field label="Link zu Microsoft Learn">
         {(control) => (
           <input

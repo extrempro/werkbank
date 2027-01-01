@@ -105,3 +105,24 @@ def test_background_job_checks_rights_again(
         select(Notification.title).where(Notification.kind == bulk_jobs.BULK_JOB)
     ).all()
     assert titles == ["Mehrfachaktion nicht ausgeführt: Dir fehlt inzwischen das Recht dazu."]
+
+
+@pytest.mark.db
+def test_background_job_reports_an_order_that_no_longer_fits(
+    manager: tuple[TestClient, FakeDirectory], db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Vor einem Update vorgemerkt: nichts ausführen, aber Bescheid geben."""
+    monkeypatch.setattr(bulk_jobs, "BACKGROUND_FROM", 2)
+    client, _ = manager
+    ids = [post(client, "/positions", {"title": f"Stelle {n}"})["id"] for n in range(2)]
+    body = {"ids": ids, "action": "loeschen"}
+    assert client.post(f"{BASE}/positions/bulk/apply", json=body, headers=HEADERS).json()["queued"]
+    job = _queued_job(db)
+    assert job.payload is not None
+    bulk_jobs.bulk_job(db, Settings(), {**job.payload, "body": {**body, "action": "frueher"}})
+    db.expire_all()
+    assert all(db.get(LicPosition, i) is not None for i in ids)
+    titles = db.scalars(
+        select(Notification.title).where(Notification.kind == bulk_jobs.BULK_JOB)
+    ).all()
+    assert titles == ["Mehrfachaktion nicht ausgeführt: Bitte starte sie noch einmal."]

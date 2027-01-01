@@ -18,6 +18,7 @@ import {
   fetchSettings,
   fetchSettingTree,
   previewSettingBulk,
+  searchOwnerPositions,
   formatValue,
   workloadLabel,
   type Setting,
@@ -27,6 +28,7 @@ import {
   type TreeArea,
   type TreeObject,
 } from "./api";
+import { PositionPicker, type PositionItem } from "../responsibilities/PositionPicker";
 import { SettingDetailPage } from "./SettingDetailPage";
 import { viewParam } from "../../router";
 
@@ -155,6 +157,7 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
   const [matchingIds, setMatchingIds] = useState<number[]>([]);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkOwner, setBulkOwner] = useState<PositionItem | null>(null);
   const [bulkField, setBulkField] = useState<"criticality" | "owner" | "">("");
   /** Kritikalität: niedrig, mittel, hoch oder CLEAR; Verantwortlich: Text, leer entfernt. */
   const [bulkValue, setBulkValue] = useState("");
@@ -349,6 +352,7 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
     setBulkOpen(false);
     setBulkField("");
     setBulkValue("");
+    setBulkOwner(null);
   };
   const bulkActions = {
     preview: previewSettingBulk,
@@ -670,18 +674,19 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
               sub="Ein Feld auf einmal."
               dirty={bulkField !== ""}
               body={
-                bulkField === "" || (bulkField === "criticality" && bulkValue === "")
-                  ? null
-                  : {
+                bulkField === "criticality" && bulkValue !== ""
+                  ? {
                       ids: selection.ids,
                       field: bulkField,
-                      value:
-                        bulkField === "criticality"
-                          ? bulkValue === CLEAR
-                            ? ""
-                            : bulkValue
-                          : bulkValue.trim(),
+                      value: bulkValue === CLEAR ? "" : bulkValue,
                     }
+                  : bulkField === "owner" && (bulkOwner !== null || bulkValue === CLEAR)
+                    ? {
+                        ids: selection.ids,
+                        field: bulkField,
+                        position_id: bulkValue === CLEAR ? null : (bulkOwner?.position.id ?? null),
+                      }
+                    : null
               }
               action="{n} ändern"
               verb="geändert"
@@ -695,6 +700,7 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
                     onChange={(event) => {
                       setBulkField(event.target.value as "criticality" | "owner" | "");
                       setBulkValue("");
+                      setBulkOwner(null);
                     }}
                   >
                     <option value="">bitte wählen</option>
@@ -721,18 +727,25 @@ export function SettingsPage({ me, selectedId }: SettingsPageProps) {
                 </Field>
               )}
               {bulkField === "owner" && (
-                <Field label="Neuer Wert">
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      maxLength={256}
-                      value={bulkValue}
-                      placeholder="leer: entfernen"
-                      onChange={(event) => setBulkValue(event.target.value)}
+                <>
+                  {bulkValue !== CLEAR && (
+                    <PositionPicker
+                      label="Verantwortliche Stelle"
+                      value={bulkOwner}
+                      onChange={setBulkOwner}
+                      search={searchOwnerPositions}
                     />
                   )}
-                </Field>
+                  <label className="check-label">
+                    <input
+                      type="checkbox"
+                      className="check"
+                      checked={bulkValue === CLEAR}
+                      onChange={(event) => setBulkValue(event.target.checked ? CLEAR : "")}
+                    />
+                    Eintrag entfernen
+                  </label>
+                </>
               )}
             </BulkDialog>
           )}

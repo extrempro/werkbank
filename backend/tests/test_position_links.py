@@ -79,7 +79,7 @@ def test_duties_hang_on_the_position(db: Session) -> None:
             ("laufwerk", "AT-Ablage", ["AT-Rolle 0"]),
             ("software", "AT-Planung", ["AT-Rolle 0", "AT-Rolle 1"]),
         ]
-        assert duties[1]["software_id"] == quota.software_id
+        assert duties[1]["link"] == f"/bestand/zustaendigkeiten?auswahl={subjects[0].id}"
         assert links(client, other)["duties"] == []
         # Die Liste der Software nennt, wer über die Stelle zuständig ist
         listed = client_for(["Software.Reader"]).get("/api/software").json()

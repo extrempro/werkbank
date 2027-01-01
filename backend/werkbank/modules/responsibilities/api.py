@@ -41,6 +41,11 @@ from werkbank.modules.responsibilities.models import (
     Team,
     TeamOwner,
 )
+from werkbank.modules.responsibilities.positions import (
+    PositionChoiceOut,
+    find_positions,
+    like_text,
+)
 from werkbank.modules.responsibilities.service import (
     KIND_LABELS,
     MODULE,
@@ -1013,31 +1018,6 @@ def choose_people(
     ]
 
 
-class PositionChoiceOut(BaseModel):
-    id: int
-    number: str
-    name: str
-    # Wer die Stelle besetzt (leer: unbesetzt); Objekt-ID für den Avatar
-    person: str
-    oid: str | None
-
-
-def _search_text(q: str) -> str:
-    """Suchtext: eine Zeile ohne Steuerzeichen, mindestens zwei Zeichen (sonst 422)."""
-    try:
-        cleaned = plain_line(q, required=True)
-    except ValueError as exc:
-        raise _invalid("Bitte gib einen Suchtext ohne Sonderzeichen ein.") from exc
-    if len(cleaned) < 2:
-        raise _invalid("Bitte gib mindestens zwei Zeichen ein.")
-    return cleaned
-
-
-def _like(q: str) -> str:
-    escaped = q.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return f"%{escaped}%"
-
-
 @router.get("/choices/positions")
 def choose_positions(
     user: Reader,
@@ -1046,29 +1026,7 @@ def choose_positions(
 ) -> list[PositionChoiceOut]:
     """Stellen zum Eintragen (nur für Pflegende): Suche nach Nummer, Bezeichnung und Person."""
     _any_editor(user)
-    needle = _like(_search_text(q))
-    rows = db.scalars(
-        select(InventoryPosition)
-        .where(
-            func.lower(InventoryPosition.number).like(needle, escape="\\")
-            | func.lower(InventoryPosition.former_numbers).like(needle, escape="\\")
-            | func.lower(InventoryPosition.name).like(needle, escape="\\")
-            | func.lower(InventoryPosition.person_name).like(needle, escape="\\")
-            | func.lower(InventoryPosition.person_text).like(needle, escape="\\")
-        )
-        .order_by(InventoryPosition.number, InventoryPosition.id)
-        .limit(CHOICES_MAX)
-    ).all()
-    return [
-        PositionChoiceOut(
-            id=row.id,
-            number=row.number,
-            name=row.name,
-            person=row.person_name or row.person_text,
-            oid=row.person_oid.lower() if row.person_oid else None,
-        )
-        for row in rows
-    ]
+    return find_positions(db, like_text(q))
 
 
 @router.get("/choices/contacts")
@@ -1079,7 +1037,7 @@ def choose_contacts(
 ) -> list[ContactChoiceOut]:
     """Ansprechpartner aus dem IT-Budget zum Eintragen (nur für Pflegende)."""
     _any_editor(user)
-    needle = _like(_search_text(q))
+    needle = like_text(q)
     rows = db.execute(
         select(BudgetContact, BudgetPartner.name)
         .join(BudgetPartner, BudgetPartner.id == BudgetContact.partner_id)

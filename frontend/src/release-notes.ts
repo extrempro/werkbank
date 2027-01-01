@@ -40,6 +40,40 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.486.0",
+    date: "2027-01-01",
+    summary: "Zuständig für Konten ohne Stelle und M365-Einstellungen ist jetzt eine Stelle.",
+    sections: [
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Bei „Konten ohne Stelle“ wählst du unter „Zuständig“ eine Stelle statt einer Person. Angezeigt wird, wer sie gerade besetzt.",
+          "Auch „Verantwortlich“ bei den M365-Einstellungen ist jetzt eine Stelle statt eines freien Textes.",
+          "Wechselt die Person, bleibt die Zuständigkeit bei der Stelle. Du musst nichts nachtragen.",
+          "Passte ein bisheriger Eintrag eindeutig zu einer Stelle, ist er schon umgestellt. Alle anderen bleiben stehen, bis du eine Stelle wählst oder sie entfernst.",
+        ],
+        images: [
+          {
+            file: "0.486.0-konto-vorher.webp",
+            label: "Vorher",
+            alt: "Fenster eines Kontos ohne Stelle: Unter „Zuständig“ wird eine Person gesucht.",
+          },
+          {
+            file: "0.486.0-konto-nachher.webp",
+            label: "Nachher",
+            alt: "Dasselbe Fenster: Unter „Zuständige Stelle“ werden Stellen mit ihrer Person vorgeschlagen.",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Die Seite einer Stelle nennt unter „Zuständig für“ auch diese Konten und Einstellungen, wenn du sie sehen darfst.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.485.0",
     date: "2027-01-01",
     summary: "An der Stelle siehst du jetzt auch Zuständigkeiten, Software und Leihgeräte.",

@@ -370,10 +370,10 @@ describe("Stellen: Seiten", () => {
       "GET /api/inventory/positions/4/links": {
         duties: [
           {
-            subject_id: 3,
+            key: "z3",
             kind: "laufwerk",
             name: "Ablage",
-            software_id: null,
+            link: "/bestand/zustaendigkeiten?auswahl=3",
             roles: ["Leitung"],
           },
         ],

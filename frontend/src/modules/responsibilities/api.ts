@@ -137,6 +137,16 @@ export interface PositionChoice {
   oid: string | null;
 }
 
+/** Zuständige Stelle mit der Person, die sie gerade besetzt (leer: unbesetzt) */
+export interface PositionRef {
+  id: number;
+  label: string;
+  person: string;
+  oid: string | null;
+  /** Seite der Stelle, nur wer sie öffnen darf */
+  link: string | null;
+}
+
 export interface PersonChoice {
   oid: string;
   name: string;
