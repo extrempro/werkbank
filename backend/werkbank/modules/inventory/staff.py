@@ -711,9 +711,10 @@ def _device_summaries(db: Session, rows: list[InventoryHardware]) -> list[Hardwa
         return []
     kinds, models = _names(db)
     places, known, guarantees = _places(db), holders(db), warranties(db)
-    use = usages(db, rows)
+    use, departments = usages(db, rows), department_refs(db)
     return [
-        _summary(row, kinds, models, places, known, guarantees, use.get(row.id)) for row in rows
+        _summary(row, kinds, models, places, known, guarantees, use.get(row.id), departments)
+        for row in rows
     ]
 
 
