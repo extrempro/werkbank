@@ -1252,6 +1252,8 @@ test("Feste Leitung: Prüfprotokoll hochladen und löschen, Fasertyp einzeln und
 test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", async ({
   page,
 }, testInfo) => {
+  // Viele Schritte in einem Ablauf: dauert in der CI schon ohne Fehler knapp 30 Sekunden
+  test.setTimeout(90_000);
   const tag = `k-${tagOf(testInfo)}`;
   const rooms = [`Server ${tag}`, `Etage ${tag}`];
   await loginAs(page, ALL, "Rita Rack");
