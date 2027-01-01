@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError, errorText } from "../../api";
-import { DetailSheet, type SheetPaging } from "../../components/DetailSheet";
+import type { SheetPaging } from "../../components/DetailSheet";
+import { EntrySheet } from "../../components/EntrySheet";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { AccessPointForm, SwapForm } from "../inventory/AccessPointForms";
@@ -12,7 +13,6 @@ import { AccessPointWlan } from "./AccessPointWlan";
 import {
   fetchAccessPoint,
   fetchAccessPoints,
-  floorOf,
   missingText,
   planPath,
   roomText,
@@ -59,8 +59,6 @@ export function AccessPointSheet({
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failure, setFailure] = useState<{ id: number; text: string } | null>(null);
   const [mask, setMask] = useState<Mask | null>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), [point.id]);
 
   const placed = point.floor_id !== null;
   useEffect(() => {
@@ -103,6 +101,7 @@ export function AccessPointSheet({
       );
     }
   };
+  const missing = missingText(point);
   const saved = (text: string) => {
     setMask(null);
     onChanged(text);
@@ -149,108 +148,98 @@ export function AccessPointSheet({
 
   return (
     <>
-      <DetailSheet
+      <EntrySheet
+        id={point.id}
         label={`Access Point ${point.name}`}
         onClose={onClose}
         paging={paging}
         foot={foot}
+        icon="wlan"
+        title={point.name}
+        sub="Access Point"
+        facts={{
+          sites: point.sites,
+          at: placed
+            ? [point.section, point.floor, roomText(point)].filter(Boolean).join(", ")
+            : "noch nicht eingezeichnet",
+          area: point.area ?? undefined,
+          changed: detail ?? undefined,
+          note: detail?.note,
+        }}
+        hints={missing ? [{ key: "vlan", text: `${missing} am Switch-Anschluss.` }] : []}
       >
-        <div className="detail-body ap-sheet">
-          <header>
-            <p className="module-label">
-              {["Access Point", point.area && `Bereich ${point.area.name}`]
-                .filter(Boolean)
-                .join(" · ")}
+        {failure?.id === point.id && <p role="alert">{failure.text}</p>}
+
+        <section aria-labelledby="ap-blatt-ort">
+          <h3 id="ap-blatt-ort">Auf dem Grundriss</h3>
+          {!placed && (
+            <p>
+              Noch nicht eingezeichnet.
+              {!point.can_place && " Das kann, wer einen Bereich pflegt."}
             </p>
-            <h2 ref={heading} tabIndex={-1} className="dns-wrap">
-              {point.name}
-            </h2>
-            {missingText(point) && (
-              <p>
-                <span className="pill pill-bad pill-wrap">
-                  {missingText(point)} am Switch-Anschluss
-                </span>
-              </p>
-            )}
-          </header>
-          {failure?.id === point.id && <p role="alert">{failure.text}</p>}
-          {detail?.note && <p className="ap-note">{detail.note}</p>}
+          )}
+          {shown && <PlanCutout floor={shown.floor} point={shown.detail} to={planPath(point)} />}
+        </section>
 
-          <section aria-labelledby="ap-blatt-ort">
-            <h3 id="ap-blatt-ort">Ort</h3>
-            {placed ? (
-              <p>
-                {floorOf(point)}, {roomText(point)}
-              </p>
-            ) : (
-              <p>
-                Noch nicht eingezeichnet.
-                {!point.can_place && " Das kann, wer einen Bereich pflegt."}
-              </p>
-            )}
-            {shown && <PlanCutout floor={shown.floor} point={shown.detail} to={planPath(point)} />}
-          </section>
+        <section aria-labelledby="ap-blatt-geraet">
+          <h3 id="ap-blatt-geraet">
+            Gerät <InfoTip term="racks.ap-geraet" />
+          </h3>
+          <DeviceFacts
+            device={point.device}
+            place={point.name}
+            hardware={detail?.hardware ?? null}
+          />
+        </section>
 
-          <section aria-labelledby="ap-blatt-geraet">
-            <h3 id="ap-blatt-geraet">
-              Gerät <InfoTip term="racks.ap-geraet" />
+        {placed && (
+          <section aria-labelledby="ap-blatt-weg">
+            <h3 id="ap-blatt-weg">
+              Weg zum Switch <InfoTip term="racks.weg" />
             </h3>
-            <DeviceFacts
-              device={point.device}
-              place={point.name}
-              hardware={detail?.hardware ?? null}
-            />
+            {point.port ? (
+              <WayToSwitch key={point.port.id} portId={point.port.id} round={round} />
+            ) : (
+              <p className="small">Noch kein Anschluss am Patchfeld eingetragen.</p>
+            )}
+            {!point.port && canEdit && (
+              <div className="actions">
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  aria-haspopup="dialog"
+                  onClick={() => open("anschluss")}
+                >
+                  Anschluss wählen
+                </button>
+              </div>
+            )}
           </section>
-
-          {placed && (
-            <section aria-labelledby="ap-blatt-weg">
-              <h3 id="ap-blatt-weg">
-                Weg zum Switch <InfoTip term="racks.weg" />
-              </h3>
-              {point.port ? (
-                <WayToSwitch key={point.port.id} portId={point.port.id} round={round} />
-              ) : (
-                <p className="small">Noch kein Anschluss am Patchfeld eingetragen.</p>
-              )}
-              {!point.port && canEdit && (
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="button button-secondary"
-                    aria-haspopup="dialog"
-                    onClick={() => open("anschluss")}
-                  >
-                    Anschluss wählen
-                  </button>
-                </div>
-              )}
-            </section>
-          )}
-          {/* Den Namen der Firewall gibt es nur mit dem Recht „FortiGate“ */}
-          {point.device?.firewall && (
-            <AccessPointWlan
-              key={point.id}
-              point={point}
-              round={round}
-              onSaved={onChanged}
-              onFailed={onFailed}
-            />
-          )}
-          {detail && !canEdit && (
-            <p className="small">
-              Nur zum Lesen
-              {detail.area ? `: Ändern darf ihn, wer den Bereich ${detail.area.name} pflegt.` : "."}
-            </p>
-          )}
-          {detail && (
-            <HistoryList
-              key={`${detail.id}-${detail.updated_at}-${detail.history.length}`}
-              id="ap-verlauf"
-              load={() => Promise.resolve(detail.history)}
-            />
-          )}
-        </div>
-      </DetailSheet>
+        )}
+        {/* Den Namen der Firewall gibt es nur mit dem Recht „FortiGate“ */}
+        {point.device?.firewall && (
+          <AccessPointWlan
+            key={point.id}
+            point={point}
+            round={round}
+            onSaved={onChanged}
+            onFailed={onFailed}
+          />
+        )}
+        {detail && !canEdit && (
+          <p className="small">
+            Nur zum Lesen
+            {detail.area ? `: Ändern darf ihn, wer den Bereich ${detail.area.name} pflegt.` : "."}
+          </p>
+        )}
+        {detail && (
+          <HistoryList
+            key={`${detail.id}-${detail.updated_at}-${detail.history.length}`}
+            id="ap-verlauf"
+            load={() => Promise.resolve(detail.history)}
+          />
+        )}
+      </EntrySheet>
       {mask?.kind === "tauschen" && (
         <SwapForm
           place={mask.detail}

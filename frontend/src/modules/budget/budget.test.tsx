@@ -2656,9 +2656,8 @@ describe("Löschen", () => {
     expect(await screen.findByText("Beispiel Distribution AG ist gespeichert.")).toBeVisible();
     expect(calls.some((call) => call.method === "PUT")).toBe(true);
     expect(screen.getByText("Neue Notiz")).toBeVisible();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Partner Beispiel Distribution AG löschen" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Weitere Aktionen" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Partner löschen" }));
     await confirmDialog("Löschen");
     await vi.waitFor(() => expect(window.location.pathname).toBe("/budget/partner"));
     expect(calls.some((call) => call.method === "DELETE")).toBe(true);

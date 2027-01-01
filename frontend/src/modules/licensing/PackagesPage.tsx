@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { ComboField, type ComboItem } from "../../components/ComboField";
 import { ConfirmButton } from "../../components/ConfirmDialog";
-import { DetailSheet, type SheetPaging } from "../../components/DetailSheet";
+import type { SheetPaging } from "../../components/DetailSheet";
+import { EntrySheet } from "../../components/EntrySheet";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import {
   ErrorSummary,
@@ -281,11 +282,9 @@ function PackageSheet({
   onDeleted: () => void;
   onMessage: (message: FeedbackMessage) => void;
 }) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  // Beim Öffnen und Blättern auf die Überschrift, damit Vorleseprogramme den Wechsel melden
-  useEffect(() => heading.current?.focus(), [pack.id]);
   return (
-    <DetailSheet
+    <EntrySheet
+      id={pack.id}
       label={`Paket ${pack.name}`}
       onClose={onClose}
       paging={paging}
@@ -317,50 +316,34 @@ function PackageSheet({
           </>
         ) : undefined
       }
+      icon="lizenzen"
+      title={pack.name}
+      sub={PACKAGE_KIND_LABELS[pack.kind]}
+      figures={[
+        { label: "Geplant", value: pack.planned },
+        { label: "In der Gruppe", value: pack.members ?? "–" },
+      ]}
+      facts={{
+        facts: [
+          { label: "Lizenz", value: pack.sku_name || "–" },
+          { label: "Gruppe in Entra", value: pack.group_name },
+          {
+            label: "Gelesen",
+            value: pack.fetched_at ? formatDateTime(pack.fetched_at) : "noch nicht",
+          },
+        ],
+        note: pack.note,
+      }}
+      hints={pack.fetch_error ? [{ key: "abruf", text: pack.fetch_error }] : []}
     >
-      <div className="lz-sheet">
-        <header>
-          <h2 ref={heading} tabIndex={-1}>
-            {pack.name}
-          </h2>
-          <p>
-            <span className="pill pill-neutral">{PACKAGE_KIND_LABELS[pack.kind]}</span>
-          </p>
-        </header>
-        {pack.fetch_error && <p className="hint-box hint-bad">{pack.fetch_error}</p>}
-        <dl className="lz-numbers">
-          <div>
-            <dt>Geplant</dt>
-            <dd className="kpi-number">{pack.planned}</dd>
-          </div>
-          <div>
-            <dt>In der Gruppe</dt>
-            <dd className="kpi-number">{pack.members ?? "–"}</dd>
-          </div>
-        </dl>
-        <dl className="lz-lines">
-          <dt>Lizenz</dt>
-          <dd>{pack.sku_name || "–"}</dd>
-          <dt>Gruppe in Entra</dt>
-          <dd>{pack.group_name}</dd>
-          <dt>Aus Entra gelesen</dt>
-          <dd>{pack.fetched_at ? formatDateTime(pack.fetched_at) : "noch nicht"}</dd>
-          {pack.note && (
-            <>
-              <dt>Notiz</dt>
-              <dd>{pack.note}</dd>
-            </>
-          )}
-        </dl>
-        <PlannedSplitLines split={pack.use} />
-        <section aria-labelledby="lz-paket-dienste">
-          <h3 id="lz-paket-dienste">
-            Dienste <InfoTip term="lizenzen.dienste" />
-          </h3>
-          <ServiceList services={pack.services} />
-        </section>
-      </div>
-    </DetailSheet>
+      <PlannedSplitLines split={pack.use} />
+      <section aria-labelledby="lz-paket-dienste">
+        <h3 id="lz-paket-dienste">
+          Dienste <InfoTip term="lizenzen.dienste" />
+        </h3>
+        <ServiceList services={pack.services} />
+      </section>
+    </EntrySheet>
   );
 }
 

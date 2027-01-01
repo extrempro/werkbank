@@ -2,13 +2,11 @@ import { DeviceCard } from "./BehindDevice";
 import type { Behind, BehindDevice } from "./behindApi";
 import { RecordTypeTag } from "./RecordType";
 import type { ReactNode } from "react";
-import { formatDateTime } from "../../api";
 import { CopyButton } from "../../components/CopyButton";
-import { DetailSheet } from "../../components/DetailSheet";
+import { EntrySheet, sheetPaging } from "../../components/EntrySheet";
 import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { PersonName } from "../../components/PersonName";
 import { TOOLS_PATH } from "../../navigation";
 import { nameCandidates, txtContent } from "../../tools/dns-lookup/normalize";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
@@ -344,15 +342,6 @@ function Settings({ zone, record }: { zone: Zone; record: DnsRecord }) {
         </dt>
         <dd>{record.checked ? "wird geprüft" : "ohne Prüfung"}</dd>
       </div>
-      {record.updated_by && (
-        <div>
-          <dt>Geändert</dt>
-          <dd>
-            <PersonName name={record.updated_by} oid={record.updated_by_oid} />{" "}
-            <span className="small">am {formatDateTime(record.updated_at)}</span>
-          </dd>
-        </div>
-      )}
     </dl>
   );
 }
@@ -387,17 +376,39 @@ export function RecordSheet({
   onLink: (behind: Behind, device: BehindDevice) => void;
 }) {
   const kind = mailKind(record);
-  const at = list.findIndex((entry) => entry.id === record.id);
-  const step = (entry: DnsRecord | undefined) => (at >= 0 && entry ? () => onOpen(entry.id) : null);
   return (
-    <DetailSheet
+    <EntrySheet
+      id={record.id}
       label={`Eintrag ${record.fqdn}`}
       onClose={onClose}
-      paging={{
-        position: at + 1,
-        total: list.length,
-        onPrev: step(list[at - 1]),
-        onNext: step(list[at + 1]),
+      paging={sheetPaging(
+        list,
+        (entry) => entry.id === record.id,
+        (entry) => onOpen(entry.id),
+      )}
+      icon="netzwerk"
+      title={record.fqdn}
+      copy={record.fqdn}
+      mono
+      sub={<RecordTypeTag record={record} />}
+      facts={{
+        facts: [
+          { label: "Zone", value: <span className="mono">{zone.name}</span> },
+          {
+            label: "Stand",
+            info: "netz.stand",
+            value: (
+              <>
+                <span className={RECORD_STATUS_PILL[record.status]}>
+                  {RECORD_STATUS_LABELS[record.status]}
+                </span>
+                {record.accepted && <span className="small">bewusst so gelassen</span>}
+              </>
+            ),
+          },
+        ],
+        changed: record.updated_by ? record : undefined,
+        note: record.note,
       }}
       foot={
         canEdit && (
@@ -419,51 +430,32 @@ export function RecordSheet({
         )
       }
     >
-      {/* key: Aufgeklapptes und Geladenes gehört zum Eintrag, nicht zum Blatt */}
-      <div className="detail-body ap-sheet record-sheet" key={record.id}>
-        <header>
-          <div className="record-marks">
-            <RecordTypeTag record={record} />
-            <span className={RECORD_STATUS_PILL[record.status]}>
-              {RECORD_STATUS_LABELS[record.status]}
-            </span>
-            {record.accepted && <span className="small">bewusst so gelassen</span>}
-          </div>
-          <h2 className="mono dns-wrap">{record.fqdn}</h2>
-        </header>
-        <State zone={zone} record={record} />
-        <section>
-          <h3>{kind ? MAIL_TITLES[kind] : (TITLES[record.type] ?? "Wert")}</h3>
-          {kind ? (
-            <MailContent
-              kind={kind}
-              zone={zone}
-              record={record}
-              all={all}
-              canCheckMail={canCheckMail}
-            />
-          ) : (
-            <Content zone={zone} record={record} all={all} onOpen={onOpen} />
-          )}
-        </section>
-        {record.behind && (
-          <section>
-            <h3>Gerät dahinter</h3>
-            <DeviceCard behind={record.behind} start={record.fqdn} onLink={onLink} />
-          </section>
+      <State zone={zone} record={record} />
+      <section>
+        <h3>{kind ? MAIL_TITLES[kind] : (TITLES[record.type] ?? "Wert")}</h3>
+        {kind ? (
+          <MailContent
+            kind={kind}
+            zone={zone}
+            record={record}
+            all={all}
+            canCheckMail={canCheckMail}
+          />
+        ) : (
+          <Content zone={zone} record={record} all={all} onOpen={onOpen} />
         )}
-        {record.note && (
-          <section>
-            <h3>Notiz</h3>
-            <p className="ap-note">{record.note}</p>
-          </section>
-        )}
+      </section>
+      {record.behind && (
         <section>
-          <h3>Einstellungen</h3>
-          <Settings zone={zone} record={record} />
+          <h3>Gerät dahinter</h3>
+          <DeviceCard behind={record.behind} start={record.fqdn} onLink={onLink} />
         </section>
-        <DokuBacklinks kind="dnseintrag" id={record.id} />
-      </div>
-    </DetailSheet>
+      )}
+      <section>
+        <h3>Einstellungen</h3>
+        <Settings zone={zone} record={record} />
+      </section>
+      <DokuBacklinks kind="dnseintrag" id={record.id} />
+    </EntrySheet>
   );
 }

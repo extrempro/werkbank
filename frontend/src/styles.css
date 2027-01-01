@@ -32570,22 +32570,15 @@ path.wn-warn-stroke {
   min-width: 0;
 }
 
-/* Blatt zu einem DNS-Eintrag (network/RecordSheet.tsx), Abschnitte wie bei `.ap-sheet` */
-.record-marks {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--abstand-2);
-}
-
-.record-sheet h4 {
+/* Zwischenüberschriften und Namen zum Anklicken im Blatt, z. B. beim DNS-Eintrag */
+.entry-sheet h4 {
   margin: var(--abstand-2) 0 0;
   color: var(--farbe-text-mittel);
   font-size: 0.875rem;
   font-weight: 500;
 }
 
-.record-sheet .link-title {
+.entry-sheet .link-title {
   padding: 0;
   text-align: left;
 }

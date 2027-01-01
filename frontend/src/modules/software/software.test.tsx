@@ -203,7 +203,8 @@ describe("Detail", () => {
     expect(within(quotas).getByText("9 von 10")).toBeTruthy();
     const parts = screen.getByRole("region", { name: "Liste der Bestandteile" });
     expect(within(parts).getByText("nicht mehr genutzt")).toBeTruthy();
-    expect(screen.getByText("nicht verknüpft")).toBeTruthy();
+    // Im Kopf und im Abschnitt „IT-Budget“
+    expect(screen.getAllByText("nicht verknüpft")).toHaveLength(2);
   });
 
   it("verknüpft mit einem Vertrag", async () => {
