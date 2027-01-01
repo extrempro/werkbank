@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.481.0] – 2027-01-01
+
+### Neu
+
+- **Abteilung in der Hardware-Liste** (`inventory/hardware_usage.py`, `departments` in `GET /api/inventory/hardware`): ermittelt aus Verleih (Stelle der Person im Stellenplan), Stelle, Arbeitsplatz samt Pool oder Rack-Gerät, ohne eigenes Feld und ohne Migration. Spalte, Filter `department` (0 = ohne), Sortieren, Gruppieren, Suche, gespeicherte Filter und Spalte „Abteilung“ im Excel-Export.
+
+### Geändert
+
+- **Statistik der Hardware nach Abteilung** nutzt dieselbe Ermittlung: Geräte an Pool-Arbeitsplätzen, verliehene Geräte und Geräte im Rack zählen jetzt bei ihrer Abteilung statt unter „ohne Abteilung“.
+- In schmaleren Fenstern weicht in der Hardware-Liste die Spalte „Garantie bis“.
+
 ## [0.478.0] – 2027-01-01
 
 ### Neu

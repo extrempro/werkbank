@@ -38559,6 +38559,12 @@ a.vlan-tag .vlan-number:last-child {
   .table-hardware td[data-label="Abteilung"] {
     overflow-wrap: break-word;
   }
+
+  /* Mehrere untereinander, sonst nimmt die Spalte den anderen den Platz */
+  .table-hardware td[data-label="Abteilung"] .dept-line {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 
 @container (min-width: 761px) and (max-width: 1000px) {
