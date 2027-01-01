@@ -6,7 +6,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Geändert
 
-- **Sicherheitskritische Pfade** (`.github/sicherheitskritisch.txt`): Hochladen der Prüfprotokolle und Lesen der PDFs (`racks/run_tests_api.py`, `racks/report_read*.py`) aufgenommen.
+- **Sicherheitskritische Pfade** (`.github/sicherheitskritisch.txt`): Hochladen der Prüfprotokolle und Lesen der PDFs (`racks/run_tests_api.py`, `racks/report_read*.py`) sowie das gemeinsame Annehmen von Dateien (`core/uploads.py`) aufgenommen.
 
 ## [0.476.0] – 2027-01-01
 
