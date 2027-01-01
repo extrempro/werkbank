@@ -535,6 +535,8 @@ export function TopologyPage() {
       {creating !== null && (
         <DeviceCreateForm
           name={creating}
+          // Hier melden sich fast immer Switches
+          modelKind="switch"
           onCancel={() => setCreating(null)}
           onSaved={(_, name, next) => {
             setCreating(next ? "" : null);

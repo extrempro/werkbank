@@ -1077,12 +1077,20 @@ describe("Raum mit Racks", () => {
       fireEvent.change(within(dialog).getByLabelText(/^Name des Geräts/), {
         target: { value: "q-01" },
       });
+      // Die Art ist nicht vorgewählt: Ein übersehenes „Server“ fehlte sonst im Netzplan
+      const art = within(dialog).getByLabelText(/^Art/);
+      expect(art).toHaveValue("");
+      expect(art).toHaveAttribute("aria-required", "true");
+      click(dialog, "Einbauen");
+      expect(art).toHaveAttribute("aria-invalid", "true");
+      expect(sent(calls, "POST")).toBeUndefined();
+      fireEvent.change(art, { target: { value: "switch" } });
       click(dialog, "Einbauen");
       await waitFor(() => expect(sent(calls, "POST")).toBeDefined());
       expect(sent(calls, "POST")?.body).toMatchObject({
         name: "q-01",
         model_id: null,
-        new_model: { name: "Quantum 9" },
+        new_model: { name: "Quantum 9", kind: "switch" },
       });
     });
 

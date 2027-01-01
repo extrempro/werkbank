@@ -65,6 +65,7 @@ export const issue = (more: Partial<NetIssue> = {}): NetIssue => ({
   entered: "",
   found: "",
   found_id: null,
+  namesake: null,
   source: "zabbix",
   read_at: null,
   kept: null,

@@ -352,6 +352,7 @@ test("Topologie: Punkt klären und Verbindungen als Kabel übernehmen", async ({
   // Was Switches melden, kommt aus Zabbix oder einer FortiGate; hier ist es erfunden
   const key = "c".repeat(32);
   let kept: unknown = null;
+  let namesake: unknown = null;
   const sent: unknown[] = [];
   await page.route("**/api/racks/topologie", async (route) => {
     const answer = await route.fetch();
@@ -368,6 +369,7 @@ test("Topologie: Punkt klären und Verbindungen als Kabel übernehmen", async ({
       entered: "",
       found: `neu ${tag}`,
       found_id: null,
+      namesake,
       source: "zabbix",
       read_at: "2026-12-01T08:00:00Z",
       kept,
@@ -443,6 +445,23 @@ test("Topologie: Punkt klären und Verbindungen als Kabel übernehmen", async ({
   await expect(form.getByLabel(/^Name/).first()).toHaveValue(`neu ${tag}`);
   await form.getByRole("button", { name: "Abbrechen" }).first().click();
 
+  // Dasselbe Gerät gibt es, aber als Server: Der Punkt sagt es und führt hin
+  namesake = {
+    device_id: 4711,
+    name: `neu ${tag}`,
+    kind_text: "Server",
+    can_edit: true,
+  };
+  await page.goto(`/bestand/racks/topologie?klaeren=${key}`);
+  await expect(point).toContainText("gibt es, aber als „Server“");
+  await point.getByRole("radio", { name: /^Art am Gerät ändern/ }).check();
+  await expect(
+    point.getByRole("link", { name: "Gerät öffnen" }),
+  ).toHaveAttribute("href", "/bestand/racks/geraete/4711");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  namesake = null;
+
   // Bewusst so lassen: Der Punkt ist weg, die Ausnahme bleibt zu sehen
   await page.goto(`/bestand/racks/topologie?klaeren=${key}`);
   await point.getByRole("radio", { name: /^Bewusst so lassen/ }).check();
@@ -498,6 +517,7 @@ test("Topologie: Nachbar an einem anderen Standort klären", async ({
       entered: "",
       found: `fern ${tag}, 1`,
       found_id: null,
+      namesake: null,
       source: "zabbix",
       read_at: null,
       kept: null,

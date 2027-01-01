@@ -671,6 +671,34 @@ describe("Zu klären entscheiden", () => {
     expect(node("sw-2").getAttribute("aria-label")).not.toContain("zu klären");
   });
 
+  it("nennt das Gerät, das so heißt, aber als etwas anderes eingetragen ist", async () => {
+    const namesake = { device_id: 77, name: "sw-neu", kind_text: "Server", can_edit: true };
+    const data = { ...NET, issues: [issue({ kind: "unbekannt", found: "SW-neu", namesake })] };
+    const dialog = await openPoint({ can_take: false }, data);
+    expect(
+      dialog.getByText(/Ein Gerät mit diesem Namen gibt es, aber als „Server“\./),
+    ).toBeVisible();
+    expect(dialog.queryByText(/ist nicht eingetragen/)).toBeNull();
+    const href = "/bestand/racks/geraete/77";
+    expect(dialog.getByRole("link", { name: "sw-neu" })).toHaveAttribute("href", href);
+    // Anlegen ginge nicht: Den Namen gibt es schon
+    expect(dialog.queryByRole("radio", { name: /^Gerät anlegen/ })).toBeNull();
+    fireEvent.click(dialog.getByRole("radio", { name: /^Art am Gerät ändern/ }));
+    expect(dialog.getByRole("link", { name: "Gerät öffnen" })).toHaveAttribute("href", href);
+    expect(dialog.getByText(/Stell die Art am Gerät/)).toBeVisible();
+  });
+
+  it("lässt bei anderem vollen Namen auch anlegen und nennt den fremden Bereich", async () => {
+    const namesake = { device_id: 77, name: "sw-neu", kind_text: "Server", can_edit: false };
+    const found = "sw-neu.example.com";
+    const data = { ...NET, issues: [issue({ kind: "unbekannt", found, namesake })] };
+    const dialog = await openPoint({ can_take: false }, data);
+    expect(dialog.getByRole("radio", { name: /^Gerät anlegen/ })).toBeVisible();
+    fireEvent.click(dialog.getByRole("radio", { name: /^Art am Gerät ändern/ }));
+    expect(dialog.getByText(/gehört zu einem Bereich, den du nicht pflegst/)).toBeVisible();
+    expect(dialog.queryByText(/Stell die Art am Gerät/)).toBeNull();
+  });
+
   it("legt ein unbekanntes Gerät mit dem gemeldeten Namen an", async () => {
     const data = { ...NET, issues: [issue({ kind: "unbekannt", found: "sw-neu" })] };
     const dialog = await openPoint({ can_take: false }, data);
@@ -680,7 +708,10 @@ describe("Zu klären entscheiden", () => {
         models: [],
         roles: [],
         manufacturers: [],
-        kinds: [],
+        kinds: [
+          { key: "server", name: "Server", rule: "aktiv" },
+          { key: "switch", name: "Switch", rule: "aktiv" },
+        ],
         fields: [],
         inventory_models: [],
         can_create_roles: false,
@@ -701,6 +732,8 @@ describe("Zu klären entscheiden", () => {
     });
     fireEvent.click(dialog.getByRole("button", { name: "Gerät anlegen" }));
     expect(await screen.findByDisplayValue("sw-neu")).toBeVisible();
+    // Aus dem Netzplan heraus ist die naheliegende Art schon gewählt
+    expect(screen.getByLabelText(/^Art/)).toHaveValue("switch");
   });
 
   const far = { ...NET, issues: [issue({ kind: "entfernt", found: "core-2, 2", found_id: 3 })] };
