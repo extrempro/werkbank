@@ -23,6 +23,7 @@ import {
   workloadLabel,
   type SettingDetail,
 } from "./api";
+import { PositionRefView } from "../responsibilities/PositionRefView";
 import { MetaForm } from "./MetaForm";
 
 interface SettingDetailPageProps {
@@ -249,7 +250,13 @@ export function SettingDetailPage({ id, me }: SettingDetailPageProps) {
               <dl className="detail-facts">
                 <div>
                   <dt>Verantwortlich</dt>
-                  <dd>{meta.owner ?? "–"}</dd>
+                  <dd>
+                    {meta.owner_position ? (
+                      <PositionRefView position={meta.owner_position} />
+                    ) : (
+                      (meta.owner ?? "–")
+                    )}
+                  </dd>
                 </div>
                 <div>
                   <dt>Microsoft Learn</dt>

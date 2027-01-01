@@ -32,18 +32,20 @@ from werkbank.modules.responsibilities.models import (
 )
 from werkbank.modules.software.models import STATUS_RETIRED, Software, SoftwareQuota, SoftwareUser
 
+# Wie READ_ROLES in licensing/accounts.py
+ACCOUNT_ROLES = (Role.LICENSE_READER, Role.LICENSE_MANAGER, Role.WERKBANK_ADMIN)
+SETTING_ROLES = (Role.CONFIG_READER, Role.CONFIG_REVIEWER)
 SOFTWARE_ROLES = (Role.SOFTWARE_READER, Role.SOFTWARE_MANAGER)
 
 
 class DutyOut(BaseModel):
     """Ein Gegenstand, für den die Stelle zuständig ist, mit allen ihren Rollen daran."""
 
-    subject_id: int
-    # software, laufwerk oder team
+    key: str
+    # software, laufwerk, team, konto oder einstellung
     kind: str
     name: str
-    # Nur bei Software: für den Link auf ihre Seite
-    software_id: int | None
+    link: str
     roles: list[str]
 
 
@@ -107,15 +109,55 @@ def duties_of(db: Session, position_id: int) -> list[DutyOut]:
         duty = found.setdefault(
             subject.id,
             DutyOut(
-                subject_id=subject.id,
+                key=f"gegenstand-{subject.id}",
                 kind=subject.kind,
                 name=name or "",
-                software_id=subject.software_id,
+                link=f"/bestand/zustaendigkeiten?auswahl={subject.id}",
                 roles=[],
             ),
         )
         duty.roles.append(role)
-    return sorted(found.values(), key=lambda duty: (duty.name.casefold(), duty.subject_id))
+    return sorted(found.values(), key=lambda duty: (duty.name.casefold(), duty.key))
+
+
+def account_link(account_id: int) -> str:
+    return f"/m365/lizenzverwaltung/konten?auswahl={account_id}"
+
+
+def setting_link(setting_id: int) -> str:
+    return f"/m365/einstellungen/{setting_id}"
+
+
+def entry_duties(db: Session, user: CurrentUser, position_id: int) -> list[DutyOut]:
+    """Konten ohne Stelle und M365-Einstellungen, jeweils nur mit deren Leserecht."""
+    # Spät importiert: hängt selbst an den Stellen
+    from werkbank.modules.responsibilities.positions import entries_of
+
+    accounts, settings = entries_of(db, position_id)
+    result = []
+    if user.has_any_role(*ACCOUNT_ROLES):
+        result += [
+            DutyOut(
+                key=f"konto-{row.id}",
+                kind="konto",
+                name=row.name or row.upn,
+                link=account_link(row.id),
+                roles=["zuständig"],
+            )
+            for row in accounts
+        ]
+    if user.has_any_role(*SETTING_ROLES):
+        result += [
+            DutyOut(
+                key=f"einstellung-{row.id}",
+                kind="einstellung",
+                name=row.path,
+                link=setting_link(row.id),
+                roles=["verantwortlich"],
+            )
+            for row in settings
+        ]
+    return result
 
 
 def _with_software(db: Session, oids: Collection[str]) -> set[str]:
@@ -207,7 +249,7 @@ def position_links(db: Session, user: CurrentUser, position: InventoryPosition) 
     oids = [oid] if oid else []
     visible = user.has_any_role(*SOFTWARE_ROLES)
     return PositionLinksOut(
-        duties=duties_of(db, position.id),
+        duties=duties_of(db, position.id) + entry_duties(db, user, position.id),
         software=_software_of(db, oids).get(oid, []) if visible else [],
         software_hidden=not visible and bool(_with_software(db, oids)),
         loans=_loans_of(db, oid) if oid else [],

@@ -1630,10 +1630,10 @@ export function fetchPosition(id: number): Promise<Position> {
 
 /** Ein Gegenstand, für den die Stelle zuständig ist, mit ihren Rollen daran */
 export interface PositionDuty {
-  subject_id: number;
-  kind: "software" | "laufwerk" | "team";
+  key: string;
+  kind: "software" | "laufwerk" | "team" | "konto" | "einstellung";
   name: string;
-  software_id: number | null;
+  link: string;
   roles: string[];
 }
 

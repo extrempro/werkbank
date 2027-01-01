@@ -13,7 +13,7 @@ from datetime import timedelta
 from typing import Any
 
 from fastapi import HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -139,7 +139,17 @@ def bulk_job(db: Session, settings: Settings, payload: dict[str, Any]) -> None:
             "Mehrfachaktion nicht ausgeführt: Dir fehlt inzwischen das Recht dazu.",
         )
         return
-    body = runner.model.model_validate(payload["body"])
+    try:
+        body = runner.model.model_validate(payload["body"])
+    except ValidationError:
+        # Vor einem Update vorgemerkt, und die Angaben passen nicht mehr
+        _notify(
+            db,
+            runner,
+            user_id,
+            "Mehrfachaktion nicht ausgeführt: Bitte starte sie noch einmal.",
+        )
+        return
     # Jeder Eintrag wird beim Ausführen erneut geprüft (Plan wie im Endpunkt)
     try:
         with busy_as_503(db):

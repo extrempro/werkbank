@@ -1138,7 +1138,7 @@ export const HELP = {
   },
   "bestand.stelle-zustaendig": {
     term: "Zuständig für",
-    text: "Software, Laufwerke und Teams, für die diese Stelle eingetragen ist. Wechselt die Person, bleibt die Zuständigkeit an der Stelle.",
+    text: "Alles, wofür diese Stelle eingetragen ist, zum Beispiel Software, Laufwerke, Konten ohne Stelle oder M365-Einstellungen. Wechselt die Person, bleibt die Zuständigkeit an der Stelle.",
     topic: ["it-bestand", "stellen"],
   },
   "bestand.stelle-software": {

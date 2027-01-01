@@ -566,7 +566,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "aktueller Wert und seit wann er gilt",
-                  "Beschreibung, „Warum bei uns so“, Kritikalität (niedrig, mittel, hoch), Soll-Wert, Verantwortlich und ein Link zu Microsoft Learn",
+                  "Beschreibung, „Warum bei uns so“, Kritikalität (niedrig, mittel, hoch), Soll-Wert, verantwortliche Stelle mit der Person, die sie gerade besetzt, und ein Link zu Microsoft Learn",
                   "zugeordnete Empfehlungen von Microsoft",
                   "Verlauf der Werte und Verlauf der Angaben (wer hat wann was geändert)",
                 ],
@@ -575,13 +575,14 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Öffne die Einstellung und wähle „Angaben bearbeiten“.",
-                  "Trage Beschreibung, Begründung, Kritikalität, Soll-Wert, Verantwortlich oder Link ein. Der Link muss mit https:// beginnen.",
+                  "Trage Beschreibung, Begründung, Kritikalität, Soll-Wert oder Link ein. Der Link muss mit https:// beginnen.",
+                  "Unter „Verantwortliche Stelle“ suchst du nach Nummer, Bezeichnung oder Person. Wechselt später die Person, bleibt die Einstellung bei der Stelle. Steht dort noch ein alter Text, bleibt er, bis du eine Stelle wählst oder ihn entfernst.",
                   "Speichere. Jede Änderung steht mit Person und Zeitpunkt im Verlauf der Angaben.",
                 ],
               },
               {
                 kind: "text",
-                text: "Mehrere auf einmal: Hak in aufgeklappten Objekten Eigenschaften an oder wähle „Angezeigte wählen“, danach auf Wunsch „Alle N Treffer wählen“ für alle Treffer des Filters. In der Leiste unten öffnet „Bearbeiten“ ein Fenster: Wähle Kritikalität oder Verantwortlich, dann den Wert (bei Verantwortlich entfernt ein leeres Feld den Eintrag, bei der Kritikalität „leeren“). Darunter siehst du gleich, was sich ändert. Mit „Aktuellen Wert als Soll“ schreibst du den heutigen Wert als Soll-Wert fest; vorher zeigt ein Fenster, was sich ändert. Jede Änderung steht im Verlauf der Angaben. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ die gewählten.",
+                text: "Mehrere auf einmal: Hak in aufgeklappten Objekten Eigenschaften an oder wähle „Angezeigte wählen“, danach auf Wunsch „Alle N Treffer wählen“ für alle Treffer des Filters. In der Leiste unten öffnet „Bearbeiten“ ein Fenster: Wähle Kritikalität oder Verantwortlich, dann den Wert („Eintrag entfernen“ leert Verantwortlich, „leeren“ die Kritikalität). Darunter siehst du gleich, was sich ändert. Mit „Aktuellen Wert als Soll“ schreibst du den heutigen Wert als Soll-Wert fest; vorher zeigt ein Fenster, was sich ändert. Jede Änderung steht im Verlauf der Angaben. „Excel-Export“ lädt alle Treffer, „Auswahl exportieren“ die gewählten.",
               },
             ],
             links: [{ to: "/m365/einstellungen", label: "Zu den Einstellungen" }],
@@ -976,7 +977,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Öffne „Zu klären“ › „Konten ohne Stelle“ und klick auf ein Konto.",
                   "Wähle die Art. Passt der Name zu einem Muster, steht dort schon ein Vorschlag.",
-                  "Trag einen Grund ein. Zuständige Person und ein Datum für die erneute Prüfung stehen unter „Weitere Angaben“.",
+                  "Trag einen Grund ein. Die zuständige Stelle und ein Datum für die erneute Prüfung stehen unter „Weitere Angaben“.",
                   "Soll das Konto eine Lizenz haben, zum Beispiel ein Dienstkonto mit Postfach, wähle unter „Gewollte Lizenz“ das Paket. Es zählt dann in der Übersicht als geplant, wie eine Stelle mit Paket.",
                   "Speichere mit „Einordnen“. Das Fenster springt zum nächsten Konto. Schließt oder blätterst du vorher, fragt es nach, ob deine Eingaben verfallen sollen.",
                 ],
@@ -987,11 +988,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Ist ein Konto eingeordnet, zeigt das Fenster zuerst das Ergebnis: Art, Grund, zuständige Person, Prüfdatum und gewollte Lizenz. „Einordnung ändern“ öffnet die Felder wieder, „Einordnung aufheben“ macht das Konto wieder offen.",
+                text: "Ist ein Konto eingeordnet, zeigt das Fenster zuerst das Ergebnis: Art, Grund, zuständige Stelle mit ihrer Person, Prüfdatum und gewollte Lizenz. Wechselt die Person der Stelle, bleibt die Zuständigkeit an der Stelle. Bei älteren Einträgen kann noch eine Person direkt stehen; sie bleibt, bis du eine Stelle wählst oder sie entfernst. „Einordnung ändern“ öffnet die Felder wieder, „Einordnung aufheben“ macht das Konto wieder offen.",
               },
               {
                 kind: "text",
-                text: "Mehrere Konten hakst du an. „Einordnen“ öffnet ein Fenster, dort ordnest du jedes nach seinem Vorschlag oder alle als dieselbe Art ein, auf Wunsch mit zuständiger Person und Prüfdatum. Darunter zeigt die Vorschau gleich, was sich ändert. Hat jemand anders ein Konto inzwischen eingeordnet, bleibt dessen Einordnung stehen: Mehrfach wird es übersprungen, einzeln siehst du den neuen Stand. Ist das Datum für die erneute Prüfung erreicht, steht das Konto wieder in den Aufgaben und in der Glocke. Gehört ein Konto doch einer Person mit Stelle, trag die Person bei der Stelle ein; dann verschwindet es aus der Liste. Wer gerade austritt, steht nicht hier, sondern unter „Austritte“.",
+                text: "Mehrere Konten hakst du an. „Einordnen“ öffnet ein Fenster, dort ordnest du jedes nach seinem Vorschlag oder alle als dieselbe Art ein, auf Wunsch mit zuständiger Stelle und Prüfdatum. Darunter zeigt die Vorschau gleich, was sich ändert. Hat jemand anders ein Konto inzwischen eingeordnet, bleibt dessen Einordnung stehen: Mehrfach wird es übersprungen, einzeln siehst du den neuen Stand. Ist das Datum für die erneute Prüfung erreicht, steht das Konto wieder in den Aufgaben und in der Glocke. Gehört ein Konto doch einer Person mit Stelle, trag die Person bei der Stelle ein; dann verschwindet es aus der Liste. Wer gerade austritt, steht nicht hier, sondern unter „Austritte“.",
               },
               {
                 kind: "text",
@@ -3174,7 +3175,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Die Seite einer Stelle zeigt im „Überblick“ alles zusammen. Unter „Geräte“ stehen zwei Teile: „Gehört zur Stelle“ sind Geräte, die der Stelle selbst zugeordnet sind. „Steht am Arbeitsplatz“ sind Geräte an ihren Arbeitsplätzen, bei geteilten mit dem Hinweis, mit wie vielen weiteren Stellen. Mit „Gerät zuordnen“ gibst du ein freies Gerät der Stelle oder einem ihrer Arbeitsplätze; das sehen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. „Zuständig für“ nennt Software, Laufwerke und Teams, für die die Stelle eingetragen ist. Darunter stehen die Software der Person und Geräte, die sie ausgeliehen oder vorgemerkt hat; beides gehört der Person, nicht der Stelle. Welche Software es ist, siehst du nur mit Leserecht für Software. Hast du Zugang zu den Tickets, siehst du auch die Tickets der Person, offene zuerst.",
+                text: "Die Seite einer Stelle zeigt im „Überblick“ alles zusammen. Unter „Geräte“ stehen zwei Teile: „Gehört zur Stelle“ sind Geräte, die der Stelle selbst zugeordnet sind. „Steht am Arbeitsplatz“ sind Geräte an ihren Arbeitsplätzen, bei geteilten mit dem Hinweis, mit wie vielen weiteren Stellen. Mit „Gerät zuordnen“ gibst du ein freies Gerät der Stelle oder einem ihrer Arbeitsplätze; das sehen nur Bearbeiterinnen und Bearbeiter des IT-Bestands. „Zuständig für“ nennt Software, Laufwerke, Teams, Konten ohne Stelle und M365-Einstellungen, für die die Stelle eingetragen ist, soweit du sie sehen darfst. Darunter stehen die Software der Person und Geräte, die sie ausgeliehen oder vorgemerkt hat; beides gehört der Person, nicht der Stelle. Welche Software es ist, siehst du nur mit Leserecht für Software. Hast du Zugang zu den Tickets, siehst du auch die Tickets der Person, offene zuerst.",
               },
               {
                 kind: "text",
@@ -3258,7 +3259,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Abteilungen“ siehst du je Abteilung, was sie nutzt und wofür sie zuständig ist: Stellen, Arbeitsplätze und die Arten ihrer Geräte, dazu Netze, VLANs, DNS-Zonen, öffentliche IP-Blöcke, Racks, Rack-Geräte, Software, Laufwerke und Teams. Unter der Liste steht, was keiner Abteilung zugeordnet ist; ein Klick darauf öffnet die passende Liste.",
+                text: "Unter „Abteilungen“ siehst du je Abteilung, was sie nutzt und wofür sie zuständig ist: Stellen, Arbeitsplätze und die Arten ihrer Geräte, dazu Netze, VLANs, DNS-Zonen, öffentliche IP-Blöcke, Racks, Rack-Geräte, Software, Laufwerke, Teams, Konten ohne Stelle und M365-Einstellungen, soweit du sie sehen darfst. Unter der Liste steht, was keiner Abteilung zugeordnet ist; ein Klick darauf öffnet die passende Liste.",
               },
               {
                 kind: "text",
@@ -3266,7 +3267,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Eintragen musst du hier nichts. Die Abteilung steht an der Stelle, am Pool-Arbeitsplatz, am Netz, an der DNS-Zone, am öffentlichen IP-Block, am Rack oder am Rack-Gerät; die Seite stellt das nur zusammen. Nutzen zwei Abteilungen einen Arbeitsplatz gemeinsam, zählen er und seine Geräte bei beiden. Software, Laufwerke und Teams stehen dort, wenn unter „Zuständigkeiten“ eine Stelle der Abteilung eingetragen ist. Ist dort nur eine Person direkt eingetragen, gehört sie zu keiner Abteilung und der Eintrag fehlt.",
+                text: "Eintragen musst du hier nichts. Die Abteilung steht an der Stelle, am Pool-Arbeitsplatz, am Netz, an der DNS-Zone, am öffentlichen IP-Block, am Rack oder am Rack-Gerät; die Seite stellt das nur zusammen. Nutzen zwei Abteilungen einen Arbeitsplatz gemeinsam, zählen er und seine Geräte bei beiden. Software, Laufwerke und Teams stehen dort, wenn unter „Zuständigkeiten“ eine Stelle der Abteilung eingetragen ist, Konten ohne Stelle und M365-Einstellungen, wenn dort eine ihrer Stellen gewählt ist. Ist nur eine Person direkt eingetragen, gehört sie zu keiner Abteilung und der Eintrag fehlt.",
               },
               {
                 kind: "text",

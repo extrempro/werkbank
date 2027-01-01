@@ -436,11 +436,12 @@ export function LicensesPanels({ data }: { data: DepartmentPageData }) {
 
 function DutyPanel({ department, duty }: { department: number; duty: Duty }) {
   const paging = useShowMore(24, "");
+  const list = dutyList(duty.key, department);
   return (
     <Panel
       id={`abteilung-${duty.key}`}
       title={`${dutyTitle(duty.key)} (${duty.items.length})`}
-      aside={<Jump to={dutyList(duty.key, department)}>In „{DUTIES[duty.key].list}“ öffnen</Jump>}
+      aside={list && <Jump to={list}>In „{DUTIES[duty.key].list}“ öffnen</Jump>}
     >
       <ul className="dept-grid">
         {duty.items.slice(0, paging.limit).map((item) => (
@@ -462,7 +463,7 @@ function DutyPanel({ department, duty }: { department: number; duty: Duty }) {
 
 /** Wer direkt statt über eine Stelle eingetragen ist, gehört zu keiner Abteilung */
 export const DIRECT_NOTE =
-  "Software, Laufwerke und Teams zählen nur über eine Stelle der Abteilung. Wer dort direkt als Person eingetragen ist, fehlt hier.";
+  "Software, Laufwerke, Teams, Konten ohne Stelle und M365-Einstellungen zählen nur über eine Stelle der Abteilung. Wer dort direkt als Person eingetragen ist, fehlt hier.";
 
 export function DutiesPanels({ data }: { data: DepartmentPageData }) {
   return (

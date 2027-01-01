@@ -8,6 +8,7 @@ from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosi
 from werkbank.modules.inventory.search import former_hint
 from werkbank.modules.licensing.accounts import READ_ROLES, without_position
 from werkbank.modules.licensing.models import LicPackage, LicPosition, LicQuota, LicQuotaMember
+from werkbank.modules.responsibilities.positions import PositionRefOut, position_refs
 
 MODULE = "Lizenzverwaltung"
 LICENSE_ROLES = (Role.LICENSE_READER, Role.LICENSE_MANAGER)
@@ -125,11 +126,17 @@ def _positions(ctx: SearchContext) -> list[SearchHit]:
     ]
 
 
+def _holder(ref: PositionRefOut | None) -> tuple[str, ...]:
+    return (ref.label, ref.person) if ref else ()
+
+
 def _accounts(ctx: SearchContext) -> list[SearchHit]:
     """Nur Konten, die auf der Seite „Konten ohne Stelle“ stehen."""
+    accounts = without_position(ctx.db)
+    refs = position_refs(ctx.db, [row.responsible_position_id for row in accounts], None)
     rows = [
         row
-        for row in without_position(ctx.db)
+        for row in accounts
         if ctx.found(
             (
                 row.name,
@@ -137,6 +144,7 @@ def _accounts(ctx: SearchContext) -> list[SearchHit]:
                 row.mail,
                 row.reason,
                 row.responsible_name,
+                *_holder(refs.get(row.responsible_position_id or 0)),
                 row.kind.name if row.kind else "",
             )
         )

@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.486.0] – 2027-01-01
+
+### Geändert
+
+- **Konten ohne Stelle:** „Zuständig“ ist jetzt eine Stelle (`lic_accounts.responsible_position_id`, Migration 0223); angezeigt wird, wer sie gerade besetzt. Auch für mehrere Konten, in der Suche und im Excel-Export. `GET /api/licensing/accounts/choices/positions` ersetzt `/people`.
+- **M365-Einstellungen:** „Verantwortlich“ ist jetzt eine Stelle (`cfg_setting_meta.owner_position_id`, Migration 0223) statt freiem Text, auch für mehrere Einstellungen und im Excel-Export.
+- Die Migration ersetzt Personen und Namen, die zu genau einer Stelle gehören. Andere Angaben bleiben, bis jemand eine Stelle wählt oder sie entfernt.
+- **Seite der Stelle:** „Zuständig für“ nennt auch Konten ohne Stelle und M365-Einstellungen, je nach Leserecht. Eine zuständige Stelle lässt sich nicht löschen; beim Zusammenführen wandern die Einträge mit.
+- **Seite der Abteilung** nennt beides ebenfalls, über die Abteilung der zuständigen Stelle und je nach Leserecht.
+- **Suche:** M365-Einstellungen sind auch über die verantwortliche Stelle und ihre Person zu finden.
+- Eine vorgemerkte Mehrfachaktion, deren Angaben nach einem Update nicht mehr passen, meldet das über die Glocke.
+
 ## [0.485.0] – 2027-01-01
 
 ### Neu
