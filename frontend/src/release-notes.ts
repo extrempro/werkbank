@@ -40,6 +40,41 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.482.0",
+    date: "2027-01-01",
+    summary: "Jede Abteilung hat eine eigene Seite: was sie nutzt und wofür sie zuständig ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Menü gibt es unter „Stellen & Plätze“ den neuen Punkt „Abteilungen“. Ein Klick auf eine Abteilung zeigt ihre Stellen, Arbeitsplätze, Geräte und Lizenzen, und für welche Netze, Racks, Software, Laufwerke und Teams sie zuständig ist.",
+          "Eintragen musst du nichts, die Seite stellt zusammen, was schon in der Werkbank steht. Was du sonst nicht sehen darfst, fehlt auch hier.",
+          "Software, Laufwerke und Teams zählen zur Abteilung, wenn bei „Zuständigkeiten“ eine ihrer Stellen eingetragen ist. Direkt eingetragene Personen gehören zu keiner Abteilung.",
+          "Stellen, Arbeitsplätze, IP-Adressen, VLANs, Racks, Rack-Geräte und Zuständigkeiten kannst du jetzt nach Abteilung filtern.",
+        ],
+        images: [
+          {
+            file: "0.482.0-abteilungen-liste.webp",
+            label: "Alle Abteilungen",
+            alt: "Liste der Abteilungen mit Stellen, Arbeitsplätzen, Geräten nach Art und dem, wofür sie zuständig sind.",
+          },
+          {
+            file: "0.482.0-abteilungen-seite.webp",
+            label: "Seite einer Abteilung",
+            alt: "Seite der Abteilung IT mit Reitern; der Überblick zeigt je Thema eine Zeile mit der Zahl.",
+          },
+        ],
+      },
+      {
+        area: "Tickets",
+        entries: [
+          "Hast du Zugang zu den Tickets, zeigt die Seite einer Abteilung auch die offenen Tickets der Personen auf ihren Stellen.",
+          "Auf der Seite einer Stelle und eines Arbeitsplatzes erscheinen die Tickets jetzt zuverlässig. Bisher fehlten sie dort.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.481.0",
     date: "2027-01-01",
     summary: "In der Hardware-Liste siehst du jetzt, welche Abteilung ein Gerät nutzt.",

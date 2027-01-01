@@ -8,13 +8,14 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Path, Query, status
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.sessions import now_utc
 from werkbank.modules.inventory.models import (
+    InventoryDepartment,
     InventoryPosition,
     InventoryWorkplace,
     InventoryWorkplacePosition,
@@ -213,10 +214,14 @@ TICKET_REFS_MAX = 100
 
 
 def _ticket_refs(
-    db: Session, access: TicketAccess, positions: Sequence[InventoryPosition]
+    db: Session,
+    access: TicketAccess,
+    positions: Sequence[InventoryPosition],
+    *,
+    only_open: bool = False,
 ) -> TicketRefsOut:
     """Tickets der Personen an diesen Stellen (Melder-Mail = UPN): aus eigenen Bereichen
-    einzeln, die übrigen nur als Anzahl."""
+    einzeln, die übrigen nur als Anzahl. Mit ``only_open`` zählen erledigte nirgends mit."""
     people = {
         upn: (position.person_name, position.person_oid or None)
         for position in positions
@@ -227,14 +232,15 @@ def _ticket_refs(
         return TicketRefsOut(items=[], hidden=0)
     mail = func.lower(Ticket.reporter_mail)
     is_open = Ticket.status.in_(OPEN_STATUSES)
+    wanted = and_(mail.in_(people), is_open) if only_open else mail.in_(people)
     counts = db.execute(
         select(Ticket.area_id, is_open, func.count())
-        .where(mail.in_(people))
+        .where(wanted)
         .group_by(Ticket.area_id, is_open)
     ).all()
     rows = db.scalars(
         select(Ticket)
-        .where(mail.in_(people), Ticket.area_id.in_(access.visible_areas))
+        .where(wanted, Ticket.area_id.in_(access.visible_areas))
         .order_by(is_open.desc(), Ticket.updated_at.desc(), Ticket.id.desc())
         .limit(TICKET_REFS_MAX)
     )
@@ -283,6 +289,21 @@ def tickets_for_workplace(workplace_id: ItemId, access: AccessDep, db: DbDep) ->
         .order_by(InventoryPosition.number)
     ).all()
     return _ticket_refs(db, access, positions)
+
+
+@router.get("/by-department/{department_id}")
+def tickets_for_department(department_id: ItemId, access: AccessDep, db: DbDep) -> TicketRefsOut:
+    """Offene Tickets der Personen auf den Stellen einer Abteilung; nur mit Rechten im
+    IT-Bestand. Keine erledigten: Die Seite soll keine Auswertung über Personen sein."""
+    _require_inventory(access)
+    if db.get(InventoryDepartment, department_id) is None:
+        raise not_found()
+    positions = db.scalars(
+        select(InventoryPosition)
+        .where(InventoryPosition.department_id == department_id)
+        .order_by(InventoryPosition.number)
+    ).all()
+    return _ticket_refs(db, access, positions, only_open=True)
 
 
 # --- Textbausteine (Auswahl im Ticket) ------------------------------------------------------

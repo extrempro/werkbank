@@ -1,9 +1,29 @@
-import { AREA_PARAM, areaPicks, NO_SITE, OWN_AREAS, SITE_PARAM } from "../../components/PickFilter";
+import {
+  AREA_PARAM,
+  areaPicks,
+  DEPT_PARAM,
+  deptOptions,
+  inDept,
+  NO_SITE,
+  OWN_AREAS,
+  SITE_PARAM,
+} from "../../components/PickFilter";
 import type { OwnArea } from "../network/ownArea";
+import type { SubnetResponsible } from "../network/subnetsApi";
 import type { Ref } from "../network/subnetsApi";
 import type { PickDef } from "./GroupedList";
 
 type Site = { site_id: number; site: string } | null | undefined;
+
+/** Filter „Abteilung“ für Racks und Rack-Geräte */
+export const deptPick = <T extends { responsible: SubnetResponsible | null }>(
+  departments: readonly Ref[],
+): PickDef<T> => ({
+  param: DEPT_PARAM,
+  label: "Abteilung",
+  options: deptOptions(departments),
+  test: (row, value) => inDept(value, row.responsible?.department?.id),
+});
 
 /** Filter „Standort“ und „Bereich“ für Racks, Geräte und Kabel; zur Wahl steht, was vorkommt. Ein Kabel hat
  *  zwei Enden und zählt an beiden Standorten und in beiden Bereichen */

@@ -37,7 +37,7 @@ export function RackFilterBar({
         options: filter.statuses,
       }}
       extra={fields}
-      moreActive={(filter.area ? 1 : 0) + (filter.need ? 1 : 0)}
+      moreActive={[filter.area, filter.department, filter.need].filter(Boolean).length}
       more={
         <>
           <PickField
@@ -58,6 +58,12 @@ export function RackFilterBar({
               onChange={filter.setArea}
             />
           )}
+          <PickField
+            label="Abteilung"
+            value={filter.department}
+            options={filter.departments}
+            onChange={filter.setDepartment}
+          />
         </>
       }
       onReset={

@@ -1364,6 +1364,11 @@ export const HELP = {
     text: "Wer wann was an Einstellungen, Rollen, Zuständigkeit oder Status geändert hat, ohne Texte. Einträge bleiben drei Jahre.",
     topic: ["tickets", "betrieb"],
   },
+  "bestand.abteilungen": {
+    term: "Abteilungen",
+    text: "Alles hier steht an den Stellen, Geräten, Netzen und Racks selbst und wird nur zusammengestellt. Was du mit deinen Rechten nicht sehen darfst, fehlt ganz, auch die Anzahl.",
+    topic: ["it-bestand", "abteilungen"],
+  },
   "bestand.geraet-abteilung": {
     term: "Abteilung eines Geräts",
     text: "Ergibt sich aus der Stelle, dem Arbeitsplatz oder der Person, die es ausleiht. Bei Geräten im Rack ist es die zuständige Abteilung.",

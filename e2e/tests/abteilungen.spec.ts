@@ -214,5 +214,41 @@ test("Abteilungen: Farbe und Kürzel einstellen und überall wiederfinden", asyn
     await expectNoA11yViolations(page);
   }
 
+  // Liste der Abteilungen: Die ganze Zeile führt zur Seite
+  await page.goto("/bestand/abteilungen");
+  const row = page.locator("#inhalt tbody tr").filter({ hasText: name });
+  await expect(row).toContainText("Monitor");
+  await expect(row).toContainText("1 Netz");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await row.getByText("1 Netz").click();
+  await expect(page).toHaveURL(
+    new RegExp(`/bestand/abteilungen/${department_id}$`),
+  );
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Jeder Reiter zeigt seinen Teil
+  for (const [tab, text] of [
+    ["Stellen & Plätze", `Montage ${tag}`],
+    ["Geräte", `Monitor ${tag}`],
+    ["Zuständig für", `Netz ${tag}`],
+  ]) {
+    await page
+      .getByRole("navigation", { name: "Bereiche der Abteilung" })
+      .getByRole("link", { name: new RegExp(`^${tab}`) })
+      .click();
+    await expect(page.locator("#inhalt").getByText(text).first()).toBeVisible();
+    await expectNoA11yViolations(page);
+    await expectControlsApart(page);
+  }
+
+  // Von dort in die ganze Liste, schon gefiltert
+  await page.getByRole("link", { name: "In „IP-Adressen“ öffnen" }).click();
+  await expect(page).toHaveURL(new RegExp(`abteilung=${department_id}`));
+  await expect(page.locator("#inhalt tbody tr")).toHaveCount(1);
+  await expect(page.locator("#inhalt tbody")).toContainText(`Netz ${tag}`);
+
   await clear(page, tag, name);
 });

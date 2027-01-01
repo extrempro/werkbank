@@ -1402,7 +1402,7 @@ wheels = [
 
 [[package]]
 name = "werkbank"
-version = "0.481.0"
+version = "0.482.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
