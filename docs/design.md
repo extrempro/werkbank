@@ -257,6 +257,7 @@ Welches Gerät hinter einer Adresse oder einem DNS-Eintrag steht, zeigt überall
 
 - Ohne Gerät steht da, warum: „kein Gerät“, „Adresse nicht eingetragen“, „nicht bei uns“ oder „verknüpft, nicht sichtbar“ (fehlendes Leserecht).
 - Ein Gerät mit genau demselben Namen ist nur ein Vorschlag: gestrichelte Kachel, Fragezeichen hinter dem Namen und „Verknüpfen“. Nie von selbst verknüpfen.
+- **Genutzte Adressen übernehmen** (`modules/network/UsedAddresses.tsx`, seit 0.492): ein Kasten am Netz und über allen Netzen, dahinter ein breites Fenster. Die Adressen stehen nach Sicherheit in Gruppen (sicher, vermutet, mehrere, keins), jede mit ihrem Grund. Nur „sicher“ ist vorausgewählt. Die Knopfleiste nennt Anzahl und Geräte, bevor etwas eingetragen wird. Derselbe Aufbau eignet sich überall, wo die Werkbank Vorschläge verschieden sicher kennt.
 
 ### DNS-Typen
 

@@ -7,7 +7,6 @@ import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar, PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { HeadCard } from "../../components/HeadCard";
-import { InfoTip } from "../../components/InfoTip";
 import { MenuButton } from "../../components/MenuButton";
 import { FixedChoice } from "../../components/ListChoice";
 import { Loading } from "../../components/Loading";
@@ -34,6 +33,8 @@ import { PurposeField } from "./PurposeField";
 import { DeviceMark } from "./BehindDevice";
 import { deviceGroup, deviceWords, isLinked } from "./behindApi";
 import { deviceLinker } from "./deviceLinker";
+import { UsedBox, UsedSource } from "./UsedAddresses";
+import { usedAt } from "./usedApi";
 import { SubnetHead } from "./SubnetHead";
 import { addressKey, edgeLabel, ipv4Range } from "./ipsApi";
 import { adressen, HostForm, ListImport, SubnetForm } from "./SubnetForms";
@@ -357,6 +358,7 @@ export function SubnetPage({ id }: { id: number }) {
   const freeAddress = plain && !selectedHost ? plain : null;
   const seen: SeenAddress | null =
     detail.seen.find((entry) => entry.address === freeAddress) ?? null;
+  const takeable = new Set(detail.used.map((row) => row.address));
   const columns = canEdit ? 6 : 5;
   const at = shown.findIndex((host) => host.id === selectedHost?.id);
   const step = (host: Host | undefined) => (at >= 0 && host ? () => open(host.address) : null);
@@ -465,29 +467,20 @@ export function SubnetPage({ id }: { id: number }) {
       >
         <SubnetHead detail={detail} />
       </HeadCard>
-      {detail.seen.length > 0 && (
-        <section className="hint-box hint-warn" aria-labelledby="net-hinweise">
-          <h2 id="net-hinweise" className="net-hint-title">
-            Nicht eingetragen, aber genutzt <InfoTip term="netz.hinweis" />
-          </h2>
-          <ul className="net-seen">
-            {detail.seen.map((entry) => (
-              <li key={entry.address}>
-                <button
-                  type="button"
-                  className="button button-ghost button-dense mono"
-                  onClick={() => open(entry.address)}
-                >
-                  {entry.address}
-                </button>
-                <span className="small dns-wrap">
-                  {entry.names.length > 0 ? entry.names.slice(0, 3).join(", ") : "im Monitoring"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <UsedBox
+        key={id}
+        rows={detail.used}
+        total={detail.used_total}
+        net={subnet}
+        others={detail.seen.map((entry) => entry.address).filter((one) => !takeable.has(one))}
+        canEdit={canEdit}
+        onOpen={open}
+        onReload={reload}
+        onDone={(text) => {
+          setMessage({ kind: "status", text });
+          reload();
+        }}
+      />
       {detail.tiles && (
         <details className="panel net-map" open={!phone}>
           <summary>Alle Adressen auf einen Blick</summary>
@@ -868,13 +861,19 @@ export function SubnetPage({ id }: { id: number }) {
           host={null}
           address={freeAddress ?? detail.next_free ?? ""}
           notice={created.notice}
-          context={
-            seen && (
-              <div className="field-wide">
-                <AddressHints hints={seen.hints} />
-              </div>
-            )
-          }
+          context={(address) => {
+            const used = usedAt(detail.used, address);
+            const hints = detail.seen.find((entry) => entry.address === address)?.hints ?? [];
+            return used ? (
+              <UsedSource row={used} />
+            ) : (
+              hints.length > 0 && (
+                <div className="field-wide">
+                  <AddressHints hints={hints} />
+                </div>
+              )
+            );
+          }}
           onCancel={close}
           onSaved={(address, next) => {
             const done = `${address} ist vergeben.`;

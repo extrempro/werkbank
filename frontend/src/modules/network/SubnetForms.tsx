@@ -47,6 +47,7 @@ import {
   type SubnetDetail,
 } from "./subnetsApi";
 import { VlanForm } from "./VlanForms";
+import { presetOf, usedAt } from "./usedApi";
 import { vlanOf, vlanText, type VlanChoice } from "./vlansApi";
 
 const ADDRESS_RE = /^[0-9a-fA-F:.]+$/;
@@ -452,18 +453,25 @@ export function HostForm({
   address: string;
   notice?: string | null;
   /** Was über die Adresse schon bekannt ist */
-  context?: ReactNode;
+  context?: (address: string) => ReactNode;
   onSaved: (address: string, next: boolean) => void;
   onCancel: () => void;
 }) {
+  // Wird die Adresse schon genutzt, stehen Name und Gerät gleich drin
+  const knownAt = (value: string) => presetOf(host ? null : usedAt(detail.used, value));
+  const known = knownAt(preset);
   const [address, setAddress] = useState(host?.address ?? preset);
-  const [name, setName] = useState(host?.name ?? "");
-  const [kind, setKind] = useState<HostKind>(host?.kind ?? "vergeben");
+  const [name, setName] = useState(host?.name ?? known.name);
+  const [kind, setKind] = useState<HostKind>(host?.kind ?? known.kind);
   const [hardware, setHardware] = useState<ChoiceItem | null>(
-    host?.hardware ? { id: host.hardware.id, label: host.hardware.label, detail: "" } : null,
+    host?.hardware
+      ? { id: host.hardware.id, label: host.hardware.label, detail: "" }
+      : known.hardware,
   );
   const [purpose, setPurpose] = useState(host?.purpose ?? "");
-  const [link, setLink] = useState(() => linkOf(host?.device ?? null));
+  const [link, setLink] = useState(() =>
+    host ? linkOf(host.device) : { device: known.rack, port: "" },
+  );
   const [note, setNote] = useState(host?.note ?? "");
   const [zone, setZone] = useState("");
   // null: folgt dem Namen, bis jemand das Feld selbst ändert
@@ -483,6 +491,27 @@ export function HostForm({
     zone,
     record ?? "",
   ]);
+  // Eine andere Adresse bringt ihre eigenen Angaben mit; selbst Geändertes bleibt
+  const changeAddress = (next: string) => {
+    const old = knownAt(address);
+    const now = knownAt(next);
+    setAddress(next);
+    if (host) {
+      return;
+    }
+    if (name === old.name) {
+      setName(now.name);
+    }
+    if (kind === old.kind) {
+      setKind(now.kind);
+    }
+    if (link.device?.id === old.rack?.id && old.rack?.id !== now.rack?.id) {
+      setLink({ device: now.rack, port: "" });
+    }
+    if (hardware?.id === old.hardware?.id) {
+      setHardware(now.hardware);
+    }
+  };
   const recordName = record ?? dnsName(name);
   const zoneName = detail.dns_zones.find((entry) => String(entry.id) === zone)?.name;
 
@@ -563,7 +592,7 @@ export function HostForm({
       }
     >
       <CreatedNote text={notice} />
-      {context}
+      {context?.(address)}
       <RequiredNote />
       <ErrorSummary problems={problems} />
       <Field
@@ -586,7 +615,7 @@ export function HostForm({
             maxLength={45}
             autoComplete="off"
             spellCheck={false}
-            onChange={(event) => setAddress(event.target.value)}
+            onChange={(event) => changeAddress(event.target.value)}
           />
         )}
       </Field>

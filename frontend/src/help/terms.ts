@@ -780,7 +780,7 @@ export const HELP = {
   },
   "netz.hinweis": {
     term: "Nicht eingetragen, aber genutzt",
-    text: "Ein Name im DNS oder ein Gerät im Monitoring nutzt die Adresse, sie ist aber nicht vergeben. Trag sie ein oder räum den alten Eintrag dort auf.",
+    text: "Das DNS, Zabbix oder eine FortiGate nennt die Adresse, sie ist aber nicht vergeben oder noch ohne Gerät. Übernimm sie oder räum den alten Eintrag dort auf.",
     topic: ["it-bestand", "ip-adressen"],
   },
   "netz.spf_abfragen": {

@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.492.0] – 2027-01-01
+
+### Neu
+
+- **Genutzte Adressen übernehmen** (`network/used_hosts.py`, `network/used_api.py`, `UsedAddresses.tsx`): Zu Adressen, die Zabbix, eine FortiGate oder das DNS nennt, findet die Werkbank Name und Gerät und trägt sie gesammelt ein, am Netz und über alle Netze (`GET`/`POST /api/netz/genutzt`). Sicheres (Seriennummer, Zuordnung von Hand, Interface der FortiGate) ist vorausgewählt, gleiche Namen sind nur ein Vorschlag. Eingetragene Adressen ohne Gerät bekommen es dabei mit.
+
+### Geändert
+
+- **„Adresse vergeben“** füllt bei einer genutzten Adresse Name, Art und Gerät vor und sagt, woher die Angaben kommen.
+- **„Nicht eingetragen, aber genutzt“** berücksichtigt auch die Interfaces der FortiGates; „Nächste freie“ überspringt sie. In Netzen, die man pflegt, stehen diese Adressen im neuen Kasten statt unter „Punkte zu klären“.
+
 ## [0.487.0] – 2027-01-01
 
 ### Geändert

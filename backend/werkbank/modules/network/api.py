@@ -1300,7 +1300,8 @@ def contract_choices(user: Editor, db: DbDep) -> list[ContractChoice]:
 from werkbank.modules.network.areas import router as _areas_router  # noqa: E402
 from werkbank.modules.network.ips import router as _ips_router  # noqa: E402
 from werkbank.modules.network.subnets import router as _subnets_router  # noqa: E402
+from werkbank.modules.network.used_api import router as _used_router  # noqa: E402
 
 # Routen direkt übernehmen (kein verschachtelter Router), Prefix steht schon dran
-for _part in (_ips_router, _areas_router, _subnets_router):
+for _part in (_ips_router, _areas_router, _subnets_router, _used_router):
     router.routes.extend(_part.routes)
