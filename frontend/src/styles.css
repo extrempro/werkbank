@@ -3607,6 +3607,25 @@ details summary {
   padding-left: var(--abstand-4);
 }
 
+/* Personenwechsel: Software-Zugänge je Person */
+.leaving-software ul {
+  display: grid;
+  gap: var(--abstand-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.leaving-software > ul > li {
+  display: grid;
+  gap: var(--abstand-1);
+}
+
+.leaving-software li > ul {
+  gap: var(--abstand-1);
+  padding-left: var(--abstand-4);
+}
+
 .hint-warn {
   --hint-streifen: var(--farbe-warn-streifen);
   --hint-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4l9 16H3z'/%3E%3Cpath d='M12 10v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");

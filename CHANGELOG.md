@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.485.0] – 2027-01-01
+
+### Neu
+
+- **Seite der Stelle** zeigt, wofür die Stelle zuständig ist (Software, Laufwerke, Teams mit Rollen), dazu Software und offene Verleihe der Person (`inventory/position_links.py`, `GET /api/inventory/positions/{id}/links`). Software nur mit Leserecht, sonst steht dort nur, dass es Zugänge gibt.
+- **Personenwechsel an der Stelle** nennt die Software-Zugänge der bisherigen Person mit Link zur Nutzerliste (`inventory/LeavingSoftware.tsx`, `POST /api/inventory/exits/leaving/software`), überall, wo nach den Geräten gefragt wird. Nur ein Hinweis, geändert wird nichts; läuft ein Austritt, entfällt er.
+
+### Behoben
+
+- **Software-Liste:** „Zuständig“ zeigt auch, wer über eine Stelle eingetragen ist, und nennt unbesetzte Stellen. Der Reiter „Software“ im Projekt zeigt diese Personen mit Bild und Link.
+
 ## [0.484.0] – 2027-01-01
 
 ### Neu

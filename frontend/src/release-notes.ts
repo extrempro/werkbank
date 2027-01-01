@@ -40,6 +40,39 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.485.0",
+    date: "2027-01-01",
+    summary: "An der Stelle siehst du jetzt auch Zuständigkeiten, Software und Leihgeräte.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Die Seite einer Stelle zeigt, für welche Software, Laufwerke und Teams sie zuständig ist.",
+          "Darunter stehen die Software der Person und Geräte, die sie ausgeliehen oder vorgemerkt hat.",
+          "Wechselt die Person einer Stelle, weist dich die Werkbank auf ihre Software-Zugänge hin, mit Link zur Nutzerliste. Sie ändert daran nichts, du prüfst sie selbst.",
+          "Behoben: In der Liste der Software fehlte unter „Zuständig“, wer über eine Stelle eingetragen ist.",
+        ],
+        images: [
+          {
+            file: "0.485.0-stelle-vorher.webp",
+            label: "Vorher",
+            alt: "Seite einer Stelle: Geräte und Lizenz links, rechts nur der Standort.",
+          },
+          {
+            file: "0.485.0-stelle-nachher.webp",
+            label: "Nachher",
+            alt: "Seite einer Stelle: rechts stehen jetzt „Zuständig für“ mit Laufwerk und Software, „Software der Person“ und „Verleih an die Person“.",
+          },
+          {
+            file: "0.485.0-wechsel.webp",
+            label: "Hinweis beim Wechsel",
+            alt: "Bearbeiten einer Stelle: Unter den Geräten der bisherigen Person steht der Hinweis „Software-Zugänge prüfen“ mit zwei Programmen.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.484.0",
     date: "2027-01-01",
     summary: "DNS-Zonen und öffentliche IP-Blöcke haben jetzt eine zuständige Abteilung.",

@@ -1628,6 +1628,48 @@ export function fetchPosition(id: number): Promise<Position> {
   return getJson(`${BASE}/positions/${id}`);
 }
 
+/** Ein Gegenstand, für den die Stelle zuständig ist, mit ihren Rollen daran */
+export interface PositionDuty {
+  subject_id: number;
+  kind: "software" | "laufwerk" | "team";
+  name: string;
+  software_id: number | null;
+  roles: string[];
+}
+
+/** Eintrag der Person in einer Nutzerliste */
+export interface SoftwareUse {
+  id: number;
+  name: string;
+  quota_id: number;
+  quota_name: string;
+  /** Die Liste folgt einer Gruppe in Entra */
+  follows: boolean;
+}
+
+export interface PositionLoan {
+  id: number;
+  number: string;
+  start_on: string;
+  /** Beginnt erst noch, die Geräte sind reserviert */
+  planned: boolean;
+  due_on: string;
+  overdue: boolean;
+  devices: string[];
+}
+
+export interface PositionLinks {
+  duties: PositionDuty[];
+  software: SoftwareUse[];
+  /** Ohne Leserecht auf Software: nur, dass es Zugänge gibt */
+  software_hidden: boolean;
+  loans: PositionLoan[];
+}
+
+export function fetchPositionLinks(id: number): Promise<PositionLinks> {
+  return getJson(`${BASE}/positions/${id}/links`);
+}
+
 export function createPosition(body: PositionInput): Promise<Position> {
   return postJson(`${BASE}/positions`, body, { quiet: true });
 }
