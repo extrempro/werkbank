@@ -127,7 +127,6 @@ def test_way_through_two_rooms(net: Net) -> None:
         "id": run,
         "name": "S1",
         "no": 3,
-        "fiber": "",
     }
     assert net.port(net.pf[0], "13")["run"] is None
     # Trennen und wieder frei
