@@ -677,13 +677,13 @@ describe("Verbindungen und Kabelliste", () => {
     expect(screen.getByText("1 von 3 Verbindungen")).toBeVisible();
   });
 
-  it("klappt den Kopf ein und sagt trotzdem, dass gefiltert ist", async () => {
+  it("klappt Suche und Filter ein und sagt trotzdem, dass gefiltert ist", async () => {
     serve(answers);
     await open("/bestand/racks/kabel");
     fireEvent.click(screen.getByRole("button", { name: /^Ziel offen/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Kopf einklappen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Filter einklappen" }));
     expect(screen.queryByRole("searchbox")).toBeNull();
-    expect(screen.getByRole("heading", { level: 1, name: "Kabel" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Kabel" })).toBeVisible();
     expect(screen.getByText("Die Liste ist gefiltert.")).toBeVisible();
     expect(lines()).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
@@ -692,10 +692,9 @@ describe("Verbindungen und Kabelliste", () => {
     // Gilt für alle Reiter und beim nächsten Mal
     fireEvent.click(screen.getByRole("tab", { name: /^Feste Leitungen/ }));
     expect(screen.queryByRole("searchbox")).toBeNull();
-    expect(screen.getByRole("button", { name: "Feste Leitung anlegen" })).toBeVisible();
     cleanup();
     await open("/bestand/racks/kabel");
-    fireEvent.click(screen.getByRole("button", { name: "Kopf ausklappen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Filter ausklappen" }));
     expect(screen.getByRole("searchbox")).toBeVisible();
   });
 

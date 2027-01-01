@@ -1,5 +1,5 @@
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { FiltersFolded } from "./headFold";
+import { FiltersFolded } from "./filterFold";
 import { Icon } from "./Icon";
 import { SearchField, type SearchHit } from "./SearchField";
 import { useModal } from "./nav/useModal";

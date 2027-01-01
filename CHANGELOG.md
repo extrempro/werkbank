@@ -4,6 +4,25 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.473.0] – 2027-01-01
+
+### Neu
+
+- **Reiter „Verbindungen“ auf der Seite „Kabel“** (Vorgabe): je Zeile ein ganzer Weg von Anschluss zu Anschluss, durch Patchfelder, feste Leitungen und Leitungen in einen Raum hindurch (`racks/connections.py`, `connections` in `GET /api/racks/kabel`). Gruppiert nach Gerät oder Raum steht er an beiden Enden; Filter „Ziel offen“, Blatt mit allen Stationen und Excel-Export (`POST /api/racks/kabel/verbindungen/export`, Audit `rack_verbindungen.exportiert`).
+- **Stecker** an beiden Enden von Verbindungen, Patchkabeln und festen Leitungen, mit Zeichnung, in der Suche der Kabelliste und der festen Leitungen und in allen drei Excel-Exporten.
+- **„Filter einklappen“**: blendet Suche und Filter aus, am Konto gemerkt (`components/filterFold.ts`).
+
+### Geändert
+
+- **„Feste Leitungen“** als Karten mit beiden Räumen und jeder Nummer; belegte öffnen die Verbindung.
+- **„Patchkabel“ heißt „Kabelliste“** (`?reiter=liste`): Bezeichnung vorn, „Teil der Verbindung“ statt „Weiter nach“, am Handy Karten. Links mit `?auswahl=` führen weiter dorthin.
+- Symbole für Kabelarten, Gerätearten und Räume; `FilterBar` nimmt eine zweite Gruppe Chips (`chips`).
+
+### Behoben
+
+- „Nach Gerät“ zählte nur Kabel, bei denen das Gerät am ersten Ende steht.
+- Bei Geräten ohne Rack stand hinter „über“ nichts.
+
 ## [0.472.2] – 2027-01-01
 
 ### Behoben

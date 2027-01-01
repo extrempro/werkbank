@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
-import { FiltersFolded, useHeadFold } from "../../components/headFold";
-import { HeadFoldButton } from "../../components/HeadFoldButton";
+import { FiltersFolded, useFilterFold } from "../../components/filterFold";
+import { FilterFoldButton } from "../../components/FilterFoldButton";
 import { InfoTip } from "../../components/InfoTip";
 import { Loading } from "../../components/Loading";
 import { usePageMessage } from "../../components/nextMessage";
@@ -94,7 +94,7 @@ export function CablesPage() {
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
   const [message, setMessage] = usePageMessage();
-  const [folded, toggleHead] = useHeadFold("werkbank-kabel-kopf-ansicht");
+  const [folded, toggleFilters] = useFilterFold("werkbank-kabel-filter-ansicht");
   // Beide Reiter teilen sich die Suche: Man muss nicht wissen, wo etwas steht
   const [text, setText] = useKept(
     "suche",
@@ -166,30 +166,24 @@ export function CablesPage() {
     </div>
   );
 
-  const create = tab === "fest" && data?.can_create && (
-    <button
-      type="button"
-      className="button button-primary"
-      onClick={() => replaceParams({ auswahl: "neu" })}
-    >
-      Feste Leitung anlegen
-    </button>
-  );
-
   return (
     <div className="page page-wide">
-      {folded ? (
-        <h1 className="visually-hidden">Kabel</h1>
-      ) : (
-        <header className="page-head project-head">
-          <div>
-            <p className="module-label">IT-Bestand · Racks &amp; Kabel</p>
-            <h1>Kabel</h1>
-            <p className="page-sub">{NOTES[tab]}</p>
-          </div>
-          {create}
-        </header>
-      )}
+      <header className="page-head project-head">
+        <div>
+          <p className="module-label">IT-Bestand · Racks &amp; Kabel</p>
+          <h1>Kabel</h1>
+          <p className="page-sub">{NOTES[tab]}</p>
+        </div>
+        {tab === "fest" && data?.can_create && (
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={() => replaceParams({ auswahl: "neu" })}
+          >
+            Feste Leitung anlegen
+          </button>
+        )}
+      </header>
       {failed && (
         <p role="alert" className="panel panel-empty">
           Die Kabel konnten nicht geladen werden.
@@ -210,8 +204,7 @@ export function CablesPage() {
               value={tab}
               onChange={change}
             />
-            {folded && create}
-            <HeadFoldButton folded={folded} onToggle={toggleHead} />
+            <FilterFoldButton folded={folded} onToggle={toggleFilters} />
           </div>
           {panel(
             "wege",

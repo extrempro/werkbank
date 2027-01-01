@@ -12578,7 +12578,7 @@ td > .budget-row-actions {
   }
 
   /* Neben dem ersten Reiter: Alle drei passen nie in eine Zeile */
-  .head-fold {
+  .filter-fold {
     position: absolute;
     top: 0;
     right: 0;
@@ -12586,7 +12586,7 @@ td > .budget-row-actions {
     padding: 0;
   }
 
-  .head-fold > span {
+  .filter-fold > span {
     position: absolute;
     width: 1px;
     height: 1px;
