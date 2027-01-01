@@ -63,6 +63,7 @@ from werkbank.modules.network.responsible import (
     DepartmentBulk,
     DepartmentIn,
     Ref,
+    apply_departments,
     check_department,
     department_plan,
     require_department,
@@ -1042,11 +1043,11 @@ def delete_block(request: Request, block_id: ItemId, user: Editor, db: DbDep) ->
 
 def _block_plan(
     db: Session, body: DepartmentBulk, *, lock: bool = False
-) -> tuple[Plan, list[NetIpBlock]]:
+) -> tuple[Plan, list[tuple[NetIpBlock, str]]]:
     query = select(NetIpBlock).where(NetIpBlock.id.in_(set(body.ids))).order_by(NetIpBlock.id)
     found = list(db.scalars(query.with_for_update() if lock else query))
     titles = [(block, f"{block.cidr} {block.label}".strip()) for block in found]
-    return department_plan(db, body, titles), found
+    return department_plan(db, body, titles), titles
 
 
 @router.post("/ip-blocks/bulk/preview")
@@ -1058,6 +1059,8 @@ def block_bulk_preview(body: DepartmentBulk, user: Editor, db: DbDep) -> BulkPre
 def block_bulk_apply(
     request: Request, body: DepartmentBulk, user: Editor, db: DbDep, settings: SettingsDep
 ) -> BulkResult:
+    # Hier nur kurz warten; im Hintergrund darf es länger dauern
+    lock_nets(db)
     plan = _block_plan(db, body)[0]
     return run_bulk(db, settings, "netz.ip_block", user, body, _ip(request), plan)
 
@@ -1070,30 +1073,7 @@ def _apply_blocks(
 ) -> BulkResult:
     lock_nets(db, BULK_WAIT_SECONDS)
     plan, found = _block_plan(db, body, lock=True)
-    chosen = set(plan.change)
-    for block in found:
-        if block.id in chosen:
-            block.department_id = body.value
-            block.updated_by = user.display_name[:200]
-            block.updated_by_id = user.user_id
-    result = plan.result()
-    write_audit(
-        db,
-        module=MODULE,
-        action="ip_block.mehrfach_abteilung",
-        user_id=user.user_id,
-        object_type="ip_block",
-        object_id="mehrere",
-        ip=ip,
-        details={
-            "abteilung": body.value,
-            "bloecke": result.affected,
-            "gleich": result.unchanged,
-            "ids": sorted(chosen)[:200],
-        },
-    )
-    db.commit()
-    return result
+    return apply_departments(db, user, ip, "ip_block", body, plan, found)
 
 
 # --- Adressen ---------------------------------------------------------------------------------

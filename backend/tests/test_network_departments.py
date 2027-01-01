@@ -127,6 +127,16 @@ def test_several_at_once(db: Session, client: TestClient, kind: Any) -> None:
     assert listed(client, kind)[ids[1]] is None
     send(client, "post", f"{path}/bulk/apply", bulk)
     assert {row["id"] for row in listed(client, kind).values()} == {first}
+    # Das Audit-Log nennt den Eintrag und was vorher galt
+    db.rollback()
+    entry = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.action.endswith(".mehrfach_abteilung"))
+        .order_by(AuditLog.id.desc())
+    ).first()
+    assert entry is not None and entry.details is not None
+    (line,) = entry.details["liste"]
+    assert line.startswith(f"{ids[1]}: ") and line.endswith("(vorher ohne)")
     # Austragen geht nicht, solange es Abteilungen gibt; unbekannte auch nicht
     for value in (None, 2_000_000_000):
         for step in ("preview", "apply"):

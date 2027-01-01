@@ -15,7 +15,9 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from werkbank.core.bulk import MAX_DB_ID, MAX_IDS, Plan
+from werkbank.core.audit import write_audit
+from werkbank.core.bulk import MAX_DB_ID, MAX_IDS, BulkResult, Plan
+from werkbank.core.sessions import CurrentUser
 from werkbank.modules.inventory.departments import DepartmentRef
 from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
 from werkbank.modules.inventory.personnel_list import KEEP
@@ -119,6 +121,8 @@ class Owned(Protocol):
 
     id: Any
     department_id: Any
+    updated_by: Any
+    updated_by_id: Any
 
 
 def department_plan[T: Owned](
@@ -140,6 +144,47 @@ def department_plan[T: Owned](
             before, after = names.get(row.department_id or 0), names.get(body.value or 0)
             plan.add_change(row.id, title, before or "ohne", after or "ohne")
     return plan
+
+
+def apply_departments[T: Owned](
+    db: Session,
+    user: CurrentUser,
+    ip: str | None,
+    kind: str,
+    body: DepartmentBulk,
+    plan: Plan,
+    found: Iterable[tuple[T, str]],
+) -> BulkResult:
+    """Abteilung setzen und festhalten, was vorher galt: je 200 Einträge eine Zeile im Audit-Log.
+    `kind` ist die Art des Eintrags dort, z. B. „zone“."""
+    names, chosen, lines = department_names(db), set(plan.change), []
+    for row, title in found:
+        if row.id in chosen:
+            lines.append(f"{row.id}: {title} (vorher {names.get(row.department_id or 0, 'ohne')})")
+            row.department_id = body.value
+            row.updated_by = user.display_name[:200]
+            row.updated_by_id = user.user_id
+    result = plan.result()
+    parts = [lines[start : start + 200] for start in range(0, len(lines), 200)] or [[]]
+    for number, part in enumerate(parts, start=1):
+        write_audit(
+            db,
+            module="netz",
+            action=f"{kind}.mehrfach_abteilung",
+            user_id=user.user_id,
+            object_type=kind,
+            object_id="mehrere",
+            ip=ip,
+            details={
+                "abteilung": body.value,
+                "anzahl": result.affected,
+                "gleich": result.unchanged,
+                **({"teil": f"{number} von {len(parts)}"} if len(parts) > 1 else {}),
+                "liste": part,
+            },
+        )
+    db.commit()
+    return result
 
 
 def assign_department(row: Assigned, department_id: int | None) -> None:

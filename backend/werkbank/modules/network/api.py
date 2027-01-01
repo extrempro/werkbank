@@ -50,6 +50,7 @@ from werkbank.modules.network.models import (
 from werkbank.modules.network.responsible import (
     DepartmentBulk,
     DepartmentIn,
+    apply_departments,
     check_department,
     department_plan,
     require_department,
@@ -449,10 +450,11 @@ def delete_zone(request: Request, zone_id: ZoneId, user: Editor, db: DbDep) -> d
 
 def _zone_plan(
     db: Session, body: DepartmentBulk, *, lock: bool = False
-) -> tuple[Plan, list[NetZone]]:
+) -> tuple[Plan, list[tuple[NetZone, str]]]:
     query = select(NetZone).where(NetZone.id.in_(set(body.ids))).order_by(NetZone.id)
     found = list(db.scalars(query.with_for_update() if lock else query))
-    return department_plan(db, body, [(zone, zone.name) for zone in found]), found
+    titles = [(zone, zone.name) for zone in found]
+    return department_plan(db, body, titles), titles
 
 
 @router.post("/zones/bulk/preview")
@@ -474,30 +476,7 @@ def _apply_zones(
     db: Session, settings: Settings, user: CurrentUser, body: DepartmentBulk, ip: str | None
 ) -> BulkResult:
     plan, found = _zone_plan(db, body, lock=True)
-    chosen = set(plan.change)
-    for zone in found:
-        if zone.id in chosen:
-            zone.department_id = body.value
-            zone.updated_by = user.display_name[:200]
-            zone.updated_by_id = user.user_id
-    result = plan.result()
-    write_audit(
-        db,
-        module=MODULE,
-        action="zone.mehrfach_abteilung",
-        user_id=user.user_id,
-        object_type="zone",
-        object_id="mehrere",
-        ip=ip,
-        details={
-            "abteilung": body.value,
-            "zonen": result.affected,
-            "gleich": result.unchanged,
-            "ids": sorted(chosen)[:200],
-        },
-    )
-    db.commit()
-    return result
+    return apply_departments(db, user, ip, "zone", body, plan, found)
 
 
 # --- Einträge -------------------------------------------------------------------------------
