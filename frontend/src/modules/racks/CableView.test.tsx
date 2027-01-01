@@ -130,6 +130,7 @@ const way = (id: number, list: WayStop[]): Way => ({
   poe_hint: "",
   line: null,
   supply: null,
+  reach: null,
 });
 const answers: Record<string, unknown> = {
   "/api/racks": {

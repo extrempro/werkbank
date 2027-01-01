@@ -25,6 +25,7 @@ import { fiberText } from "./fiber";
 import { RunPlug } from "./kindIcons";
 import { portTitle, roomLabel, roomPlace } from "./parts";
 import { oddOf, passedFor, worstText } from "./readings";
+import { ReachPill, RunReach } from "./ReachPanel";
 import { ResultPill } from "./ResultPill";
 import { RunTests, testedText, testOf } from "./RunTests";
 
@@ -140,7 +141,7 @@ export function RunPage({ id }: { id: number }) {
     );
   }
 
-  const { run, lines, tests } = detail;
+  const { run, lines, tests, reaches } = detail;
   const remove = () =>
     ask(
       {
@@ -207,6 +208,7 @@ export function RunPage({ id }: { id: number }) {
           </div>
         )}
       </dl>
+      <RunReach detail={detail} onEdit={() => setEditing(true)} />
       <RunTests
         run={run}
         tests={tests}
@@ -231,6 +233,7 @@ export function RunPage({ id }: { id: number }) {
               <th scope="col">{run.a.device}</th>
               <th scope="col">{run.b.device}</th>
               {tests.length > 0 && <th scope="col">Geprüft</th>}
+              {reaches.length > 0 && <th scope="col">Voraussichtlich möglich</th>}
             </tr>
           </thead>
           <tbody>
@@ -246,6 +249,11 @@ export function RunPage({ id }: { id: number }) {
                 {tests.length > 0 && (
                   <td data-label="Geprüft">
                     <Tested test={testOf(tests, line.no)} no={line.no} />
+                  </td>
+                )}
+                {reaches[line.no - 1] && (
+                  <td data-label="Voraussichtlich möglich">
+                    <ReachPill short reach={reaches[line.no - 1]!} />
                   </td>
                 )}
               </tr>

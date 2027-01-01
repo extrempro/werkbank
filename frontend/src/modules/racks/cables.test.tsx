@@ -99,6 +99,7 @@ const way: Way = {
   poe_hint: "",
   line: null,
   supply: null,
+  reach: null,
 };
 const free: FreePorts = {
   kind: "lwl",
@@ -146,6 +147,8 @@ const run: Run = {
   tested: 0,
   faults: 0,
   tested_on: null,
+  reach: null,
+  reach_count: 0,
   a: { device_id: 20, device: "PF-1", place: "Rack A1, HE 5", room, plug: "LC" },
   b: { device_id: 30, device: "PF-2", place: "Rack B1, HE 5", room: closet, plug: "" },
   areas: [1, 2],
@@ -459,6 +462,7 @@ describe("Weg eines Anschlusses", () => {
         poe_hint: hint,
         line: null,
         supply: null,
+        reach: null,
         stops: [stop(1, "SW-1", { poe: "liefert", poe_standard: "af" }), ...stops.slice(1)],
       },
       "GET /api/racks/anschluesse/3/freie": free,
@@ -979,6 +983,7 @@ describe("Feste Leitungen", () => {
     const detail: RunDetail = {
       run,
       tests: [],
+      reaches: [],
       lines: [
         {
           no: 1,
@@ -997,7 +1002,12 @@ describe("Feste Leitungen", () => {
 
   it("bietet ohne Rechte nichts zum Ändern an", async () => {
     serve({
-      "GET /api/racks/strecken/9": { run: { ...run, can_edit: false }, lines: [], tests: [] },
+      "GET /api/racks/strecken/9": {
+        run: { ...run, can_edit: false },
+        lines: [],
+        tests: [],
+        reaches: [],
+      },
     });
     render(<RunPage id={9} />);
     await screen.findByRole("heading", { name: "S1" });
