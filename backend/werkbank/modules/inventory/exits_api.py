@@ -21,6 +21,7 @@ from werkbank.core.deps import DbDep, require_roles
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.modules.inventory.api import ObjectId, _audit, client_ip, single_line
+from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.inventory.exits import (
     DEVICES,
     EXIT_DONE,
@@ -46,7 +47,6 @@ from werkbank.modules.inventory.issues import (
     exit_returns,
 )
 from werkbank.modules.inventory.models import (
-    InventoryDepartment,
     InventoryExit,
     InventoryExitPart,
     InventoryPosition,
@@ -126,6 +126,8 @@ class ExitPositionOut(BaseModel):
     number: str
     name: str
     department: str
+    # Farbe und Kürzel dazu
+    department_ref: DepartmentRef | None
     # Nummer in der Lizenzverwaltung (Link für Lizenz-Rollen)
     license_id: int | None
     kept: bool
@@ -235,9 +237,7 @@ def _load(db: Session, exit_id: int, user: CurrentUser) -> InventoryExit:
 def _positions(db: Session, row: InventoryExit, found: Found) -> list[ExitPositionOut]:
     if not found.positions:
         return []
-    departments = dict(
-        db.execute(select(InventoryDepartment.id, InventoryDepartment.name)).tuples().all()
-    )
+    departments = department_refs(db)
     licenses = dict(
         db.execute(
             select(LicPosition.inventory_position_id, LicPosition.id).where(
@@ -253,11 +253,13 @@ def _positions(db: Session, row: InventoryExit, found: Found) -> list[ExitPositi
             id=item.id,
             number=item.number,
             name=item.name,
-            department=departments.get(item.department_id or 0, ""),
+            department=department.name if department else "",
+            department_ref=department,
             license_id=licenses.get(item.id),
             kept=item.id in kept,
         )
         for item in found.positions
+        for department in [departments.get(item.department_id or 0)]
     ]
 
 

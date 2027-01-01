@@ -24,6 +24,7 @@ from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.validation import plain_line
 from werkbank.core.xlsx import download, table
 from werkbank.modules.inventory.api import MODULE, ObjectId, _audit, client_ip
+from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.inventory.entries import (
     ACCOUNT,
     AREAS,
@@ -79,7 +80,6 @@ from werkbank.modules.inventory.entry_templates_api import TemplateOut, template
 from werkbank.modules.inventory.exits_api import DECIDE, INVENTORY, LICENSES, SOFTWARE_ROLES
 from werkbank.modules.inventory.issues import ACTIVE_STATES
 from werkbank.modules.inventory.models import (
-    InventoryDepartment,
     InventoryEntry,
     InventoryEntryEvent,
     InventoryEntryTask,
@@ -175,6 +175,8 @@ class EntryPositionOut(BaseModel):
     number: str
     name: str
     department: str
+    # Farbe und Kürzel dazu
+    department_ref: DepartmentRef | None
     # Nummer in der Lizenzverwaltung (Link für Lizenz-Rollen)
     license_id: int | None = None
 
@@ -341,11 +343,8 @@ class ReportedOut(BaseModel):
     number: str
     title: str
     department: str
-
-
-class DepartmentRef(BaseModel):
-    id: int
-    name: str
+    # Farbe und Kürzel dazu
+    department_ref: DepartmentRef | None
 
 
 class EntryOptionsOut(BaseModel):
@@ -484,20 +483,22 @@ def _positions(db: Session, ids: Iterable[int | None]) -> dict[int, EntryPositio
     if not wanted:
         return {}
     rows = db.execute(
-        select(InventoryPosition, InventoryDepartment.name, LicPosition.id)
-        .outerjoin(InventoryDepartment, InventoryDepartment.id == InventoryPosition.department_id)
+        select(InventoryPosition, LicPosition.id)
         .outerjoin(LicPosition, LicPosition.inventory_position_id == InventoryPosition.id)
         .where(InventoryPosition.id.in_(wanted))
     )
+    departments = department_refs(db)
     return {
         row.id: EntryPositionOut(
             id=row.id,
             number=row.number,
             name=row.name,
-            department=department or "",
+            department=department.name if department else "",
+            department_ref=department,
             license_id=license_id,
         )
-        for row, department, license_id in rows
+        for row, license_id in rows
+        for department in [departments.get(row.department_id or 0)]
     }
 
 
@@ -804,10 +805,7 @@ def entry_options(user: Decider, db: DbDep) -> EntryOptionsOut:
             for row in held
             if row.id in held_refs
         ],
-        departments=[
-            DepartmentRef(id=row.id, name=row.name)
-            for row in db.scalars(select(InventoryDepartment).order_by(InventoryDepartment.name))
-        ],
+        departments=list(department_refs(db).values()),
     )
 
 
@@ -820,7 +818,8 @@ def list_reported(user: Decider, db: DbDep) -> list[ReportedOut]:
             name=item.position.person_text,
             number=item.position.number,
             title=item.position.name,
-            department=item.department,
+            department=item.department.name if item.department else "",
+            department_ref=item.department,
         )
         for item in reported(db)
     ]

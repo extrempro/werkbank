@@ -1,3 +1,4 @@
+import type { DepartmentRef } from "./api";
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import { formatDate, type Person } from "./api";
 import type { DeviceChoice } from "./PersonDevices";
@@ -49,6 +50,7 @@ export interface EntryPosition {
   number: string;
   name: string;
   department: string;
+  department_ref: DepartmentRef | null;
   license_id: number | null;
 }
 
@@ -156,6 +158,7 @@ export interface ReportedPerson {
   number: string;
   title: string;
   department: string;
+  department_ref: DepartmentRef | null;
 }
 
 export interface EntryStep {

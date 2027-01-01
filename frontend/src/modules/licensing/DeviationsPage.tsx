@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { useEffect, useRef, useState } from "react";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import { errorText, formatDateTime } from "../../api";
@@ -620,8 +621,11 @@ function DeviationDetail({
                   <Link to={`${LICENSING_POSITIONS_PATH}?auswahl=${item.position.id}`}>
                     {item.position.number} {item.position.title}
                   </Link>
-                  {item.position.department && (
-                    <span className="fg-sub">{item.position.department}</span>
+                  {item.position.department_ref && (
+                    <>
+                      {" "}
+                      <DeptTag department={item.position.department_ref} small />
+                    </>
                   )}
                 </dd>
               </>

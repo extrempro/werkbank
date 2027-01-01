@@ -269,8 +269,12 @@ describe("Übersicht", () => {
       },
     ],
     departments: [
-      { department: "Fachgruppe A", counts: { 1: 3 } },
-      { department: "", counts: { 2: 1 } },
+      {
+        department: "Fachgruppe A",
+        department_ref: { id: 1, name: "Fachgruppe A", color: "rot", short: "FA" },
+        counts: { 1: 3 },
+      },
+      { department: "", department_ref: null, counts: { 2: 1 } },
     ],
     positions: 4,
     filled: 3,
@@ -614,6 +618,7 @@ describe("Abgleich", () => {
       number: "ST-001",
       title: "Sachbearbeitung",
       department: "Fachgruppe A",
+      department_ref: { id: 1, name: "Fachgruppe A", color: "rot", short: "FA" },
     },
     fixes: [{ action: "paket_tauschen", label: "Plan an Entra anpassen", after: "E3 limited" }],
   };
@@ -863,6 +868,7 @@ describe("Vorgänge", () => {
     position_id: 7,
     number: "ST-007",
     department: "Technik",
+    department_ref: { id: 2, name: "Technik", color: "violett", short: "TK" },
     title: "Technik",
     staff_group: "",
     person_oid: null,

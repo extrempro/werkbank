@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { useEffect, useState } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
@@ -150,11 +151,12 @@ export function CasesPage() {
     (left, right) => left.id - right.id,
   );
   const limited = ordered.slice(0, limit);
+  const byDepartment = sortGroup.group === "abteilung";
   const buckets = groupedBy(
     limited,
     sortGroup.group === "art"
       ? (item) => String(KIND_ORDER[item.kind])
-      : sortGroup.group === "abteilung"
+      : byDepartment
         ? (item) => item.department
         : null,
   );
@@ -363,6 +365,11 @@ export function CasesPage() {
                 <SortHeader state={sortGroup} sortKey="stelle">
                   Stelle
                 </SortHeader>
+                {!byDepartment && (
+                  <SortHeader state={sortGroup} sortKey="abteilung">
+                    Abteilung
+                  </SortHeader>
+                )}
                 <SortHeader state={sortGroup} sortKey="art">
                   Vorgang
                 </SortHeader>
@@ -379,11 +386,13 @@ export function CasesPage() {
                 <tbody key={bucket.key || "alle"}>
                   {bucket.key && first && (
                     <GroupHead
-                      colSpan={status === "offen" ? 5 : 4}
+                      colSpan={(status === "offen" ? 5 : 4) + (byDepartment ? 0 : 1)}
                       title={
-                        sortGroup.group === "art"
-                          ? CASE_KIND_LABELS[first.kind]
-                          : first.department || "Ohne Abteilung"
+                        sortGroup.group === "art" ? (
+                          CASE_KIND_LABELS[first.kind]
+                        ) : (
+                          <DeptTag department={first.department_ref} none="ohne Abteilung" />
+                        )
                       }
                       meta={noun(bucket.rows.length)}
                       open={open}
@@ -411,10 +420,13 @@ export function CasesPage() {
                         >
                           {item.title}
                         </button>
-                        <span className="fg-sub">
-                          {[item.number, item.department].filter(Boolean).join(" · ")}
-                        </span>
+                        <span className="fg-sub">{item.number}</span>
                       </th>
+                      {!byDepartment && (
+                        <td data-label="Abteilung">
+                          <DeptTag department={item.department_ref} none="ohne Abteilung" small />
+                        </td>
+                      )}
                       <td data-label="Vorgang">
                         <span
                           className={item.status === "offen" ? "pill pill-todo" : "pill pill-ok"}
@@ -613,7 +625,9 @@ function CaseDetail({
           <dt>Nummer</dt>
           <dd>{item.number}</dd>
           <dt>Abteilung</dt>
-          <dd>{item.department || "–"}</dd>
+          <dd>
+            <DeptTag department={item.department_ref} none="ohne Abteilung" />
+          </dd>
           <dt>Person auf der Stelle</dt>
           <dd>
             {item.person_name || item.person_text ? (
