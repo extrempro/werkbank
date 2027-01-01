@@ -1,6 +1,7 @@
 """Messwerte aus Prüfprotokollen fester Leitungen
 
-Der Weg zurück entfernt die gelesenen Messwerte; die Prüfprotokolle bleiben.
+Der Weg zurück entfernt die gelesenen Messwerte; die Prüfprotokolle bleiben. „Mit Mängeln“ gilt
+danach wieder für alle Nummern des Protokolls, nicht nur für die durchgefallenen.
 
 Revision ID: 0220
 Revises: 0219

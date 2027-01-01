@@ -23,7 +23,8 @@ class FiberValues(BaseModel):
     """Messwerte einer Faser"""
 
     fiber: int
-    length: float
+    # Leer: nicht messbar, z. B. bei einer gebrochenen Faser
+    length: float | None
     loss: list[float | None]
     passed: bool | None
     hint: str

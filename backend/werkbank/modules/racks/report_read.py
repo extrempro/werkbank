@@ -1,7 +1,8 @@
 """Prüfprotokolle (PDF) in einem eigenen Prozess mit Grenzen für Zeit und Speicher lesen.
 
 Fremde Dateien gelten als feindlich. Der Prozess (``report_read_child.py``) bekommt die Datei über
-die Standardeingabe, keine Umgebung und damit keine Zugangsdaten, und antwortet mit JSON.
+die Standardeingabe, keine Umgebung, kann beim Lesen keine Datei und keine Verbindung öffnen und
+antwortet mit JSON.
 """
 
 import json
@@ -18,16 +19,18 @@ log = logging.getLogger(__name__)
 
 HERE = Path(__file__).parent
 # Rechenzeit; 192 Seiten brauchen deutlich unter einer Sekunde
-CPU_SECONDS = 10
+CPU_SECONDS = 6
 # Uhrzeit, großzügig für einen ausgelasteten Rechner
-WALL_SECONDS = 30
-MEMORY_BYTES = 512 * 1024 * 1024
+WALL_SECONDS = 15
+MEMORY_BYTES = 384 * 1024 * 1024
 PAGES_MAX = 1500
 # Mehr Text hat kein Messbericht
 TEXT_MAX = 8_000_000
 OUTPUT_MAX = 1_000_000
 # Der Web-Dienst hat 1 GB für alles: eine Datei nach der anderen
 _TURN = BoundedSemaphore(1)
+# Wer wartet, belegt einen Arbeitsfaden des Dienstes: nur kurz, dann lieber „gleich noch einmal“
+TURN_SECONDS = 2
 
 
 class ReportBusyError(Exception):
@@ -36,7 +39,7 @@ class ReportBusyError(Exception):
 
 def read_pdf(data: bytes) -> Report | None:
     """None: kein bekanntes oder kein lesbares Protokoll"""
-    if not _TURN.acquire(timeout=WALL_SECONDS):
+    if not _TURN.acquire(timeout=TURN_SECONDS):
         raise ReportBusyError
     try:
         # Feste Argumente, keine Shell, leere Umgebung

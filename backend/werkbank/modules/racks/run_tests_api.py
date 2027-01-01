@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.sessions import CurrentUser
-from werkbank.core.uploads import receive_file
+from werkbank.core.uploads import receive_file, still_allowed
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.projects.evidence import (
     JPEG,
@@ -115,9 +115,10 @@ def _fill(row: RackRunTest, run: RackRun, body: TestIn) -> None:
     # Mit Messwerten stehen die Nummern fest und, wo das Messgerät eins nennt, das Ergebnis
     fibers = Readings.model_validate(row.readings).fibers
     row.numbers = sorted({entry.no for entry in fibers})
-    row.faults = sorted({entry.no for entry in fibers if entry.passed is False})
-    known = all(entry.passed is not None for entry in fibers)
-    row.passed = not row.faults and (known or body.passed)
+    # Wo das Messgerät nichts Eindeutiges sagt, gilt die Wahl der Person
+    bad = (False,) if body.passed else (False, None)
+    row.faults = sorted({entry.no for entry in fibers if entry.passed in bad})
+    row.passed = not row.faults
 
 
 def _read(db: Session, data: bytes) -> Report | None:
@@ -131,11 +132,13 @@ def _read(db: Session, data: bytes) -> Report | None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Gerade werden andere Prüfprotokolle gelesen. Versuch es gleich noch einmal.",
+            headers={"Retry-After": "5"},
         ) from None
 
 
 def _readings(run: RackRun, report: Report | None, wanted: Assignment) -> Readings:
-    """Die gewählten Fasern der Reihe nach auf die Nummern der Leitung verteilt"""
+    """Die gewählten Fasern auf die Nummern der Leitung verteilt. Fehlt eine dazwischen, bleibt ihr
+    Platz frei: Sonst rückten alle folgenden auf die falsche Nummer."""
     found = {entry.fiber: entry for entry in report.fibers} if report else {}
     if report is None or not found:
         raise invalid("Aus dieser Datei lassen sich keine Messwerte lesen.")
@@ -145,15 +148,16 @@ def _readings(run: RackRun, report: Report | None, wanted: Assignment) -> Readin
         chosen = []
     if not chosen or not found.keys() >= set(chosen):
         raise invalid(f"Trag Fasern aus dem Protokoll ein, es hat {ports_text(found)}.")
-    if wanted.first + (len(chosen) - 1) // wanted.per_number > run.count:
+
+    def no_of(fiber: int) -> int:
+        return wanted.first + (fiber - chosen[0]) // wanted.per_number
+
+    if no_of(chosen[-1]) > run.count:
         raise invalid(f"{run.name} hat nur {run.count} Nummern, das sind zu viele Fasern.")
     return Readings(
         device=report.device,
         waves=report.waves,
-        fibers=[
-            FiberReading(no=wanted.first + at // wanted.per_number, **asdict(found[fiber]))
-            for at, fiber in enumerate(chosen)
-        ],
+        fibers=[FiberReading(no=no_of(fiber), **asdict(found[fiber])) for fiber in chosen],
     )
 
 
@@ -242,6 +246,8 @@ async def upload_test(
         readings = None
         if body.assignment:
             report = _read(db, data)
+            # Das Lesen hat gedauert: Sitzung und Rechte können sich geändert haben
+            still_allowed(request, db, user)
             run = load()
             readings = _readings(run, report, body.assignment)
         key = store_evidence(tests_dir(settings), data)

@@ -834,11 +834,11 @@ export interface RunDetail {
 /** Aus einem Prüfprotokoll gelesene Werte einer Faser */
 export interface FiberValues {
   fiber: number;
-  /** Meter */
-  length: number;
+  /** Meter; null: nicht messbar */
+  length: number | null;
   /** Dämpfung in dB je Wellenlänge; null: nicht gemessen */
   loss: (number | null)[];
-  /** null: steht im Protokoll nicht als Text */
+  /** null: steht im Protokoll nicht eindeutig */
   passed: boolean | null;
   /** Befund des Messgeräts, z. B. die Fehlerstelle */
   hint: string;

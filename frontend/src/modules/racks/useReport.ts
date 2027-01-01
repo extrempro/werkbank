@@ -5,7 +5,7 @@ import { numbersText } from "./poe";
 import type { Mapping } from "./readings";
 
 export type Reading =
-  | { state: "leer" | "liest" | "unlesbar" }
+  | { state: "leer" | "liest" | "unlesbar" | "ohne" }
   | { state: "fehler"; text: string }
   | { state: "gelesen"; report: Report };
 
@@ -37,7 +37,8 @@ export function useReport(run: Run, onRead: (report: Report | null) => void) {
         setReading(report ? { state: "gelesen", report } : { state: "unlesbar" });
         if (report) {
           const fibers = report.fibers.map((entry) => entry.fiber).sort((a, b) => a - b);
-          setMapping({ ...START, fibers: numbersText(fibers.slice(0, run.count * 2)) });
+          const fit = fibers.filter((fiber) => fiber - (fibers[0] ?? 0) < run.count * 2);
+          setMapping({ ...START, fibers: numbersText(fit) });
           onRead(report);
         }
       },
@@ -49,5 +50,7 @@ export function useReport(run: Run, onRead: (report: Report | null) => void) {
       },
     );
   };
-  return { reading, mapping, setMapping, read };
+  /** Messwerte nicht übernehmen; Datum und Messfirma bleiben ausgefüllt */
+  const skip = () => setReading({ state: "ohne" });
+  return { reading, mapping, setMapping, read, skip };
 }

@@ -24,7 +24,7 @@ export function oddOf(fibers: readonly FiberValues[]): Map<number, string> {
   if (fibers.length < COMPARE_MIN) {
     return out;
   }
-  const length = median(fibers.map((entry) => entry.length));
+  const length = median(given(fibers.map((entry) => entry.length)));
   const waves = Math.max(...fibers.map((entry) => entry.loss.length));
   const usual = Array.from({ length: waves }, (_, at) =>
     median(given(fibers.map((entry) => entry.loss[at] ?? null))),
@@ -36,7 +36,7 @@ export function oddOf(fibers: readonly FiberValues[]): Map<number, string> {
     });
     if (high) {
       out.set(entry.fiber, "Dämpfung viel höher als bei den übrigen");
-    } else if (Math.abs(entry.length - length) > length * 0.05) {
+    } else if (entry.length !== null && Math.abs(entry.length - length) > length * 0.05) {
       out.set(entry.fiber, `Länge weicht ab, üblich sind ${decimal(length, 0)} m`);
     }
   }
@@ -46,8 +46,13 @@ export function oddOf(fibers: readonly FiberValues[]): Map<number, string> {
 /** Größter Wert unter den Fasern einer Nummer, für die Zeile „42 m, höchstens 0,35 dB“ */
 export function worstText(fibers: readonly FiberValues[]): string {
   const loss = given(fibers.flatMap((entry) => entry.loss));
-  const length = `${decimal(Math.max(...fibers.map((entry) => entry.length)), 0)} m`;
-  return loss.length > 0 ? `${length}, höchstens ${decimal(Math.max(...loss), 2)} dB` : length;
+  const length = given(fibers.map((entry) => entry.length));
+  return [
+    length.length > 0 && `${decimal(Math.max(...length), 0)} m`,
+    loss.length > 0 && `höchstens ${decimal(Math.max(...loss), 2)} dB`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 /** „23 bestanden, 1 auffällig“; leer, wenn das Messgerät kein Ergebnis nennt */
@@ -85,7 +90,7 @@ export function listOf(text: string, known: readonly number[]): number[] | null 
   const allowed = new Set(known);
   const out = new Set<number>();
   for (const part of text.split(",")) {
-    const found = /^\s*(\d{1,3})(?:\s*(?:-|bis)\s*(\d{1,3}))?\s*$/.exec(part);
+    const found = /^\s*(\d{1,4})(?:\s*(?:-|bis)\s*(\d{1,4}))?\s*$/.exec(part);
     const from = Number(found?.[1]);
     const to = Number(found?.[2] ?? found?.[1]);
     if (!found || from > to) {
@@ -100,6 +105,18 @@ export function listOf(text: string, known: readonly number[]): number[] | null 
   }
   return [...out].sort((a, b) => a - b);
 }
+
+/** Ergebnis laut Messgerät; null, wenn es bei mindestens einer Faser nicht eindeutig dasteht */
+export function resultOf({ fibers }: Readings): boolean | null {
+  return fibers.some((entry) => entry.passed === null)
+    ? null
+    : fibers.every((entry) => entry.passed);
+}
+
+/** Was die Person für die Fasern ohne eindeutiges Ergebnis gewählt hat */
+export const chosenResult = ({ passed, faults, readings }: RunTest) =>
+  passed ||
+  Boolean(readings?.fibers.some((entry) => entry.passed === null && !faults.includes(entry.no)));
 
 export interface Mapping {
   fibers: string;
@@ -119,17 +136,18 @@ export function assign(
     return { wrong: "fasern" };
   }
   const start = /^\d{1,3}$/.test(first.trim()) ? Number(first) : 0;
-  const noOf = (at: number) => start + Math.floor(at / perNumber);
-  if (start < 1 || noOf(chosen.length - 1) > run.count) {
+  // Fehlt eine Faser dazwischen, bleibt ihr Platz frei
+  const noOf = (fiber: number) => start + Math.floor((fiber - (chosen[0] ?? 0)) / perNumber);
+  if (start < 1 || noOf(chosen.at(-1) ?? 0) > run.count) {
     return { wrong: "nummer" };
   }
   return {
     readings: {
       device: report.device,
       waves: report.waves,
-      fibers: chosen.flatMap((fiber, at) => {
+      fibers: chosen.flatMap((fiber) => {
         const values = byFiber.get(fiber);
-        return values ? [{ ...values, no: noOf(at) }] : [];
+        return values ? [{ ...values, no: noOf(fiber) }] : [];
       }),
     },
   };

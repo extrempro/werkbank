@@ -3,7 +3,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Connection, FiberValues, Report, Run, RunTest } from "./api";
 import { FiberField } from "./FiberField";
 import { fiberHint, fiberPick, fibersOf, fibersText, isMixed } from "./fiber";
-import { assign, countText, listOf, oddOf, passedFor, worstText, wrongFiber } from "./readings";
+import {
+  assign,
+  chosenResult,
+  countText,
+  listOf,
+  oddOf,
+  passedFor,
+  worstText,
+  wrongFiber,
+} from "./readings";
 import { RunTests, testedText, testOf } from "./RunTests";
 
 const run = {
@@ -271,7 +280,7 @@ describe("Messwerte aus dem Protokoll", () => {
     const calls = serve(200, () => report(0, { fibers, measured_by: "" }));
     show([]);
     const dialog = await choose();
-    expect(await dialog.findByText(/steht in diesem Protokoll nicht als Text/)).toBeVisible();
+    expect(await dialog.findByText(/lässt sich aus diesem Protokoll nicht lesen/)).toBeVisible();
     fireEvent.click(dialog.getByRole("button", { name: "Hochladen" }));
     expect(dialog.getAllByText(/Wähl das Ergebnis der Messung/)[0]).toBeVisible();
     expect(calls).toHaveLength(1);
@@ -279,6 +288,34 @@ describe("Messwerte aus dem Protokoll", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Hochladen" }));
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(sent(calls[1])).toMatchObject({ passed: false });
+  });
+
+  it("fragt auch nach, wenn schon eine Faser durchgefallen ist", async () => {
+    const fibers = [values(1, { passed: false }), values(2), values(3, { passed: null })];
+    const calls = serve(200, () => report(0, { fibers }));
+    show([]);
+    const dialog = await choose();
+    expect(await dialog.findByText(/Bei einigen Fasern lässt sich nicht eindeutig/)).toBeVisible();
+    expect(dialog.getByRole("group", { name: /^Ergebnis der übrigen Fasern/ })).toBeVisible();
+    fireEvent.click(dialog.getByRole("button", { name: "Hochladen" }));
+    expect(dialog.getAllByText(/Wähl das Ergebnis der Messung/)[0]).toBeVisible();
+    fireEvent.click(dialog.getByRole("radio", { name: /Bestanden/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Hochladen" }));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(sent(calls[1])).toMatchObject({ passed: true });
+  });
+
+  it("lädt auf Wunsch ohne Messwerte hoch", async () => {
+    const calls = serve(200, () => report(4));
+    show([]);
+    const dialog = await choose();
+    fireEvent.click(await dialog.findByRole("button", { name: "Ohne Messwerte hochladen" }));
+    expect(dialog.getByLabelText(/^Gemessen am/)).toHaveValue("2026-05-04");
+    expect(dialog.queryByRole("table")).toBeNull();
+    fireEvent.click(dialog.getByRole("radio", { name: /Bestanden/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Hochladen" }));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(sent(calls[1])).not.toHaveProperty("assignment");
   });
 
   it("nimmt Gelesenes mit der Datei wieder weg, Eigenes bleibt", async () => {
@@ -354,6 +391,7 @@ describe("Auswertung der Messwerte", () => {
       "120 m, höchstens 0,42 dB",
     );
     expect(worstText([values(1, { loss: [null, null] })])).toBe("120 m");
+    expect(worstText([values(1, { length: null, loss: [null, null] })])).toBe("");
   });
 
   it("liest nur Fasern, die es im Protokoll gibt", () => {
@@ -368,6 +406,12 @@ describe("Auswertung der Messwerte", () => {
     const found = { ...report(0), fibers: [13, 14, 15].map((fiber) => values(fiber)) };
     const mapped = assign(found, run, { fibers: "13-15", first: "3", perNumber: 2 });
     expect("readings" in mapped && mapped.readings.fibers.map(({ no }) => no)).toEqual([3, 3, 4]);
+    // Eine fehlende Faser behält ihren Platz
+    const gap = { ...report(0), fibers: [1, 2, 4, 5].map((fiber) => values(fiber)) };
+    const around = assign(gap, run, { fibers: "1-2, 4-5", first: "1", perNumber: 2 });
+    expect("readings" in around && around.readings.fibers.map(({ no }) => no)).toEqual([
+      1, 1, 2, 3,
+    ]);
     expect(assign(found, run, { fibers: "13", first: "0", perNumber: 2 })).toEqual({
       wrong: "nummer",
     });
@@ -377,6 +421,16 @@ describe("Auswertung der Messwerte", () => {
     const some = test(1, { passed: false, faults: [2] });
     expect([passedFor(some, 1), passedFor(some, 2)]).toEqual([true, false]);
     expect(passedFor(test(1, { passed: false }), 1)).toBe(false);
+  });
+
+  it("merkt sich die Wahl für Fasern ohne eindeutiges Ergebnis", () => {
+    const fibers = [
+      { ...values(1, { passed: false }), no: 1 },
+      { ...values(2, { passed: null }), no: 2 },
+    ];
+    const readings = { device: "Messgerät", waves: [1310], fibers };
+    const saved = (faults: number[]) => test(1, { passed: false, faults, readings });
+    expect([chosenResult(saved([1])), chosenResult(saved([1, 2]))]).toEqual([true, false]);
   });
 
   it("vergleicht die Wellenlänge mit dem Fasertyp", () => {

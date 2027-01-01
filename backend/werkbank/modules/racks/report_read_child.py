@@ -1,5 +1,6 @@
 """Eigener Prozess zu ``report_read.py``: PDF von der Standardeingabe, Ergebnis zur Ausgabe."""
 
+import codecs
 import resource
 import sys
 from pathlib import Path
@@ -22,7 +23,13 @@ def main() -> int:
     from werkbank.modules.racks.report_read import pack
 
     try:
-        document = pypdfium2.PdfDocument(sys.stdin.buffer.read())
+        data = sys.stdin.buffer.read()
+        # Braucht pypdfium2 für den Text und würde es sonst erst beim Lesen nachladen
+        codecs.lookup("utf-16-le")
+        # Ab hier: keine weitere Datei, keine Verbindung und kein Prozess
+        resource.setrlimit(resource.RLIMIT_NOFILE, (3, 3))
+        resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
+        document = pypdfium2.PdfDocument(data)
         if len(document) > pages_max:
             return UNREADABLE
         pages: list[str] = []

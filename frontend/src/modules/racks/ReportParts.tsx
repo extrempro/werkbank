@@ -1,5 +1,6 @@
 /** Teile der Maske „Prüfprotokoll hochladen“: was gelesen wurde und wozu die Fasern gehören. */
 import { Field, type Problem } from "../../components/Field";
+import { Loading } from "../../components/Loading";
 import type { Readings, Report, Run } from "./api";
 import { TextField } from "./parts";
 import { numbersText } from "./poe";
@@ -44,7 +45,7 @@ export function ReportStatus({
   const known = report?.fibers.length ?? 0;
   return (
     <div role="status" className="field-wide readings-status">
-      {reading.state === "liest" && <p className="hint-box">Das Protokoll wird gelesen …</p>}
+      {reading.state === "liest" && <Loading silent text="Protokoll wird gelesen …" />}
       {reading.state === "unlesbar" && (
         <p className="hint-box">
           Aus dieser Datei liest die Werkbank keine Werte. Trag die Angaben selbst ein, die Datei
@@ -56,6 +57,14 @@ export function ReportStatus({
           <p>{reading.text} Du kannst die Angaben auch selbst eintragen.</p>
           <button type="button" className="button button-secondary" onClick={onRetry}>
             Noch einmal lesen
+          </button>
+        </div>
+      )}
+      {reading.state === "ohne" && (
+        <div className="hint-box">
+          <p>Die Messwerte werden nicht übernommen.</p>
+          <button type="button" className="button button-secondary" onClick={onRetry}>
+            Doch übernehmen
           </button>
         </div>
       )}
@@ -85,12 +94,14 @@ export function AssignmentFields({
   readings,
   problems,
   onChange,
+  onSkip,
 }: {
   mapping: Mapping;
   /** null: Die Angaben passen noch nicht */
   readings: Readings | null;
   problems: Problem[];
   onChange: (mapping: Mapping) => void;
+  onSkip: () => void;
 }) {
   const numbers = [...new Set(readings?.fibers.map((entry) => entry.no))];
   const count = readings?.fibers.length;
@@ -135,6 +146,11 @@ export function AssignmentFields({
           ? `${count} ${count === 1 ? "Faser gehört" : "Fasern gehören"} zu Nr. ${numbersText(numbers)}.`
           : "Diese Angaben passen noch nicht zusammen."}
       </p>
+      <div className="actions">
+        <button type="button" className="button button-ghost" onClick={onSkip}>
+          Ohne Messwerte hochladen
+        </button>
+      </div>
     </fieldset>
   );
 }
@@ -147,7 +163,7 @@ export function ReadingsPanel({
 }: {
   readings: Readings;
   note: string;
-  /** null: steht nicht im Protokoll */
+  /** null: steht bei mindestens einer Faser nicht eindeutig da */
   passed: boolean | null;
 }) {
   return (
@@ -161,8 +177,10 @@ export function ReadingsPanel({
       <ReadingsTable readings={readings} caption="Messwerte je Faser" />
       {passed === null && (
         <p className="hint-box hint-warn">
-          Ob bestanden ist, steht in diesem Protokoll nicht als Text. Sieh in der Datei nach und
-          wähl das Ergebnis.
+          {readings.fibers.every((entry) => entry.passed === null)
+            ? "Ob bestanden ist, lässt sich aus diesem Protokoll nicht lesen."
+            : "Bei einigen Fasern lässt sich nicht eindeutig lesen, ob sie bestanden haben."}{" "}
+          Sieh in der Datei nach und wähl das Ergebnis.
         </p>
       )}
     </section>

@@ -6,7 +6,6 @@ import { today } from "../inventory/api";
 import {
   updateRunTest,
   uploadRunTest,
-  type Readings,
   type Report,
   type Run,
   type RunTest,
@@ -15,7 +14,7 @@ import {
 import { EditDialog, useSave } from "./DeviceForms";
 import { TextField } from "./parts";
 import { numbersText, numbersValid } from "./poe";
-import { assign } from "./readings";
+import { assign, chosenResult, resultOf } from "./readings";
 import { AssignmentFields, ReadingsPanel, ReportStatus } from "./ReportParts";
 import { useReport } from "./useReport";
 
@@ -23,14 +22,6 @@ const MAX_MB = 20;
 type Result = "ok" | "mangel" | null;
 
 const problem = (id: string, label: string, text: string): Problem => ({ id, label, text });
-
-/** Ergebnis laut Messgerät; null, wenn es für einzelne Fasern keins nennt und keine durchfiel */
-function resultOf({ fibers }: Readings): boolean | null {
-  if (fibers.some((entry) => entry.passed === false)) {
-    return false;
-  }
-  return fibers.every((entry) => entry.passed) ? true : null;
-}
 
 /** Datum und Messfirma: Gelesenes füllt aus, was die Person nicht selbst eingetragen hat */
 function usePrefilled(test: RunTest | null) {
@@ -63,11 +54,13 @@ export function RunTestForm({
   const [file, setFile] = useState<File | null>(null);
   const [tooBig, setTooBig] = useState<string | null>(null);
   const { day, setDay, by, setBy, fill } = usePrefilled(test);
-  const [result, setResult] = useState<Result>(test ? (test.passed ? "ok" : "mangel") : null);
+  const [result, setResult] = useState<Result>(
+    test ? (chosenResult(test) ? "ok" : "mangel") : null,
+  );
   const [scope, setScope] = useState<"alle" | "teil">(test?.numbers.length ? "teil" : "alle");
   const [numbers, setNumbers] = useState(test ? numbersText(test.numbers) : "");
   const [note, setNote] = useState(test?.note ?? "");
-  const { reading, mapping, setMapping, read } = useReport(run, fill);
+  const { reading, mapping, setMapping, read, skip } = useReport(run, fill);
   const state = useSave(onSaved);
   const dirty = useDirty([file?.name, day, by, result, scope, numbers, note, mapping]);
 
@@ -193,6 +186,7 @@ export function RunTestForm({
           readings={readings}
           problems={state.problems}
           onChange={setMapping}
+          onSkip={skip}
         />
       )}
       {readings && (
@@ -200,7 +194,11 @@ export function RunTestForm({
       )}
       {askResult && (
         <ChoiceCards
-          legend="Ergebnis"
+          legend={
+            readings?.fibers.some((entry) => entry.passed !== null)
+              ? "Ergebnis der übrigen Fasern"
+              : "Ergebnis"
+          }
           id="protokoll-ergebnis"
           required
           error={problemFor(state.problems, "protokoll-ergebnis")}

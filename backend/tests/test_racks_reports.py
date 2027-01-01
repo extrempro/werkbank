@@ -7,7 +7,7 @@ from typing import Any
 from urllib.parse import quote
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from tests.report_files import (
@@ -25,10 +25,10 @@ from tests.test_auth import client_for, make_app
 from tests.test_racks import READER, _clean
 from tests.test_racks_run_tests import PNG, Tests
 from tests.xlsx_util import sheet_rows
-from werkbank.core.models import AuditLog
+from werkbank.core.models import AuditLog, UserSession
 from werkbank.modules.racks import report_read, run_tests_api
 from werkbank.modules.racks.models import RackRunTest
-from werkbank.modules.racks.report import NO_FIBERS, SEVERAL, Report, read_report
+from werkbank.modules.racks.report import NO_FIBERS, REPEATED, SEVERAL, Report, read_report
 from werkbank.modules.racks.report_read import ReportBusyError, read_pdf
 
 
@@ -56,10 +56,73 @@ def test_only_a_clear_result_counts() -> None:
 
 def test_repeated_measurement_replaces_the_first() -> None:
     again = exfo(1, loss="0,300", time="11:00:00")
-    first = exfo(1, loss="2,500", result="Nicht best.")
-    for pages in ([first, again], [again, first]):
-        (fiber,) = read(pages).fibers
-        assert fiber.loss == [0.3] and fiber.passed is True
+    for first, passed, hint in (
+        (exfo(1, loss="2,500"), True, ""),
+        # Nachgebessert oder nur andersherum gemessen? Das entscheidet die Person
+        (exfo(1, loss="2,500", result="Nicht best."), None, REPEATED),
+    ):
+        for pages in ([first, again], [again, first]):
+            (fiber,) = read(pages).fibers
+            assert (fiber.loss, fiber.passed, fiber.hint) == ([0.3], passed, hint)
+    # Zur selben Zeit zählt das schlechtere, egal in welcher Reihenfolge
+    worse = exfo(1, loss="2,500", result="Nicht best.")
+    for pages in ([exfo(1), worse], [worse, exfo(1)]):
+        assert read(pages).fibers[0].passed is False and read(pages).fibers[0].loss == [2.5]
+
+
+def test_nothing_unreadable_is_dropped_silently() -> None:
+    """Gerade gebrochene Fasern haben oft keine Länge: Sie dürfen nicht einfach fehlen."""
+    broken = exfo(2, 1550, result="Nicht best.").replace("0,1420 km", "---")
+    (good, bad) = read([*exfo_report(1), exfo(2), broken]).fibers
+    assert good.passed is True and bad.passed is False
+    alone = read([exfo(1), exfo(2, result="Nicht best.").replace("0,1420 km", "---")]).fibers[1]
+    assert (alone.length, alone.passed) == (None, False)
+    # „Bestanden“ nur mit allen Werten und allen Wellenlängen
+    assert read([exfo(1), exfo(2).replace("0,1420 km", "---")]).fibers[1].passed is None
+    assert [f.passed for f in read([*exfo_report(1), exfo(2)]).fibers] == [True, None]
+    # Das zweite Blatt sagt etwas anderes als das erste
+    second = "OTDR-Bericht (1310 nm (9 µm)) Nicht best.\nSeite 2 von 2"
+    assert [f.passed for f in read([exfo(1), second, exfo(2)]).fibers] == [False, True]
+    for page in (
+        exfo(2).replace("F002", "F002 rot"),
+        exfo(2).replace("12.05.2026", "31.02.2026"),
+        second,
+    ):
+        assert read([page, exfo(1)]).note == NO_FIBERS
+    for page in (fluke("Leitung oben"), fluke("VT Faser 2").replace("12/05/2026", "40/05/2026")):
+        assert read([fluke("VT Faser 1"), page]).note == NO_FIBERS
+    assert read([afl(1), afl(2).replace("Fiber Number: 2", "Fiber Number: --")]).note == NO_FIBERS
+    # Fluke ohne Länge oder ohne Tabelle: Die Faser bleibt mit ihrem Ergebnis stehen
+    failed = fluke("VT Faser 2", "FEHLGESCHLAGEN")
+    drawing = failed.partition("LinkWare")[0]
+    for page in (failed.replace("64.20", "N.A."), drawing):
+        found = read([fluke("VT Faser 1"), page])
+        assert [f.passed for f in found.fibers] == [True, False] and found.waves == [850, 1300]
+    # Die Zeichnung vor der Tabelle zählt nicht eigens
+    head = fluke("VT Faser 1").partition("LinkWare")[0]
+    assert read([head, fluke("VT Faser 1")]).fibers[0].passed is True
+    assert read([afl(1), afl(2, length="--")]).fibers[1].length is None
+
+
+def test_missing_fibers_are_named() -> None:
+    assert read([exfo(1), exfo(3)]).note == "Im Protokoll fehlen Fasern: 2."
+    assert read([exfo(1), exfo(20)]).note.endswith("10, 11 ….")
+
+
+def test_dates_and_limits() -> None:
+    # Ein Datum mit dem Monat vorn gilt für das ganze Protokoll
+    pages = [
+        fluke(f"VT Faser {at}").replace("12/05", day) for at, day in ((1, "05/12"), (2, "05/13"))
+    ]
+    assert read(pages).measured_on == "2026-05-13"
+    # Mit Grenzwerten, mit Kennzeichen „f“, mit unklarer Anzahl
+    for line, loss in (
+        ("0.30 0.75 0.20 0.75", [0.3, 0.2]),
+        ("5.10 f 0.20", [5.1, 0.2]),
+        ("0.30 0.75 0.20", [None, None]),
+    ):
+        assert read([fluke("VT 1", loss=line)]).fibers[0].loss == loss
+    assert read([exfo(1, wave) for wave in range(1300, 1309)]).note == NO_FIBERS
 
 
 def test_fluke() -> None:
@@ -142,7 +205,7 @@ def test_broken_files_and_limits(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_one_file_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(report_read, "WALL_SECONDS", 0.01)
+    monkeypatch.setattr(report_read, "TURN_SECONDS", 0.01)
     with report_read._TURN, pytest.raises(ReportBusyError):
         read_pdf(b"%PDF-")
 
@@ -220,6 +283,42 @@ def test_result_by_hand(net: Tests) -> None:
     body = {"measured_on": "2026-05-04", "passed": True}
     net.send("put", f"/strecken/{run}/protokolle/{test}", body)
     assert net.state(run) == (1, 2, 0, "2026-05-04")
+
+
+@pytest.mark.db
+def test_unclear_fibers_need_a_choice(net: Tests) -> None:
+    """Neben einer durchgefallenen Faser gilt eine ohne Ergebnis nicht still als bestanden."""
+    run = net.run("S1", 12)
+    pages = [exfo(1, result="Nicht best."), exfo(2), exfo(3, result=""), exfo(4, result="")]
+    test = net.post(run, pdf(pages), passed=False, assignment={"fibers": "1-4"})
+    assert net.state(run) == (1, 2, 2, "2026-05-04")
+    body = {"measured_on": "2026-05-04", "passed": True}
+    net.send("put", f"/strecken/{run}/protokolle/{test}", body)
+    assert net.state(run) == (1, 2, 1, "2026-05-04")
+
+
+@pytest.mark.db
+def test_gap_keeps_its_place(net: Tests) -> None:
+    run = net.run("S1", 12)
+    pages = [exfo(fiber) for fiber in (1001, 1002, 1004, 1005)]
+    net.post(run, pdf(pages), assignment={"fibers": "1001-1002, 1004-1005"})
+    (row,) = net.send("get", f"/strecken/{run}")["tests"]
+    assert [entry["no"] for entry in row["readings"]["fibers"]] == [1, 1, 2, 3]
+
+
+@pytest.mark.db
+def test_signed_out_while_reading(net: Tests, monkeypatch: pytest.MonkeyPatch) -> None:
+    run = net.run("S1", 12)
+    good = pdf([exfo(1)])
+
+    def signed_out(data: bytes) -> Report | None:
+        net.db.execute(delete(UserSession))
+        net.db.commit()
+        return read_pdf(data)
+
+    monkeypatch.setattr(run_tests_api, "read_pdf", signed_out)
+    net.post(run, good, 401, assignment={"fibers": "1"})
+    assert net.count(RackRunTest) == 0 and net.files() == 0
 
 
 @pytest.mark.db

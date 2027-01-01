@@ -13331,7 +13331,8 @@ td > .budget-row-actions {
   font-weight: 600;
 }
 
-.readings-map > p {
+.readings-map > p,
+.readings-map > .actions {
   grid-column: 1 / -1;
   margin: 0;
 }
