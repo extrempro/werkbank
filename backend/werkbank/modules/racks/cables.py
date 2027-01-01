@@ -41,7 +41,7 @@ from werkbank.modules.racks.common import (
     rack_access,
     request_ip,
 )
-from werkbank.modules.racks.fiber import Fiber, check_fiber, fiber_text
+from werkbank.modules.racks.fiber import LWL, Fiber, check_fiber, fiber_text
 from werkbank.modules.racks.models import (
     KINDS,
     Rack,
@@ -57,6 +57,7 @@ from werkbank.modules.racks.places import seat_text
 from werkbank.modules.racks.plan_models import PlanPlace
 from werkbank.modules.racks.poe import GIVES, NEEDS, mismatch, poe_text, strongest
 from werkbank.modules.racks.ports import PortGroupOut, RunRef, kind_text, port_name
+from werkbank.modules.racks.reach import Reach, way_reach
 from werkbank.modules.racks.room_names import room_title, shown_name
 
 router = APIRouter(prefix="/api/racks")
@@ -348,6 +349,8 @@ class WayOut(BaseModel):
     poe_hint: str
     # Nur, wenn an einem Stromanschluss ein Kabel steckt
     supply: SupplyOut | None
+    # Was der ganze Weg voraussichtlich überträgt; nur bei verbundenem LWL
+    reach: Reach | None
 
 
 @dataclass
@@ -488,6 +491,18 @@ def _supply(db: Session, start: PortRef, rooms: dict[int, RoomRef]) -> SupplyOut
     )
 
 
+def _reach(db: Session, chain: list[PortRef], vias: list[ViaOut | None]) -> Reach | None:
+    if chain[0].kind.lower() != LWL or len(chain) == 1:
+        return None
+    links = [via for via in vias if via is not None]
+    return way_reach(
+        db,
+        [(via.id, via.no) for via in links if via.type == "strecke" and via.no is not None],
+        plugs=sum(ref.device_kind == PATCH for ref in chain),
+        fibers=[via.fiber for via in links if via.type == "kabel"],
+    )
+
+
 def _line_out(db: Session, access: NetAccess, start: PortRef) -> LineOut | None:
     far_id = start.panel_port_id or start.line_port_id
     found = port_refs(db, RackPort.id == far_id) if far_id is not None else []
@@ -550,6 +565,7 @@ def read_way(port_id: DbId, user: Reader, db: DbDep) -> WayOut:
         cut=(right.cut or left.cut) and not left.ring,
         poe_hint="" if len(chain) == 1 or right.ring or right.cut or left.cut else _poe_hint(chain),
         supply=_supply(db, start, rooms),
+        reach=None if right.cut or left.cut else _reach(db, chain, vias),
     )
 
 
