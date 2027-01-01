@@ -1,17 +1,26 @@
+import type { ReactNode } from "react";
 import { errorText } from "../../api";
 import { SelectionBar, useBulkRun, type useSelection } from "../../components/Bulk";
 import { useConfirm } from "../../components/ConfirmDialog";
 import type { FeedbackMessage } from "../../components/Feedback";
+import { Icon } from "../../components/Icon";
+import { Link } from "../../components/Link";
+import { siteById, SiteTag } from "../../components/SiteTag";
+import { replaceParams } from "../monitoring/fortigate/params";
 import {
   applyRunBulk,
   exportRuns,
   previewRunBulk,
   runPath,
   type Cables,
+  type Connection,
   type Run,
   type RunBulk,
   type RunEnd,
 } from "./api";
+import { usedLines } from "./connections";
+import { KindBar, kindPick } from "./KindBar";
+import { CableIcon, roomIcon, RunPlug } from "./kindIcons";
 import { placePicks } from "./placePicks";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { roomLabel, roomPlace } from "./parts";
@@ -122,14 +131,102 @@ function RunBulkBar({
   );
 }
 
-const End = ({ end }: { end: RunEnd }) => (
-  <>
-    {roomName(end)}
-    <div className="cell-sub dns-wrap">
-      {end.device}, {end.place}
+function End({ end, kind }: { end: RunEnd; kind: string }) {
+  return (
+    <div className="run-end">
+      <strong>
+        <Icon name={roomIcon(end.room ?? { kind: "" })} />
+        {roomName(end)}
+      </strong>
+      {end.room && (
+        <span className="cell-sub">
+          {end.room.section}, {end.room.floor}
+        </span>
+      )}
+      <span className="cell-sub dns-wrap">
+        {end.device}, {end.place}
+      </span>
+      <RunPlug end={end} kind={kind} />
     </div>
-  </>
-);
+  );
+}
+
+const ends = ({ stops }: Connection) =>
+  [stops[0], stops.at(-1)].map((stop) => stop?.access_point || stop?.device).join(" nach ");
+
+/** Jede Nummer der festen Leitung; belegte führen zur Verbindung */
+function Numbers({ run, used }: { run: Run; used: ReadonlyMap<number, Connection> }) {
+  return (
+    <ol aria-label={`Nummern von ${run.name}`}>
+      {Array.from({ length: run.count }, (_, index) => {
+        const no = index + 1;
+        const connection = used.get(no);
+        return (
+          <li key={no}>
+            {connection ? (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-label={`${no}, belegt: ${ends(connection)}`}
+                title={ends(connection)}
+                onClick={() => replaceParams({ weg: String(connection.id) })}
+              >
+                {no}
+              </button>
+            ) : (
+              <span title="frei">
+                {no}
+                <span className="visually-hidden">, frei</span>
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+const LINES: Record<string, string> = { lwl: "Faserpaare", kupfer: "Verlegekabel" };
+
+/** Eine feste Leitung: links und rechts der Raum, dazwischen ihre Nummern */
+function RunCard({
+  run,
+  data,
+  pick,
+}: {
+  run: Run;
+  data: Pick<Cables, "connections" | "sites">;
+  pick: ReactNode;
+}) {
+  const sites = new Set([run.a, run.b].flatMap(({ room }) => (room ? [room.site_id] : [])));
+  return (
+    <article className="run-card">
+      <header>
+        {pick}
+        <h4>
+          <Link to={runPath(run.id)}>{run.name}</Link>
+        </h4>
+        <span className="run-kind">
+          <CableIcon kind={run.kind} />
+          {run.kind_text}, {run.count} {LINES[run.kind] ?? "Nummern"}
+        </span>
+        {[...sites].map((id) => (
+          <SiteTag key={id} site={siteById(data.sites, id)} small />
+        ))}
+        <span className="run-free">
+          <strong>{run.count - run.used} frei</strong>, {run.used} von {run.count} belegt
+        </span>
+      </header>
+      <div className="run-span" data-art={run.kind}>
+        <End end={run.a} kind={run.kind} />
+        <div className="run-trunk">
+          <Numbers run={run} used={usedLines(run, data.connections)} />
+        </div>
+        <End end={run.b} kind={run.kind} />
+      </div>
+    </article>
+  );
+}
 
 /** Womit die Suche eine feste Leitung findet */
 export const runTexts = (run: Run) => [
@@ -138,6 +235,7 @@ export const runTexts = (run: Run) => [
   ...[run.a, run.b].flatMap((end) => [
     end.device,
     end.place,
+    end.plug,
     end.room?.name,
     end.room && roomPlace(end.room),
   ]),
@@ -146,14 +244,14 @@ export const runTexts = (run: Run) => [
 /** Reiter „Feste Leitungen“ der Seite „Kabel“: fest verlegt zwischen Patchfeldern. */
 export function RunsTab({
   runs,
-  areas,
+  data,
   search,
   onMessage,
   onReload,
 }: {
   runs: readonly Run[];
-  /** Bereiche zum Filtern */
-  areas: Pick<Cables, "areas" | "own_areas">;
+  /** Bereiche zum Filtern, Verbindungen für die belegten Nummern */
+  data: Pick<Cables, "areas" | "own_areas" | "connections" | "sites">;
   search: readonly [string, (value: string) => void];
   onMessage: (message: FeedbackMessage) => void;
   onReload: () => void;
@@ -186,27 +284,24 @@ export function RunsTab({
         { value: "alle", label: "Alle", test: () => true },
         { value: "frei", label: "Noch frei", test: (run) => run.used < run.count },
       ]}
-      picks={placePicks<Run>(
-        areas,
-        runs,
-        (run) => [run.a.room, run.b.room],
-        (run) => run.areas,
-      )}
+      picks={[
+        kindPick<Run>(),
+        ...placePicks<Run>(
+          data,
+          runs,
+          (run) => [run.a.room, run.b.room],
+          (run) => run.areas,
+        ),
+      ]}
+      chips={<KindBar kinds={runs.map((row) => row.kind)} />}
       sorts={SORTS}
       groups={GROUPS}
       start={{ sort: { key: "name", up: true }, group: "keine" }}
       title={{ label: "Name", sort: "name" }}
-      sub={(run) => <div className="cell-sub">{run.kind_text}</div>}
+      sub={() => null}
       target={(run) => ({ to: runPath(run.id) })}
-      columns={[
-        { label: "Von", cell: (run) => <End end={run.a} /> },
-        { label: "Nach", cell: (run) => <End end={run.b} /> },
-        {
-          label: "Belegt",
-          sort: "belegung",
-          cell: (run) => `${run.used} von ${run.count}`,
-        },
-      ]}
+      columns={[]}
+      card={(run, pick) => <RunCard run={run} data={data} pick={pick} />}
       canPick={(run) => run.can_edit}
       onExport={exportRows}
       selectionBar={(selection, total) => (

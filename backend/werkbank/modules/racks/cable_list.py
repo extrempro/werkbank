@@ -1,25 +1,25 @@
-"""Liste aller Patchkabel über alle Räume, mit Excel-Export.
+"""Liste aller Patchkabel und Verbindungen über alle Räume, mit Excel-Export.
 
 Zu jedem Kabel steht dabei, wohin es hinter dem Patchfeld weitergeht: durch die feste Leitung
-(runs.py) bis zum letzten Gerät des Wegs. Verbinden und trennen geht am Gerät (cables.py).
+(runs.py) bis zum letzten Gerät des Wegs. Ganze Wege rechnet connections.py. Verbinden und trennen
+geht am Gerät (cables.py).
 """
 
 from collections.abc import Collection
-from dataclasses import dataclass, field
 from datetime import datetime
 
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from werkbank.core.deps import DbDep
 from werkbank.core.people import oid_of, user_oids
-from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
-from werkbank.modules.network.areas import OwnAreaRef
+from werkbank.modules.network.areas import NetAccess, OwnAreaRef
 from werkbank.modules.network.responsible import Ref
-from werkbank.modules.racks.cables import MAX_STOPS, PATCH, PortRef, port_refs
+from werkbank.modules.network.sites import SiteRef, site_refs
+from werkbank.modules.racks.cables import PATCH, PortRef
 from werkbank.modules.racks.cassette_link import CassetteRef, frame_areas, ref_text, refs_of
 from werkbank.modules.racks.common import (
     DbId,
@@ -32,24 +32,21 @@ from werkbank.modules.racks.common import (
     refs,
     request_ip,
 )
-from werkbank.modules.racks.models import RackCable, RackPort, RackRun
+from werkbank.modules.racks.connections import (
+    CableEnd,
+    ConnectionOut,
+    ConnectionStop,
+    Net,
+    connections_of,
+    end_of,
+    read_net,
+)
+from werkbank.modules.racks.models import RackCable
 from werkbank.modules.racks.ports import kind_text
 
 router = APIRouter(prefix="/api/racks/kabel")
 # Mehr als bei Mehrfachaktionen: Es gibt viel mehr Kabel als Geräte
 EXPORT_MAX = 20_000
-
-
-class CableEnd(BaseModel):
-    port_id: int
-    # Name des Anschlusses, z. B. „SFP 1“ oder „5“
-    port: str
-    # Beschriftung, z. B. die Nummer der Dose
-    label: str
-    device_id: int
-    device: str
-    patch: bool
-    place: str
 
 
 class CableNext(BaseModel):
@@ -94,6 +91,8 @@ class CableRow(BaseModel):
 
 class CablesOut(BaseModel):
     cables: list[CableRow]
+    connections: list[ConnectionOut]
+    sites: list[SiteRef]
     # Räume, die in der Liste vorkommen
     rooms: list[RoomRef]
     # Zum Filtern, auch für die festen Leitungen
@@ -101,83 +100,16 @@ class CablesOut(BaseModel):
     own_areas: list[OwnAreaRef]
 
 
-# --- Weiter hinter dem Patchfeld --------------------------------------------------------------
-
-
-@dataclass
-class _Net:
-    """Alle Anschlüsse mit Kabel oder fester Leitung, einmal gelesen. Der Weg jedes einzelnen
-    Kabels aus der Datenbank (cables.py) wären bei einer ganzen Liste zu viele Abfragen."""
-
-    cables: dict[int, list[PortRef]] = field(default_factory=dict)
-    runs: dict[tuple[int, int], list[PortRef]] = field(default_factory=dict)
-    # Anschluss am Patchfeld → Gerät ohne Rack, dessen Leitung dort hinten aufliegt
-    lines: dict[int, PortRef] = field(default_factory=dict)
-    names: dict[int, str] = field(default_factory=dict)
-
-    def beyond(self, start: PortRef) -> tuple[PortRef, list[str]] | None:
-        """Ab der Rückseite von `start` bis zum letzten Anschluss des Wegs"""
-        ref, front, seen, passed = start, False, {start.id}, list[str]()
-        while len(seen) < MAX_STOPS:
-            if not front and (loose := self.lines.get(ref.id)) is not None:
-                return loose, passed
-            ends = (
-                self.cables.get(ref.cable_id or 0, [])
-                if front
-                else self.runs.get((ref.run_id or 0, ref.run_no or 0), [])
-            )
-            far = next((end for end in ends if end.id != ref.id), None)
-            # Im Kreis gesteckt: beim ersten bekannten Anschluss ist Schluss
-            if far is None or far.id in seen:
-                break
-            if not front:
-                passed.append(self.names.get(ref.run_id or 0, ""))
-            seen.add(far.id)
-            ref, front = far, not front
-        return (ref, passed) if ref is not start else None
-
-
-def _net(db: Session) -> _Net:
-    net = _Net(
-        names={run_id: name for run_id, name in db.execute(select(RackRun.id, RackRun.name))}
-    )
-    linked = or_(
-        RackPort.cable_id.is_not(None),
-        RackPort.run_id.is_not(None),
-        RackPort.panel_port_id.is_not(None),
-    )
-    for ref in port_refs(db, linked):
-        if ref.cable_id is not None:
-            net.cables.setdefault(ref.cable_id, []).append(ref)
-        if ref.run_id is not None:
-            net.runs.setdefault((ref.run_id, ref.run_no or 0), []).append(ref)
-        if ref.panel_port_id is not None:
-            net.lines[ref.panel_port_id] = ref
-    return net
-
-
 # --- Lesen ------------------------------------------------------------------------------------
 
 
-def _end(ref: PortRef) -> CableEnd:
-    return CableEnd(
-        port_id=ref.id,
-        port=ref.name,
-        label=ref.label,
-        device_id=ref.device_id,
-        device=ref.device,
-        patch=ref.device_kind == PATCH,
-        place=ref.place,
-    )
-
-
-def _next(net: _Net, ref: PortRef) -> CableNext | None:
+def _next(net: Net, ref: PortRef) -> CableNext | None:
     far = net.beyond(ref)
     last, runs = far or (ref, [])
     if far is None and not ref.plan_place:
         return None
     return CableNext(
-        end=_end(last) if far else None,
+        end=end_of(last) if far else None,
         room_id=last.room_id,
         runs=list(dict.fromkeys(runs)),
         access_point=last.plan_place or "",
@@ -190,16 +122,7 @@ def _onward(ref: PortRef) -> tuple[bool, bool]:
     return ref.device_kind == PATCH, any(value is not None for value in onward)
 
 
-def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) -> CablesOut:
-    query = select(RackCable).order_by(RackCable.id)
-    if ids is not None:
-        query = query.where(RackCable.id.in_(ids))
-    cables = list(db.scalars(query))
-    access = rack_access(db, user)
-    areas, own = refs(access.areas), access.own_areas()
-    if not cables:
-        return CablesOut(cables=[], rooms=[], areas=areas, own_areas=own)
-    net = _net(db)
+def _rows(db: Session, access: NetAccess, net: Net, cables: list[RackCable]) -> list[CableRow]:
     oids = user_oids(db, [cable.created_by_id for cable in cables])
     cassettes = refs_of(db, {cable.id for cable in cables})
     frames = frame_areas(db, {cable.id for cable in cables})
@@ -223,8 +146,8 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
                 if (far := (b if home is a else a).room_id) != home.room_id
                 else None,
                 areas=area_ids(ends),
-                a=_end(a),
-                b=_end(b),
+                a=end_of(a),
+                b=end_of(b),
                 next=_next(net, b),
                 back=_next(net, a),
                 can_edit=can_edit,
@@ -236,19 +159,31 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
                 created_by_oid=oid_of(oids, cable.created_by_id),
             )
         )
-    used = {room_id for row in rows for room_id in (row.room_id, row.other_room_id)}
-    used |= {far.room_id for row in rows for far in (row.next, row.back) if far}
-    return CablesOut(
-        cables=rows,
-        rooms=[room for room_id, room in device_rooms(db).items() if room_id in used],
-        areas=areas,
-        own_areas=own,
-    )
+    return rows
+
+
+def _cables(db: Session, ids: Collection[int] | None = None) -> list[RackCable]:
+    query = select(RackCable).order_by(RackCable.id)
+    if ids is not None:
+        query = query.where(RackCable.id.in_(ids))
+    return list(db.scalars(query))
 
 
 @router.get("")
 def list_cables(user: Reader, db: DbDep) -> CablesOut:
-    return list_of(db, user)
+    access = rack_access(db, user)
+    cables, net = _cables(db), read_net(db)
+    rows, connections = _rows(db, access, net, cables), connections_of(net, cables)
+    used = {room_id for row in rows for room_id in (row.room_id, row.other_room_id)}
+    used |= {stop.room_id for row in connections for stop in row.stops}
+    return CablesOut(
+        cables=rows,
+        connections=connections,
+        sites=site_refs(db),
+        rooms=[room for room_id, room in device_rooms(db).items() if room_id in used],
+        areas=refs(access.areas),
+        own_areas=access.own_areas(),
+    )
 
 
 # --- Export -----------------------------------------------------------------------------------
@@ -289,10 +224,11 @@ def _next_cells(far: CableNext | None, rooms: dict[int, RoomRef]) -> list[Cell]:
 
 @router.post("/export")
 def export_cables(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Response:
-    data = list_of(db, user, set(body.ids) if body.ids is not None else None)
-    rooms = {room.id: room for room in data.rooms}
+    found = _cables(db, set(body.ids) if body.ids is not None else None)
+    data = _rows(db, rack_access(db, user), read_net(db), found)
+    rooms = device_rooms(db)
     rows: list[list[Cell]] = [list(HEAD)]
-    for row in data.cables:
+    for row in data:
         room = rooms.get(row.room_id or 0)
         line: list[Cell] = [
             row.label or None,
@@ -308,8 +244,71 @@ def export_cables(request: Request, body: ExportIn, user: Reader, db: DbDep) -> 
         line.append(ref_text(row.cassette) or None)
         line += [row.created_at.date(), row.created_by or None]
         rows.append(line)
-    count = len(data.cables)
+    count = len(data)
     ip = request_ip(request)
     audit(db, user, ip, "rack_kabel.exportiert", "rack_kabel", "mehrere", {"anzahl": count})
     db.commit()
     return download([Sheet(name="Patchkabel", rows=rows)], "patchkabel.xlsx")
+
+
+CONNECTION_HEAD = (
+    "Art",
+    "Standort",
+    *(
+        f"{side}: {part}"
+        for side in ("Von", "Nach")
+        for part in ("Gerät", "Anschluss", "Platz", "Raum", "Dose", "Access Point")
+    ),
+    "Über Patchfelder",
+    "Kabel",
+    "Feste Leitungen",
+    "Ziel offen",
+    "Zuletzt verbunden am",
+)
+
+
+def _stop_cells(stop: ConnectionStop, rooms: dict[int, RoomRef]) -> list[Cell]:
+    room = rooms.get(stop.room_id or 0)
+    return [
+        stop.device,
+        stop.port,
+        stop.place,
+        room.name if room else None,
+        (stop.label or None) if stop.patch else None,
+        stop.access_point or None,
+    ]
+
+
+def _connection_cells(row: ConnectionOut, rooms: dict[int, RoomRef]) -> list[Cell]:
+    first, last = row.stops[0], row.stops[-1]
+    room = rooms.get(first.room_id or 0)
+    links = [stop.via for stop in row.stops if stop.via]
+    return [
+        row.kind_text,
+        room.site if room else None,
+        *_stop_cells(first, rooms),
+        *_stop_cells(last, rooms),
+        ", ".join(f"{stop.device} {stop.port}" for stop in row.stops[1:-1]) or None,
+        ", ".join(link.name for link in links if link.type == "kabel" and link.name) or None,
+        ", ".join(f"{link.name} Nr. {link.no}" for link in links if link.type == "strecke") or None,
+        "ja" if row.open_ends else None,
+        row.created_at.date() if row.created_at else None,
+    ]
+
+
+@router.post("/verbindungen/export")
+def export_connections(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Response:
+    """Eine Zeile je Verbindung; die Auswahl in der Reihenfolge, in der sie kommt"""
+    found = {row.id: row for row in connections_of(read_net(db), _cables(db))}
+    ids = found if body.ids is None else dict.fromkeys(body.ids)
+    chosen = [found[key] for key in ids if key in found]
+    rooms = device_rooms(db)
+    rows: list[list[Cell]] = [
+        list(CONNECTION_HEAD),
+        *(_connection_cells(row, rooms) for row in chosen),
+    ]
+    ip = request_ip(request)
+    details = {"anzahl": len(chosen)}
+    audit(db, user, ip, "rack_verbindungen.exportiert", "rack_kabel", "mehrere", details)
+    db.commit()
+    return download([Sheet(name="Verbindungen", rows=rows)], "verbindungen.xlsx")

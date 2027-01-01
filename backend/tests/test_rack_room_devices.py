@@ -207,6 +207,14 @@ def test_line_behind_a_panel(office: Office) -> None:
     units = {unit["name"]: unit["id"] for unit in plan["units"]}
     assert {units["BS-1"], units["SW-2"]} in [{link["a"], link["b"]} for link in plan["links"]]
     assert office.history(office.cu)[:1] and office.count(RackCable) == 1
+    # In der Liste der Verbindungen genauso, vom Switch im Rack aus
+    (row,) = office.send("get", "/kabel")["connections"]
+    assert [stop["device"] for stop in row["stops"]] == ["BS-1", "PF-CU", "SW-2"]
+    assert [stop["via"] and stop["via"]["type"] for stop in row["stops"]] == [
+        None,
+        "leitung",
+        "kabel",
+    ]
     # Belegt ist belegt, an beiden Enden
     other = office.desk("BS-2", "2.17")
     office.line(office.pid(other, "1"), behind, 409)

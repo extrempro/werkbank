@@ -12548,18 +12548,743 @@ td > .budget-row-actions {
   padding: 18px 20px;
 }
 
-/* Seite „Kabel“: Satz zum Reiter, Filter und Liste untereinander */
+/* Seite „Kabel“: Filter und Liste untereinander */
 .cables-panel:not([hidden]) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--abstand-4);
-  padding: var(--abstand-4) 0 0;
+  gap: var(--abstand-3);
+  padding: var(--abstand-3) 0 0;
 }
 
-.cables-note {
-  max-width: 75ch;
+/* Kabelarten: Farbe und Strich zusammen, der Name steht immer daneben */
+.cable-symbol,
+.cable-line,
+.cable-card-ends,
+.connection-path,
+.run-span {
+  --farbe-art: var(--farbe-text-mittel);
+}
+
+[data-art="kupfer"] {
+  --farbe-art: var(--farbe-balken);
+}
+
+[data-art="lwl"] {
+  --farbe-art: var(--farbe-technik);
+}
+
+[data-art="strom"] {
+  --farbe-art: var(--farbe-warn-rand-stark);
+}
+
+.cable-symbol {
+  display: inline-flex;
+  flex: none;
+  color: var(--farbe-art);
+}
+
+.cable-line {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  width: 28px;
+  border-bottom: 3px solid var(--farbe-art);
+}
+
+.cable-line[data-art="lwl"] {
+  border-bottom-width: 4px;
+  border-bottom-style: double;
+}
+
+.cable-line[data-art="strom"] {
+  border-bottom-style: dashed;
+}
+
+/* Verbindungspunkt: wo ein Kabel an einem Gerät oder Raum ankommt */
+.connection-path::before,
+.connection-path::after,
+.cable-card-ends > span::before,
+.run-end::after {
+  flex: none;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 3px solid var(--farbe-art);
+  border-radius: 50%;
+  background: var(--farbe-flaeche);
+  content: "";
+}
+
+.cable-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.cable-chip[aria-pressed="true"] > * {
+  --farbe-art: currentColor;
+}
+
+.kind-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--farbe-info-flaeche);
+  color: var(--farbe-info-text);
+}
+
+/* Verbindungen: je Gerät oder Raum ein Kasten, darin je Zeile Anschluss, Weg und Ziel */
+.connection-groups {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--abstand-2);
+}
+
+.connection-group,
+.run-card {
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+  background: var(--farbe-flaeche);
+}
+
+.connection-group {
   margin: 0;
+  overflow: clip;
+}
+
+.connection-group > header {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+  padding-right: var(--abstand-4);
+}
+
+.connection-group h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.connection-head {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+  width: 100%;
+  min-height: 64px;
+  padding: var(--abstand-2) var(--abstand-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.connection-head:hover,
+.connection-row:hover {
+  background: var(--farbe-hover);
+}
+
+.connection-head:focus-visible,
+.connection-row:focus-visible {
+  outline-offset: -3px;
+}
+
+.connection-head .site-tag {
+  flex: none;
+  align-self: center;
+}
+
+.connection-name {
+  min-width: 0;
+}
+
+.connection-name strong {
+  font-size: 1.0625rem;
+}
+
+.connection-sum {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--abstand-1) var(--abstand-4);
+  margin-left: auto;
   color: var(--farbe-text-mittel);
+  font-size: 0.875rem;
+}
+
+.connection-sum > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  white-space: nowrap;
+}
+
+.connection-group ul,
+.connection-cables,
+.list-cards ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.connection-group > header + ul,
+.connection-group li + li {
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.connection-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) minmax(200px, 290px);
+  align-items: center;
+  gap: var(--abstand-3);
+  width: 100%;
+  min-height: 60px;
+  padding: var(--abstand-2) var(--abstand-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-von="geraet"] .connection-row {
+  grid-template-columns: 160px minmax(0, 1fr) minmax(200px, 290px);
+}
+
+.connection-row[aria-current="true"] {
+  background: var(--farbe-auswahl);
+}
+
+.connection-from {
+  display: grid;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.connection-from strong,
+.run-end strong {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+}
+
+.connection-from strong .icon,
+.run-end .icon {
+  flex: none;
+}
+
+.connection-from .cable-line {
+  display: none;
+}
+
+.connection-from strong + span {
+  color: var(--farbe-text-leise);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.connection-path {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* Der Text steht auf dem Strich, der Strich auf der Mitte der Zeile */
+.connection-path .cable-line {
+  flex: 1 1 64px;
+  box-sizing: border-box;
+  height: 24px;
+  min-width: 24px;
+  transform: translateY(-10px);
+  color: var(--farbe-text-leise);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.connection-path .cable-line[data-fest] {
+  border-bottom-width: 8px;
+  transform: translateY(-8px);
+}
+
+.connection-path .cable-line > span {
+  min-width: 0;
+  padding: 0 var(--abstand-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.connection-panel {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-width: 0;
+  padding-left: var(--abstand-2);
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 6px;
+  background: var(--farbe-flaeche);
+  font-size: 0.8125rem;
+  line-height: 26px;
+  overflow: hidden;
+}
+
+.connection-panel .icon {
+  flex: none;
+  color: var(--farbe-text-leise);
+}
+
+.connection-panel-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.connection-panel b {
+  flex: none;
+  padding: 0 var(--abstand-2);
+  background: var(--farbe-neutral-flaeche);
+  font-variant-numeric: tabular-nums;
+}
+
+.connection-short {
+  display: none;
+  color: var(--farbe-text-leise);
+  font-size: 0.8125rem;
+}
+
+.connection-target {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-3);
+  min-width: 0;
+}
+
+.connection-target > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+:is(.connection-name, .connection-target, .connection-cables, .run-end, .cable-end) .cell-sub {
+  display: block;
+  color: var(--farbe-text-leise);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.connection-target[data-offen] .kind-tile {
+  border: 1px dashed var(--farbe-warn-rand-stark);
+  background: var(--farbe-warn-flaeche);
+  color: var(--farbe-warn-text);
+}
+
+.connection-cables li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-3);
+  padding: var(--abstand-2) 0;
+}
+
+.connection-cables li + li {
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.connection-cables li > span:nth-child(2) {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+/* Zwei Spalten: links der Anschluss mit dem Strich seines Kabels, rechts das Ziel und der Weg */
+@container (max-width: 760px) {
+  .connection-row,
+  [data-von="geraet"] .connection-row {
+    grid-template-columns: 96px minmax(0, 1fr);
+    align-items: start;
+    gap: var(--abstand-1) var(--abstand-3);
+    padding: var(--abstand-3);
+  }
+
+  .connection-from {
+    grid-row: 1 / span 2;
+    font-size: 0.9375rem;
+    overflow-wrap: anywhere;
+  }
+
+  .connection-from .cable-line {
+    display: block;
+    width: 40px;
+    margin-top: var(--abstand-2);
+  }
+
+  .connection-path {
+    display: none;
+  }
+
+  .connection-target {
+    align-items: start;
+  }
+
+  .connection-short {
+    display: block;
+    order: 3;
+    grid-column: 2;
+    /* Unter dem Namen, nicht unter dem Symbol */
+    padding-left: calc(36px + var(--abstand-3));
+  }
+
+  .connection-head {
+    flex-wrap: wrap;
+    gap: var(--abstand-2);
+    padding: var(--abstand-3);
+  }
+
+  .connection-name {
+    flex: 1 1 120px;
+  }
+
+  .connection-head .site-tag {
+    align-self: start;
+    order: 2;
+  }
+
+  .connection-sum {
+    flex-basis: 100%;
+    order: 3;
+    justify-content: flex-start;
+    margin: 0;
+  }
+
+  .connection-group > header {
+    flex-wrap: wrap;
+    padding: 0;
+  }
+
+  .connection-group h3 {
+    flex-basis: 100%;
+  }
+
+  .connection-group > header > .button {
+    flex: 1;
+    margin: 0 var(--abstand-3) var(--abstand-3);
+  }
+
+  .connection-group > header:last-child > .button {
+    display: none;
+  }
+}
+
+/* Einträge einer `GroupedList` als Karten */
+.list-cards,
+.list-cards ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--abstand-3);
+}
+
+.list-cards h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+/* Feste Leitung: Raum, Bündel mit den Nummern, Raum */
+.run-card {
+  container-type: inline-size;
+  padding: var(--abstand-4);
+}
+
+.run-card > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-3);
+  margin-bottom: var(--abstand-4);
+}
+
+.run-card h4 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.run-card > header .site-tag {
+  align-self: center;
+}
+
+.run-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  color: var(--farbe-text-mittel);
+}
+
+.run-free {
+  margin-left: auto;
+}
+
+.run-span {
+  display: grid;
+  grid-template-columns: minmax(180px, 260px) minmax(min-content, 1fr) minmax(180px, 260px);
+  align-items: center;
+}
+
+.run-end {
+  position: relative;
+  padding: var(--abstand-3);
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 8px;
+}
+
+.run-end .icon {
+  color: var(--farbe-info-text);
+}
+
+.run-end::after {
+  position: absolute;
+  z-index: 1;
+  top: calc(50% - 8px);
+  right: -8px;
+  width: 16px;
+  height: 16px;
+}
+
+.run-end:last-child::after {
+  right: auto;
+  left: -8px;
+}
+
+.run-plug {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  margin-top: var(--abstand-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.run-plug[data-leer] {
+  color: var(--farbe-text-leise);
+  font-weight: 400;
+}
+
+.run-plug .icon {
+  color: inherit;
+}
+
+.run-plug .port-drawing {
+  width: 34px;
+  height: 24px;
+}
+
+.run-trunk {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.run-trunk::before,
+.run-trunk::after {
+  flex: 1;
+  min-width: 24px;
+  height: 6px;
+  background: var(--farbe-art);
+  content: "";
+}
+
+.run-trunk ol {
+  display: grid;
+  grid-template-columns: repeat(12, 32px);
+  gap: var(--abstand-1);
+  margin: 0;
+  padding: var(--abstand-2);
+  border: 2px solid var(--farbe-art);
+  border-radius: 10px;
+  list-style: none;
+}
+
+.run-trunk li > * {
+  display: grid;
+  box-sizing: border-box;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px dashed var(--farbe-rand-kontrast);
+  border-radius: 6px;
+  background: none;
+  color: var(--farbe-text-leise);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-trunk li > button {
+  border: 0;
+  background: var(--farbe-primaer);
+  color: var(--farbe-auf-primaer);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.run-trunk li > button:hover {
+  background: var(--farbe-primaer-dunkel);
+}
+
+@container (max-width: 900px) {
+  .run-span {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .run-trunk {
+    flex-direction: column;
+  }
+
+  .run-trunk::before,
+  .run-trunk::after {
+    flex: none;
+    width: 6px;
+    min-width: 0;
+    height: 20px;
+  }
+
+  .run-end::after {
+    top: auto;
+    right: auto;
+    bottom: -8px;
+    left: calc(50% - 8px);
+  }
+
+  .run-end:last-child::after {
+    top: -8px;
+    bottom: auto;
+    left: calc(50% - 8px);
+  }
+}
+
+/* Kopf in drei Zeilen: Name und Standort, Art, was frei ist */
+@container (max-width: 560px) {
+  .run-card > header {
+    gap: var(--abstand-1) var(--abstand-3);
+    margin-bottom: var(--abstand-3);
+  }
+
+  .run-card h4 {
+    flex: 1;
+  }
+
+  .run-kind,
+  .run-free {
+    flex-basis: 100%;
+    order: 1;
+    margin: 0;
+  }
+
+  .run-end {
+    padding: var(--abstand-2) var(--abstand-3);
+  }
+
+  .run-trunk ol {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    box-sizing: border-box;
+    width: 100%;
+  }
+
+  .run-trunk li > * {
+    width: 100%;
+    height: 44px;
+  }
+}
+
+/* Patchkabel am Handy: Bezeichnung, darunter beide Enden, verbunden durch einen Strich */
+.cable-card {
+  display: grid;
+  gap: var(--abstand-2);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--abstand-3);
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+  background: var(--farbe-flaeche);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cable-card[aria-current="true"] {
+  background: var(--farbe-auswahl);
+}
+
+.cable-card .small {
+  color: var(--farbe-text-leise);
+}
+
+.cable-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.cable-card-head .site-tag {
+  margin-left: auto;
+}
+
+.cable-card-ends {
+  position: relative;
+  display: grid;
+  gap: var(--abstand-2);
+}
+
+.cable-card-ends::before {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 4px;
+  border-left: 4px solid var(--farbe-art);
+  content: "";
+}
+
+.cable-card-ends[data-art="lwl"]::before {
+  border-left-style: double;
+}
+
+.cable-card-ends[data-art="strom"]::before {
+  border-left-style: dashed;
+}
+
+.cable-card-ends > span {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+/* Kabelliste: Gerät mit Symbol, Raum mit Standort */
+.cable-end {
+  display: flex;
+  gap: var(--abstand-2);
+}
+
+.cable-end > .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--farbe-info-text);
+}
+
+.cable-end > span {
+  min-width: 0;
+}
+
+.cable-place {
+  display: grid;
+  justify-items: start;
+  gap: var(--abstand-1);
 }
 
 .tab-panel:focus-visible {

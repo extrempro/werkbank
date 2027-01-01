@@ -247,7 +247,7 @@ def _cables(ctx: SearchContext) -> list[SearchHit]:
                 ref.title
                 for ref in sorted(ends.get(row.id, []), key=lambda ref: ref.device_kind == PATCH)
             ),
-            link=f"/bestand/racks/kabel?auswahl={row.id}",
+            link=f"/bestand/racks/kabel?reiter=liste&auswahl={row.id}",
         )
         for row in rows
     ]

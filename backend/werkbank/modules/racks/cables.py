@@ -70,6 +70,8 @@ NOT_MOUNTED = (
 )
 # Anschluss am Gerät, dessen Leitung hinten an diesem Patchfeld-Anschluss aufgelegt ist
 _Line = aliased(RackPort)
+# Zum Filtern in `port_refs`: Hinten liegt so eine Leitung auf
+has_line = _Line.id.is_not(None)
 
 
 # --- Anschlüsse mit ihrem Ort -----------------------------------------------------------------

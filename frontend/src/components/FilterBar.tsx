@@ -61,6 +61,8 @@ interface FilterBarProps<T extends string> {
   extra?: ReactNode;
   /** Gespeicherte Filter (`SavedFilters`): rechts neben den Chips, am Handy bei den Knöpfen */
   saved?: ReactNode;
+  /** Zweite Gruppe von Chips, rechts neben dem Status; am Handy im Blatt der weiteren Filter */
+  chips?: ReactNode;
   /** Ohne eigene Fläche, z. B. oben in einer Liste, die schon eine hat. */
   plain?: boolean;
   /** Status immer als Auswahl unter der Suche, z. B. in einer Liste mit fester Breite, in der
@@ -139,6 +141,7 @@ export function FilterBar<T extends string>({
   onReset,
   extra,
   saved,
+  chips,
   plain = false,
   statusSelect = false,
 }: FilterBarProps<T>) {
@@ -147,7 +150,8 @@ export function FilterBar<T extends string>({
   const [sheetOpen, setSheetOpen] = useState(false);
   const searchId = useId();
   const statusId = useId();
-  const sheetShown = phone && sheetOpen && more !== undefined;
+  const hasMore = more !== undefined || chips !== undefined;
+  const sheetShown = phone && sheetOpen && hasMore;
   return (
     <div
       className={[
@@ -191,7 +195,7 @@ export function FilterBar<T extends string>({
         )}
         {/* Sortieren und Gruppieren gleich neben der Suche, vor weiteren Filtern (Regel „Sortieren und Gruppieren“) */}
         {extra}
-        {phone && more !== undefined && (
+        {phone && hasMore && (
           <button
             type="button"
             className="button button-secondary filter-more-button"
@@ -232,11 +236,13 @@ export function FilterBar<T extends string>({
               </button>
             ))}
           </div>
+          {chips}
           {saved}
         </div>
       )}
       {sheetShown && (
         <FilterSheet title={moreTitle} onReset={onReset} onClose={() => setSheetOpen(false)}>
+          {chips}
           {more}
         </FilterSheet>
       )}

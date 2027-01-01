@@ -208,7 +208,7 @@ def test_cable_is_found_by_its_label(world: World, setup: dict[str, int]) -> Non
     client = client_for("Ina Beispiel", ["Racks.Reader"])
     hits = [hit for hit in ask(client, "kx-08")["hits"] if hit["kind"] == "Patchkabel"]
     assert [hit["title"] for hit in hits] == ["KX-0815"]
-    assert hits[0]["link"] == f"/bestand/racks/kabel?auswahl={cable.id}"
+    assert hits[0]["link"] == f"/bestand/racks/kabel?reiter=liste&auswahl={cable.id}"
     assert hits[0]["subtitle"] == "Server 1, KX 1 nach Switch 9, KX 1"
     # Nach dem Gerät gesucht kommt das Gerät, nicht jedes Kabel daran
     assert titles(client, "switch 9", "Patchkabel") == []

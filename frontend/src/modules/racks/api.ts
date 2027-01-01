@@ -688,6 +688,8 @@ export interface RunEnd {
   device: string;
   place: string;
   room: TechRoom | null;
+  /** Steckerform der belegten Anschlüsse; leer: am Patchfeld nicht angegeben */
+  plug: string;
 }
 
 /** Ein Ende eines Patchkabels */
@@ -697,6 +699,8 @@ export interface CableEnd {
   label: string;
   device_id: number;
   device: string;
+  /** Schlüssel der Geräteart, z. B. „switch“ */
+  device_kind: string;
   patch: boolean;
   place: string;
 }
@@ -720,6 +724,8 @@ export interface Cable {
   kind: string;
   kind_text: string;
   room_id: number | null;
+  /** Raum des anderen Endes, wenn es woanders ist */
+  other_room_id: number | null;
   /** Bereiche der beiden Geräte */
   areas: number[];
   a: CableEnd;
@@ -737,8 +743,34 @@ export interface Cable {
   created_by_oid: string | null;
 }
 
+/** Eine Station einer Verbindung */
+export interface ConnectionStop extends CableEnd {
+  kind_text: string;
+  room_id: number | null;
+  /** Access Point, der hinten aufgelegt ist; leer: keiner */
+  access_point: string;
+  /** Verbindung von der Station davor; bei der ersten null */
+  via: Pick<WayVia, "type" | "id" | "name" | "no"> | null;
+}
+
+/** Von einem Ende bis zum anderen, durch Patchfelder und feste Leitungen hindurch */
+export interface Connection {
+  /** Kleinste Kennung ihrer Anschlüsse */
+  id: number;
+  kind: string;
+  kind_text: string;
+  stops: ConnectionStop[];
+  /** Anschlüsse am Rand, hinter denen nichts eingetragen ist */
+  open_ends: number[];
+  areas: number[];
+  /** Das neueste Kabel darin; null: nur eine Leitung in den Raum */
+  created_at: string | null;
+}
+
 export interface Cables {
   cables: Cable[];
+  connections: Connection[];
+  sites: SiteOption[];
   /** Räume, die in der Liste vorkommen */
   rooms: TechRoom[];
   /** Zum Filtern, auch für die festen Leitungen */
@@ -1325,6 +1357,8 @@ export const renameCable = (id: number, label: string): Saved =>
 export const fetchCables = () => getJson<Cables>(`${BASE}/kabel`);
 export const exportCables = (ids: number[] | null) =>
   downloadFile(`${BASE}/kabel/export`, { ids }, "patchkabel.xlsx");
+export const exportConnections = (ids: number[] | null) =>
+  downloadFile(`${BASE}/kabel/verbindungen/export`, { ids }, "verbindungen.xlsx");
 export const disconnectCable = (id: number): Deleted => deleteJson(`${BASE}/kabel/${id}`);
 
 // --- Kassettenrahmen ------------------------------------------------------------------------
