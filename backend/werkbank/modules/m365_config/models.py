@@ -23,6 +23,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from werkbank.db import Base
 
+# Verantwortliche Stelle (owner_position_id): Der IT-Bestand und die Tabellen, auf die er selbst
+# verweist, müssen mit registriert sein. Die Netze bringen IT-Bestand, Software und Tickets mit
+# und verweisen auf die Racks.
+from werkbank.modules.doku import models as _doku_models  # noqa: F401
+from werkbank.modules.network import models as _network_models  # noqa: F401
+from werkbank.modules.racks import models as _racks_models  # noqa: F401
+
 
 class SnapshotStatus(StrEnum):
     RUNNING = "laeuft"
