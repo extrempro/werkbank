@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.494.0] – 2027-01-01
+
+### Neu
+
+- **Flur als Art eines Raums** (`kind` = `flur`, ohne Migration): eigene Farbe mit gestricheltem Rand, eigener Abschnitt in der Raumliste, im Grundriss unter den anderen Räumen. Racks stehen weiter nur in Technikräumen (`inventory/room_kinds.py`, im Browser `roomKinds.ts`); andere Abteilungen sehen „Flur“ und die Nummer.
+- **Räume freier zeichnen** (`inventory/shapeMath.ts`): „Rechtwinklig“ hält alle Seiten gerade, der kleine Punkt auf einer Wand verschiebt die ganze Wand, „Rechteck anbauen“ und „Rechteck ausschneiden“ machen aus einem Raum ein T, L oder U. Räume haben bis zu 60 statt 24 Ecken.
+
+### Behoben
+
+- „Räume bearbeiten“ fuhr bei langen, flachen Räumen vom Grundriss weg statt heran.
+
 ## [0.487.0] – 2027-01-01
 
 ### Geändert

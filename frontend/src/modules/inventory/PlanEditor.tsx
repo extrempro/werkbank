@@ -1126,6 +1126,8 @@ export function PlanEditor({
           : "Tippe einen Raum an. Mit zwei Fingern zoomst und verschiebst du den Grundriss.";
 
   // --- Anzeige ---
+  // Angebautes sieht gleich aus wie der Raum, zu dem es gehört
+  const drawnKind = form ? (current?.room.kind ?? "") : freshKind;
   const outline =
     fresh?.points ??
     (draft[0] && tool === "rechteck" && hover
@@ -1353,9 +1355,9 @@ export function PlanEditor({
                   "plan-outline plan-outline-on",
                   form === "minus"
                     ? "plan-outline-minus"
-                    : isTech(freshKind)
+                    : isTech(drawnKind)
                       ? "plan-outline-tech"
-                      : isHallway(freshKind)
+                      : isHallway(drawnKind)
                         ? "plan-outline-flur"
                         : "",
                   fresh ? "" : "plan-outline-open",
@@ -1365,7 +1367,7 @@ export function PlanEditor({
               >
                 <RoomArea
                   points={path(outline.map(toScreen))}
-                  hatch={isTech(freshKind) ? hatchId : null}
+                  hatch={isTech(drawnKind) ? hatchId : null}
                 />
               </g>
             )}
