@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 /**
  * Personen eines Kontingents: Nutzerliste und Lizenzgruppe in einer Liste, mit Prüfblatt und
  * Mehrfachaktionen. Was geht und was es bewirkt, sagt der Server.
@@ -221,6 +222,7 @@ export function PersonsPanel({
     },
     byName,
   );
+  const byDepartment = sortGroup.group === "abteilung";
   const groupKey =
     sortGroup.group === "stand"
       ? (person: QuotaPerson) => String(STATUS[person.status].order)
@@ -413,7 +415,7 @@ export function PersonsPanel({
           )}
           {limited.length > 0 && (
             <div
-              className="table-wrap card-wrap table-sticky"
+              className="table-wrap card-wrap table-sticky table-dept"
               tabIndex={0}
               role="region"
               aria-label="Personen des Kontingents"
@@ -436,6 +438,7 @@ export function PersonsPanel({
                       Person
                     </SortHeader>
                     <th scope="col">Stelle</th>
+                    {!byDepartment && <th scope="col">Abteilung</th>}
                     <SortHeader state={sortGroup} sortKey="seit">
                       Seit
                     </SortHeader>
@@ -451,9 +454,15 @@ export function PersonsPanel({
                     <tbody key={bucket.key || "alle"}>
                       {bucket.key && first && (
                         <GroupHead
-                          colSpan={canManage ? 5 : 4}
+                          colSpan={(canManage ? 5 : 4) + (byDepartment ? 0 : 1)}
                           title={
-                            sortGroup.group === "stand" ? STATUS[first.status].label : bucket.key
+                            sortGroup.group === "stand" ? (
+                              STATUS[first.status].label
+                            ) : first.department_ref ? (
+                              <DeptTag department={first.department_ref} />
+                            ) : (
+                              bucket.key
+                            )
                           }
                           meta={noun(
                             inListOrder.filter((person) => groupKey?.(person) === bucket.key)
@@ -501,10 +510,16 @@ export function PersonsPanel({
                           </th>
                           <td data-label="Stelle">
                             {person.position || <span className="small">ohne Stelle</span>}
-                            {person.department && (
-                              <span className="fg-sub">{person.department}</span>
-                            )}
                           </td>
+                          {!byDepartment && (
+                            <td data-label="Abteilung">
+                              {person.department_ref ? (
+                                <DeptTag department={person.department_ref} />
+                              ) : (
+                                "–"
+                              )}
+                            </td>
+                          )}
                           <td data-label="Seit" className="nowrap">
                             {person.since ? formatDay(person.since) : "–"}
                           </td>
@@ -937,7 +952,10 @@ function PersonSheet({
           <div>
             <dt>Stelle</dt>
             <dd>
-              {[person.position, person.department].filter(Boolean).join(", ") || "ohne Stelle"}
+              <span className="dept-line">
+                {person.position || "ohne Stelle"}
+                {person.department_ref && <DeptTag department={person.department_ref} small />}
+              </span>
             </dd>
           </div>
         </>

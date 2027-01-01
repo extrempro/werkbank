@@ -1456,6 +1456,7 @@ describe("Melder und IT-Bestand", () => {
                       number: "ST-007",
                       name: "Sachbearbeitung",
                       department: "Verwaltung",
+                      department_ref: { id: 1, name: "Verwaltung", color: "rot", short: "VW" },
                       workplaces: [{ id: 3, number: "AP-003", room: "Raum 1" }],
                       devices: [{ id: 9, name: "NB-9", kind: "Notebook", inventory_no: "INV-9" }],
                     },

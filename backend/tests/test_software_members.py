@@ -548,6 +548,13 @@ def test_costs_per_department(db: Session) -> None:
         ("Test-Technik", [1], 12_000),
         ("ohne Stelle", [1], 12_000),
     ]
+    # Farbe und Kürzel nur bei einer echten Abteilung
+    assert [r["department_ref"] and r["department_ref"]["name"] for r in data["rows"]] == [
+        "Test-Technik",
+        None,
+    ]
+    people = client.get(f"{BASE}/{sid}/quotas/{qid}/persons").json()["items"]
+    assert {(p["department_ref"] or {}).get("name") for p in people} == {"Test-Technik", None}
     assert data["free"]["counts"] == [2]
     assert data["total_cents"] == 48_000
     export = client.post(f"{BASE}/{sid}/costs/export", headers=HEADERS)

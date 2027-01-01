@@ -11,6 +11,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Was eine LWL-Leitung schafft** (`racks/reach.py`, `reach` und `reach_count` in `GET /api/racks/strecken`, `reaches` in `GET /api/racks/strecken/{id}`, `reach` in `GET /api/racks/anschluesse/{id}`): Einschätzung für 1, 10, 25, 40 und 100 Gbit/s je Nummer und für den ganzen Weg, aus Messwerten, Fasertyp und veröffentlichten Grenzwerten. Genannt wird das übliche Modul zur Faser (SR an Multimode, LR an Singlemode); 40 und 100 Gbit/s stehen an Multimode getrennt, weil sie über ein Faserpaar nur mit besonderen Modulen gehen.
 - **Feste Leitungen:** Zeile und Filter „Schafft voraussichtlich“, zwei Spalten im Excel-Export.
 
+## [0.479.0] – 2027-01-01
+
+### Geändert
+
+- **Marke der Abteilung an weiteren Stellen:** Kosten je Abteilung und Personen an Kontingenten (Software), Eintritte und Austritte, Übersicht, Vorgänge und Abgleich mit Entra (Lizenzverwaltung), Stelle des Melders am Ticket, Gerätekarte in der Dokumentation. Die Antworten liefern dafür `department_ref` neben dem Namen.
+- **Eigene Spalte „Abteilung“** statt einer Unterzeile bei Eintritten, Vorgängen der Lizenzverwaltung und Personen an Kontingenten.
+- **Paketlisten:** `starlette`, `anyio` und `@tiptap/core` stehen jetzt als direkte Abhängigkeiten in `backend/pyproject.toml` und `frontend/package.json`, weil der Code sie direkt nutzt. Installiert werden dieselben Versionen wie bisher.
+
 ## [0.478.0] – 2027-01-01
 
 ### Neu

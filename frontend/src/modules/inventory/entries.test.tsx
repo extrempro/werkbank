@@ -36,6 +36,7 @@ const summary: EntrySummary = {
     number: "ST-004",
     name: "Sachbearbeitung",
     department: "Einkauf",
+    department_ref: { id: 1, name: "Einkauf", color: "rot", short: "EK" },
     license_id: null,
   },
   state: "offen",
