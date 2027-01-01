@@ -20,7 +20,8 @@ test("Standorte: Geräte auf dem Grundriss setzen, verschieben und wegnehmen", a
 }, testInfo) => {
   // Viele Schritte, dazu axe in jedem Zustand
   test.slow();
-  const tag = `Geräte ${testInfo.project.name} ${Date.now() % 100000}`;
+  // Ohne den Namen des Profils: Andere Tests räumen alles weg, was ihn im Namen trägt
+  const tag = `Geräte ${testInfo.project.name.charAt(0)}${Date.now() % 100000}`;
   await loginAs(page, ALL, "Bernd Bestand");
   const floor = await ownRoom(page, tag, ["1.01", "1.02"]);
   const plan = await page.request.put(`/api/inventory/floors/${floor}/plan`, {
