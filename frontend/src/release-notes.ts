@@ -40,6 +40,30 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.480.0",
+    date: "2027-01-01",
+    summary:
+      "An LWL-Leitungen siehst du jetzt, welche Geschwindigkeit voraussichtlich möglich ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Die Seite einer festen LWL-Leitung zeigt „Was die Leitung schafft“: von 1 bis 100 Gbit/s, geschätzt aus Prüfprotokoll und Fasertyp. Dazu steht, welche Module zur Faser passen.",
+          "Darunter steht, welche Nummern noch frei sind, was du reparieren solltest und wann nur ein anderes Kabel hilft. Wie gerechnet wird, klappst du auf.",
+          "Klickst du unter „Kabel“ auf eine Verbindung, gilt die Einschätzung für den ganzen Weg samt Patchkabeln.",
+          "Im Reiter „Feste Leitungen“ filterst du mit „Schafft voraussichtlich“ nach der Geschwindigkeit. Auch der Excel-Export nennt sie.",
+        ],
+        images: [
+          {
+            file: "0.480.0-leitung-schafft.webp",
+            label: "Feste Leitung",
+            alt: "Seite einer festen Leitung mit Multimode OM4: je Geschwindigkeit eine Karte, bis 25 Gbit/s „voraussichtlich“, 40 und 100 Gbit/s „nur mit anderen Modulen“, darunter die freien Nummern.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.478.0",
     date: "2027-01-01",
     summary: "Die zuständige Abteilung erkennst du jetzt überall an ihrer Farbe und ihrem Kürzel.",

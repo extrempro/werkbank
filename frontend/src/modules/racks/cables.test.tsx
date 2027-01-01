@@ -1002,7 +1002,12 @@ describe("Feste Leitungen", () => {
 
   it("bietet ohne Rechte nichts zum Ändern an", async () => {
     serve({
-      "GET /api/racks/strecken/9": { run: { ...run, can_edit: false }, lines: [], tests: [] },
+      "GET /api/racks/strecken/9": {
+        run: { ...run, can_edit: false },
+        lines: [],
+        tests: [],
+        reaches: [],
+      },
     });
     render(<RunPage id={9} />);
     await screen.findByRole("heading", { name: "S1" });
