@@ -30,6 +30,7 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.core.validation import plain_line
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.budget.models import BudgetContact, BudgetPartner
+from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.inventory.models import InventoryPosition
 from werkbank.modules.inventory.people import PeopleError, PeopleFinder, get_people_finder
 from werkbank.modules.projects.team_api import OID_PATTERN
@@ -195,6 +196,7 @@ class PersonOut(BaseModel):
     # Stelle: Kennung, Nummer und Name; Link nur mit Leserecht im IT-Bestand
     position_id: int | None = None
     position_label: str = ""
+    department_id: int | None = None
     position_link: str | None = None
     vacant: bool = False
     # Person direkt, der beim Umzug keine Stelle eindeutig zuzuordnen war
@@ -253,6 +255,8 @@ class ListOut(BaseModel):
     can_edit_roles: bool
     can_add_drives: bool
     can_add_teams: bool
+    # Abteilungen der zuständigen Stellen, für den Filter
+    departments: list[DepartmentRef] = []
 
 
 def role_out(role: ResponsibilityRole, used: dict[int, int]) -> RoleOut:
@@ -285,6 +289,7 @@ def person_out(person: Person, *, position_links: bool = False) -> PersonOut:
         name=person.name,
         position_id=stelle.id if stelle is not None else None,
         position_label=person.position_label,
+        department_id=stelle.department_id if stelle is not None else None,
         position_link=f"{POSITIONS_PATH}/{stelle.id}"
         if stelle is not None and position_links
         else None,
@@ -424,12 +429,15 @@ def team_hints(team: Team, owners: list[OwnerOut]) -> list[str]:
 @router.get("")
 def list_subjects(user: Reader, db: DbDep) -> ListOut:
     used = usage_by_role(db)
+    items = [out for _, out in _subjects(db, user)]
+    present = {person.department_id for item in items for person in item.people}
     return ListOut(
-        items=[out for _, out in _subjects(db, user)],
+        items=items,
         roles=[role_out(role, used) for role in all_roles(db)],
         can_edit_roles=can_edit_roles(user),
         can_add_drives=can_edit_kind(user, "laufwerk"),
         can_add_teams=can_edit_kind(user, "team"),
+        departments=[ref for key, ref in department_refs(db).items() if key in present],
     )
 
 

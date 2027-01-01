@@ -30,9 +30,7 @@ from werkbank.modules.inventory.models import (
     InventoryLoanItem,
     InventoryMaker,
     InventoryModel,
-    InventoryPosition,
     InventorySite,
-    InventoryWorkplacePosition,
 )
 from werkbank.modules.inventory.overview import overview, planning
 from werkbank.modules.inventory.places import site_of_room
@@ -174,8 +172,8 @@ class Stock:
     department_names: dict[int, str]
     # Gerät → Standort seines Raums, wie in der Liste der Hardware
     site_of_device: dict[int, int]
-    positions: dict[int, InventoryPosition]
-    departments_of_workplace: dict[int, set[int]]
+    # Gerät → Abteilungen, wie in der Liste der Hardware
+    departments_of_device: dict[int, frozenset[int]]
     loans: dict[int, InventoryLoan]
 
     @cached_property
@@ -201,15 +199,7 @@ class Stock:
 
     def departments_of(self, row: InventoryHardware) -> set[int]:
         """Mehrere, wenn sich Stellen verschiedener Abteilungen den Arbeitsplatz teilen."""
-        if row.position_id is not None:
-            return {self.department_of_position(row.position_id)}
-        if row.workplace_id is not None:
-            return self.departments_of_workplace.get(row.workplace_id, {0})
-        return {0}
-
-    def department_of_position(self, position_id: int) -> int:
-        position = self.positions.get(position_id)
-        return (position.department_id or 0) if position else 0
+        return set(self.departments_of_device.get(row.id) or {0})
 
     def matches(self, row: InventoryHardware, skip: FilterKey | None = None) -> bool:
         """Ob das Gerät zu den Filtern passt; ``skip`` lässt einen davon außer Acht."""
@@ -229,7 +219,8 @@ class Stock:
 def _load_stock(db: Session, filters: Filters) -> Stock:
     hardware = list(db.scalars(select(InventoryHardware)))
     sites = site_of_room(db)
-    stock = Stock(
+    used = usages(db, hardware)
+    return Stock(
         filters=filters,
         hardware=hardware,
         kinds={row.id: row for row in db.scalars(select(InventoryKind)).all()},
@@ -242,21 +233,11 @@ def _load_stock(db: Session, filters: Filters) -> Stock:
             db.execute(select(InventoryDepartment.id, InventoryDepartment.name)).all()
         ),
         site_of_device={
-            key: sites[usage.room_id]
-            for key, usage in usages(db, hardware).items()
-            if usage.room_id in sites
+            key: sites[usage.room_id] for key, usage in used.items() if usage.room_id in sites
         },
-        positions={row.id: row for row in db.scalars(select(InventoryPosition)).all()},
-        departments_of_workplace={},
+        departments_of_device={key: usage.departments for key, usage in used.items()},
         loans={loan.id: loan for loan in db.scalars(select(InventoryLoan)).all()},
     )
-    for workplace_id, position_id in db.execute(
-        select(InventoryWorkplacePosition.workplace_id, InventoryWorkplacePosition.position_id)
-    ):
-        stock.departments_of_workplace.setdefault(workplace_id, set()).add(
-            stock.department_of_position(position_id)
-        )
-    return stock
 
 
 def _options(

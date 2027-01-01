@@ -11,6 +11,7 @@ import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar, PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { FiltersFolded, useFilterFold } from "../../components/filterFold";
 import { FilterFoldButton } from "../../components/FilterFoldButton";
+import { HeadCard } from "../../components/HeadCard";
 import { MenuButton } from "../../components/MenuButton";
 import { PageTabs, PageTabsContext } from "../../components/PageTabs";
 import { PickField } from "../../components/PickFilter";
@@ -448,54 +449,52 @@ export function ZonePage({
       <BackLink toOrigin to={NETZ_DNS_PATH}>
         DNS-Zonen
       </BackLink>
-      <header className="page-head project-head">
-        <div>
-          <h1 className="mono dns-wrap">{zone.name}</h1>
-        </div>
-        <div className="actions">
-          {canEdit && !onCheck && (
-            <button type="button" className="button button-primary" onClick={() => open("neu")}>
-              Eintrag anlegen
-            </button>
-          )}
-          <MenuButton
-            actions={[
-              ...(canEdit && !onCheck
-                ? [
-                    {
-                      label: "Zone bearbeiten",
-                      icon: "bearbeiten",
-                      run: () => open("zone"),
-                    } as const,
-                    {
-                      label: "Zonendatei einlesen",
-                      icon: "import",
-                      run: () => open("datei"),
-                    } as const,
-                  ]
-                : []),
-              {
-                label: "Zonendatei herunterladen",
-                icon: "herunterladen",
-                download: zoneFileUrl(zone.id),
-              },
-            ]}
-          />
-        </div>
-      </header>
+      <HeadCard
+        icon="netzwerk"
+        title={<h1 className="mono dns-wrap">{zone.name}</h1>}
+        sub="DNS-Zone"
+        actions={
+          <>
+            {canEdit && !onCheck && (
+              <button type="button" className="button button-primary" onClick={() => open("neu")}>
+                Eintrag anlegen
+              </button>
+            )}
+            <MenuButton
+              actions={[
+                ...(canEdit && !onCheck
+                  ? [
+                      {
+                        label: "Zone bearbeiten",
+                        icon: "bearbeiten",
+                        run: () => open("zone"),
+                      } as const,
+                      {
+                        label: "Zonendatei einlesen",
+                        icon: "import",
+                        run: () => open("datei"),
+                      } as const,
+                    ]
+                  : []),
+                {
+                  label: "Zonendatei herunterladen",
+                  icon: "herunterladen",
+                  download: zoneFileUrl(zone.id),
+                },
+              ]}
+            />
+          </>
+        }
+      >
+        <ZoneFacts zone={zone} />
+      </HeadCard>
       {checked ? (
-        <>
-          <ZoneFacts zone={zone} />
-          <div className="tabs-row zone-tabs">
-            <ZoneTabs zone={zone} onCheck={onCheck} open={problems} />
-            {foldButton}
-          </div>
-        </>
-      ) : (
-        <div className="zone-facts-row">
-          <ZoneFacts zone={zone} />
+        <div className="tabs-row zone-tabs">
+          <ZoneTabs zone={zone} onCheck={onCheck} open={problems} />
           {foldButton}
         </div>
+      ) : (
+        <div className="zone-fold">{foldButton}</div>
       )}
       {onCheck ? (
         <FiltersFolded value={folded}>

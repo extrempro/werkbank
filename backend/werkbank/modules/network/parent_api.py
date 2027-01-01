@@ -29,6 +29,7 @@ from werkbank.modules.network.models import NetArea, NetParent, NetSubnet
 from werkbank.modules.network.parents import Node, address_text, sizes
 from werkbank.modules.network.responsible import department_names, require_department
 from werkbank.modules.network.service import plain_text
+from werkbank.modules.network.sites import SiteRef, site_ref
 from werkbank.modules.network.subnets import (
     NetState,
     ParentOut,
@@ -75,6 +76,8 @@ class PartOut(BaseModel):
 
 class ParentDetailOut(BaseModel):
     parent: ParentOut
+    # Standort mit Farbe
+    site_ref: SiteRef | None
     # Lückenlos und der Reihe nach
     parts: list[PartOut]
     # Adressen, die in keinem Netz und keinem übergeordneten Netz darin liegen
@@ -120,6 +123,7 @@ def get_parent(parent_id: ItemId, user: Reader, db: DbDep) -> ParentDetailOut:
     spans = sorted([*gaps, *((child.first, child.last) for child in node.children)])
     return ParentDetailOut(
         parent=parent_out(row, node, labels, oids),
+        site_ref=site_ref(db, row.site_id),
         parts=[part(first, last, children.get(first)) for first, last in spans],
         free=sum(last - first + 1 for first, last in gaps),
         can_create=labels.access.any,

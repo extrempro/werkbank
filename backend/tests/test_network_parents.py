@@ -270,8 +270,11 @@ def test_site_department_and_excel(db: Session, client: TestClient) -> None:
     db.add(site)
     db.commit()
     login_as(client, EDITOR, oid="ipam-pflege")
-    parent(client, "10.0.0.0/16", "=1+1", site_id=site.id, department_id=department.id)
-    parent(client, "10.1.0.0/16", "Leer", department_id=department.id)
+    above = parent(client, "10.0.0.0/16", "=1+1", site_id=site.id, department_id=department.id)
+    empty = parent(client, "10.1.0.0/16", "Leer", department_id=department.id)
+    mark = send(client, "get", f"/uebergeordnet/{above}")["site_ref"]
+    assert mark["short"] == NAME and mark["color"]
+    assert send(client, "get", f"/uebergeordnet/{empty}")["site_ref"] is None
     inside = net(client, "10.0.0.0/24", department_id=department.id)
     alone = net(client, "10.2.0.0/24", department_id=department.id)
     everything = send(client, "post", "/netze/export", {"ids": None})

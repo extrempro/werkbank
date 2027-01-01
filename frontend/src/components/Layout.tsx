@@ -94,6 +94,7 @@ import {
   PROJECTS_PATH,
   INVENTORY_CASES_PATH,
   INVENTORY_ISSUES_PATH,
+  INVENTORY_DEPARTMENTS_PATH,
   INVENTORY_LOANS_PATH,
   ENTRIES_PATH,
   ENTRY_MAILS_PATH,
@@ -234,6 +235,9 @@ import { InventoryStatisticsPage } from "../modules/inventory/StatisticsPage";
 import { MergeReviewPage } from "../modules/inventory/MergeReviewPage";
 import { StaffImportPage } from "../modules/inventory/StaffImportPage";
 import { LocationsPage } from "../modules/inventory/LocationsPage";
+import { DepartmentDetailPage } from "../modules/inventory/DepartmentDetailPage";
+import { parseDepartmentPath } from "../modules/inventory/departmentsApi";
+import { DepartmentsPage } from "../modules/inventory/DepartmentsPage";
 import { PositionDetailPage } from "../modules/inventory/PositionDetailPage";
 import { PositionsPage } from "../modules/inventory/PositionsPage";
 import { parseSoftwarePath } from "../modules/software/api";
@@ -609,6 +613,7 @@ export function Layout({ me }: LayoutProps) {
   const hardwareRoute = parseHardwarePath(path);
   const locationRoute = parseLocationPath(path);
   const positionRoute = parsePositionPath(path);
+  const departmentRoute = parseDepartmentPath(path);
   const softwareRoute = parseSoftwarePath(path);
   const caseRoute = parseCasePath(path);
   const ticketRoute = parseTicketPath(path);
@@ -841,7 +846,23 @@ export function Layout({ me }: LayoutProps) {
         key={positionRoute.id}
         positionId={positionRoute.id}
         tab={positionRoute.tab}
-        roles={me.roles}
+        // Mit den Rechten im Ticketsystem, sonst fehlen dort die Tickets
+        roles={navRoles}
+      />
+    );
+  } else if (path === INVENTORY_DEPARTMENTS_PATH && current) {
+    page = <DepartmentsPage roles={me.roles} />;
+  } else if (
+    departmentRoute !== null &&
+    items.some((item) => item.path === INVENTORY_DEPARTMENTS_PATH)
+  ) {
+    page = (
+      <DepartmentDetailPage
+        key={departmentRoute.id}
+        departmentId={departmentRoute.id}
+        tab={departmentRoute.tab}
+        // Mit den Rechten im Ticketsystem, sonst fehlen dort die Tickets
+        roles={navRoles}
       />
     );
   } else if (path === INVENTORY_WORKPLACES_PATH && current) {
@@ -855,7 +876,8 @@ export function Layout({ me }: LayoutProps) {
         key={workplaceRoute.id}
         workplaceId={workplaceRoute.id}
         tab={workplaceRoute.tab}
-        roles={me.roles}
+        // Mit den Rechten im Ticketsystem, sonst fehlen dort die Tickets
+        roles={navRoles}
       />
     );
   } else if (path === INVENTORY_MASTER_PATH && current) {

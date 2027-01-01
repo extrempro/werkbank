@@ -137,7 +137,9 @@ test("Aktive und passive Geräte: im Rack, in der Liste, Art für mehrere setzen
   await expect(
     page.getByRole("heading", { level: 1, name: `boden-${tag}` }),
   ).toBeVisible();
-  await expect(page.getByText(/Fachboden · passiv/).first()).toBeVisible();
+  await expect(
+    page.getByText(`Fachboden · Modell boden-${tag} · passiv`),
+  ).toBeVisible();
   await expect(page.getByText("Firmware")).toHaveCount(0);
   await page.getByRole("button", { name: "Bearbeiten" }).first().click();
   const form = page.getByRole("dialog");

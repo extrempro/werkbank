@@ -13,7 +13,7 @@ from urllib.parse import quote
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, func, inspect, select, text
+from sqlalchemy import create_engine, func, inspect, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -90,7 +90,10 @@ def test_upload_read_change_delete(net: Tests) -> None:
     later = net.post(run, PNG, measured_on="2026-06-01", passed=False, numbers="2-3, 7")
     net.post(run, measured_on="2025-01-01", passed=False)
     assert net.state(run) == (3, 12, 3, "2026-06-01")
-    tests = net.send("get", f"/strecken/{run}")["tests"]
+    detail = net.send("get", f"/strecken/{run}")
+    tests = detail["tests"]
+    # Beide Enden am selben Standort: einmal genannt
+    assert [site["id"] for site in detail["sites"]] == [detail["run"]["a"]["room"]["site_id"]]
     assert [t["measured_on"] for t in tests] == ["2026-06-01", "2026-05-04", "2025-01-01"]
     assert tests[0]["numbers"] == [2, 3, 7] and tests[1]["measured_by"] == "Messfirma"
     assert tests[1]["filename"] == "Messung Übergabe.pdf"
@@ -119,6 +122,64 @@ def test_upload_read_change_delete(net: Tests) -> None:
         "rack_protokoll.geloescht",
         "rack_protokoll.geladen",
     ]
+
+
+def values(pairs: dict[int, tuple[float, float]], waves: tuple[int, int]) -> dict[str, Any]:
+    """Messwerte wie aus dem PDF gelesen: je Nummer zwei Fasern mit Länge und Dämpfung"""
+    fibers = [
+        {"fiber": at, "no": no, "length": length, "loss": [loss, 0.1], "passed": True, "hint": ""}
+        for no, (length, loss) in pairs.items()
+        for at in (2 * no - 1, 2 * no)
+    ]
+    return {"device": "Testgerät", "waves": list(waves), "fibers": fibers}
+
+
+def test_reach_of_runs_and_ways(net: Tests) -> None:
+    run = net.run("S1", 4, fiber="om4")
+    row = net.send("get", f"/strecken/{run}")
+    assert row["run"]["reach"] is None and "keine Messwerte" in row["reaches"][0]["open"]
+    test = net.post(run)
+    readings = values({1: (60, 0.2), 2: (60, 0.2), 3: (60, 1.0)}, (850, 1300))
+    change = update(RackRunTest).where(RackRunTest.id == test)
+    net.db.execute(change.values(readings=readings))
+    net.db.commit()
+    row = net.send("get", f"/strecken/{run}")
+    # Nr. 3 ist schwächer, zu Nr. 4 steht nichts im Protokoll
+    assert [reach["top"] for reach in row["reaches"]] == [25, 25, 10, None]
+    assert row["reaches"][3]["open"] and row["reaches"][0]["days"] == ["2026-05-04"]
+    listed = net.send("get", "/strecken")["runs"][0]
+    assert (listed["reach"], listed["reach_count"]) == (25, 2)
+    rows = sheet_rows(net.send("post", "/strecken/export", {"ids": [run]}))
+    assert rows[0][-2].startswith("Schafft") and rows[1][-2:] == ["25", "2"]
+    # Der ganze Weg vom Switch: das Patchkabel zählt mit seinem Fasertyp mit
+    sfp, front = net.pid(net.sw[0], "SFP 1"), net.pid(net.pf[0], "1")
+    assert net.way(sfp)["reach"] is None
+    body = {"port_id": sfp, "other_id": front, "label": "L-1", "fiber": "om3"}
+    cable = net.send("post", "/kabel", body)["id"]
+    reach = net.way(sfp)["reach"]
+    assert (reach["fiber"], reach["plugs"], reach["top"], reach["meters"]) == ("om3", 2, 25, 70)
+    net.send("put", f"/kabel/{cable}", {"label": "L-1", "fiber": "os2"})
+    assert "treffen sich" in net.way(sfp)["reach"]["open"]
+    # Ein neueres Protokoll mit Mängeln verdeckt das alte, nur an seiner Nummer
+    net.post(run, measured_on="2026-06-01", passed=False, numbers="1")
+    row = net.send("get", f"/strecken/{run}")
+    assert [reach["top"] for reach in row["reaches"]] == [None, 25, 10, None]
+    net.db.execute(change.values(passed=False, faults=[2]))
+    net.db.commit()
+    row = net.send("get", f"/strecken/{run}")
+    assert row["reaches"][1]["failed"] and not row["reaches"][2]["failed"]
+
+
+def test_copper_has_no_reach(net: Tests) -> None:
+    a, b = (
+        net.device(f"PF-K{n}", "patchfeld", place={"rack_id": net.racks[n], "unit": 3})
+        for n in (0, 1)
+    )
+    run = net.run("K1", 1, a_port_id=net.pid(a, "1"), b_port_id=net.pid(b, "1"))
+    row = net.send("get", f"/strecken/{run}")
+    assert row["reaches"] == [] and row["run"]["reach"] is None
+    net.plug(net.pid(net.sw[0], "1"), net.pid(a, "1"))
+    assert net.way(net.pid(a, "1"))["reach"] is None
 
 
 def test_only_some_numbers(net: Tests) -> None:

@@ -2550,7 +2550,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Der Bereich regelt, wer pflegt. Lesen dürfen alle mit dem passenden Recht, ändern nur, wem der Bereich freigegeben ist.",
-                  "Die zuständige Abteilung ist nur eine Angabe: Sie sagt, wen man fragt, und gibt keine Rechte. Du erkennst sie überall an ihrer Farbe und ihrem Kürzel, in Listen gleich hinter dem Namen.",
+                  "Die zuständige Abteilung ist nur eine Angabe: Sie sagt, wen man fragt, und gibt keine Rechte. Du erkennst sie überall an ihrer Farbe und ihrem Kürzel, in Listen gleich hinter dem Namen, und filterst dort unter „Weitere Filter“ nach ihr. Alles zu einer Abteilung zusammen zeigt „Abteilungen“.",
                   "Die Werkbank beschreibt, sie steuert nicht. An Switches, Firewalls und DNS-Servern ändert sie nichts.",
                 ],
               },
@@ -3062,11 +3062,15 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Hardware“ steht zu jedem Gerät, bei wem es ist, wo es steht und bis wann die Garantie läuft. PCs und Notebooks heißen nach ihrem Hostnamen, das Modell steht darunter. Ist kein Hostname eingetragen, steht dort die Bezeichnung, wie bei allen anderen Geräten. Ein Symbol zeigt die Art. Die Suche findet Geräte über Bezeichnung, Person, Stelle, Arbeitsplatz, Raum, Seriennummer, Inventurnummer, Hostname, Art und Modell. Neben der Suche filterst du nach Garantie und Art. Es werden zuerst 50 Geräte gezeigt, darunter kommst du mit „Weitere anzeigen“ zu den nächsten; die Suche durchsucht immer den ganzen Bestand.",
+                text: "Unter „Hardware“ steht zu jedem Gerät, bei wem es ist, wo es steht und bis wann die Garantie läuft. PCs und Notebooks heißen nach ihrem Hostnamen, das Modell steht darunter. Ist kein Hostname eingetragen, steht dort die Bezeichnung, wie bei allen anderen Geräten. Ein Symbol zeigt die Art. Die Suche findet Geräte über Bezeichnung, Person, Stelle, Arbeitsplatz, Raum, Seriennummer, Inventurnummer, Hostname, Art und Modell. Neben der Suche filterst du nach Abteilung, Garantie, Art und Standort. Es werden zuerst 50 Geräte gezeigt, darunter kommst du mit „Weitere anzeigen“ zu den nächsten; die Suche durchsucht immer den ganzen Bestand.",
               },
               {
                 kind: "text",
                 text: "Über der Liste wählst du, welche Geräte du siehst, mit der Anzahl daneben: „Im Bestand“, „In Benutzung“, „Frei“, „Verliehen“, „Ausgemustert“ oder „Alle“. „Frei“ sind nur Geräte, die du wirklich vergeben kannst: niemandem zugeordnet, nicht verliehen, nicht für eine Ausgabe reserviert, in keinem Rack und ohne offenen Punkt.",
+              },
+              {
+                kind: "text",
+                text: "Gleich hinter dem Gerät steht die Abteilung, die es nutzt. Du trägst sie nicht am Gerät ein: Sie kommt von der Stelle oder vom Arbeitsplatz, bei verliehenen Geräten von der Stelle der Person und bei Geräten im Rack von der zuständigen Abteilung. Teilen sich mehrere Abteilungen einen Arbeitsplatz, stehen alle da. Freie Geräte zeigen einen Strich. „Ohne Abteilung“ heißt: Das Gerät ist vergeben, aber an der Stelle, am Pool-Arbeitsplatz oder im Rack fehlt die Abteilung. Geräte, die nur einen Raum haben, etwa ein Drucker im Flur, haben keine Abteilung.",
               },
               {
                 kind: "text",
@@ -3082,7 +3086,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Excel-Export“ im Menü „…“ über der Liste lädt alle Geräte, die zu Suche und Filter passen, in der Reihenfolge der Liste; „Auswahl exportieren“ nur die angehakten. Unter „Sortieren“ und „Gruppieren“ neben der Suche ordnest du die Liste, zum Beispiel nach Art oder Standort gruppiert. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift, und die Spaltenbreiten ziehst du am Rand der Überschrift. Deine Wahl steht in der Adresse und bleibt an deinem Konto gemerkt.",
+                text: "„Excel-Export“ im Menü „…“ über der Liste lädt alle Geräte, die zu Suche und Filter passen, in der Reihenfolge der Liste; „Auswahl exportieren“ nur die angehakten. Unter „Sortieren“ und „Gruppieren“ neben der Suche ordnest du die Liste, zum Beispiel nach Abteilung, Art oder Standort gruppiert. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift, und die Spaltenbreiten ziehst du am Rand der Überschrift. Deine Wahl steht in der Adresse und bleibt an deinem Konto gemerkt.",
               },
               {
                 kind: "hint",
@@ -3151,7 +3155,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Unter „Stellen“ siehst du je Stelle die Person, ihren Arbeitsplatz mit Raum und die Arten ihrer Geräte. Geräte an geteilten Arbeitsplätzen zählen in der Liste nicht mit. Mit den Filtern „Besetzt“, „Unbesetzt“ und „Wechsel steht an“ grenzt du die Liste ein. Hardware und Arbeitsplätze hängen an der Stelle, nicht an der Person. Die Stellen teilt sich der IT-Bestand mit der Lizenzverwaltung (gemeinsamer Stellenplan); Bezeichnung, Abteilung, Beschäftigungsgruppe, Person und Notiz gelten in beiden Bereichen.",
+                text: "Unter „Stellen“ siehst du je Stelle die Person, ihren Arbeitsplatz mit Raum und die Arten ihrer Geräte. Geräte an geteilten Arbeitsplätzen zählen in der Liste nicht mit. Mit den Filtern „Besetzt“, „Unbesetzt“ und „Wechsel steht an“ grenzt du die Liste ein, unter „Weitere Filter“ auch nach Abteilung. Hardware und Arbeitsplätze hängen an der Stelle, nicht an der Person. Die Stellen teilt sich der IT-Bestand mit der Lizenzverwaltung (gemeinsamer Stellenplan); Bezeichnung, Abteilung, Beschäftigungsgruppe, Person und Notiz gelten in beiden Bereichen.",
               },
               {
                 kind: "text",
@@ -3229,7 +3233,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Öffne unter „Verwaltung“ den „Abgleich Personalliste“ und zieh die Excel-Datei in die Fläche oder wähle sie aus.",
                   "Prüf, welche Blätter übernommen werden und als was jede Spalte zählt.",
-                  "Ordne die Kostenstellen den Abteilungen zu. Hat sich nur der Name einer Abteilung geändert (zum Beispiel „EDV“ heißt jetzt „IT“), schlägt die Werkbank vor, sie umzubenennen. „Entspricht einer Abteilung“ merkt sich, dass die Kostenstelle zu einer Abteilung mit anderem Namen gehört. Sonst legt die Werkbank eine neue Abteilung an.",
+                  "Ordne die Kostenstellen den Abteilungen zu. Hat sich nur der Name einer Abteilung geändert (zum Beispiel „EDV“ heißt jetzt „IT“), schlägt die Werkbank vor, sie umzubenennen. „Entspricht einer Abteilung“ merkt sich, dass die Kostenstelle zu einer Abteilung mit anderem Namen gehört. Sonst legt die Werkbank eine neue Abteilung an. Namen mit mehr als 80 Zeichen kürzt sie und hängt bei gleichem Anfang eine Zahl an, zum Beispiel „(2)“; umbenennen kannst du die Abteilung danach in den Stammdaten.",
                   "Sieh dir die Vorschau an und entscheide, was offen ist: bei nicht eindeutigen Namen das richtige Konto, bei jedem Wechsel, was passieren soll.",
                   "Wähle „Abgleich übernehmen“.",
                 ],
@@ -3250,12 +3254,43 @@ export const AREAS: readonly Area[] = [
             links: [{ to: "/bestand/personalliste", label: "Zum Abgleich" }],
           },
           {
+            id: "abteilungen",
+            title: "Abteilungen",
+            blocks: [
+              {
+                kind: "text",
+                text: "Unter „Abteilungen“ siehst du je Abteilung, was sie nutzt und wofür sie zuständig ist: Stellen, Arbeitsplätze und die Arten ihrer Geräte, dazu Netze, VLANs, Racks, Rack-Geräte, Software, Laufwerke und Teams. Unter der Liste steht, was keiner Abteilung zugeordnet ist; ein Klick darauf öffnet die passende Liste.",
+              },
+              {
+                kind: "text",
+                text: "Ein Klick auf eine Abteilung öffnet ihre Seite. Der „Überblick“ zeigt je Thema eine Zeile mit der Zahl, ein Klick darauf öffnet den passenden Reiter. Oben steht, was zu klären ist. „In … öffnen“ führt in die ganze Liste, schon auf die Abteilung gefiltert.",
+              },
+              {
+                kind: "text",
+                text: "Eintragen musst du hier nichts. Die Abteilung steht an der Stelle, am Pool-Arbeitsplatz, am Netz, am Rack oder am Rack-Gerät; die Seite stellt das nur zusammen. Nutzen zwei Abteilungen einen Arbeitsplatz gemeinsam, zählen er und seine Geräte bei beiden. Software, Laufwerke und Teams stehen dort, wenn unter „Zuständigkeiten“ eine Stelle der Abteilung eingetragen ist. Ist dort nur eine Person direkt eingetragen, gehört sie zu keiner Abteilung und der Eintrag fehlt.",
+              },
+              {
+                kind: "text",
+                text: "Die Kosten der Software sind rein rechnerisch: Preis je Lizenz mal Personen der Abteilung. Rechnungen sind keiner Abteilung zugeordnet.",
+              },
+              {
+                kind: "text",
+                text: "Was du sonst nicht sehen darfst, fehlt auch hier, zum Beispiel Netze, Racks, Softwarekosten oder Kontingente. Hast du Zugang zu den Tickets, stehen hier die offenen Tickets der Personen auf den Stellen. Aus Bereichen, die du nicht siehst, nennt die Werkbank nur die Zahl.",
+              },
+              {
+                kind: "hint",
+                text: "„Bearbeiten“ ändert Name, Kürzel und Farbe. Neue Abteilungen legst du unter „Stammdaten“ an, dort löschst du sie auch.",
+              },
+            ],
+            links: [{ to: "/bestand/abteilungen", label: "Zu den Abteilungen" }],
+          },
+          {
             id: "arbeitsplaetze",
             title: "Arbeitsplätze und Ausstattung",
             blocks: [
               {
                 kind: "text",
-                text: "Ein Arbeitsplatz steht in einem Raum. Ein Einzelarbeitsplatz gehört zu genau einer Stelle, ein geteilter Arbeitsplatz zu mehreren. Ein Pool-Arbeitsplatz gehört absichtlich keiner Stelle, etwa beim Desk-Sharing, für Gäste oder Schulungen: Er hat einen Zweck aus den Stammdaten und auf Wunsch eine verantwortliche Abteilung, und er zählt nie als „frei“. Die Liste zeigt, wer dort sitzt, welche Arten von Geräten dort stehen und was laut Vorlage fehlt. Mit einer Vorlage zählen auch passende Geräte der Stelle mit, ohne Vorlage nur die Geräte, die dem Arbeitsplatz selbst zugeordnet sind. Du suchst nach Nummer, Raum, Person, Stelle oder Zweck; mit den Filtern findest du zum Beispiel Pool-Arbeitsplätze, freie Plätze oder Plätze, an denen Ausstattung fehlt. Hat ein Pool-Arbeitsplatz eine Abteilung, steht er bei jeder Stelle dieser Abteilung als „Pool der Abteilung“ und im Standort als möglicher Platz (Ring im Grundriss); in der Stellenliste steht „Pool der Abteilung“, wenn die Stelle keinen festen Arbeitsplatz hat. Der Pool-Arbeitsplatz selbst zeigt unter „Wer ihn nutzen kann“ die Stellen seiner Abteilung. Fest zugeordnet wird dabei nichts, und Geräte an Pool-Arbeitsplätzen zählen nicht zur Hardware der Stelle.",
+                text: "Ein Arbeitsplatz steht in einem Raum. Ein Einzelarbeitsplatz gehört zu genau einer Stelle, ein geteilter Arbeitsplatz zu mehreren. Ein Pool-Arbeitsplatz gehört absichtlich keiner Stelle, etwa beim Desk-Sharing, für Gäste oder Schulungen: Er hat einen Zweck aus den Stammdaten und auf Wunsch eine verantwortliche Abteilung, und er zählt nie als „frei“. Die Liste zeigt, wer dort sitzt, welche Arten von Geräten dort stehen und was laut Vorlage fehlt. Mit einer Vorlage zählen auch passende Geräte der Stelle mit, ohne Vorlage nur die Geräte, die dem Arbeitsplatz selbst zugeordnet sind. Du suchst nach Nummer, Raum, Person, Stelle oder Zweck; mit den Filtern findest du zum Beispiel Pool-Arbeitsplätze, freie Plätze, Plätze einer Abteilung oder Plätze, an denen Ausstattung fehlt. Hat ein Pool-Arbeitsplatz eine Abteilung, steht er bei jeder Stelle dieser Abteilung als „Pool der Abteilung“ und im Standort als möglicher Platz (Ring im Grundriss); in der Stellenliste steht „Pool der Abteilung“, wenn die Stelle keinen festen Arbeitsplatz hat. Der Pool-Arbeitsplatz selbst zeigt unter „Wer ihn nutzen kann“ die Stellen seiner Abteilung. Fest zugeordnet wird dabei nichts, und Geräte an Pool-Arbeitsplätzen zählen nicht zur Hardware der Stelle.",
               },
               {
                 kind: "text",
@@ -3974,7 +4009,7 @@ export const AREAS: readonly Area[] = [
                   "In der Liste steht an jedem Netz die nächste freie Adresse, daneben „Vergeben“. Oder du öffnest das Netz und wählst „Adresse vergeben“. In kleinen Netzen (bis 256 Adressen) tippst du auch direkt auf eine freie Kachel.",
                   "Trag den Namen ein und auf Wunsch den Zweck, z. B. „Verwaltung“ oder „Backup“.",
                   "Unter „Rack-Gerät“ ordnest du sie einem Gerät im Rack zu, auf Wunsch mit Anschluss. Dafür brauchst du „Racks & Kabel“. Ein Gerät aus der Hardware verknüpfst du, wenn du den IT-Bestand lesen darfst.",
-                  "„Vergeben und nächste eintragen“ lässt das Fenster offen. Viele auf einmal nimmt „Liste einfügen“ mit Adresse, Name und Notiz.",
+                  "„Vergeben und nächste eintragen“ lässt das Fenster offen. Viele auf einmal nimmt „Liste einfügen“ (hinter „…“) mit Adresse, Name und Notiz.",
                 ],
               },
               { kind: "heading", text: "Suchen, ändern und freigeben" },
@@ -4123,7 +4158,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Unter der Nummer des Anschlusses steht sein VLAN untagged in der Farbe des VLANs. „+3“ heißt: drei weitere tagged. Ein VLAN hat an jedem Switch dieselbe Farbe; ändern kannst du sie am VLAN mit „VLAN bearbeiten“.",
+                  "Unter der Nummer des Anschlusses steht sein VLAN untagged in der Farbe des VLANs. „+3“ heißt: drei weitere tagged. Ein VLAN hat an jedem Switch dieselbe Farbe; ändern kannst du sie am VLAN mit „Bearbeiten“.",
                   "Klick über den Anschlüssen auf ein VLAN, dann siehst du nur, wo es ankommt: „U“ steht für untagged, „T“ für tagged. Ein zweiter Klick zeigt wieder alles. Die Seite des VLANs nennt alle Switches mit ihren Anschlüssen.",
                   "„VLANs an diesem Switch“ zeigt dasselbe als Liste mit Suche: je Anschluss samt dem, was dort steckt, je VLAN oder gleiche Anschlüsse zusammen.",
                   "Ist der Switch anders eingestellt als eingetragen, steht das ganz oben auf seiner Seite. „Klären“ öffnet die Entscheidung gleich dort.",
@@ -5488,6 +5523,40 @@ export const AREAS: readonly Area[] = [
                   "Ältere Protokolle bleiben stehen. Je Nummer zählt die jüngste Messung.",
                   "„Nicht ganz geprüft“ zeigt Leitungen, bei denen für mindestens eine Nummer ein Protokoll fehlt, „Mit Mängeln“ die mit offenen Fehlern.",
                   "Löschst du die Leitung, gehen ihre Protokolle mit.",
+                ],
+              },
+              { kind: "heading", text: "Was eine LWL-Leitung schafft" },
+              {
+                kind: "text",
+                text: "Auf der Seite einer festen LWL-Leitung steht, welche Geschwindigkeit voraussichtlich möglich ist. Die Werkbank schätzt das aus Länge und Dämpfung im Prüfprotokoll und aus dem Fasertyp, immer für ein Faserpaar.",
+              },
+              {
+                kind: "terms",
+                items: [
+                  ["Voraussichtlich", "Länge und Dämpfung liegen unter dem Grenzwert"],
+                  [
+                    "Unsicher",
+                    "mit Steckern könnte es zu viel Dämpfung sein, oder die Messung nennt Mängel",
+                  ],
+                  ["Nicht vorgesehen", "zu lang oder zu viel Dämpfung für diese Faser"],
+                  [
+                    "Nur mit anderen Modulen",
+                    "über ein Faserpaar geht es nur mit besonderen Modulen",
+                  ],
+                  ["Nicht beurteilbar", "Fasertyp oder Messwerte fehlen"],
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Das Modul muss zur Faser passen: SR-Module gehören an Multimode (OM), LR-Module an Singlemode (OS). SR an Singlemode funktioniert nicht.",
+                  "Für 40 und 100 Gbit/s brauchen die üblichen SR4-Module 8 Fasern statt eines Paars. Darum zählt an Multimode „bis 25 Gbit/s“ als höchster Wert.",
+                  "Welche Module in deinen Geräten stecken, weiß die Werkbank nicht. Schau am Switch nach.",
+                  "Unter den Geschwindigkeiten steht, welche Nummern noch frei sind, was repariert werden muss und ob nur ein anderes Kabel hilft.",
+                  "Klickst du unter „Kabel“ auf eine Verbindung, gilt die Einschätzung für den ganzen Weg. Dort zählt der schwächste Fasertyp.",
+                  "„Schafft voraussichtlich“ im Reiter „Feste Leitungen“ zeigt nur Leitungen ab einer Geschwindigkeit.",
+                  "Es bleibt eine Schätzung und ersetzt keine Abnahme. „So ist das gerechnet“ zeigt Grenzwerte und Quellen.",
+                  "Bei Kupfer hängt es an der Kategorie, und die steht nicht in der Werkbank.",
                 ],
               },
               { kind: "heading", text: "Alle Kabel eines Raums ansehen" },
