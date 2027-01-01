@@ -51,7 +51,8 @@ export function targetOf({ connection, to }: View) {
   if (connection.open_ends.includes(to.port_id)) {
     return { kind: "offen" as const, title: "Ziel offen" };
   }
-  return to.patch
+  // Ohne Beschriftung nur, wenn im Kreis gesteckt ist: Dann steht das Patchfeld selbst da
+  return to.patch && to.label
     ? { kind: "dose" as const, title: to.label }
     : { kind: "geraet" as const, title: to.device };
 }
@@ -122,6 +123,7 @@ export function connectionTexts(connection: Connection, rooms: readonly TechRoom
         portTitle(stop.device, stop.port),
         stop.label,
         stop.place,
+        stop.plug,
         stop.access_point,
         stop.via?.name,
         ...(room ? [roomLabel(room), roomPlace(room)] : []),

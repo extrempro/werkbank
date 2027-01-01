@@ -677,6 +677,35 @@ describe("Verbindungen und Kabelliste", () => {
     expect(screen.getByText("1 von 3 Verbindungen")).toBeVisible();
   });
 
+  it("zeigt eigene Kabelarten mit jedem Namen und einen Kreis nur aus Patchfeldern", async () => {
+    const names = ["constructor", "__proto__", "toString"];
+    serve({
+      ...answers,
+      "GET /api/racks/kabel": list({
+        cables: names.map((kind, index) => entry(20 + index, `X-${index}`, { kind })),
+        connections: [
+          ...names.map((kind, index) =>
+            connection([station(20 + index, "SW-1"), station(30 + index, "SRV-1", plug(20, ""))], {
+              kind,
+            }),
+          ),
+          connection([station(40, "PF-1"), station(41, "PF-2", fixed(8))]),
+        ],
+      }),
+      "GET /api/racks/strecken": {
+        runs: names.map((kind, index) => ({ ...run, id: 50 + index, name: `R${index}`, kind })),
+        can_create: false,
+      },
+    });
+    await open("/bestand/racks/kabel");
+    fireEvent.click(screen.getByRole("button", { name: "Alle aufklappen" }));
+    expect(lines().some((line) => line?.includes("PF-2Anschluss 41"))).toBe(true);
+    fireEvent.click(screen.getByRole("tab", { name: /^Feste Leitungen/ }));
+    expect(screen.getByRole("link", { name: "R2" })).toBeVisible();
+    fireEvent.click(screen.getByRole("tab", { name: /^Kabelliste/ }));
+    expect(screen.getByText("X-2")).toBeVisible();
+  });
+
   it("klappt Suche und Filter ein und sagt trotzdem, dass gefiltert ist", async () => {
     serve(answers);
     await open("/bestand/racks/kabel");

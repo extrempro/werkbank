@@ -186,7 +186,10 @@ function Numbers({ run, used }: { run: Run; used: ReadonlyMap<number, Connection
   );
 }
 
-const LINES: Record<string, string> = { lwl: "Faserpaare", kupfer: "Verlegekabel" };
+const LINES = new Map([
+  ["lwl", "Faserpaare"],
+  ["kupfer", "Verlegekabel"],
+]);
 
 /** Eine feste Leitung: links und rechts der Raum, dazwischen ihre Nummern */
 function RunCard({
@@ -208,7 +211,7 @@ function RunCard({
         </h4>
         <span className="run-kind">
           <CableIcon kind={run.kind} />
-          {run.kind_text}, {run.count} {LINES[run.kind] ?? "Nummern"}
+          {run.kind_text}, {run.count} {LINES.get(run.kind) ?? "Nummern"}
         </span>
         {[...sites].map((id) => (
           <SiteTag key={id} site={siteById(data.sites, id)} small />

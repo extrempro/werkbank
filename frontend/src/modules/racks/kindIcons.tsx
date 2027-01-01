@@ -2,24 +2,25 @@ import { Icon, type IconName } from "../../components/Icon";
 import type { RunEnd, TechRoom } from "./api";
 import { PortDrawing } from "./PortForms";
 
-const DEVICES: Record<string, IconName> = {
-  switch: "rack-switch",
-  router: "rack-router",
-  firewall: "rack-firewall",
-  server: "rack-server",
-  speicher: "rack-speicher",
-  usv: "rack-usv",
-  leiste: "rack-leiste",
-  patchfeld: "rack-patchfeld",
-};
-const CABLES: Record<string, IconName> = {
-  kupfer: "art-kupfer",
-  lwl: "art-lwl",
-  strom: "art-strom",
-};
+// Maps statt Objekte: Eigene Arten heißen, wie man will, auch wie eine Eigenschaft von Objekten
+const DEVICES = new Map<string, IconName>([
+  ["switch", "rack-switch"],
+  ["router", "rack-router"],
+  ["firewall", "rack-firewall"],
+  ["server", "rack-server"],
+  ["speicher", "rack-speicher"],
+  ["usv", "rack-usv"],
+  ["leiste", "rack-leiste"],
+  ["patchfeld", "rack-patchfeld"],
+]);
+const CABLES = new Map<string, IconName>([
+  ["kupfer", "art-kupfer"],
+  ["lwl", "art-lwl"],
+  ["strom", "art-strom"],
+]);
 
 /** Symbol einer Geräteart; eigene Arten bekommen ein neutrales. Der Name steht immer daneben. */
-export const deviceIcon = (kind: string): IconName => DEVICES[kind] ?? "geraet";
+export const deviceIcon = (kind: string): IconName => DEVICES.get(kind) ?? "geraet";
 export const roomIcon = ({ kind }: Pick<TechRoom, "kind">): IconName =>
   kind ? "rack" : "arbeitsplatz";
 
@@ -27,7 +28,7 @@ export const roomIcon = ({ kind }: Pick<TechRoom, "kind">): IconName =>
 export function CableIcon({ kind }: { kind: string }) {
   return (
     <span className="cable-symbol" data-art={kind}>
-      <Icon name={CABLES[kind] ?? "link"} />
+      <Icon name={CABLES.get(kind) ?? "link"} />
     </span>
   );
 }

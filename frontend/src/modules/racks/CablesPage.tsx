@@ -81,7 +81,11 @@ function LineSheet({
       }}
       onClose={() => replaceParams({ weg: "" })}
     />
-  ) : null;
+  ) : (
+    <p role="alert" className="panel panel-empty">
+      Diese Verbindung gibt es nicht mehr.
+    </p>
+  );
 }
 
 /** Ohne Reiter in der Adresse meint `auswahl` ein Patchkabel: So führen ältere Links weiter */
