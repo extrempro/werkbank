@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, type ComponentProps, type ReactNode, type Ref } from "react";
 import { CopyButton } from "./CopyButton";
 import { DetailSheet, type SheetPaging } from "./DetailSheet";
 import { HeadCard, HeadFacts, HeadFigure, HeadFigures } from "./HeadCard";
@@ -21,7 +21,7 @@ export function sheetPaging<T>(
 
 type CardProps = Pick<ComponentProps<typeof HeadCard>, "icon" | "sign" | "sub" | "more">;
 
-export interface EntryCardProps extends CardProps {
+interface EntryCardProps extends CardProps {
   title: string;
   /** Der Name ist eine Adresse, ein Pfad oder Ähnliches: mit Kopieren */
   copy?: string;
@@ -31,11 +31,15 @@ export interface EntryCardProps extends CardProps {
   facts?: ComponentProps<typeof HeadFacts>;
 }
 
-/** Kopf als Karte in einem Blatt. Beim Blättern steht der Fokus auf dem Namen, damit
- * Vorleseprogramme den Wechsel melden; dafür braucht die Karte je Eintrag einen eigenen `key`. */
-export function EntryCard({ title, copy, figures = [], facts, ...card }: EntryCardProps) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
+/** Kopf als Karte in einem Blatt */
+function EntryCard({
+  heading,
+  title,
+  copy,
+  figures = [],
+  facts,
+  ...card
+}: EntryCardProps & { heading: Ref<HTMLHeadingElement> }) {
   const shown = figures.filter((figure) => figure !== null && figure !== false);
   return (
     <HeadCard
@@ -89,10 +93,14 @@ export function EntrySheet({
   hints?: readonly { key: string; text: ReactNode }[];
   children?: ReactNode;
 }) {
+  // Beim Öffnen und Blättern steht der Fokus auf dem Namen, damit Vorleseprogramme den Wechsel
+  // melden. Hier und nicht in der Karte: Das Blatt merkt sich erst, wohin er danach zurückkehrt.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), [id]);
   return (
     <DetailSheet label={label} onClose={onClose} paging={paging} tools={tools} foot={foot}>
       <div className="detail-body ap-sheet entry-sheet" key={id}>
-        <EntryCard {...card} />
+        <EntryCard heading={heading} {...card} />
         {hints.length > 0 && (
           <div className="hint-box hint-warn">
             <p className="hint-title">Zu klären</p>
