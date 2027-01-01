@@ -73,6 +73,142 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.483.0",
+    date: "2027-01-01",
+    summary:
+      "Standort, Zuständige und Notiz stehen jetzt auf allen Detailseiten im IT-Bestand am selben Platz.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Netze, VLANs, DNS-Zonen, Rack-Geräte, feste Leitungen, Hardware, Arbeitsplätze, Stellen und Abteilungen haben oben alle denselben Kopf.",
+          "Ganz oben stehen Symbol, Name und Knöpfe, darunter das, was du nachschlägst, zum Beispiel die nächste freie Adresse. Im grauen Band stehen, soweit es sie gibt, Standort, Zuständige, Bereich, letzte Änderung und Notiz.",
+          "„Löschen“ steht bei übergeordneten Netzen, VLANs und festen Leitungen jetzt hinter „…“, ebenso „Liste einfügen“ bei einem Netz.",
+          "Eine feste Leitung siehst du als Linie zwischen ihren beiden Enden, in der Farbe ihrer Kabelart.",
+          "Am Rack-Gerät zeigt ein Balken, wie viele Anschlüsse belegt sind. Raum, Rolle und Zuständige stehen nur noch im Kopf, nicht mehr bei den „Geräteinfos“.",
+        ],
+        images: [
+          {
+            file: "0.483.0-kopf-vorher.webp",
+            label: "Vorher",
+            alt: "Seite einer festen Leitung: Von, Nach und „Zuletzt geändert“ stehen als Text nebeneinander, darüber Knöpfe zum Bearbeiten und Löschen.",
+          },
+          {
+            file: "0.483.0-kopf-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Seite: In einem Kasten verbindet eine gelbe Doppellinie die beiden Enden, unten im grauen Band stehen Standort, Messung und letzte Änderung.",
+          },
+          {
+            file: "0.483.0-kopf-netz.webp",
+            label: "Netz",
+            alt: "Seite eines Netzes mit demselben Kopf: Belegung, nächste freie Adresse und VLAN, darunter Standort, zuständige Abteilung und Bereich im grauen Band.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.482.0",
+    date: "2027-01-01",
+    summary: "Jede Abteilung hat eine eigene Seite: was sie nutzt und wofür sie zuständig ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Menü gibt es unter „Stellen & Plätze“ den neuen Punkt „Abteilungen“. Ein Klick auf eine Abteilung zeigt ihre Stellen, Arbeitsplätze, Geräte und Lizenzen, und für welche Netze, Racks, Software, Laufwerke und Teams sie zuständig ist.",
+          "Eintragen musst du nichts, die Seite stellt zusammen, was schon in der Werkbank steht. Was du sonst nicht sehen darfst, fehlt auch hier.",
+          "Software, Laufwerke und Teams zählen zur Abteilung, wenn bei „Zuständigkeiten“ eine ihrer Stellen eingetragen ist. Direkt eingetragene Personen gehören zu keiner Abteilung.",
+          "Stellen, Arbeitsplätze, IP-Adressen, VLANs, Racks, Rack-Geräte und Zuständigkeiten kannst du jetzt nach Abteilung filtern.",
+        ],
+        images: [
+          {
+            file: "0.482.0-abteilungen-liste.webp",
+            label: "Alle Abteilungen",
+            alt: "Liste der Abteilungen mit Stellen, Arbeitsplätzen, Geräten nach Art und dem, wofür sie zuständig sind.",
+          },
+          {
+            file: "0.482.0-abteilungen-seite.webp",
+            label: "Seite einer Abteilung",
+            alt: "Seite der Abteilung IT mit Reitern; der Überblick zeigt je Thema eine Zeile mit der Zahl.",
+          },
+        ],
+      },
+      {
+        area: "Tickets",
+        entries: [
+          "Hast du Zugang zu den Tickets, zeigt die Seite einer Abteilung auch die offenen Tickets der Personen auf ihren Stellen.",
+          "Auf der Seite einer Stelle und eines Arbeitsplatzes erscheinen die Tickets jetzt zuverlässig. Bisher fehlten sie dort.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.481.1",
+    date: "2027-01-01",
+    summary: "Der Abgleich mit der Personalliste kommt jetzt mit langen Kostenstellen zurecht.",
+    sections: [
+      {
+        area: "IT-Bestand und Lizenzverwaltung",
+        entries: [
+          "Der Abgleich bricht nicht mehr ab, wenn eine Kostenstelle mehr als 80 Zeichen hat oder mehrere gleich beginnen. Gekürzte Namen bekommen bei gleichem Anfang eine Zahl, zum Beispiel „(2)“.",
+          "Die Werkbank merkt sich, welche lange Kostenstelle zu welcher Abteilung gehört. Gibt es schon eine Abteilung mit dem gekürzten Namen, schlägt sie diese vor, und du entscheidest.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.481.0",
+    date: "2027-01-01",
+    summary: "In der Hardware-Liste siehst du jetzt, welche Abteilung ein Gerät nutzt.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Die Hardware-Liste hat gleich hinter dem Gerät die Spalte „Abteilung“. Du kannst danach filtern, sortieren, gruppieren und suchen, auch im Excel-Export steht sie.",
+          "Eintragen musst du nichts: Die Werkbank nimmt die Abteilung der Stelle, des Arbeitsplatzes oder des Racks. Bei verliehenen Geräten zählt die Stelle der Person.",
+          "„ohne Abteilung“ heißt: Jemand nutzt das Gerät, aber an der Stelle, am Arbeitsplatz oder am Rack fehlt die Abteilung. Freie Geräte haben einen Strich, auch wenn sie in einem Raum stehen.",
+          "Die Statistik zählt Geräte an Pool-Arbeitsplätzen, verliehene Geräte und Geräte im Rack jetzt bei ihrer Abteilung. Die Zahlen können deshalb anders aussehen als bisher.",
+        ],
+        images: [
+          {
+            file: "0.481.0-hardware-abteilung-vorher.webp",
+            label: "Vorher",
+            alt: "Hardware-Liste mit den Spalten Gerät, Bei wem, Standort, Nummern und Garantie bis, ohne Abteilung.",
+          },
+          {
+            file: "0.481.0-hardware-abteilung-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Liste: Hinter dem Gerät steht die Abteilung als farbige Marke, am geteilten Arbeitsplatz zwei, beim freien Gerät ein Strich.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.480.0",
+    date: "2027-01-01",
+    summary:
+      "An LWL-Leitungen siehst du jetzt, welche Geschwindigkeit voraussichtlich möglich ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Die Seite einer festen LWL-Leitung zeigt „Was die Leitung schafft“: von 1 bis 100 Gbit/s, geschätzt aus Prüfprotokoll und Fasertyp. Dazu steht, welche Module zur Faser passen.",
+          "Darunter steht, welche Nummern noch frei sind, was du reparieren solltest und wann nur ein anderes Kabel hilft. Wie gerechnet wird, klappst du auf.",
+          "Klickst du unter „Kabel“ auf eine Verbindung, gilt die Einschätzung für den ganzen Weg samt Patchkabeln.",
+          "Im Reiter „Feste Leitungen“ filterst du mit „Schafft voraussichtlich“ nach der Geschwindigkeit. Auch der Excel-Export nennt sie.",
+        ],
+        images: [
+          {
+            file: "0.480.0-leitung-schafft.webp",
+            label: "Feste Leitung",
+            alt: "Seite einer festen Leitung mit Multimode OM4: je Geschwindigkeit eine Karte, bis 25 Gbit/s „voraussichtlich“, 40 und 100 Gbit/s „nur mit anderen Modulen“, darunter die freien Nummern.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.479.0",
     date: "2027-01-01",
     summary:

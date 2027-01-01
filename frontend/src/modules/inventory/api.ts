@@ -97,6 +97,8 @@ export interface HardwareSummary {
     starts_on: string | null;
   } | null;
   todo: DeviceTodo[];
+  /** Abteilungen, die es nutzen, nach Name: über Stelle, Arbeitsplatz, Verleih oder Rack */
+  departments?: DepartmentRef[];
 }
 
 export type WarrantyStatus = "ok" | "nicht_gefunden" | "mehrdeutig" | "fehler";
@@ -362,6 +364,8 @@ export interface HardwareList {
   todo: { total: number; groups: HardwareTodoGroup[] };
   /** Standorte, an denen Geräte sind */
   sites: SiteOption[];
+  /** Abteilungen, die Geräte nutzen */
+  departments?: DepartmentRef[];
 }
 
 export function fetchHardwareList(
@@ -373,8 +377,8 @@ export function fetchHardwareList(
   view?: ListView,
   warranty: WarrantyFilter = "",
   reason = "",
-  /** Standort (0: ohne) und abgelaufene Nutzungsdauer */
-  place: { site?: number | null; renewal?: boolean } = {},
+  /** Standort und Abteilung (0: ohne) und abgelaufene Nutzungsdauer */
+  place: { site?: number | null; renewal?: boolean; department?: number | null } = {},
 ): Promise<HardwareList> {
   const params = pageQuery(state, query, offset, limit, view);
   return getJson(
@@ -382,7 +386,9 @@ export function fetchHardwareList(
       warranty ? `&warranty=${warranty}` : ""
     }${reason ? `&reason=${encodeURIComponent(reason)}` : ""}${
       place.site == null ? "" : `&site=${place.site}`
-    }${place.renewal ? "&renewal=true" : ""}`,
+    }${place.renewal ? "&renewal=true" : ""}${
+      place.department == null ? "" : `&department=${place.department}`
+    }`,
   );
 }
 
@@ -421,6 +427,7 @@ export function exportHardware(
         reason?: string;
         site?: number | null;
         renewal?: boolean;
+        department?: number | null;
       },
 ): Promise<void> {
   return downloadFile(`${BASE}/hardware/export`, filter, "hardware.xlsx");
@@ -1253,6 +1260,8 @@ export const POSITION_FILTERS: { id: PositionFilter; label: string }[] = [
 export interface PositionList extends PageOf<PositionSummary> {
   /** Über den ganzen Bestand, unabhängig von Filter und Suche */
   counts: Record<PositionFilter, number>;
+  /** Abteilungen mit Stellen, für den Filter */
+  departments?: DepartmentRef[];
   todo: {
     total: number;
     groups: { reason: PositionReason; count: number; position_id: number | null }[];
@@ -1352,6 +1361,8 @@ export interface WorkplaceList extends PageOf<WorkplaceSummary> {
   todo: { total: number; groups: MissingGroup[] };
   /** Standorte, an denen Arbeitsplätze sind */
   sites: SiteOption[];
+  /** Abteilungen, die hier sitzen, für den Filter */
+  departments?: DepartmentRef[];
 }
 
 export interface WorkplaceSummary {
@@ -1449,11 +1460,11 @@ export const WORKPLACE_TABS: { id: WorkplaceTab; label: string }[] = [
 /** Bis 0.403 eigene Reiter, stehen jetzt im Überblick; alte Links gelten weiter */
 const FORMER_WORKPLACE_TABS = ["ausstattung", "hardware", "standort"];
 
-function detailPath(base: string, id: number, tab: string): string {
+export function detailPath(base: string, id: number, tab: string): string {
   return tab === "uebersicht" ? `${base}/${id}` : `${base}/${id}/${tab}`;
 }
 
-function parseDetailPath<T extends string>(
+export function parseDetailPath<T extends string>(
   base: string,
   path: string,
   tabs: readonly { id: T }[],
@@ -1517,14 +1528,17 @@ export function fetchPositions(
     filter?: PositionFilter;
     /** Grund aus „Zu klären“ */
     reason?: string;
+    /** 0: ohne Abteilung */
+    department?: number | null;
   } = {},
 ): Promise<PositionList> {
-  const { hidden, liste, filter, reason } = options;
+  const { hidden, liste, filter, reason, department = null } = options;
   const base: Record<string, string> = {
     ...(hidden ? { hidden: "true" } : {}),
     ...(liste ? { liste } : {}),
     ...(filter && filter !== "alle" ? { filter } : {}),
     ...(reason ? { reason } : {}),
+    ...(department === null ? {} : { department: String(department) }),
   };
   return getJson(`${BASE}/positions?${listQuery(base, query, offset, limit, view)}`);
 }
@@ -1540,6 +1554,8 @@ export interface ExportFilter {
   filter?: string;
   /** Grund aus „Zu klären“ */
   reason?: string;
+  /** 0: ohne Abteilung */
+  department?: number | null;
   /** Stellen: auch ausgeblendete, Personalliste */
   hidden?: boolean;
   liste?: string;
@@ -1676,11 +1692,14 @@ export function fetchWorkplaces(
   reason = "",
   /** 0: ohne Standort */
   site: number | null = null,
+  /** 0: ohne Abteilung */
+  department: number | null = null,
 ): Promise<WorkplaceList> {
   const base: Record<string, string> = {
     ...(filter === "alle" ? {} : { filter }),
     ...(reason ? { reason } : {}),
     ...(site === null ? {} : { site: String(site) }),
+    ...(department === null ? {} : { department: String(department) }),
   };
   return getJson(`${BASE}/workplaces?${listQuery(base, query, offset, limit, view)}`);
 }

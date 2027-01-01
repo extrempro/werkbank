@@ -826,7 +826,12 @@ function CenterRow({
           </>
         )}
         {center.status === "neu" &&
-          (center.suggestion ? (
+          (center.suggestion?.total === 0 ? (
+            <span>
+              „{center.suggestion.department_name}“ beginnt genauso. Namen von Abteilungen haben
+              höchstens 80 Zeichen.
+            </span>
+          ) : center.suggestion ? (
             <span>
               {center.suggestion.count === center.suggestion.total
                 ? "Alle"

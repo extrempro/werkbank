@@ -139,6 +139,8 @@ def test_one_number_per_site(db: Session, client: TestClient, sites: tuple[int, 
     a, b = sites
     at_a = vlan(client, 20, "Arbeitsplätze", site_id=a)
     vlan(client, 20, "Arbeitsplätze", site_id=b)
+    mark = send(client, "get", f"/vlans/{at_a}")["site_ref"]
+    assert mark["id"] == a and mark["short"] and mark["color"]
     taken = send(client, "post", "/vlans", {"number": 20, "name": "x", "site_id": a}, 409)["detail"]
     assert taken == "Die Nummer 20 gibt es schon: Arbeitsplätze, VLAN-Haus A."
     # „Überall“ schließt jeden Standort aus, in beide Richtungen

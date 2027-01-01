@@ -1114,6 +1114,11 @@ export function fetchPositionTickets(positionId: number): Promise<TicketRefs> {
   return getJson(`${BASE}/by-position/${positionId}`);
 }
 
+/** Offene Tickets der Personen auf den Stellen einer Abteilung */
+export function fetchDepartmentTickets(departmentId: number): Promise<TicketRefs> {
+  return getJson(`${BASE}/by-department/${departmentId}`);
+}
+
 export function fetchWorkplaceTickets(workplaceId: number): Promise<TicketRefs> {
   return getJson(`${BASE}/by-workplace/${workplaceId}`);
 }

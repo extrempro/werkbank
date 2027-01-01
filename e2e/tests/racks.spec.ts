@@ -1076,7 +1076,7 @@ test("VLANs an Anschlüssen: für mehrere eintragen, hervorheben, vom VLAN zum S
 
   // Farbe des VLANs ändern, sie gilt auch am Anschluss
   await page.goto(`/bestand/netz/vlans/${(await listed())[0].id}`);
-  await page.getByRole("button", { name: "VLAN bearbeiten" }).click();
+  await page.getByRole("button", { name: "Bearbeiten" }).click();
   const edit = page.getByRole("dialog", { name: `VLAN ${first} bearbeiten` });
   await edit.getByText("Violett", { exact: true }).click();
   await expect(edit.getByRole("radio", { name: "Violett" })).toBeChecked();
@@ -1101,7 +1101,8 @@ test("VLANs an Anschlüssen: für mehrere eintragen, hervorheben, vom VLAN zum S
 
   // Löschen nennt die Anschlüsse
   await page.goBack();
-  await page.getByRole("button", { name: "VLAN löschen" }).click();
+  await page.getByRole("button", { name: "Weitere Aktionen" }).click();
+  await page.getByRole("menuitem", { name: "VLAN löschen" }).click();
   await expect(page.getByRole("alertdialog")).toContainText("2 Anschlüssen");
   await confirmDialog(page, "Löschen");
   await expect(page).toHaveURL(/\/bestand\/netz\/vlans$/);
@@ -1203,13 +1204,27 @@ test("Feste Leitung: Prüfprotokoll hochladen und löschen, Fasertyp einzeln und
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 
-  // Fasertyp an der Leitung, danach gesammelt ein anderer
-  await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
+  // Fasertyp an der Leitung, danach gesammelt ein anderer. Erst mit ihm lässt sich sagen, was
+  // die Leitung schafft.
+  const reach = page.getByRole("region", { name: "Was die Leitung schafft" });
+  await reach.getByRole("button", { name: "Fasertyp eintragen" }).click();
   const edit = page.getByRole("dialog", { name: "Feste Leitung bearbeiten" });
   await edit.getByLabel(/^Fasertyp/).selectOption("os2");
   await expectNoA11yViolations(page);
   await edit.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByText(/LWL Singlemode OS2/)).toBeVisible();
+  await expect(reach.getByText(/Dazu passen LR-Module/)).toBeVisible();
+  await expect(reach.getByText("voraussichtlich", { exact: true })).toHaveCount(
+    5,
+  );
+  await expect(reach.getByText("Nr. 1-12", { exact: false })).toBeVisible();
+  await reach.getByText("So ist das gerechnet").click();
+  await expect(reach.getByRole("cell", { name: "10GBASE-LR" })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.goto(`${list}&schafft=100`);
+  await expect(page.getByText(/voraussichtlich bis 100 Gbit\/s/)).toBeVisible();
+  await expectNoA11yViolations(page);
   await page.goto(list);
   await page.getByRole("button", { name: "Angezeigte wählen" }).click();
   await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
@@ -1238,6 +1253,8 @@ test("Feste Leitung: Prüfprotokoll hochladen und löschen, Fasertyp einzeln und
 test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", async ({
   page,
 }, testInfo) => {
+  // Viele Schritte in einem Ablauf: dauert in der CI schon ohne Fehler knapp 30 Sekunden
+  test.setTimeout(90_000);
   const tag = `k-${tagOf(testInfo)}`;
   const rooms = [`Server ${tag}`, `Etage ${tag}`];
   await loginAs(page, ALL, "Rita Rack");

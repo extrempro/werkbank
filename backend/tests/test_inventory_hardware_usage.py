@@ -17,17 +17,21 @@ from tests.test_inventory_staff import BASE, HEADERS, OID
 from tests.test_inventory_staff import db as staff_db  # noqa: F401
 from tests.test_inventory_staff import device as new_device
 from tests.test_m365_api import client_for
+from tests.xlsx_util import sheet_rows
 from werkbank.core.models import AuditLog
 from werkbank.core.sessions import now_utc
 from werkbank.db import get_sessionmaker
 from werkbank.modules.inventory.models import (
     InventoryCase,
+    InventoryDepartment,
     InventoryHardware,
     InventoryIssue,
     InventoryIssueItem,
     InventoryLoan,
     InventoryLoanItem,
     InventoryPosition,
+    InventoryWorkplace,
+    InventoryWorkplacePurpose,
 )
 from werkbank.modules.inventory.people import Person, get_person_lookup
 from werkbank.modules.inventory.person_change import lock_changes
@@ -345,3 +349,154 @@ def test_set_holder_waits_for_merge_before_locking(db: Session) -> None:
             session.rollback()
             thread.join(20)
     assert answers == [200]
+
+
+def _department(db: Session, name: str) -> int:
+    row = InventoryDepartment(name=name, color="blau", short="")
+    db.add(row)
+    db.commit()
+    return row.id
+
+
+@pytest.fixture
+def departments(db: Session) -> Iterator[tuple[int, int]]:
+    """Zwei Abteilungen für die Herkunft aus Stelle, Arbeitsplatz, Pool, Verleih und Rack."""
+    ids = (_department(db, "Nutzung Einkauf"), _department(db, "Nutzung Vertrieb"))
+    yield ids
+    db.rollback()
+    db.execute(delete(RackDevice).where(RackDevice.name.like("Nutzung %")))
+    for model in (InventoryIssue, InventoryLoan, InventoryHardware, InventoryWorkplace):
+        db.execute(delete(model))
+    db.execute(delete(InventoryPosition))
+    db.execute(delete(InventoryDepartment).where(InventoryDepartment.id.in_(ids)))
+    db.commit()
+
+
+def _seat(client: Any, db: Session, **extra: Any) -> int:
+    answer = client.post(
+        f"{BASE}/workplaces", json={"room_id": room_for_tests(db), **extra}, headers=HEADERS
+    )
+    assert answer.status_code == 201, answer.text
+    return int(answer.json()["id"])
+
+
+def _names(row: Any) -> list[str]:
+    return [entry["name"] for entry in row["departments"]]
+
+
+@pytest.mark.db
+def test_departments_come_from_existing_assignments(
+    db: Session, departments: tuple[int, int]
+) -> None:
+    buying, sales = departments
+    editor = client_for(["Bestand.Editor"], "nutzung-abteilung")
+    lender = {"oid": OID, "name": "Paul Exempel", "upn": "paul@example.com"}
+    first = position(editor, "Stelle Eins", department_id=buying)
+    second = position(editor, "Stelle Zwei", department_id=sales, person=lender)
+    bare = position(editor, "Stelle Drei")
+    shared = _seat(editor, db, shared=True, position_ids=[second, first, bare])
+    purpose = InventoryWorkplacePurpose(name="Nutzung Zweck")
+    db.add(purpose)
+    db.commit()
+    pool = _seat(editor, db, pool=True, purpose_id=purpose.id, department_id=sales)
+    at = {
+        "direkt": device(editor, "A direkt", position_id=first),
+        "geteilt": device(editor, "B geteilt", workplace_id=shared),
+        "pool": device(editor, "C Pool", workplace_id=pool),
+        "verliehen": device(editor, "D verliehen"),
+        "rack": device(editor, "E im Rack"),
+        "ohne": device(editor, "F ohne Abteilung", position_id=bare),
+        "frei": device(editor, "G frei", room_id=room_for_tests(db)),
+        "geplant": device(editor, "H geplant"),
+        "alt": device(editor, "I ausgemustert", position_id=first),
+    }
+    lend(db, at["verliehen"], "VL-20", 5)
+    lend(db, at["geplant"], "VL-21", 20, start=5)
+    db.add(
+        RackDevice(
+            name="Nutzung Server",
+            kind="server",
+            hardware_id=at["rack"],
+            department_id=buying,
+            room_id=room_for_tests(db),
+        )
+    )
+    old = db.get(InventoryHardware, at["alt"])
+    assert old is not None
+    old.status = "ausgemustert"
+    db.commit()
+
+    try:
+        body = listed(editor, state="alle")
+        rows = {entry["id"]: _names(entry) for entry in body["items"]}
+        einkauf, vertrieb = "Nutzung Einkauf", "Nutzung Vertrieb"
+        assert {key: rows[number] for key, number in at.items()} == {
+            "direkt": [einkauf],
+            # Jede Abteilung einmal, nach Name; die Stelle ohne Abteilung zählt nicht mit
+            "geteilt": [einkauf, vertrieb],
+            "pool": [vertrieb],
+            "verliehen": [vertrieb],
+            "rack": [einkauf],
+            "ohne": [],
+            "frei": [],
+            "geplant": [],
+            "alt": [],
+        }
+        assert [entry["id"] for entry in body["departments"]] == [buying, sales]
+        assert _names(editor.get(f"{BASE}/hardware/{at['geteilt']}").json()) == [einkauf, vertrieb]
+
+        def found(**params: Any) -> set[int]:
+            return {entry["id"] for entry in listed(editor, **params)["items"]}
+
+        bought = {at["direkt"], at["geteilt"], at["rack"]}
+        assert found(department=buying) == bought
+        assert found(department=sales) == {at["geteilt"], at["pool"], at["verliehen"]}
+        assert found(department=0) == {at["ohne"], at["frei"], at["geplant"]}
+        assert found(q="nutzung einkauf") == bought
+        bad = editor.get(f"{BASE}/hardware", params={"department": -1})
+        assert bad.status_code == 422
+
+        ordered = [entry["id"] for entry in listed(editor, sort="abteilung-ab")["items"]]
+        # Ohne Abteilung steht in beiden Richtungen am Ende
+        assert ordered[:2] in ([at["pool"], at["verliehen"]], [at["verliehen"], at["pool"]])
+        assert set(ordered[-3:]) == {at["ohne"], at["frei"], at["geplant"]}
+        assert listed(editor, group="abteilung")["groups"] == [
+            {"key": einkauf, "count": 2},
+            {"key": f"{einkauf}, {vertrieb}", "count": 1},
+            {"key": vertrieb, "count": 2},
+            {"key": "", "count": 3},
+        ]
+
+        sheet = editor.post(
+            f"{BASE}/hardware/export",
+            json={"department": buying, "sort": "geraet-auf"},
+            headers=HEADERS,
+        )
+        lines = sheet_rows(sheet.content)
+        assert "Abteilung" in lines[0]
+        # Leere Zellen fehlen in `lines`, deshalb nach dem Inhalt statt nach der Spalte
+        assert [
+            next(cell for cell in line if cell.startswith("Nutzung")) for line in lines[1:]
+        ] == [
+            einkauf,
+            f"{einkauf}, {vertrieb}",
+            einkauf,
+        ]
+
+        # Die Statistik zählt genauso
+        stats = editor.get(f"{BASE}/statistics").json()
+        assert {(entry["id"], entry["count"]) for entry in stats["departments"]} == {
+            (buying, 3),
+            (sales, 3),
+            (0, 3),
+        }
+        only = editor.get(f"{BASE}/statistics", params={"department": sales}).json()
+        assert only["total"] == 3
+    finally:
+        db.rollback()
+        db.execute(delete(InventoryHardware).where(InventoryHardware.workplace_id == pool))
+        db.execute(delete(InventoryWorkplace).where(InventoryWorkplace.id == pool))
+        db.execute(
+            delete(InventoryWorkplacePurpose).where(InventoryWorkplacePurpose.id == purpose.id)
+        )
+        db.commit()
