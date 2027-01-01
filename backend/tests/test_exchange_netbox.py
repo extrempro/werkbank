@@ -288,7 +288,7 @@ def test_takes_over_everything(nb: NetBox) -> None:
     cables = "\n".join(nb.lines("kabel")[1:])
     assert ";sw-1;GigabitEthernet1/0/ 1;sw-2;eth 1;K-1" in cables
     assert ";pf-1;1;sw-2;eth 2;P-1" in cables
-    assert nb.lines("strecken")[1].endswith(";pf-1 \u2013 pf-2;pf-1;1;pf-2;1;3")
+    assert nb.lines("strecken")[1].endswith(";pf-1 \u2013 pf-2;pf-1;1;pf-2;1;3;")
 
     # Noch einmal: nichts Neues, nur die Zeilen, die nicht gehen
     again = nb.preview(*files, rooms=rooms)
