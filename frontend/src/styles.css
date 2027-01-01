@@ -41198,3 +41198,120 @@ td .device-mark[data-vorschlag] {
     padding-right: 52px;
   }
 }
+
+/* Was eine Leitung schafft */
+.reach {
+  display: grid;
+  gap: var(--abstand-3);
+}
+.reach-head {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+}
+.reach-head > h2,
+.reach-head > h3 {
+  margin: 0;
+}
+.reach > * {
+  min-width: 0;
+  margin-block: 0;
+}
+.reach-ladder {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--abstand-2);
+  padding: 0;
+  list-style: none;
+}
+.reach-ladder li {
+  display: grid;
+  gap: var(--abstand-1);
+  align-content: start;
+  justify-items: start;
+  padding: var(--abstand-3);
+  border: 1px solid var(--farbe-rand);
+  border-radius: var(--radius);
+  background: var(--farbe-flaeche);
+}
+.reach-ladder li > strong {
+  font-size: 1.125rem;
+}
+.reach-ladder .pill-neutral {
+  padding-inline: 0;
+}
+.reach-ladder li[data-stand="nein"] {
+  border-style: dashed;
+  background: none;
+}
+.reach-module {
+  color: var(--farbe-text-leise);
+}
+.reach-notes,
+.reach-list {
+  display: grid;
+  gap: var(--abstand-2);
+  padding: 0;
+  list-style: none;
+}
+.reach-notes li {
+  display: flex;
+  gap: var(--abstand-2);
+}
+.reach-notes .icon {
+  flex: none;
+  margin-top: var(--abstand-0);
+}
+.reach-list li {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  gap: var(--abstand-0) var(--abstand-2);
+  align-items: center;
+}
+.reach-list .pill {
+  justify-self: start;
+}
+.reach-list .small {
+  grid-column: 2;
+}
+.reach-how summary {
+  min-height: 32px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.reach-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--abstand-3);
+  margin: var(--abstand-2) 0 var(--abstand-3);
+}
+.reach-facts dt {
+  font-weight: 600;
+}
+.reach-facts dd {
+  margin: 0;
+  color: var(--farbe-text-mittel);
+}
+.reach .hint-box .button {
+  margin-top: var(--abstand-2);
+}
+.reach-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--abstand-1);
+  color: var(--farbe-text-mittel);
+  font-size: 0.875rem;
+}
+@media (max-width: 760px) {
+  .reach-ladder {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reach-ladder li {
+    grid-template-columns: 6.5rem 1fr;
+    align-items: center;
+  }
+  .reach-ladder li > .small {
+    grid-column: 2;
+  }
+}

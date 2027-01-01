@@ -24,6 +24,7 @@ import { KindBar, kindPick } from "./KindBar";
 import { CableIcon, roomIcon, RunPlug } from "./kindIcons";
 import { FiberField } from "./FiberField";
 import { fiberPick, fiberText, lookOf } from "./fiber";
+import { ReachLine } from "./ReachPanel";
 import { ResultPill } from "./ResultPill";
 import { testedText } from "./RunTests";
 import { placePicks } from "./placePicks";
@@ -264,6 +265,7 @@ function RunCard({
             {testedText(run)}
             {run.faults > 0 && <ResultPill passed={false} />}
           </span>
+          <ReachLine run={run} />
         </span>
       </header>
       <div className="run-span" {...lookOf(run.kind, run.fiber)}>
@@ -344,6 +346,15 @@ export function RunsTab({
           (run) => [run.a.room, run.b.room],
           (run) => run.areas,
         ),
+        {
+          param: "schafft",
+          label: "Schafft voraussichtlich",
+          options: [10, 25, 100].map((speed) => ({
+            value: String(speed),
+            label: `mindestens ${speed} Gbit/s`,
+          })),
+          test: (run: Run, value: string) => (run.reach ?? 0) >= Number(value),
+        },
         fiberPick<Run>(runs, (run) => (run.kind === "lwl" ? [run.fiber] : [])),
       ]}
       chips={<KindBar kinds={runs.map((row) => row.kind)} />}
