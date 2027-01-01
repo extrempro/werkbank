@@ -211,6 +211,10 @@ class InventoryHardware(Base):
             postgresql_where=sql_text("inventory_no IS NOT NULL"),
         ),
         CheckConstraint("position_id IS NULL OR workplace_id IS NULL", name="one_holder"),
+        CheckConstraint(
+            "(point_x IS NULL) = (point_y IS NULL) AND (point_x IS NULL OR room_id IS NOT NULL)",
+            name="point_in_room",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -229,6 +233,9 @@ class InventoryHardware(Base):
     room_id: Mapped[int | None] = mapped_column(
         ForeignKey("inventory_rooms.id", ondelete="RESTRICT"), index=True
     )
+    # Punkt auf dem Grundriss in Prozent des Raums, wie bei den Arbeitsplätzen; nur mit Raum
+    point_x: Mapped[float | None] = mapped_column(Float)
+    point_y: Mapped[float | None] = mapped_column(Float)
     # Zugeordnet zu einer Stelle oder einem Arbeitsplatz (höchstens eins von beiden)
     position_id: Mapped[int | None] = mapped_column(
         ForeignKey("inventory_positions.id", ondelete="RESTRICT"), index=True
@@ -307,6 +314,14 @@ class InventoryHardware(Base):
         """An einer anderen Stelle gilt der Vermerk zur Nachfolge nicht mehr."""
         if value != self.position_id:
             self.owner_oid, self.owner_name = None, ""
+            self.point_x = self.point_y = None
+        return value
+
+    @validates("room_id", "workplace_id")
+    def _forget_point(self, key: str, value: int | None) -> int | None:
+        """In einem anderen Raum passt der Punkt nicht mehr; am Arbeitsplatz gilt dessen Punkt."""
+        if value != getattr(self, key):
+            self.point_x = self.point_y = None
         return value
 
 

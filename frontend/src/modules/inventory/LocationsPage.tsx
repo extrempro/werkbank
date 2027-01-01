@@ -18,12 +18,9 @@ import { readView, saveView } from "../../views";
 import {
   fetchOpenFloor,
   fetchOpenLocations,
-  devicePath,
-  fetchDevices,
   fetchRacks,
   FROM_LOCATIONS,
   roomPath,
-  type Device,
   type Rack,
 } from "../racks/api";
 import { heText } from "../racks/layout";
@@ -38,6 +35,7 @@ import { PlanZoom } from "./PlanZoom";
 import { AccessPointList } from "./AccessPointPanel";
 import { accessPointListPath } from "../racks/accessPoints";
 import { floorsBelow } from "./DrawAccessPoints";
+import { useFloorDevices } from "./useFloorDevices";
 import { accessPointHits, useFloorPoints } from "./useFloorPoints";
 import {
   applyRoomSplit,
@@ -161,6 +159,9 @@ const SPOTS_KEY = "werkbank-grundriss-plaetze";
 
 /** Schilder mit der Raumnummer zeigen; aus, wenn die Nummern schon im Grundriss stehen. */
 const NUMBERS_KEY = "werkbank-grundriss-nummern";
+
+/** Geräte im Grundriss zeigen */
+const DEVICES_KEY = "werkbank-grundriss-geraete";
 
 /** Access Points im Grundriss zeigen */
 const POINTS_KEY = "werkbank-grundriss-access-points";
@@ -829,28 +830,6 @@ function RoomRacks({ room, racks }: { room: Room; racks: Rack[] | null }) {
   );
 }
 
-/** Rack-Geräte, die ohne Rack im gewählten Raum stehen */
-function LooseDevices({ devices }: { devices: Device[] }) {
-  if (devices.length === 0) {
-    return null;
-  }
-  return (
-    <>
-      <h4>Rack-Geräte ohne Rack</h4>
-      <ul className="room-racks">
-        {devices.map((device) => (
-          <li key={device.id}>
-            <Link to={devicePath(device.id)}>{device.name}</Link>
-            <span className="small">
-              {[device.kind_text, device.standing?.spot].filter(Boolean).join(" · ")}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
 /** Gewählte Stadt, Standort oder Abschnitt: was darunter liegt, Umbenennen, Löschen, Neu. */
 function LevelPanel({
   tree,
@@ -944,7 +923,7 @@ function RoomPanel({
   stock,
   showRacks,
   racks,
-  loose,
+  devices,
   points,
   onBack,
   onSave,
@@ -960,8 +939,8 @@ function RoomPanel({
   /** Recht „Racks & Kabel“: Racks im Raum zeigen */
   showRacks: boolean;
   racks: Rack[] | null;
-  /** Rack-Geräte ohne Rack in diesem Raum */
-  loose: Device[];
+  /** Geräte, die direkt in diesem Raum stehen */
+  devices: ReactNode;
   /** Access Points in diesem Raum */
   points: ReactNode;
   onBack: () => void;
@@ -1015,7 +994,6 @@ function RoomPanel({
       <h3 id="raum-titel">{roomTitle(room.name)}</h3>
       {line && line !== room.name && <p className="room-description">{line}</p>}
       {isTech(room.kind) && showRacks && <RoomRacks room={room} racks={racks} />}
-      <LooseDevices devices={loose} />
       {!stock && (canEdit || !isTech(room.kind)) && (
         <p className="small">
           {canEdit ? "Arbeitsplätze" : "Nutzung, Arbeitsplätze"}, Personen und Geräte sieht nur, wer
@@ -1056,6 +1034,7 @@ function RoomPanel({
           ))}
         </ul>
       )}
+      {devices}
       {points}
       {canEdit ? (
         <form className="settings-form form-stack" onSubmit={onSubmit} noValidate>
@@ -1193,7 +1172,6 @@ export function LocationsPage({
   const accessPoint = useSearchParam("ap");
   const [tree, setTree] = useState<Locations | null>(null);
   const [racks, setRacks] = useState<Rack[] | null>(null);
-  const [loose, setLoose] = useState<Device[]>([]);
   const [show, setShow] = useState<RoomShow>("alle");
   const [floor, setFloor] = useState<Floor | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -1212,6 +1190,7 @@ export function LocationsPage({
   const [spotsShown, setSpotsShown] = useState(() => readShown(SPOTS_KEY));
   const [numbersShown, setNumbersShown] = useState(() => readShown(NUMBERS_KEY));
   const [pointsShown, setPointsShown] = useState(() => readShown(POINTS_KEY));
+  const [devicesShown, setDevicesShown] = useState(() => readShown(DEVICES_KEY));
   const [ask, confirmDialog] = useConfirm();
   const nodeKey = node ? `${node.level}-${node.id}` : "";
 
@@ -1254,10 +1233,6 @@ export function LocationsPage({
       (result) => active && setRacks(result.racks),
       () => undefined,
     );
-    fetchDevices().then(
-      (result) => active && setLoose(result.devices.filter((device) => device.standing)),
-      () => undefined,
-    );
     return () => {
       active = false;
     };
@@ -1291,6 +1266,10 @@ export function LocationsPage({
 
   const shownFloor = floor && floor.id === floorId ? floor : null;
   const room = shownFloor?.rooms.find((entry) => entry.id === roomId) ?? null;
+  const tell = (message: FeedbackMessage | null) => {
+    setNotice(message?.kind === "alert" ? message.text : null);
+    setSaved(message?.kind === "status" ? message : null);
+  };
   const access = useFloorPoints({
     floor: shownFloor,
     allowed: stock || showRacks,
@@ -1298,11 +1277,23 @@ export function LocationsPage({
     stock,
     wires: showRacks,
     roomOpen: room !== null,
-    onMessage: (message) => {
-      setNotice(message?.kind === "alert" ? message.text : null);
-      setSaved(message?.kind === "status" ? message : null);
+    onMessage: tell,
+  });
+  const gear = useFloorDevices({
+    floor: shownFloor,
+    allowed: stock || showRacks,
+    shown: devicesShown,
+    blocked: access.active,
+    onMessage: tell,
+    onMoved: () => {
+      if (floorId !== null) {
+        void (full ? fetchFloor(floorId) : fetchOpenFloor(floorId)).then(setFloor, () => undefined);
+      }
     },
   });
+  // Setzen oder Verschieben, gleich wovon: Der Grundriss nimmt dann nur die Stelle entgegen
+  const placing = access.active || gear.active;
+  const side = gear.side || access.side;
   const hits = tree
     ? [
         ...rackHits(racks ?? [], query),
@@ -1339,6 +1330,10 @@ export function LocationsPage({
   }
   if (shownFloor?.plan && access.points.length > 0) {
     switches.push(switchable(POINTS_KEY, "Access Points", pointsShown, setPointsShown));
+  }
+
+  if (shownFloor?.plan && gear.drawn) {
+    switches.push(switchable(DEVICES_KEY, "Geräte", devicesShown, setDevicesShown));
   }
 
   const showChosen = useShowChosen(room?.id ?? null);
@@ -1662,9 +1657,10 @@ export function LocationsPage({
                         )}
                       </div>
                     </div>
-                    {(canEdit || (access.tools && !access.active)) && (
+                    {(canEdit || (!placing && (access.tools || gear.tools))) && (
                       <div className="project-actions">
-                        {!access.active && access.tools}
+                        {!placing && gear.tools}
+                        {!placing && access.tools}
                         {canEdit && (
                           <button
                             type="button"
@@ -1798,6 +1794,7 @@ export function LocationsPage({
                       </div>
                     )}
                     {access.failure}
+                    {gear.failure}
                     {access.active && access.tools}
                     <div className="plan-area">
                       <div className="plan-with-list">
@@ -1808,7 +1805,7 @@ export function LocationsPage({
                               ratio={planRatio(shownFloor)}
                               bar={<PlanBar show={show} onShow={pickShow} switches={switches} />}
                               focus={
-                                access.side
+                                side
                                   ? undefined
                                   : room && {
                                       id: room.id,
@@ -1818,7 +1815,7 @@ export function LocationsPage({
                             >
                               <PlanView
                                 floor={visible}
-                                placing={access.active}
+                                placing={placing}
                                 byKind
                                 flagsAround={pointsShown ? access.points : NO_POINTS}
                                 roomText={
@@ -1840,10 +1837,11 @@ export function LocationsPage({
                                   )
                                 }
                               >
+                                {gear.pins}
                                 {access.pins}
                               </PlanView>
                             </PlanZoom>
-                            {(shownFloor.rooms.length > 0 || access.legend) && (
+                            {(shownFloor.rooms.length > 0 || access.legend || gear.legend) && (
                               <p className="small plan-legend plan-kinds">
                                 {shownFloor.rooms.length > 0 && show !== "buero" && (
                                   <span className="plan-kind">
@@ -1872,6 +1870,7 @@ export function LocationsPage({
                                     </span>
                                   </>
                                 )}
+                                {gear.legend}
                                 {access.legend}
                               </p>
                             )}
@@ -1886,8 +1885,8 @@ export function LocationsPage({
                             </p>
                           </div>
                         )}
-                        {access.side ? (
-                          access.side
+                        {side ? (
+                          side
                         ) : room ? (
                           <RoomPanel
                             key={`${room.id}-${room.x}-${room.y}-${room.w}-${room.h}-${room.name}-${room.kind}-${room.corners?.join() ?? ""}`}
@@ -1901,7 +1900,7 @@ export function LocationsPage({
                             stock={stock}
                             showRacks={showRacks}
                             racks={racks?.filter((rack) => rack.room.id === room.id) ?? null}
-                            loose={loose.filter(({ standing }) => standing?.room.id === room.id)}
+                            devices={gear.inRoom(room.id)}
                             points={
                               <AccessPointList
                                 points={access.points.filter((entry) => entry.room?.id === room.id)}
@@ -1917,9 +1916,9 @@ export function LocationsPage({
                           />
                         ) : null}
                         {/* Beim Verschieben und Einzeichnen führte ein Klick in die Liste mittendrin weg */}
-                        {!(access.side && access.active) && (
+                        {!(side && placing) && (
                           <div className="plan-lists">
-                            {!room && !access.side && access.news()}
+                            {!room && !side && access.news()}
                             <RoomList
                               rooms={visible.rooms}
                               stock={stock}
@@ -1952,6 +1951,7 @@ export function LocationsPage({
         </div>
       )}
       {access.dialogs}
+      {gear.dialog}
       {confirmDialog}
     </div>
   );

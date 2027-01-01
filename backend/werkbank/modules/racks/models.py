@@ -15,6 +15,7 @@ from sqlalchemy import (
     ColumnElement,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -27,7 +28,7 @@ from sqlalchemy import (
 )
 from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from werkbank.db import Base
 
@@ -266,6 +267,10 @@ class RackDevice(Base):
             "CASE WHEN room_id IS NULL THEN spot = '' ELSE rack_id IS NULL END",
             name="room_alone",
         ),
+        CheckConstraint(
+            "(point_x IS NULL) = (point_y IS NULL) AND (point_x IS NULL OR room_id IS NOT NULL)",
+            name="point_in_room",
+        ),
         CheckConstraint("edge IN ('', 'links', 'rechts')", name="edge_known"),
         CheckConstraint(f"units BETWEEN 0.5 AND {UNITS_MAX}", name="units_range"),
         CheckConstraint("units * 2 = trunc(units * 2)", name="units_half"),
@@ -316,6 +321,9 @@ class RackDevice(Base):
     )
     # Wo im Raum, z. B. „Regal links“; nur mit `room_id`
     spot: Mapped[str] = mapped_column(String(80), default="", server_default="")
+    # Punkt auf dem Grundriss in Prozent des Raums, wie bei den Arbeitsplätzen; nur mit Raum
+    point_x: Mapped[float | None] = mapped_column(Float)
+    point_y: Mapped[float | None] = mapped_column(Float)
     # Unterste Höheneinheit; 12,5 heißt: ab der oberen Hälfte von HE 12
     unit: Mapped[float | None] = mapped_column(Half)
     # Seite des Racks, an der das Gerät sitzt
@@ -376,6 +384,13 @@ class RackDevice(Base):
     updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
+
+    @validates("room_id")
+    def _forget_point(self, _key: str, value: int | None) -> int | None:
+        """In einem anderen Raum oder im Rack passt der Punkt nicht mehr."""
+        if value != self.room_id:
+            self.point_x = self.point_y = None
+        return value
 
 
 # Raum eines Geräts, für Abfragen mit `outerjoin` auf sein Rack

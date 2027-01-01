@@ -3472,6 +3472,51 @@ export const AREAS: readonly Area[] = [
             links: [{ to: "/bestand/standorte", label: "Zu den Standorten" }],
             topics: [["it-bestand", "racks"]],
           },
+          {
+            id: "geraete-im-grundriss",
+            title: "Geräte frei im Raum platzieren",
+            roles: [INVENTORY_READER, INVENTORY_EDITOR, ...RACKS],
+            blocks: [
+              {
+                kind: "text",
+                text: "Drucker, Displays, Fernseher oder ein kleiner Switch im Büro: Was direkt in einem Raum oder Flur steht, zeichnest du unter „Standorte“ an seiner Stelle auf dem Grundriss ein.",
+              },
+              { kind: "heading", text: "Vorher nötig" },
+              {
+                kind: "list",
+                items: [
+                  "Die Etage hat einen Grundriss, und am Gerät ist ein Raum dieser Etage eingetragen.",
+                  "Geräte aus dem IT-Bestand setzt, wer „IT-Bestand“ bearbeiten darf. Infrastruktur-Geräte ohne Rack setzt, wer ihren Bereich unter „Racks & Kabel“ pflegt.",
+                ],
+              },
+              { kind: "heading", text: "Einzeichnen" },
+              {
+                kind: "steps",
+                items: [
+                  "Öffne die Etage und tippe auf „Geräte setzen“. Die Zahl im Knopf sagt, wie viele noch fehlen.",
+                  "Wähl ein Gerät aus der Liste.",
+                  "Tippe auf seine Stelle im Grundriss. Ohne Maus geht es mit „In den Raum setzen“, danach rückst du es mit „Verschieben“ und den Pfeilen zurecht.",
+                  "Mach mit dem nächsten weiter oder tippe auf „Fertig“. „Rückgängig“ in der Meldung stellt den alten Stand wieder her.",
+                ],
+              },
+              { kind: "heading", text: "Verschieben und wegnehmen" },
+              {
+                kind: "list",
+                items: [
+                  "Tippe auf das eckige Symbol und dann auf „Verschieben“. Ein anderer Raum wird auch am Gerät eingetragen.",
+                  "Reichen Kabel eines Infrastruktur-Geräts nicht bis in den neuen Raum, fragt die Werkbank nach, bevor sie sie löst.",
+                  "„Vom Grundriss nehmen“ entfernt nur das Symbol. Das Gerät bleibt in seinem Raum.",
+                  "Trägst du am Gerät selbst einen anderen Raum ein, ordnest du es jemandem zu oder baust du es in ein Rack ein, verschwindet das Symbol.",
+                ],
+              },
+              {
+                kind: "hint",
+                text: "PC und Monitor an einem Arbeitsplatz gehören zum Punkt des Arbeitsplatzes, Access Points haben ihren eigenen Platz. Verliehene Geräte stehen nicht im Grundriss. Unter „Anzeigen“ blendest du die Geräte aus.",
+              },
+            ],
+            links: [{ to: "/bestand/standorte", label: "Zu den Standorten" }],
+            topics: [["it-bestand", "raeume-einzeichnen"]],
+          },
         ],
       },
       {

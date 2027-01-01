@@ -736,6 +736,7 @@ def device_values(db: Session, row: RackDevice) -> dict[str, str]:
         "Rolle": role_name(db, row.role_id),
         "Größe": f"{he_text(row.units)} HE, {'halbe' if row.half_depth else 'ganze'} Tiefe",
         "Platz": place_text(db, row),
+        "Grundriss": point_text(row),
         "Stack": stack_text(db, row),
         "Anschlüsse": text_of(db, row.id),
         "Bereich": area_name(db, row.area_id),
@@ -752,6 +753,13 @@ def device_values(db: Session, row: RackDevice) -> dict[str, str]:
         if value := row.fields.get(str(item.id), ""):
             values[item.name if item.name not in values else f"{item.name} (Feld)"] = value
     return values
+
+
+def point_text(row: RackDevice) -> str:
+    """Punkt auf dem Grundriss für den Verlauf"""
+    if row.point_x is None or row.point_y is None:
+        return ""
+    return f"{row.point_x:.0f} % von links, {row.point_y:.0f} % von oben im Raum"
 
 
 def save_device(
@@ -948,8 +956,11 @@ def _put(
         room = db.get(InventoryRoom, place.room_id, with_for_update={"read": True})
         if room is None:
             raise conflict("Diesen Raum gibt es nicht mehr.")
+        # Nur den Platz im Raum neu beschrieben: Der Punkt auf dem Grundriss bleibt
+        point = (row.point_x, row.point_y) if row.room_id == room.id else (None, None)
         take_out(row)
         row.room_id, row.spot = room.id, place.spot
+        row.point_x, row.point_y = point
         sync_hardware_room(db, user, ip, row, room.id, STANDS_FREE)
         return
     rack = db.get(Rack, place.rack_id)
@@ -1201,6 +1212,17 @@ def _sits(row: RackDevice, place: AnyPlaceIn | None) -> bool:
     )
 
 
+def relocate(
+    db: Session, request: Request, user: CurrentUser, row: RackDevice, place: AnyPlaceIn | None
+) -> None:
+    """Umsetzen, ohne Commit; was vom neuen Platz aus nicht mehr hinreicht, wird gelöst."""
+    with db.no_autoflush:
+        _put(db, user, request_ip(request), row, place)
+    _flush(db)
+    cut_other_rooms(db, user, request_ip(request), row.id, f"{row.name} umgesetzt")
+    cut_far_lines(db, user, request_ip(request), row.id, f"{row.name} umgesetzt")
+
+
 @router.put("/geraete/{device_id}/platz")
 def move_device(
     request: Request, device_id: DbId, body: MoveIn, user: Reader, db: DbDep
@@ -1214,11 +1236,7 @@ def move_device(
         cut_devices(db, user, request_ip(request), [row.id], f"{row.name} ausgebaut")
         cut_device_lines(db, user, request_ip(request), [row.id], f"{row.name} ausgebaut")
         release_devices(db, user, request_ip(request), [row.id], f"{row.name} ausgebaut")
-    with db.no_autoflush:
-        _put(db, user, request_ip(request), row, body.place)
-    _flush(db)
-    cut_other_rooms(db, user, request_ip(request), row.id, f"{row.name} umgesetzt")
-    cut_far_lines(db, user, request_ip(request), row.id, f"{row.name} umgesetzt")
+    relocate(db, request, user, row, body.place)
     if body.link is not None:
         link_device(db, request, user, row, body.link)
     return save_device(db, request, user, row, before, "umgebaut" if body.place else "ausgebaut")

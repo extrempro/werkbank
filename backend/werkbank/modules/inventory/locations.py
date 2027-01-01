@@ -1114,7 +1114,10 @@ def split_rooms(request: Request, floor_id: ObjectId, user: Keeper, db: DbDep) -
 
 
 def _keep_spots(db: Session, room_id: int, old: Rect, new: Rect) -> None:
-    """Neue Größe: Die Plätze bleiben im Grundriss, wo sie sind. Sonst wandern sie mit."""
+    """Neue Größe: Plätze und Geräte bleiben im Grundriss, wo sie sind. Sonst wandern sie mit."""
+    # Spät importiert: die Racks hängen selbst am Raum
+    from werkbank.modules.racks.models import RackDevice
+
     if abs(old[2] - new[2]) <= 0.02 and abs(old[3] - new[3]) <= 0.02:
         return
     rows = db.scalars(
@@ -1127,12 +1130,37 @@ def _keep_spots(db: Session, room_id: int, old: Rect, new: Rect) -> None:
     for place in rows:
         if place.spot_x is not None and place.spot_y is not None:
             place.spot_x, place.spot_y = keep_spot((place.spot_x, place.spot_y), old, new)
+    devices: list[InventoryHardware | RackDevice] = [
+        *db.scalars(
+            select(InventoryHardware)
+            .where(InventoryHardware.room_id == room_id, InventoryHardware.point_x.is_not(None))
+            .order_by(InventoryHardware.id)
+            .with_for_update(of=InventoryHardware)
+            .execution_options(populate_existing=True)
+        ),
+        *db.scalars(
+            select(RackDevice)
+            .where(RackDevice.room_id == room_id, RackDevice.point_x.is_not(None))
+            .order_by(RackDevice.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ),
+    ]
+    for device in devices:
+        if device.point_x is not None and device.point_y is not None:
+            point = keep_spot((device.point_x, device.point_y), old, new)
+            device.point_x, device.point_y = point
 
 
 @router.put("/rooms/{room_id}")
 def update_room(
     request: Request, room_id: ObjectId, body: RoomIn, user: Keeper, db: DbDep
 ) -> FloorOut:
+    # Spät importiert: die Racks hängen selbst am Raum
+    from werkbank.modules.racks.common import lock_racks
+
+    # Erst die Reihe der Racks: Sonst hielten sich dies und das Umstellen eines Geräts auf
+    lock_racks(db)
     # Gesperrt lesen: Form und Plätze werden aus dem alten Stand berechnet
     row = db.get(InventoryRoom, room_id, with_for_update=True, populate_existing=True)
     if row is None:
