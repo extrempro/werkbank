@@ -638,7 +638,7 @@ test("Öffentliche IPs: Block, freie Bereiche, Adresse eintragen und freigeben",
   const verlauf = page
     .getByRole("dialog", { name: `Adresse ${used}` })
     .getByRole("region", { name: "Verlauf" });
-  await expect(verlauf.getByText("eingetragen", { exact: true })).toBeVisible();
+  await expect(verlauf.getByText("Eingetragen", { exact: true })).toBeVisible();
   await expect(verlauf).toContainText("Nele Netz");
   await page.getByRole("button", { name: "Detail schließen" }).click();
   await expect(

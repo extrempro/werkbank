@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { behind } from "./behindFixtures";
+import { behind, rackServer } from "./behindFixtures";
 import { blockLines } from "./IpBlockSection";
 import { IpsPage } from "./IpsPage";
 import { addressKey, edgeLabel, ipv4Range, type IpAddress, type IpsData } from "./ipsApi";
@@ -76,6 +76,7 @@ const data: IpsData = {
         },
       ],
       created_at: "2026-12-01T08:00:00Z",
+      updated_at: "2026-12-01T08:00:00Z",
       updated_by: "Ina Beispiel",
       updated_by_oid: null,
     },
@@ -285,8 +286,10 @@ describe("IpsPage", () => {
     expect(within(sheet).getByText(/über CNAME/)).toBeVisible();
     expect(within(sheet).getByRole("link", { name: "Webauftritt CMS" })).toBeVisible();
     expect(within(sheet).getByText("Tom Muster")).toBeVisible();
-    expect(await within(sheet).findByText("geändert")).toBeVisible();
-    expect(within(sheet).getByText("Zweck: NAT auf internen Dienst → VPN")).toBeVisible();
+    expect(await within(sheet).findByText("Geändert", { selector: "strong" })).toBeVisible();
+    expect(within(sheet).getByRole("region", { name: "Verlauf" })).toHaveTextContent(
+      "ZweckNAT auf internen DienstjetztVPN",
+    );
     expect(within(sheet).getByRole("link", { name: "web-https" })).toHaveAttribute(
       "href",
       "/monitoring/fortigate/objekte?art=vips&q=web-https&auswahl=web-https",
@@ -300,6 +303,115 @@ describe("IpsPage", () => {
     await screen.findByText("Die Adresse 203.0.113.11 ist eingetragen.");
     const post = calls.find((call) => call.method === "POST");
     expect(post?.body).toMatchObject({ address: "203.0.113.11", purpose: "vpn" });
+  });
+
+  it("zeichnet den Weg nach innen und blättert in der Reihenfolge der Liste", async () => {
+    const target = behind({
+      address: "10.0.20.15",
+      state: "geraet",
+      device: rackServer,
+      way: [{ label: "Server, 10.0.20.0/24", text: "10.0.20.15", link: "/bestand/netz/netze/2" }],
+    });
+    const own = { id: 9, name: "fw-a", port_id: 3, port: "wan1", management: false };
+    stub({
+      "GET /api/netz/ips": {
+        ...data,
+        addresses: [
+          { ...web, target: "10.0.20.15", behind: target, device: own, note: "Nur über HTTPS" },
+          data.addresses[1],
+        ],
+      },
+    });
+    render(<IpsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "203.0.113.10" }));
+    const sheet = screen.getByRole("dialog", { name: "Adresse 203.0.113.10" });
+    const way = within(sheet).getByRole("region", { name: "Weg nach innen" });
+    expect(
+      within(way)
+        .getAllByText(/^(Namen im DNS|Diese Adresse|Firewall|Ziel intern)$/)
+        .map((label) => label.textContent),
+    ).toEqual(["Namen im DNS", "Diese Adresse", "Firewall", "Ziel intern"]);
+    expect(within(way).getByRole("link", { name: "srv-web-01" })).toBeVisible();
+    expect(within(way).getByRole("link", { name: "Server, 10.0.20.0/24" })).toBeVisible();
+    // An der Adresse selbst hängt ein anderes Gerät als am Ziel
+    expect(within(way).getByRole("link", { name: "fw-a" })).toBeVisible();
+    expect(within(sheet).getByRole("region", { name: "Notiz" })).toHaveTextContent("HTTPS");
+    expect(within(sheet).getByText("1 von 2")).toBeVisible();
+    expect(within(sheet).getByRole("button", { name: "Vorige" })).toBeDisabled();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Nächste" }));
+    const next = screen.getByRole("dialog", { name: "Adresse 203.0.113.12" });
+    expect(within(next).getByText(/Der Reverse-Eintrag \(PTR\) fehlt/)).toBeVisible();
+    expect(within(next).getByText("Kein Name zeigt hierher")).toBeVisible();
+    expect(within(next).getByText("2 von 2")).toBeVisible();
+  });
+
+  it("zeigt einen IP-Pool von innen nach außen", async () => {
+    const pool = { kind: "ippool" as const, device: "fw-a", name: "pool-clients", detail: "" };
+    stub({
+      "GET /api/netz/ips": {
+        ...data,
+        addresses: [{ ...web, target: "", dns, firewall: { uses: [pool], count: 1 } }],
+      },
+    });
+    render(<IpsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "203.0.113.10" }));
+    const way = screen.getByRole("region", { name: "Weg ins Internet" });
+    expect(
+      within(way)
+        .getAllByText(/^(Namen im DNS|Diese Adresse|Firewall|Ziel intern)$/)
+        .map((label) => label.textContent),
+    ).toEqual(["Firewall", "Diese Adresse"]);
+  });
+
+  it("verknüpft ein Gerät, das genauso heißt, aus dem Weg heraus", async () => {
+    const hinted = behind({
+      address: "10.0.20.15",
+      host_id: 15,
+      hint: rackServer,
+      can_link: true,
+      way: [{ label: "", text: "10.0.20.15", link: "/bestand/netz/netze/2" }],
+    });
+    const calls = stub({
+      "GET /api/netz/ips": {
+        ...data,
+        addresses: [{ ...web, target: "10.0.20.15", behind: hinted }],
+      },
+      "POST /api/netz/netze/adressen/15/geraet": {},
+    });
+    render(<IpsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "203.0.113.10" }));
+    fireEvent.click(screen.getByRole("button", { name: "srv-web-01 mit 10.0.20.15 verknüpfen" }));
+    expect(await screen.findByText("srv-web-01 ist mit 10.0.20.15 verknüpft.")).toBeVisible();
+    expect(calls.find((call) => call.method === "POST")?.body).toEqual({ source: "rack", id: 51 });
+  });
+
+  it("zeigt zuerst die neuesten Einträge im Verlauf, den Rest auf Knopfdruck", async () => {
+    stub({
+      "GET /api/netz/ips": data,
+      "GET /api/netz/ip-verlauf?adresse=203.0.113.10": [5, 4, 3, 2, 1].map((day) => ({
+        at: `2026-12-0${day}T09:00:00Z`,
+        action: "eingetragen",
+        changes: [],
+        by: "Ina Beispiel",
+        by_oid: null,
+      })),
+    });
+    render(<IpsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "203.0.113.10" }));
+    const history = screen.getByRole("region", { name: "Verlauf" });
+    fireEvent.click(await within(history).findByRole("button", { name: "Weitere 2 zeigen" }));
+    expect(within(history).getAllByRole("listitem")).toHaveLength(5);
+  });
+
+  it("zeigt Lesenden eine freie, aber genutzte Adresse ohne Knöpfe", async () => {
+    window.history.replaceState(null, "", "/?auswahl=frei-203.0.113.14");
+    stub({ "GET /api/netz/ips": { ...data, can_edit: false } });
+    render(<IpsPage />);
+    const sheet = await screen.findByRole("dialog", { name: "Adresse 203.0.113.14" });
+    expect(within(sheet).getByText("nicht eingetragen")).toBeVisible();
+    expect(within(sheet).getByText("alt.example.com")).toBeVisible();
+    expect(within(sheet).queryByRole("button", { name: "Bearbeiten" })).toBeNull();
+    expect(within(sheet).getByRole("button", { name: "Nächste" })).toBeDisabled();
   });
 
   it("zeigt ohne FortiGate-Recht nur, dass die Firewall die Adresse nutzt", async () => {

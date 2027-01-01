@@ -112,6 +112,7 @@ export interface IpBlock {
   /** nicht eingetragene Adressen, die das DNS oder die Firewall nutzt */
   free_used: FreeUse[];
   created_at: string;
+  updated_at: string;
   updated_by: string;
   updated_by_oid: string | null;
 }
