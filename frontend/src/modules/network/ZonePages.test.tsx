@@ -261,7 +261,7 @@ describe("ZonesPage", () => {
     stub({ "GET /api/netz/zones": owned });
     render(<ZonesPage />);
     expect(await screen.findByRole("columnheader", { name: "Zuständig" })).toBeVisible();
-    const row = screen.getByRole("row", { name: /example\.com/ });
+    const row = screen.getByRole("link", { name: "example.com" }).closest("tr")!;
     expect(within(row).getByText("Abteilung A")).toBeVisible();
     fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "zustaendig" } });
     expect(screen.queryByRole("columnheader", { name: "Zuständig" })).toBeNull();
