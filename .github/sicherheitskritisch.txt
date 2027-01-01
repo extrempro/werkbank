@@ -73,6 +73,8 @@ backend/werkbank/modules/software/evidence_api.py
 backend/werkbank/modules/budget/imports.py
 backend/werkbank/modules/budget/xlsx_read.py
 backend/werkbank/modules/inventory/locations.py
+backend/werkbank/modules/racks/run_tests_api.py
+backend/werkbank/modules/racks/report_read*.py
 backend/werkbank/core/avatar.py
 backend/werkbank/core/branding.py
 backend/werkbank/core/xlsx.py
