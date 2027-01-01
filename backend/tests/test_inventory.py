@@ -710,7 +710,7 @@ def test_same_department_at_once(db: Session) -> None:
 
     def create(name: str) -> int:
         reply = client.post(f"{BASE}/departments", json={"name": name}, headers=HEADERS)
-        return reply.status_code
+        return int(reply.status_code)
 
     with client_for(["Bestand.Editor"], "bestand-abteilung") as client:
         with ThreadPoolExecutor(4) as pool:
@@ -778,7 +778,10 @@ def test_change_department_look(db: Session) -> None:
         assert put(color="gold").status_code == 422
         entry = db.scalars(
             select(AuditLog)
-            .where(AuditLog.action == "bestand.abteilung_geaendert")
+            .where(
+                AuditLog.action == "bestand.abteilung_geaendert",
+                AuditLog.object_id == str(rows["Alpha"]["id"]),
+            )
             .order_by(AuditLog.id)
             .limit(1)
         ).one()
