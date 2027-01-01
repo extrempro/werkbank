@@ -21,12 +21,12 @@ export async function post(page: Page, path: string, data: unknown) {
 }
 
 /**
- * Rack, Gerät, Netz, übergeordnetes Netz oder VLAN anlegen, mit einer zuständigen Abteilung,
- * sobald es eine gibt. Andere Tests legen nebenher Abteilungen an: Kommt die erste genau
+ * Rack, Gerät, Netz, übergeordnetes Netz, VLAN, DNS-Zone oder öffentlichen Block anlegen, mit
+ * einer zuständigen Abteilung, sobald es eine gibt. Andere Tests legen nebenher Abteilungen an: Kommt die erste genau
  * dazwischen, gilt der zweite Versuch.
  */
 export async function postOwned(
-  page: Page,
+  page: Pick<Page, "request">,
   path: string,
   data: Record<string, unknown>,
 ): Promise<{ id: number }> {

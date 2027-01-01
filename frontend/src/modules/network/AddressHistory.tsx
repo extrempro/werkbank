@@ -36,7 +36,7 @@ export function AddressHistory({ address }: { address: string }) {
       {!failed && rows === null && <Loading />}
       {rows?.length === 0 && <p className="small budget-muted">Noch kein Eintrag.</p>}
       {rows !== null && rows.length > 0 && (
-        <ol className="timeline">
+        <ol className="addr-history">
           {(all ? rows : rows.slice(0, RECENT)).map((row, index) => (
             <li key={`${row.at}-${index}`}>
               <div className="addr-way-line">

@@ -9,6 +9,8 @@ import { setLeaveGuard } from "../../router";
 import { ListChoice } from "../../components/ListChoice";
 import type { SiteOption } from "../../components/SiteTag";
 import { fetchContractChoices, type ContractChoice } from "./api";
+import { DepartmentField, departmentProblems, firstDepartment } from "./Responsible";
+import type { DepartmentRef } from "./subnetsApi";
 import { DeviceLinkField, linkInput, linkOf } from "./DeviceLinkField";
 import {
   createAddress,
@@ -29,6 +31,7 @@ const ADDRESS_RE = /^[0-9a-fA-F:.]+$/;
 export function BlockForm({
   block,
   sites,
+  departments,
   canPickContract,
   onSaved,
   onCancel,
@@ -36,6 +39,7 @@ export function BlockForm({
 }: {
   block: IpBlock | null;
   sites: readonly SiteOption[];
+  departments: readonly DepartmentRef[];
   canPickContract: boolean;
   onSaved: (text: string) => void;
   onCancel: () => void;
@@ -52,7 +56,10 @@ export function BlockForm({
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [site, setSite] = useState(block?.site ? String(block.site.id) : "");
-  const dirty = useDirty([cidr, label, provider, contract, note, site]);
+  const [department, setDepartment] = useState(() =>
+    firstDepartment(block?.department, departments),
+  );
+  const dirty = useDirty([cidr, label, provider, contract, note, site, department]);
 
   useEffect(() => {
     if (!canPickContract) {
@@ -78,6 +85,7 @@ export function BlockForm({
         text: "Trag das Netz mit Präfix ein, z. B. 203.0.113.8/29.",
       });
     }
+    found.push(...departmentProblems(department, departments, "block-abteilung"));
     setProblems(found);
     if (found.length > 0) {
       return;
@@ -89,6 +97,7 @@ export function BlockForm({
       // Ohne Recht im IT-Budget lässt der Server den Vertrag, wie er ist
       contract_id: canPickContract && contract ? Number(contract) : null,
       site_id: site ? Number(site) : null,
+      department_id: department ? Number(department) : null,
       note,
     };
     setBusy(true);
@@ -163,6 +172,13 @@ export function BlockForm({
           onChange={setSite}
         />
       )}
+      <DepartmentField
+        id="block-abteilung"
+        value={department}
+        departments={departments}
+        error={problemFor(problems, "block-abteilung")}
+        onChange={setDepartment}
+      />
       <Field label="Bezeichnung (freiwillig)" hint="z. B. die Leitung, zu der der Block gehört.">
         {(control) => (
           <input

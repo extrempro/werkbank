@@ -75,6 +75,7 @@ export interface PublicBlock {
   provider: string;
   /** null: keinem Standort zugeordnet */
   site: Ref | null;
+  department: DepartmentRef | null;
   usable: number;
   used: number;
 }

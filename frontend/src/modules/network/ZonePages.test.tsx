@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DnsRecord, Zone, ZoneDetail } from "./api";
 import { parseZonePath, reverseNet } from "./api";
@@ -19,6 +19,7 @@ const zone: Zone = {
   kind: "oeffentlich",
   check: "oeffentlich",
   provider: "Anbieter A",
+  department: null,
   contract: null,
   default_ttl: 3600,
   note: "",
@@ -69,6 +70,7 @@ const detail: ZoneDetail = {
   types: ["A", "AAAA", "CNAME", "TXT"],
   checked_types: ["A", "AAAA", "CNAME", "TXT"],
   can_pick_contract: false,
+  departments: [],
 };
 
 function stub(responses: Record<string, unknown>) {
@@ -123,6 +125,7 @@ describe("ZonesPage", () => {
       "GET /api/netz/zones": {
         zones: [zone, { ...zone, id: 3, name: "2.0.192.in-addr.arpa", problems: 0, differing: 0 }],
         can_edit: true,
+        departments: [],
       },
       "GET /api/netz/abgleich": {
         rows: [
@@ -150,7 +153,7 @@ describe("ZonesPage", () => {
 
   it("findet auch einzelne Einträge", async () => {
     stub({
-      "GET /api/netz/zones": { zones: [zone], can_edit: false },
+      "GET /api/netz/zones": { zones: [zone], can_edit: false, departments: [] },
       "GET /api/netz/records/suche?q=192.0.2.10": {
         hits: [
           {
@@ -179,7 +182,7 @@ describe("ZonesPage", () => {
   });
 
   it("sagt es, wenn die Suche nach Einträgen scheitert", async () => {
-    stub({ "GET /api/netz/zones": { zones: [zone], can_edit: false } });
+    stub({ "GET /api/netz/zones": { zones: [zone], can_edit: false, departments: [] } });
     render(<ZonesPage />);
     await screen.findByRole("link", { name: "example.com" });
     fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "gibt es nicht" } });
@@ -194,6 +197,7 @@ describe("ZonesPage", () => {
           { ...zone, id: 2, name: "intern.example", kind: "intern", check: "keine", problems: 0 },
         ],
         can_edit: true,
+        departments: [],
       },
     });
     render(<ZonesPage />);
@@ -208,7 +212,7 @@ describe("ZonesPage", () => {
   });
 
   it("öffnet „Zone anlegen“ im Fenster und prüft den Namen", async () => {
-    const calls = stub({ "GET /api/netz/zones": { zones: [], can_edit: true } });
+    const calls = stub({ "GET /api/netz/zones": { zones: [], can_edit: true, departments: [] } });
     render(<ZonesPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Zone anlegen" }));
     const sheet = screen.getByRole("dialog", { name: "Zone anlegen" });
@@ -220,7 +224,7 @@ describe("ZonesPage", () => {
 
   it("bietet bei internen Zonen die internen DNS-Server als Prüfung an", async () => {
     const calls = stub({
-      "GET /api/netz/zones": { zones: [], can_edit: true },
+      "GET /api/netz/zones": { zones: [], can_edit: true, departments: [] },
       "POST /api/netz/zones": { ...zone, id: 5, name: "intern.example", kind: "intern" },
     });
     render(<ZonesPage />);
@@ -239,8 +243,90 @@ describe("ZonesPage", () => {
     expect(post?.body).toMatchObject({ kind: "intern", check: "intern" });
   });
 
+  const departments = [
+    { id: 3, name: "Abteilung A", short: "AA", color: "petrol" },
+    { id: 4, name: "Abteilung B", short: "AB", color: "orange" },
+  ];
+  const owned = {
+    zones: [
+      { ...zone, id: 2, name: "example.net" },
+      { ...zone, id: 3, name: "example.org", department: departments[1] },
+      { ...zone, department: departments[0] },
+    ],
+    can_edit: true,
+    departments,
+  };
+
+  it("zeigt die Abteilung in eigener Spalte, gruppiert nur im Kopf", async () => {
+    stub({ "GET /api/netz/zones": owned });
+    render(<ZonesPage />);
+    expect(await screen.findByRole("columnheader", { name: "Zuständig" })).toBeVisible();
+    const row = screen.getByRole("row", { name: /example\.com/ });
+    expect(within(row).getByText("Abteilung A")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "zustaendig" } });
+    expect(screen.queryByRole("columnheader", { name: "Zuständig" })).toBeNull();
+    const heads = screen.getAllByRole("button", { name: /1 Zone$/ });
+    expect(heads.map((head) => head.textContent)).toEqual([
+      expect.stringContaining("Abteilung A"),
+      expect.stringContaining("Abteilung B"),
+      expect.stringContaining("Ohne Abteilung"),
+    ]);
+    fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "abteilung b" } });
+    expect(screen.getByRole("link", { name: "example.org" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "example.com" })).toBeNull();
+  });
+
+  it("findet Zonen ohne Abteilung und ordnet mehrere nach der Vorschau zu", async () => {
+    const calls = stub({
+      "GET /api/netz/zones": owned,
+      "POST /api/netz/zones/bulk/preview": {
+        total: 1,
+        affected: 1,
+        groups: [{ kind: "aendern", count: 1, reason: "" }],
+        samples: [{ id: 2, title: "example.net", before: "ohne", after: "Abteilung B" }],
+      },
+      "POST /api/netz/zones/bulk/apply": { changed: 1, skipped: 0, queued: false },
+    });
+    render(<ZonesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ohne Abteilung · 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Angezeigte wählen" }));
+    const bar = screen.getByRole("region", { name: "Auswahl" });
+    expect(within(bar).getByText("1 Zone ausgewählt")).toBeVisible();
+    fireEvent.click(within(bar).getByRole("button", { name: "Bearbeiten" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "1 Zone bearbeiten" }));
+    fireEvent.click(dialog.getByRole("radio", { name: "Abteilung B" }));
+    const save = await dialog.findByRole("button", { name: "1 Zone ändern" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(calls.find((call) => call.url.endsWith("/apply"))?.body).toMatchObject({
+        ids: [2],
+        action: "abteilung",
+        value: 4,
+      }),
+    );
+  });
+
+  it("verlangt beim Anlegen die zuständige Abteilung", async () => {
+    const calls = stub({ "GET /api/netz/zones": owned });
+    window.history.replaceState(null, "", "/bestand/netz/dns?auswahl=neu");
+    render(<ZonesPage />);
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText(/^Name/), { target: { value: "neu.example.com" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Zone anlegen" }));
+    expect(dialog.getAllByText(/Wähl eine Abteilung\./)[0]).toBeVisible();
+    fireEvent.click(dialog.getByRole("radio", { name: "Abteilung A" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Zone anlegen" }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({
+        name: "neu.example.com",
+        department_id: 3,
+      }),
+    );
+  });
+
   it("zeigt Lesenden keinen Knopf zum Anlegen", async () => {
-    stub({ "GET /api/netz/zones": { zones: [zone], can_edit: false } });
+    stub({ "GET /api/netz/zones": { zones: [zone], can_edit: false, departments: [] } });
     render(<ZonesPage />);
     await screen.findByRole("link", { name: "example.com" });
     expect(screen.queryByRole("button", { name: "Zone anlegen" })).toBeNull();

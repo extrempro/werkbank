@@ -25,8 +25,9 @@ import {
   type SortOption,
 } from "../../components/SortGroup";
 import { NETZ_DNS_PATH } from "../../navigation";
-import { setLeaveGuard, useSearchParam, useKept } from "../../router";
+import { setLeaveGuard, useSearchParam, useKept, viewParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
+import { DepartmentBulkDialog } from "./DepartmentBulkDialog";
 import { deviceLinker } from "./deviceLinker";
 import { AddressHistory } from "./AddressHistory";
 import { AddressHints } from "./AddressSheet";
@@ -37,11 +38,13 @@ import {
   acceptExternal,
   addressKey,
   applyAddressBulk,
+  applyBlockBulk,
   deleteAddress,
   deleteBlock,
   exportAddresses,
   fetchIps,
   previewAddressBulk,
+  previewBlockBulk,
   PURPOSES,
   reopenExternal,
   type AddressBulk,
@@ -63,7 +66,66 @@ const SORTS: SortOption<IpSort>[] = [
 const GROUPS: GroupOption<"keine">[] = [{ key: "keine", label: "nicht gruppieren" }];
 
 const text = (value: string) => value.toLocaleLowerCase("de");
+const bloecke = (count: number) => (count === 1 ? "1 Block" : `${count} Blöcke`);
 const adressen = (count: number) => (count === 1 ? "1 Adresse" : `${count} Adressen`);
+
+const FILTERS = ["alle", "ohne-abteilung"] as const;
+type Filter = (typeof FILTERS)[number];
+
+/** Blöcke ankreuzen und einer Abteilung zuordnen; vorab gewählt sind die ohne Abteilung. */
+function BlockDepartments({
+  data,
+  onClose,
+  onDone,
+  onMessage,
+}: {
+  data: IpsData;
+  onClose: () => void;
+  onDone: () => void;
+  onMessage: (message: FeedbackMessage) => void;
+}) {
+  const [picked, setPicked] = useState<readonly number[]>(() =>
+    data.blocks.filter((block) => !block.department).map((block) => block.id),
+  );
+  return (
+    <DepartmentBulkDialog
+      title="Abteilung für mehrere Blöcke"
+      ids={[...picked]}
+      departments={data.departments}
+      preview={previewBlockBulk}
+      apply={applyBlockBulk}
+      noun={bloecke}
+      failText="Die Blöcke ließen sich nicht ändern."
+      onClose={onClose}
+      onDone={onDone}
+      onMessage={onMessage}
+    >
+      <fieldset className="field field-wide block-picks">
+        <legend>Blöcke</legend>
+        {data.blocks.map((block) => (
+          <label key={block.id} className="check-label">
+            <input
+              type="checkbox"
+              className="check"
+              checked={picked.includes(block.id)}
+              onChange={(event) =>
+                setPicked((current) =>
+                  event.target.checked
+                    ? [...current, block.id]
+                    : current.filter((id) => id !== block.id),
+                )
+              }
+            />
+            <span>
+              <span className="mono">{block.cidr}</span> {block.label || block.provider}{" "}
+              <span className="budget-muted">({block.department?.name ?? "ohne Abteilung"})</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+    </DepartmentBulkDialog>
+  );
+}
 
 function ExternalReview({
   row,
@@ -153,6 +215,7 @@ export function IpsPage() {
   const [round, setRound] = useState(0);
   const [search, setSearch] = useKept("suche");
   const [site, setSite] = usePick(SITE_PARAM);
+  const [filter, setFilter] = useState<Filter>(() => viewParam(FILTERS, "alle"));
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkPurpose, setBulkPurpose] = useState<Purpose | "">("");
@@ -203,6 +266,8 @@ export function IpsPage() {
     close();
   };
   const canEdit = data?.can_edit ?? false;
+  const hasDepartments = (data?.departments.length ?? 0) > 0;
+  const withoutDepartment = (data?.blocks ?? []).filter((block) => !block.department).length;
   const purposes = data?.purposes ?? ({} as Record<Purpose, string>);
   const all = data?.addresses ?? [];
   const needle = text(search.trim());
@@ -213,11 +278,14 @@ export function IpsPage() {
     block.label,
     block.provider,
     block.site?.name ?? "",
+    block.department?.name ?? "",
   ];
-  const siteIds = new Map((data?.blocks ?? []).map((block) => [block.id, block.site?.id]));
+  const inFilter = (block: IpBlock) =>
+    atSite(site, block.site?.id) && (filter === "alle" || !block.department);
+  const filteredBlocks = new Set((data?.blocks ?? []).filter(inFilter).map((block) => block.id));
   const blockOf = new Map((data?.blocks ?? []).map((block) => [block.id, blockTexts(block)]));
   const shown = all
-    .filter((item) => atSite(site, siteIds.get(item.block_id)))
+    .filter((item) => filteredBlocks.has(item.block_id))
     .filter((item) =>
       matches([
         item.address,
@@ -244,13 +312,13 @@ export function IpsPage() {
     );
   const shownIds = shown.map((item) => item.id);
   const selection = useSelection(shownIds, shownIds);
-  const filtered = needle !== "" || site !== "";
+  const filtered = needle !== "" || site !== "" || filter !== "alle";
   /** Nicht eingetragene, aber genutzte Adressen; nur bei einer Suche nötig, sonst stehen sie im Block */
   const matchingUses = (block: IpBlock) =>
     block.free_used.filter((use) => matches([use.address, ...use.dns.names]));
   const shownBlocks = (data?.blocks ?? []).filter(
     (block) =>
-      atSite(site, block.site?.id) &&
+      inFilter(block) &&
       (matches(blockTexts(block)) ||
         shown.some((item) => item.block_id === block.id) ||
         matchingUses(block).length > 0),
@@ -423,7 +491,18 @@ export function IpsPage() {
                   Adresse eintragen
                 </button>
                 <MenuButton
-                  actions={[{ label: "Block anlegen", icon: "plus", run: () => open("block-neu") }]}
+                  actions={[
+                    { label: "Block anlegen", icon: "plus", run: () => open("block-neu") },
+                    ...(hasDepartments && data.blocks.length > 1
+                      ? [
+                          {
+                            label: "Abteilung für mehrere Blöcke",
+                            icon: "stellen",
+                            run: () => open("bloecke-abteilung"),
+                          } as const,
+                        ]
+                      : []),
+                  ]}
                 />
               </>
             ) : (
@@ -491,7 +570,24 @@ export function IpsPage() {
             none={data.blocks.filter((block) => !block.site).length}
             note="Anzahl der Blöcke"
           />
-          <FilterBar
+          <FilterBar<Filter>
+            status={
+              hasDepartments && (withoutDepartment > 0 || filter !== "alle")
+                ? {
+                    label: "Blöcke anzeigen",
+                    value: filter,
+                    onChange: setFilter,
+                    options: [
+                      { value: "alle", label: "Alle", count: data.blocks.length },
+                      {
+                        value: "ohne-abteilung",
+                        label: "Ohne Abteilung",
+                        count: withoutDepartment,
+                      },
+                    ],
+                  }
+                : undefined
+            }
             search={{
               label: "Suchen",
               value: search,
@@ -503,6 +599,7 @@ export function IpsPage() {
                 ? () => {
                     setSearch("");
                     setSite("");
+                    setFilter("alle");
                     sortGroup.reset();
                   }
                 : undefined
@@ -537,19 +634,25 @@ export function IpsPage() {
             </div>
           )}
           {filtered && shownBlocks.length === 0 && (
-            <p className="panel panel-empty">Keine Adresse passt zu Suche und Filter.</p>
+            <p className="panel panel-empty">
+              {filter === "alle"
+                ? "Keine Adresse passt zu Suche und Filter."
+                : "Kein Block passt zu Suche und Filter."}
+            </p>
           )}
           {shownBlocks.map((block) => (
             <IpBlockSection
               key={block.id}
               block={block}
               rows={shown.filter((item) => item.block_id === block.id)}
+              taken={all.filter((item) => item.block_id === block.id)}
               uses={needle !== "" || sortGroup.changed ? matchingUses(block) : block.free_used}
               free={needle === "" && !sortGroup.changed}
               resetKey={`${needle}|${sortGroup.sort.key}`}
               sort={sortGroup}
               purposes={purposes}
               sites={data.sites}
+              hasDepartments={hasDepartments}
               canEdit={canEdit}
               selection={selection}
               selected={selectedItem?.id ?? null}
@@ -724,6 +827,7 @@ export function IpsPage() {
           key={selected}
           block={selectedBlock}
           sites={data.sites}
+          departments={data.departments}
           canPickContract={data.can_pick_contract}
           onCancel={close}
           onDelete={selectedBlock ? () => removeBlock(selectedBlock) : undefined}
@@ -732,6 +836,17 @@ export function IpsPage() {
             setMessage({ kind: "status", text: note });
             reload();
           }}
+        />
+      )}
+      {data && canEdit && selected === "bloecke-abteilung" && (
+        <BlockDepartments
+          data={data}
+          onClose={close}
+          onDone={() => {
+            close();
+            reload();
+          }}
+          onMessage={setMessage}
         />
       )}
       {data && sheetAddress !== null && (

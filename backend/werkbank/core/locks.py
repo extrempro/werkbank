@@ -1,6 +1,8 @@
 """Sperren der Datenbank mit begrenzter Wartezeit."""
 
 import hashlib
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -14,11 +16,11 @@ LOCK_NOT_AVAILABLE = "55P03"
 DEADLOCK = "40P01"
 
 
-def advisory_lock(db: Session, key: int, wait_seconds: int = WAIT_SECONDS) -> None:
-    """Sperre bis zum Ende der Transaktion; dauert das Warten zu lange, 503."""
-    db.execute(select(func.set_config("lock_timeout", f"{wait_seconds}s", True)))
+@contextmanager
+def busy_as_503(db: Session) -> Iterator[None]:
+    """Zu lange gewartet oder gegenseitig blockiert: zurücknehmen und 503 mit Hinweis."""
     try:
-        db.execute(select(func.pg_advisory_xact_lock(key)))
+        yield
     except OperationalError as exc:
         db.rollback()
         if getattr(exc.orig, "sqlstate", None) not in (LOCK_NOT_AVAILABLE, DEADLOCK):
@@ -28,6 +30,13 @@ def advisory_lock(db: Session, key: int, wait_seconds: int = WAIT_SECONDS) -> No
             detail="Gerade wird dort viel geändert. Bitte gleich noch einmal versuchen.",
             headers={"Retry-After": str(WAIT_SECONDS)},
         ) from None
+
+
+def advisory_lock(db: Session, key: int, wait_seconds: int = WAIT_SECONDS) -> None:
+    """Sperre bis zum Ende der Transaktion; dauert das Warten zu lange, 503."""
+    db.execute(select(func.set_config("lock_timeout", f"{wait_seconds}s", True)))
+    with busy_as_503(db):
+        db.execute(select(func.pg_advisory_xact_lock(key)))
     # Nur für diese Sperre, nicht für die Zeilen danach
     db.execute(select(func.set_config("lock_timeout", "0", True)))
 

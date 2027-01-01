@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { behind, rackServer } from "./behindFixtures";
 import { blockLines } from "./IpBlockSection";
@@ -61,6 +61,7 @@ const data: IpsData = {
       label: "Leitung A",
       provider: "Provider C",
       site: null,
+      department: null,
       contract: null,
       note: "",
       usable: 6,
@@ -120,6 +121,7 @@ const data: IpsData = {
     { id: 7, name: "Standort A, Musterstadt", short: "Standort A", color: "petrol" },
     { id: 8, name: "Standort B, Musterstadt", short: "Standort B", color: "orange" },
   ],
+  departments: [],
   can_edit: true,
   can_pick_contract: false,
   can_pick_device: false,
@@ -239,6 +241,102 @@ describe("IpsPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Änderungen speichern" }));
     await screen.findByText("Der Block ist gespeichert.");
     expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({ site_id: 8 });
+  });
+
+  const departments = [
+    { id: 3, name: "Abteilung A", short: "AA", color: "petrol" },
+    { id: 4, name: "Abteilung B", short: "AB", color: "orange" },
+  ];
+  const [leitung] = data.blocks;
+  const owned = {
+    ...data,
+    departments,
+    blocks: [
+      { ...leitung!, department: departments[0] },
+      { ...leitung!, id: 2, cidr: "198.51.100.8/29", label: "Leitung B", free_used: [] },
+    ],
+  };
+
+  it("zeigt die Abteilung am Block, filtert danach und verlangt sie beim Bearbeiten", async () => {
+    stub({ "GET /api/netz/ips": owned });
+    render(<IpsPage />);
+    expect(await screen.findByText("Abteilung A")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /^Ohne Abteilung/ }));
+    expect(screen.queryByRole("heading", { name: "203.0.113.8/29" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Abteilung wählen, 198.51.100.8/29" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.click(dialog.getByRole("button", { name: "Änderungen speichern" }));
+    expect(dialog.getAllByText(/Wähl eine Abteilung\./)[0]).toBeVisible();
+  });
+
+  it("ordnet mehrere Blöcke einer Abteilung zu, vorgewählt sind die ohne", async () => {
+    const calls = stub({
+      "GET /api/netz/ips": owned,
+      "POST /api/netz/ip-blocks/bulk/preview": {
+        total: 1,
+        affected: 1,
+        groups: [{ kind: "aendern", count: 1, reason: "" }],
+        samples: [],
+      },
+      "POST /api/netz/ip-blocks/bulk/apply": { changed: 1, skipped: 0, queued: false },
+    });
+    window.history.replaceState(null, "", "/bestand/netz/ips?auswahl=bloecke-abteilung");
+    render(<IpsPage />);
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Abteilung für mehrere Blöcke" }),
+    );
+    expect(dialog.getByRole("checkbox", { name: /203\.0\.113\.8/ })).not.toBeChecked();
+    expect(dialog.getByRole("checkbox", { name: /198\.51\.100\.8/ })).toBeChecked();
+    fireEvent.click(dialog.getByRole("radio", { name: "Abteilung B" }));
+    const save = await dialog.findByRole("button", { name: "1 Block ändern" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(calls.find((call) => call.url.endsWith("/apply"))?.body).toMatchObject({
+        ids: [2],
+        action: "abteilung",
+        value: 4,
+      }),
+    );
+  });
+
+  it("zeigt im Kopf eines Blocks die nächste freie Adresse, auch bei einer Suche", async () => {
+    const note = "Störungen mit Kundennummer melden";
+    stub({
+      "GET /api/netz/ips": {
+        ...data,
+        blocks: [{ ...data.blocks[0]!, note }],
+        addresses: [{ ...web, address: "203.0.113.9" }, web],
+      },
+    });
+    render(<IpsPage />);
+    const head = (
+      await screen.findByRole("heading", { name: "203.0.113.8/29" })
+    ).closest<HTMLElement>(".head-card")!;
+    expect(within(head).getByText("203.0.113.11")).toBeVisible();
+    expect(head).toHaveTextContent("Provider C");
+    expect(head).toHaveTextContent(note);
+    expect(head).toHaveTextContent("01.12.2026");
+    fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "203.0.113.10" } });
+    expect(within(head).getByText("203.0.113.11")).toBeVisible();
+  });
+
+  it("zeigt am Handy im Kopf eines Blocks nur das Wichtigste, den Rest mit „Mehr“", async () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    stub({ "GET /api/netz/ips": data });
+    render(<IpsPage />);
+    const more = await screen.findByRole("button", { name: "Mehr zu 203.0.113.8/29" });
+    expect(screen.queryByText("Provider C")).toBeNull();
+    fireEvent.click(more);
+    expect(screen.getByText("Provider C")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Weniger zu 203.0.113.8/29" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
   });
 
   it("hat fremde Adressen in einem eigenen Reiter", async () => {

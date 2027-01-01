@@ -32995,21 +32995,73 @@ path.wn-warn-stroke {
   overflow: clip;
 }
 
-.ip-block-head {
-  display: flex;
-  flex-wrap: wrap;
+/* Kopf eines Blocks: dieselbe Karte wie auf Detailseiten, ihr Rahmen ist der Block */
+.ip-block > .head-card {
+  border: 0;
+  border-radius: 0;
+}
+
+.ip-block h2 {
+  margin: 0;
+}
+
+/* Die Kennzahlen stehen neben dem Namen, sonst wäre der Kopf eine Reihe höher */
+.ip-block .head-top .actions {
   align-items: center;
   gap: var(--abstand-3) var(--abstand-5);
-  padding: var(--abstand-4);
 }
 
-.ip-block-head > div:first-child {
-  flex: 1 1 260px;
+.ip-block .head-figures {
+  padding: 0;
+  border: 0;
 }
 
-.ip-block-head h2,
-.ip-block-head p {
-  margin: 0;
+.ip-block .head-figures > .is-wide {
+  flex: none;
+}
+
+.ip-block-band {
+  display: flex;
+  align-items: flex-start;
+  background: var(--farbe-neutral-flaeche);
+}
+
+.ip-block-band > .head-facts {
+  flex: 1;
+  border-radius: 0;
+}
+
+.ip-block-band > .button {
+  flex: none;
+}
+
+@media (max-width: 760px) {
+  .ip-block .head-name {
+    flex-basis: 120px;
+  }
+
+  /* Bearbeiten bleibt als Stift neben dem Namen, die Kennzahlen rücken darunter */
+  .ip-block .head-top .actions {
+    display: contents;
+  }
+
+  .ip-block .head-figures {
+    order: 1;
+    flex-basis: 100%;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .ip-block .head-figures > .is-wide {
+    grid-column: auto;
+  }
+
+  .ip-block .head-figures .share {
+    min-width: 0;
+  }
+
+  .ip-block-word {
+    display: none;
+  }
 }
 
 .ip-block .table-wrap {
@@ -38448,6 +38500,25 @@ a.vlan-tag .vlan-number:last-child {
   min-width: 0;
 }
 
+/* Auf Karten ist die Spalte schmal: lange Namen trennen statt mitten im Wort umbrechen */
+.table-zones .dept-tag {
+  hyphens: auto;
+}
+
+/* Blöcke ankreuzen und gemeinsam einer Abteilung zuordnen */
+.block-picks {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.block-picks legend {
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
 /* Netze und VLANs: Die Abteilung behält bei jeder Breite ihre Spalte gleich hinter dem Namen und
    rückt nie darunter. Den Platz geben andere Angaben ab, die auch auf der Seite des Eintrags stehen. */
 @container (min-width: 761px) {
@@ -38568,13 +38639,6 @@ a.vlan-tag .vlan-number:last-child {
   .site-bar .filter-field {
     width: 100%;
   }
-}
-
-.ip-block-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--abstand-2) var(--abstand-3);
 }
 
 .vlan-tags,
@@ -39543,6 +39607,30 @@ body:has(.port-sheet) .feedback-region {
 }
 
 /* Blatt einer Adresse (network/AddressSheet.tsx): Kopf als Karte, darunter der Weg */
+.ap-sheet .head-top {
+  display: flex;
+  gap: var(--abstand-2) var(--abstand-3);
+}
+
+.ap-sheet .head-title {
+  align-items: center;
+  gap: 0 var(--abstand-1);
+}
+
+.ap-sheet .head-title h2 {
+  outline: none;
+  font-size: 1.25rem;
+}
+
+.ap-sheet .head-title .page-sub {
+  flex-basis: 100%;
+}
+
+/* Im Blatt ist es eng: „Geändert“ läuft mit, statt allein rechts zu stehen */
+.ap-sheet .head-facts > .head-changed {
+  margin-left: 0;
+}
+
 .addr-sheet .doku-backlinks {
   margin: 0;
 }
@@ -39551,10 +39639,15 @@ body:has(.port-sheet) .feedback-region {
   font-size: 1rem;
 }
 
+/* Im Fenster „Adresse eintragen“ */
+.addr-sheet.field-wide {
+  display: grid;
+}
+
 /* Weg vom Namen bis zum Gerät: Stationen mit Symbol und Linie, Fehlendes gestrichelt */
 .addr-way,
 .addr-way-names,
-.timeline {
+.addr-history {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -39664,14 +39757,14 @@ body:has(.port-sheet) .feedback-region {
 }
 
 /* Verlauf als Zeitleiste, das Neueste oben */
-.timeline > li {
+.addr-history > li {
   position: relative;
   display: grid;
   gap: var(--abstand-1);
   padding: 0 0 var(--abstand-3) 20px;
 }
 
-.timeline > li::before {
+.addr-history > li::before {
   content: "";
   position: absolute;
   top: 7px;
@@ -39683,7 +39776,7 @@ body:has(.port-sheet) .feedback-region {
   border-radius: 50%;
 }
 
-.timeline > li:not(:last-child)::after {
+.addr-history > li:not(:last-child)::after {
   content: "";
   position: absolute;
   top: 20px;

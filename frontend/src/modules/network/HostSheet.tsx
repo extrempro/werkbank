@@ -1,6 +1,5 @@
 import { Link } from "../../components/Link";
 import type { SheetPaging } from "../../components/DetailSheet";
-import { SiteTag } from "../../components/SiteTag";
 import { AddressSheet, type SheetActions } from "./AddressSheet";
 import { DeviceStop, HereStop, NamesStop, signOf, type OnLink } from "./AddressWay";
 import { Responsible } from "./Responsible";
@@ -61,37 +60,22 @@ export function HostSheet({
       icon={device ? signOf(device) : "netzwerk"}
       title={host ? host.name : "nicht eingetragen"}
       sub={kind}
-      facts={
-        <>
-          <div>
-            <dt>Netz</dt>
-            <dd>
-              <span className="mono">{subnet.cidr}</span>
-              <span className="dns-wrap">{subnet.name}</span>
-            </dd>
-          </div>
-          {subnet.vlan_ref && (
-            <div>
-              <dt>VLAN</dt>
-              <dd>
-                <VlanTag vlan={subnet.vlan_ref} />
-              </dd>
-            </div>
-          )}
-          <div>
-            <dt>Standort</dt>
-            <dd>
-              <SiteTag site={detail.site} />
-            </dd>
-          </div>
-          <div>
-            <dt>Zuständig</dt>
-            <dd>
-              <Responsible value={subnet.responsible} links />
-            </dd>
-          </div>
-        </>
-      }
+      facts={{
+        sites: detail.site ? [detail.site] : [],
+        owner: <Responsible value={subnet.responsible} links />,
+        facts: [
+          {
+            label: "Netz",
+            value: (
+              <>
+                <span className="mono">{subnet.cidr}</span>
+                <span className="dns-wrap">{subnet.name}</span>
+              </>
+            ),
+          },
+          subnet.vlan_ref && { label: "VLAN", value: <VlanTag vlan={subnet.vlan_ref} /> },
+        ],
+      }}
       entry={host}
       hints={host?.hints ?? seen?.hints ?? []}
       canEdit={subnet.can_edit}

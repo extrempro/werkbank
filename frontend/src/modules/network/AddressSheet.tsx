@@ -1,9 +1,8 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { formatDate } from "../inventory/api";
+import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { CopyButton } from "../../components/CopyButton";
 import { DetailSheet, type SheetPaging } from "../../components/DetailSheet";
+import { HeadCard, HeadFacts } from "../../components/HeadCard";
 import { Icon, type IconName } from "../../components/Icon";
-import { PersonName } from "../../components/PersonName";
 import { AddressHistory } from "./AddressHistory";
 
 /* Blatt einer Adresse, öffentlich oder in einem Netz: Kopf als Karte, was zu klären ist, der Weg,
@@ -49,7 +48,7 @@ export function AddressSheet({
   title: string;
   sub: string;
   /** Zugehörigkeit, Standort und Zuständige im Band des Kopfs */
-  facts: ReactNode;
+  facts: Omit<ComponentProps<typeof HeadFacts>, "changed" | "note">;
   /** null: nicht eingetragen */
   entry: {
     note: string;
@@ -94,37 +93,25 @@ export function AddressSheet({
     >
       {/* key: Aufgeklapptes und Geladenes gehört zur Adresse, nicht zum Blatt */}
       <div className="detail-body ap-sheet addr-sheet" key={address}>
-        <header className="sheet-card">
-          <div className="sheet-card-top">
-            <span className="kind-sign kind-sign-large">
-              <Icon name={icon} />
-            </span>
-            <div className="sheet-card-name">
-              <div className="sheet-card-title">
-                <h2 ref={heading} tabIndex={-1} className="mono dns-wrap">
-                  {address}
-                </h2>
-                <CopyButton value={address} label="Adresse kopieren" />
-              </div>
-              <p className="dns-wrap">
-                {title}
-                {sub && <span className="budget-muted"> · {sub}</span>}
-              </p>
-            </div>
-          </div>
-          <dl className="sheet-card-facts">
-            {facts}
-            {entry?.updated_by && (
-              <div>
-                <dt>Geändert</dt>
-                <dd>
-                  <PersonName name={entry.updated_by} oid={entry.updated_by_oid} />
-                  <span className="budget-muted">{formatDate(entry.updated_at)}</span>
-                </dd>
-              </div>
-            )}
-          </dl>
-        </header>
+        <HeadCard
+          icon={icon}
+          title={
+            <>
+              <h2 ref={heading} tabIndex={-1} className="mono dns-wrap">
+                {address}
+              </h2>
+              <CopyButton value={address} label="Adresse kopieren" />
+            </>
+          }
+          sub={
+            <>
+              {title}
+              {sub && <span className="budget-muted"> · {sub}</span>}
+            </>
+          }
+        >
+          <HeadFacts {...facts} changed={entry ?? undefined} />
+        </HeadCard>
         <AddressHints hints={hints} />
         {children}
         {entry?.note && (

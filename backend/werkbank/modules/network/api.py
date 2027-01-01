@@ -27,6 +27,7 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.budget.models import BudgetContract
+from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.monitoring.compare import (
     CHECKED_TYPES,
     PROBLEMS,
@@ -45,6 +46,15 @@ from werkbank.modules.network.models import (
     VALUE_MAX,
     NetRecord,
     NetZone,
+)
+from werkbank.modules.network.responsible import (
+    DepartmentBulk,
+    DepartmentIn,
+    apply_departments,
+    check_department,
+    department_plan,
+    require_department,
+    wanted_department,
 )
 from werkbank.modules.network.service import (
     Incoming,
@@ -103,6 +113,8 @@ class ZoneOut(BaseModel):
     kind: str
     check: str
     provider: str
+    # Zuständige Abteilung; None nur bei Zonen von vor 0.484 oder ohne Abteilungen
+    department: DepartmentRef | None
     contract: ContractOut | None
     default_ttl: int | None
     note: str
@@ -125,6 +137,8 @@ class ZoneOut(BaseModel):
 class ZonesOut(BaseModel):
     zones: list[ZoneOut]
     can_edit: bool
+    # Zur Auswahl für „Zuständig“
+    departments: list[DepartmentRef]
 
 
 def _contract(db: Session, user: CurrentUser, contract_id: int | None) -> ContractOut | None:
@@ -148,7 +162,10 @@ def _zone_out(
     records: list[NetRecord],
     status: dict[str, tuple[str, bool]],
     oids: dict[uuid.UUID, str] | None = None,
+    departments: dict[int, DepartmentRef] | None = None,
 ) -> ZoneOut:
+    if departments is None:
+        departments = department_refs(db)
     problems = accepted = unchecked = 0
     states: Counter[str] = Counter()
     seen: set[str] = set()
@@ -176,6 +193,7 @@ def _zone_out(
         kind=zone.kind,
         check=zone.check,
         provider=zone.provider,
+        department=departments.get(zone.department_id or 0),
         contract=_contract(db, user, zone.contract_id),
         default_ttl=zone.default_ttl,
         note=zone.note,
@@ -213,13 +231,18 @@ def list_zones(user: Reader, db: DbDep) -> ZonesOut:
     records = _records_by_zone(db)
     zones = list(db.scalars(select(NetZone).order_by(NetZone.name)))
     oids = user_oids(db, [zone.updated_by_id for zone in zones])
+    departments = department_refs(db)
     return ZonesOut(
-        zones=[_zone_out(db, user, zone, records.get(zone.id, []), status, oids) for zone in zones],
+        zones=[
+            _zone_out(db, user, zone, records.get(zone.id, []), status, oids, departments)
+            for zone in zones
+        ],
         can_edit=user.has_any_role(Role.NETZ_EDITOR),
+        departments=list(departments.values()),
     )
 
 
-class ZoneIn(BaseModel):
+class ZoneIn(DepartmentIn):
     name: str = Field(min_length=1, max_length=253)
     kind: Literal["oeffentlich", "intern"] = "oeffentlich"
     check: Literal["oeffentlich", "intern", "keine"] = "oeffentlich"
@@ -282,6 +305,7 @@ def _zone_audit(zone: NetZone) -> dict[str, object]:
         "art": zone.kind,
         "pruefung": zone.check,
         "anbieter": zone.provider,
+        "abteilung": zone.department_id,
         "vertrag": zone.contract_id,
         "ttl": zone.default_ttl,
         "notiz_zeichen": len(zone.note),
@@ -295,6 +319,7 @@ def _apply_zone(
     zone.kind = body.kind if body.kind in KINDS else zone.kind
     zone.check = body.check if body.check in CHECKS else zone.check
     zone.provider = body.provider
+    zone.department_id = wanted_department(body, zone.department_id)
     zone.contract_id = contract_id
     zone.default_ttl = body.default_ttl
     zone.note = body.note
@@ -310,6 +335,7 @@ def _unique_name(db: Session, name: str, zone_id: int | None) -> None:
 
 @router.post("/zones")
 def create_zone(request: Request, body: ZoneIn, user: Editor, db: DbDep) -> ZoneOut:
+    require_department(db, body.department_id)
     zone = add_zone(db, user, body, _ip(request))
     db.commit()
     return _zone_out(db, user, zone, [], {})
@@ -327,6 +353,7 @@ def add_zone(db: Session, user: CurrentUser, body: ZoneIn, ip: str | None) -> Ne
     """Zone prüfen, anlegen und ins Audit-Log schreiben, ohne Commit (auch beim Import)."""
     name = _valid_name(db, body.name, None)
     _check_kind(body)
+    check_department(db, body.department_id)
     contract_id = _check_contract(db, user, body, None)
     zone = NetZone()
     _apply_zone(zone, body, name, contract_id, user)
@@ -366,7 +393,9 @@ def _zone(db: Session, zone_id: int, *, lock: bool = False) -> NetZone:
 def update_zone(
     request: Request, zone_id: ZoneId, body: ZoneIn, user: Editor, db: DbDep
 ) -> ZoneOut:
-    zone = change_zone(db, user, zone_id, body, _ip(request))
+    zone = _zone(db, zone_id, lock=True)
+    require_department(db, wanted_department(body, zone.department_id))
+    change_zone(db, user, zone.id, body, _ip(request))
     db.commit()
     records = list(db.scalars(select(NetRecord).where(NetRecord.zone_id == zone.id)))
     return _zone_out(db, user, zone, records, status_by_key(db))
@@ -379,6 +408,7 @@ def change_zone(
     zone = _zone(db, zone_id, lock=True)
     name = _valid_name(db, body.name, zone.id)
     _check_kind(body)
+    check_department(db, body.department_id)
     contract_id = _check_contract(db, user, body, zone.contract_id)
     before = _zone_audit(zone)
     _apply_zone(zone, body, name, contract_id, user)
@@ -415,6 +445,40 @@ def delete_zone(request: Request, zone_id: ZoneId, user: Editor, db: DbDep) -> d
     return {"records": count}
 
 
+# --- Mehrere Zonen ----------------------------------------------------------------------------
+
+
+def _zone_plan(
+    db: Session, body: DepartmentBulk, *, lock: bool = False
+) -> tuple[Plan, list[tuple[NetZone, str]]]:
+    query = select(NetZone).where(NetZone.id.in_(set(body.ids))).order_by(NetZone.id)
+    found = list(db.scalars(query.with_for_update() if lock else query))
+    titles = [(zone, zone.name) for zone in found]
+    return department_plan(db, body, titles), titles
+
+
+@router.post("/zones/bulk/preview")
+def zone_bulk_preview(body: DepartmentBulk, user: Editor, db: DbDep) -> BulkPreview:
+    return _zone_plan(db, body)[0].preview(len(set(body.ids)))
+
+
+@router.post("/zones/bulk/apply")
+def zone_bulk_apply(
+    request: Request, body: DepartmentBulk, user: Editor, db: DbDep, settings: SettingsDep
+) -> BulkResult:
+    return run_bulk(db, settings, "netz.zone", user, body, _ip(request), _zone_plan(db, body)[0])
+
+
+@register_bulk(
+    "netz.zone", DepartmentBulk, ("Zone", "Zonen"), "/bestand/netz/dns", (Role.NETZ_EDITOR,)
+)
+def _apply_zones(
+    db: Session, settings: Settings, user: CurrentUser, body: DepartmentBulk, ip: str | None
+) -> BulkResult:
+    plan, found = _zone_plan(db, body, lock=True)
+    return apply_departments(db, user, ip, "zone", body, plan, found)
+
+
 # --- Einträge -------------------------------------------------------------------------------
 
 
@@ -449,6 +513,8 @@ class ZoneDetailOut(BaseModel):
     checked_types: list[str]
     # Darf Verträge wählen (Leserecht im IT-Budget)
     can_pick_contract: bool
+    # Zur Auswahl für „Zuständig“
+    departments: list[DepartmentRef]
 
 
 def _record_out(
@@ -492,8 +558,9 @@ def get_zone(zone_id: ZoneId, user: Reader, db: DbDep) -> ZoneDetailOut:
     status = status_by_key(db)
     oids = user_oids(db, [zone.updated_by_id, *(record.updated_by_id for record in records)])
     behind = behind_records(db, user, zone, records)
+    departments = department_refs(db)
     return ZoneDetailOut(
-        zone=_zone_out(db, user, zone, records, status, oids),
+        zone=_zone_out(db, user, zone, records, status, oids, departments),
         records=[
             _record_out(record, zone, status, oids, behind.get(record.id)) for record in records
         ],
@@ -501,6 +568,7 @@ def get_zone(zone_id: ZoneId, user: Reader, db: DbDep) -> ZoneDetailOut:
         types=list(TYPES),
         checked_types=list(CHECKED_TYPES),
         can_pick_contract=user.has_any_role(*BUDGET_ROLES),
+        departments=list(departments.values()),
     )
 
 
@@ -949,17 +1017,30 @@ def export_zones(request: Request, body: ZoneExportIn, user: Reader, db: DbDep) 
     query = select(NetZone).order_by(NetZone.name)
     if body.ids is not None:
         query = query.where(NetZone.id.in_(body.ids))
+    departments = department_refs(db)
     zones = [
-        _zone_out(db, user, zone, records.get(zone.id, []), status) for zone in db.scalars(query)
+        _zone_out(db, user, zone, records.get(zone.id, []), status, departments=departments)
+        for zone in db.scalars(query)
     ]
     table: list[list[Cell]] = [
-        ["Zone", "Art", "Geprüft über", "Anbieter", "Vertrag", "Einträge", "Abweichungen", "Notiz"]
+        [
+            "Zone",
+            "Zuständig",
+            "Art",
+            "Geprüft über",
+            "Anbieter",
+            "Vertrag",
+            "Einträge",
+            "Abweichungen",
+            "Notiz",
+        ]
     ]
     for zone in zones:
         contract = zone.contract.title or "(kein Zugriff)" if zone.contract else None
         table.append(
             [
                 zone.name,
+                zone.department.name if zone.department else None,
                 "intern" if zone.kind == "intern" else "öffentlich",
                 CHECK_TEXT.get(zone.check, zone.check),
                 zone.provider or None,

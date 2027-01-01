@@ -1,10 +1,11 @@
 import { formatDateTime } from "../../api";
+import { DeptTag } from "../../components/DeptTag";
 import { Icon, type IconName } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
 import type { SheetPaging } from "../../components/DetailSheet";
-import { siteMark, SiteTag } from "../../components/SiteTag";
+import { siteMark } from "../../components/SiteTag";
 import { MONITORING_FORTIGATE_OBJECTS_PATH } from "../../navigation";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { devicePath } from "../racks/api";
@@ -218,6 +219,31 @@ function Software({ item }: { item: IpAddress }) {
   );
 }
 
+/** Was die Adresse von ihrem Block übernimmt */
+function blockFacts(block: IpBlock | undefined, { sites, departments }: IpsData) {
+  if (!block) {
+    return {};
+  }
+  const site = siteMark(sites, block.site);
+  return {
+    sites: site ? [site] : [],
+    owner: (block.department || departments.length > 0) && (
+      <DeptTag department={block.department} none="ohne Abteilung" />
+    ),
+    facts: [
+      {
+        label: "Block",
+        value: (
+          <>
+            <span className="mono">{block.cidr}</span>
+            {block.label && <span>{block.label}</span>}
+          </>
+        ),
+      },
+    ],
+  };
+}
+
 /** Blatt einer öffentlichen Adresse */
 export function PublicSheet({
   address,
@@ -249,25 +275,7 @@ export function PublicSheet({
       icon={item ? SIGNS[item.purpose] : "netzwerk"}
       title={item ? item.service || purpose : "nicht eingetragen"}
       sub={item?.service ? purpose : ""}
-      facts={
-        block && (
-          <>
-            <div>
-              <dt>Block</dt>
-              <dd>
-                <span className="mono">{block.cidr}</span>
-                {block.label && <span>{block.label}</span>}
-              </dd>
-            </div>
-            <div>
-              <dt>Standort</dt>
-              <dd>
-                <SiteTag site={siteMark(data.sites, block.site)} />
-              </dd>
-            </div>
-          </>
-        )
-      }
+      facts={blockFacts(block, data)}
       entry={item}
       hints={source?.hints ?? []}
       canEdit={data.can_edit}

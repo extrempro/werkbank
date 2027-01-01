@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 01.01.2027 | Die zuständige Abteilung steht an der DNS-Zone und am öffentlichen Block, nicht am einzelnen Eintrag oder an der Adresse; Access Points, Kabel und feste Leitungen bekommen keine (0.484) | Gefragt wird nach der Zone oder der Leitung. Je Eintrag gepflegt, wäre die Angabe bald veraltet; bei Kabeln und Access Points ergibt sie sich aus Gerät oder Patchfeld |
 | 01.01.2027 | Farbe und Kürzel stehen an der Abteilung in den Stammdaten; die Marke bekommt in Tabellen eine eigene Spalte hinter dem Namen und rückt nie darunter (0.478) | Eine Stelle zum Pflegen, überall dasselbe Aussehen. Unter dem Namen ging die Abteilung unter; bei wenig Platz sind andere Spalten eher verzichtbar |
 | 01.01.2027 | Kabelfarben folgen bei LWL dem Fasertyp und sind überall gleich; Strom wird grau statt gelb oder rot (0.475) | Singlemode ist am Mantel meist gelb; Strom in Gelb daneben wäre verwechselbar. Farbe trägt nichts allein, Strich und Text sagen dasselbe |
 | 01.01.2027 | Der Fasertyp ist freiwillig, und Singlemode an Multimode warnt nur (0.474) | Der Bestand hat noch keine Angabe, und eine falsch abgelesene soll das Eintragen nicht blockieren |
