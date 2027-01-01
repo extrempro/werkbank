@@ -25,6 +25,9 @@ const ANY = "ja";
 /**
  * Geräte auf der Seite „Standorte“: lädt sie je Etage und führt durch Setzen, Verschieben und
  * Wegnehmen. Die Seite setzt die Teile an ihre Stelle neben und auf den Grundriss.
+ *
+ * Bleibt zusammen, obwohl lang: Jeder Schritt braucht denselben Stand (gewählt, in Bewegung,
+ * beim Speichern), aufgeteilt ginge er durch viele Hände.
  */
 export function useFloorDevices({
   floor,
