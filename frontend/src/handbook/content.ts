@@ -5408,15 +5408,24 @@ export const AREAS: readonly Area[] = [
               { kind: "heading", text: "Ein Kabel finden" },
               {
                 kind: "text",
-                text: "Unter „Kabel“ stehen alle Patchkabel und alle festen Leitungen, je in einem Reiter. Die Suche gilt für beide; die Zahl am Reiter sagt, wie viele dort passen.",
+                text: "„Kabel“ hat drei Reiter. Die Suche gilt für alle; die Zahl am Reiter sagt, wie viele Einträge dort passen.",
               },
               {
                 kind: "list",
                 items: [
+                  "„Verbindungen“: je Zeile ein ganzer Weg, vom Anschluss bis zum Ziel, mit allen Patchfeldern dazwischen. Dünn gezeichnet ist ein Patchkabel, dick eine feste Leitung. Ein Klick zeigt alle Stationen.",
+                  "„Ziel offen“ zeigt Wege, die an einem Patchfeld enden, hinter dem nichts eingetragen ist.",
+                  "„Feste Leitungen“: je Leitung beide Räume und jede Nummer. Gefüllte sind belegt, ein Klick darauf zeigt die Verbindung.",
+                  "„Kabelliste“: jedes Patchkabel für sich. Hier findest du ein Kabel nach dem, was darauf steht, und änderst nach einem Klick die Bezeichnung. Getrennt und umgesteckt wird am Gerät.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "In allen drei Reitern stehen die Stecker an den Enden, zum Beispiel RJ45 oder LC. Bei LWL und Strom kommen sie von der Steckerform, die am Gerät bei den Anschlüssen eingetragen ist.",
                   "Such nach Gerät, Anschluss, Raum oder dem, was auf dem Kabel steht. Eine Bezeichnung findet auch die Suche ganz oben.",
-                  "„Weiter nach“ nennt das Gerät am anderen Ende der festen Leitung, einen Access Point oder die Dose.",
-                  "Ein Klick auf ein Patchkabel zeigt den ganzen Weg. Dort änderst du auch die Bezeichnung; getrennt und umgesteckt wird am Gerät.",
-                  "„Excel-Export“ lädt alle Kabel oder nur die Treffer herunter.",
+                  "„Filter einklappen“ rechts neben den Reitern blendet Suche und Filter aus und macht mehr Platz für die Liste. Die Werkbank merkt sich das an deinem Konto.",
+                  "„Excel-Export“ lädt alles oder nur die Treffer herunter.",
                 ],
               },
               { kind: "heading", text: "Alle Kabel eines Raums ansehen" },

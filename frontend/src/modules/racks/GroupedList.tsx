@@ -85,6 +85,8 @@ export interface PickDef<T> {
   label: string;
   options: readonly PickOption[];
   test: (row: T, value: string) => boolean;
+  /** Gewählt wird über `chips`, nicht mit einer Auswahl */
+  outside?: boolean;
 }
 
 /**
@@ -126,6 +128,16 @@ function useTogether(storageKey: string) {
   };
   return [(address || stored) !== APART, change] as const;
 }
+
+const PickBox = ({ name, on, set }: { name: string; on: boolean; set: (on: boolean) => void }) => (
+  <input
+    type="checkbox"
+    className="check"
+    aria-label={`${name} auswählen`}
+    checked={on}
+    onChange={(event) => set(event.target.checked)}
+  />
+);
 
 /** Eine Zeile der Liste; im Stack mit Nummer und Verbindung zu den übrigen Mitgliedern */
 function ListRow<T extends { id: number; name: string }, S extends string>({
@@ -196,15 +208,7 @@ function ListRow<T extends { id: number; name: string }, S extends string>({
     >
       {pick && (
         <td className="col-pick">
-          {pick.can && (
-            <input
-              type="checkbox"
-              className="check"
-              aria-label={`${row.name} auswählen`}
-              checked={pick.on}
-              onChange={(event) => pick.set(event.target.checked)}
-            />
-          )}
+          {pick.can && <PickBox name={row.name} on={pick.on} set={pick.set} />}
         </td>
       )}
       <th scope="row">
@@ -266,6 +270,8 @@ export function GroupedList<
   sheet,
   frame,
   compact = false,
+  card,
+  chips,
 }: {
   rows: readonly T[];
   /** Einzahl und Mehrzahl, z. B. „Rack“, „Racks“; dazu, wo sie sich beugt, die Mehrzahl nach
@@ -319,6 +325,10 @@ export function GroupedList<
   frame?: FrameDef;
   /** Karten am Handy in zwei Zeilen, ohne die Spalten mit `noCard` */
   compact?: boolean;
+  /** Jeder Eintrag als eigene Karte statt als Zeile einer Tabelle; `pick` ist sein Kästchen */
+  card?: (row: T, pick: ReactNode) => ReactNode;
+  /** Filter als Chips neben dem Status (`FilterBar`) */
+  chips?: ReactNode;
 }) {
   const own = useKept("suche", new URLSearchParams(window.location.search).get("q") ?? "");
   const [search, setSearch] = frame ? (["", own[1]] as const) : (shared ?? own);
@@ -339,6 +349,7 @@ export function GroupedList<
   const chosen = pickDefs
     .map((def) => ({ ...def, value: (address.get(def.param) ?? "").slice(0, 40) }))
     .filter(({ options, value }) => options.length > 0 || value !== "");
+  const fields = chosen.filter(({ outside }) => !outside);
   const active = chosen.filter(({ value }) => value !== "");
   const chosenKey = active.map(({ param, value }) => `${param}=${value}`).join("&");
   const [part, setPart] = useState("");
@@ -538,9 +549,10 @@ export function GroupedList<
           : undefined
       }
       extra={<SortGroupFields state={sortGroup} />}
+      chips={chips}
       moreActive={(extra === "" ? 0 : 1) + (part === "" ? 0 : 1) + active.length}
       more={
-        split || chosen.length > 0 || (moreFilter && moreFilter.options.length > 0) ? (
+        split || fields.length > 0 || (moreFilter && moreFilter.options.length > 0) ? (
           <>
             {split && (
               <Segmented<string>
@@ -556,7 +568,7 @@ export function GroupedList<
                 onChange={setPart}
               />
             )}
-            {chosen.map(({ param, label, value, options }) => (
+            {fields.map(({ param, label, value, options }) => (
               <PickField
                 key={param}
                 label={label}
@@ -639,7 +651,50 @@ export function GroupedList<
         </span>
       </div>
       {shown.length === 0 && <p className="panel panel-empty">Nichts passt zu Suche und Filter.</p>}
-      {visible.length > 0 && (
+      {card && visible.length > 0 && (
+        <div className="list-cards">
+          {groupRuns(visible, groupKey).map(({ key, rows: run }) => {
+            const open = groupsOpen.isOpen(key);
+            const count = totals.get(key) ?? run.length;
+            return (
+              <Fragment key={key || "alle"}>
+                {groupOf && (
+                  <h3>
+                    <button
+                      type="button"
+                      className="group-toggle"
+                      aria-expanded={open}
+                      onClick={() => groupsOpen.toggle(key)}
+                    >
+                      <span className="group-toggle-name">{key}</span>
+                      <span className="small">{`${count} ${count === 1 ? one : many}`}</span>
+                    </button>
+                  </h3>
+                )}
+                {open && (
+                  <ul>
+                    {run.map((row) => (
+                      <li key={row.id}>
+                        {card(
+                          row,
+                          canPick?.(row) && (
+                            <PickBox
+                              name={row.name}
+                              on={selection.has(row.id)}
+                              set={(on) => selection.toggle(row.id, on)}
+                            />
+                          ),
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Fragment>
+            );
+          })}
+        </div>
+      )}
+      {!card && visible.length > 0 && (
         <div
           className="table-wrap card-wrap table-sticky table-adapt"
           tabIndex={0}

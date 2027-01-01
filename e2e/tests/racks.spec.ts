@@ -1377,19 +1377,43 @@ test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", a
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 
-  // Liste aller Kabel: die Suche gilt für beide Reiter, das Blatt zeigt den ganzen Weg
+  // Verbindungen: ein Weg durch beide Patchfelder ist eine Zeile, an beiden Enden gezeigt
   await page.goto("/bestand/racks/kabel");
   await page.getByLabel("Suchen").fill(tag);
-  await expect(page.getByRole("tab", { name: "Patchkabel (2)" })).toBeVisible();
   await expect(
-    page.getByRole("tab", { name: "Feste Leitungen (1)" }),
+    page.getByRole("tab", { name: "Verbindungen (1)" }),
   ).toBeVisible();
-  await expect(page.getByText(`über S ${tag}`).first()).toBeVisible();
+  const lines = page.getByRole("button", { name: /^Anschluss 1/ });
+  await expect(lines).toHaveCount(2);
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
-  await page
-    .getByRole("button", { name: `switch0-${tag}, Anschluss 1` })
-    .click();
+  await lines.first().click();
+  const whole = page.getByRole("dialog", {
+    name: `Verbindung switch0-${tag} nach switch1-${tag}`,
+  });
+  await expect(
+    whole.getByRole("button", { name: /^Bezeichnung ändern/ }),
+  ).toHaveCount(2);
+  await expect(
+    whole.getByRole("link", { name: new RegExp(`^feld1-${tag}`) }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.keyboard.press("Escape");
+
+  // Feste Leitungen: die belegte Nummer führt zu derselben Verbindung, die Suche bleibt
+  await page.getByRole("tab", { name: "Feste Leitungen (1)" }).click();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.getByRole("button", { name: /^1, belegt: / }).click();
+  await expect(whole).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Kabelliste: jedes Patchkabel für sich, das Blatt zeigt den ganzen Weg
+  await page.getByRole("tab", { name: "Kabelliste (2)" }).click();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.getByRole("button", { name: new RegExp(`^${first}`) }).click();
   const sheet = page.getByRole("dialog", { name: `Patchkabel ${first}` });
   await expect(
     sheet.getByRole("link", { name: new RegExp(`^switch1-${tag}`) }),

@@ -608,9 +608,14 @@ export const HELP = {
     text: "Wie die Kabel im Rack wirklich liegen, weiß die Werkbank nicht, der Verlauf ist nur schematisch. Verlässlich sind die beiden Enden.",
     topic: ["it-bestand", "rack-kabel"],
   },
-  "racks.weiter-nach": {
-    term: "Weiter nach",
-    text: "Wohin es hinter dem Patchfeld geht: das Gerät am anderen Ende der festen Leitung, ein Access Point oder die Beschriftung der Dose. Steht dort nichts, ist am Patchfeld nichts eingetragen.",
+  "racks.verbindung": {
+    term: "Verbindung",
+    text: "Der ganze Weg von einem Gerät zum anderen, auch wenn mehrere Patchkabel und feste Leitungen dazwischenliegen. Nach Gerät oder Raum gruppiert steht sie an beiden Enden.",
+    topic: ["it-bestand", "rack-kabel"],
+  },
+  "racks.teil-der-verbindung": {
+    term: "Teil der Verbindung",
+    text: "Was das Kabel über Patchfelder und feste Leitungen hinweg verbindet: vom ersten bis zum letzten Gerät, auch bis zur Dose oder zum Access Point.",
     topic: ["it-bestand", "rack-kabel"],
   },
   "racks.strecke": {

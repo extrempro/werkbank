@@ -70,6 +70,8 @@ NOT_MOUNTED = (
 )
 # Anschluss am Gerät, dessen Leitung hinten an diesem Patchfeld-Anschluss aufgelegt ist
 _Line = aliased(RackPort)
+# Zum Filtern in `port_refs`: Hinten liegt so eine Leitung auf
+has_line = _Line.id.is_not(None)
 
 
 # --- Anschlüsse mit ihrem Ort -----------------------------------------------------------------
@@ -112,6 +114,8 @@ class PortRef:
     # am Gerät
     panel_port_id: int | None
     line_port_id: int | None
+    # Steckerform der Gruppe; leer: nicht angegeben
+    plug: str
 
     @property
     def loose(self) -> bool:
@@ -180,6 +184,7 @@ def port_refs(db: Session, *where: ColumnElement[bool]) -> list[PortRef]:
             InventoryRoom.kind,
             RackPort.panel_port_id,
             _Line.id,
+            RackPortGroup.plug,
         )
         .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
         .join(RackDevice, RackDevice.id == RackPortGroup.device_id)

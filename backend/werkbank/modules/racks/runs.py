@@ -57,14 +57,14 @@ from werkbank.modules.racks.models import (
 )
 from werkbank.modules.racks.places import seat_text
 from werkbank.modules.racks.plan_models import PlanPlace
-from werkbank.modules.racks.ports import kind_text
+from werkbank.modules.racks.ports import kind_text, plug_name
 from werkbank.modules.racks.room_names import room_title
 
 router = APIRouter(prefix="/api/racks/strecken")
 NAME_TAKEN = "Eine feste Leitung mit diesem Namen gibt es schon."
 # Wie in bulk_api.py: im Hintergrund länger auf die Reihe warten
 BULK_WAIT_SECONDS = 30
-END_COLUMNS = ("Standort", "Raum", "Patchfeld", "Platz")
+END_COLUMNS = ("Standort", "Raum", "Patchfeld", "Platz", "Stecker")
 
 
 # --- Lesen ------------------------------------------------------------------------------------
@@ -75,6 +75,8 @@ class RunEnd(BaseModel):
     device: str
     place: str
     room: RoomRef | None
+    # Steckerform der belegten Anschlüsse, z. B. „LC“; leer: am Patchfeld nicht angegeben
+    plug: str
 
 
 class RunOut(BaseModel):
@@ -112,6 +114,21 @@ def seat_of(device: RackDevice, rack: Rack | None, rooms: dict[int, RoomRef]) ->
     return f"{room_title(room.name)}, ohne Rack" if room else "nicht eingebaut"
 
 
+def _plugs(db: Session, run_ids: Collection[int]) -> dict[tuple[int, int], str]:
+    """Steckerform je fester Leitung und Patchfeld; mehrere, wenn es dort verschiedene sind"""
+    found: dict[tuple[int, int], list[str]] = {}
+    for run_id, device_id, kind, plug in db.execute(
+        select(RackPort.run_id, RackPortGroup.device_id, RackPortGroup.kind, RackPortGroup.plug)
+        .join(RackPortGroup, RackPortGroup.id == RackPort.group_id)
+        .where(RackPort.run_id.in_(run_ids))
+        .distinct()
+        .order_by(RackPortGroup.plug)
+    ):
+        if run_id is not None and (text := plug_name(kind, plug)):
+            found.setdefault((run_id, device_id), []).append(text)
+    return {key: ", ".join(dict.fromkeys(plugs)) for key, plugs in found.items()}
+
+
 def _mine(access: NetAccess, devices: Collection[RackDevice]) -> bool:
     return any(access.may_edit(device.area_id) for device in devices)
 
@@ -142,15 +159,17 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
             .group_by(RackPort.run_id)
         ).all()
     }
+    plugs = _plugs(db, [run.id for run in runs])
     oids = user_oids(db, [run.updated_by_id for run in runs])
 
-    def end(device_id: int) -> RunEnd:
+    def end(run_id: int, device_id: int) -> RunEnd:
         device, rack = found[device_id]
         return RunEnd(
             device_id=device.id,
             device=device.name,
             place=seat_of(device, rack, rooms),
             room=room_of(device, rack, rooms),
+            plug=plugs.get((run_id, device_id), ""),
         )
 
     return [
@@ -161,8 +180,8 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
             kind_text=kind_text(run.kind),
             count=run.count,
             used=used.get(run.id, 0),
-            a=end(run.a_device_id),
-            b=end(run.b_device_id),
+            a=end(run.id, run.a_device_id),
+            b=end(run.id, run.b_device_id),
             areas=area_ids(found[key][0] for key in (run.a_device_id, run.b_device_id)),
             can_edit=_mine(access, [found[run.a_device_id][0], found[run.b_device_id][0]]),
             created_at=run.created_at,
@@ -587,6 +606,7 @@ def export_runs(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Re
                 end.room.name if end.room else None,
                 end.device,
                 end.place,
+                end.plug or None,
             ]
         rows.append(row)
     ip = request_ip(request)

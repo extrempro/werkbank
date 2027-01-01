@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import HEADERS, settings_with_key
@@ -18,7 +18,7 @@ from werkbank.core.models import AuditLog
 from werkbank.modules.inventory.models import InventoryRoom
 from werkbank.modules.racks import cables, common
 from werkbank.modules.racks.common import RoomRef
-from werkbank.modules.racks.models import RackCable, RackDevice, RackPort, RackRun
+from werkbank.modules.racks.models import RackCable, RackDevice, RackPort, RackPortGroup, RackRun
 from werkbank.modules.racks.plan_models import PlanPlace
 from werkbank.modules.racks.racks import far_name
 
@@ -210,6 +210,15 @@ def test_runs(net: Net) -> None:
         ("S2", 5, 0),
         ("Trasse 1", 12, 1),
     ]
+    assert {end["plug"] for r in data["runs"] for end in (r["a"], r["b"])} == {""}
+    # Die Steckerform kommt vom Patchfeld, je Seite eine eigene
+    net.db.rollback()
+    net.db.execute(
+        update(RackPortGroup).where(RackPortGroup.device_id == net.pf[0]).values(plug="LC")
+    )
+    net.db.commit()
+    named = net.send("get", f"/strecken/{run}")["run"]
+    assert (named["a"]["plug"], named["b"]["plug"]) == ("LC", "")
     lines = net.send("get", f"/strecken/{run}")["lines"]
     assert len(lines) == 12 and lines[1]["a"]["connected"] == "SW-1, SFP 1"
     assert lines[1]["b"]["connected"] == "" and lines[1]["b"]["name"] == "2"
@@ -237,6 +246,8 @@ def test_list_of_cables(net: Net) -> None:
     """Alle Patchkabel mit dem Gerät am anderen Ende der festen Leitung"""
     assert net.send("get", "/kabel") == {
         "cables": [],
+        "connections": [],
+        "sites": net.send("get", "/kabel")["sites"],
         "rooms": [],
         "areas": [],
         "own_areas": [],
@@ -307,6 +318,98 @@ def test_list_between_two_panels(net: Net) -> None:
     assert (end["end"]["device"], end["access_point"], end["plugged"]) == ("PF-D", "AP-7", True)
     sheet = sheet_rows(net.send("post", "/kabel/export", {"ids": [joined, far]}))
     assert all("AP-7" in line for line in sheet[1:])
+
+
+def paths(net: Net) -> dict[str, dict[str, Any]]:
+    """Verbindungen nach ihrem Weg, z. B. „SW-1 SFP 1 > PF-1 3“"""
+    return {
+        " > ".join(f"{stop['device']} {stop['port']}" for stop in row["stops"]): row
+        for row in net.send("get", "/kabel")["connections"]
+    }
+
+
+def test_connections(net: Net) -> None:
+    """Jede Verbindung einmal, von Ende zu Ende, mit demselben Weg wie am Anschluss"""
+    run = net.run()
+    assert paths(net) == {}  # An der festen Leitung steckt noch nichts
+    left, right = (net.pid(panel, "3") for panel in net.pf)
+    sfp = [net.pid(switch, "SFP 1") for switch in net.sw]
+    net.db.execute(
+        update(RackPortGroup).where(RackPortGroup.device_id == net.pf[0]).values(plug="LC")
+    )
+    net.db.commit()
+    first = net.plug(right, sfp[1], "L-002")
+    half = paths(net)["SW-2 SFP 1 > PF-2 3 > PF-1 3"]
+    assert half["open_ends"] == [left]
+    second = net.plug(left, sfp[0], "L-001")
+    server = net.plug(net.pid(net.srv, "NIC 1"), net.pid(net.sw[0], "1"), "K-001")
+    found = paths(net)
+    whole = found["SW-1 SFP 1 > PF-1 3 > PF-2 3 > SW-2 SFP 1"]
+    # Der Switch steht vorn, auch wenn der Server zuerst genannt war
+    assert found.keys() == {
+        "SW-1 SFP 1 > PF-1 3 > PF-2 3 > SW-2 SFP 1",
+        "SW-1 1 > SRV-1 NIC 1",
+    }
+    assert whole["open_ends"] == [] and whole["id"] == min(left, right, *sfp)
+    assert [stop["via"] for stop in whole["stops"]] == [
+        None,
+        {"type": "kabel", "id": second, "name": "L-001", "no": None},
+        {"type": "strecke", "id": run, "name": "S1", "no": 3},
+        {"type": "kabel", "id": first, "name": "L-002", "no": None},
+    ]
+    # Kupfer ist immer RJ45; bei LWL steht die Steckerform am Gerät, hier nur am ersten Patchfeld
+    assert [stop["plug"] for stop in whole["stops"]] == ["", "LC", "", ""]
+    assert {stop["plug"] for stop in found["SW-1 1 > SRV-1 NIC 1"]["stops"]} == {"RJ45"}
+    way = net.way(sfp[0])
+    assert [stop["port_id"] for stop in way["stops"]] == [s["port_id"] for s in whole["stops"]]
+    # Export in der gewählten Reihenfolge, jede einmal, mit Eintrag im Audit-Log
+    direct = found["SW-1 1 > SRV-1 NIC 1"]["id"]
+    body = {"ids": [direct, whole["id"], direct, 2_000_000_000]}
+    sheet = sheet_rows(net.send("post", "/kabel/verbindungen/export", body))
+    assert [row[2] for row in sheet] == ["Von: Gerät", "SW-1", "SW-1"]
+    assert {"K-001", "RJ45"} <= set(sheet[1]) and server
+    assert {"PF-1 3, PF-2 3", "L-001, L-002", "S1 Nr. 3", "SW-2"} <= set(sheet[2])
+    assert len(sheet_rows(net.send("post", "/kabel/verbindungen/export", {"ids": None}))) == 3
+    net.send("post", "/kabel/verbindungen/export", {"ids": [0]}, 422)
+    net.db.rollback()
+    logged = net.db.scalars(
+        select(AuditLog)
+        .where(AuditLog.action == "rack_verbindungen.exportiert")
+        .order_by(AuditLog.occurred_at)
+    )
+    assert [entry.details for entry in logged][-2:] == [{"anzahl": 2}, {"anzahl": 2}]
+
+
+def test_connections_with_open_ends(net: Net) -> None:
+    """Offen ist ein Ende nur am Patchfeld, ohne Beschriftung und ohne Access Point."""
+    net.run("S1", 3)
+    for index, number in enumerate(("1", "2", "3", "20"), 1):
+        net.plug(net.pid(net.sw[0], f"SFP {index}"), net.pid(net.pf[0], number))
+    net.send("put", f"/anschluesse/{net.pid(net.pf[1], '2')}", {"label": "1.05-2"})
+    net.db.add(
+        PlanPlace(
+            floor_id=net.db.scalars(select(InventoryRoom.floor_id)).first(),
+            name="AP-7",
+            x=0.5,
+            y=0.5,
+            port_id=net.pid(net.pf[1], "3"),
+        )
+    )
+    net.db.commit()
+    found = paths(net)
+    opened = {path for path, row in found.items() if row["open_ends"]}
+    assert opened == {"SW-1 SFP 1 > PF-1 1 > PF-2 1", "SW-1 SFP 4 > PF-1 20"}
+    last = found["SW-1 SFP 3 > PF-1 3 > PF-2 3"]["stops"][-1]
+    assert last["access_point"] == "AP-7"
+
+
+def test_connections_in_a_ring(net: Net) -> None:
+    net.run("S1", 2)
+    for panel in net.pf:
+        net.plug(net.pid(panel, "1"), net.pid(panel, "2"))
+    (ring,) = net.send("get", "/kabel")["connections"]
+    assert len({stop["port_id"] for stop in ring["stops"]}) == len(ring["stops"]) == 4
+    assert ring["open_ends"] == []
 
 
 def test_list_ends_in_a_ring(net: Net) -> None:

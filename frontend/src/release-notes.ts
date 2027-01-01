@@ -40,6 +40,43 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.473.0",
+    date: "2027-01-01",
+    summary:
+      "Auf der Seite „Kabel“ siehst du jetzt ganze Verbindungen, vom Anschluss bis zum Ziel.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "„Kabel“ beginnt mit dem neuen Reiter „Verbindungen“: je Zeile ein ganzer Weg, gezeichnet vom Anschluss bis zum Ziel. Wege, die an einem Patchfeld ohne Ziel enden, findest du mit „Ziel offen“.",
+          "„Feste Leitungen“ zeigt beide Räume und jede Nummer. Ein Klick auf eine belegte Nummer öffnet die Verbindung.",
+          "Die Patchkabel stehen jetzt unter „Kabelliste“, mit der Bezeichnung vorn und dem Gerät, zu dem der Weg führt.",
+          "An beiden Enden steht der Stecker mit Zeichnung, zum Beispiel RJ45, LC oder E2000. Auch die Suche findet ihn.",
+          "Kupfer, LWL und Strom haben eigene Symbole und Striche. Am Handy sind alle drei Reiter als Karten aufgebaut.",
+          "Mit „Filter einklappen“ verschwindet der Kasten mit Suche und Filtern, und die Liste bekommt mehr Platz.",
+          "Gruppiert nach Gerät fehlten bisher Kabel, bei denen das Gerät am zweiten Ende hing. Bei Geräten ohne Rack blieb außerdem eine Angabe halb leer. Beides stimmt jetzt.",
+        ],
+        images: [
+          {
+            file: "0.473.0-kabel-vorher.webp",
+            label: "Vorher",
+            alt: "Seite „Kabel“ als Tabelle: Jedes Patchkabel hat eine eigene Zeile mit „Von“, „Nach“ und „Weiter nach“.",
+          },
+          {
+            file: "0.473.0-kabel-nachher.webp",
+            label: "Nachher",
+            alt: "Reiter „Verbindungen“: je Anschluss eines Switches eine Linie über zwei Patchfelder bis zum Gerät am anderen Ende, mit Steckern an beiden Enden.",
+          },
+          {
+            file: "0.473.0-feste-leitungen.webp",
+            label: "Feste Leitungen",
+            alt: "Feste Leitung zwischen zwei Räumen: links und rechts Raum, Patchfeld und Stecker, dazwischen die Nummern 1 bis 24, belegte gefüllt.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.472.3",
     date: "2027-01-01",
     summary: "Ein Switch mit falscher Art fällt jetzt in der Topologie auf.",

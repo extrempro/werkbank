@@ -593,7 +593,11 @@ def _cable_card(page: Page, hall: Hall) -> None:
                 ),
             ],
             facts=[
-                Fact(label="Patchkabel", count=_cable_count(db, inside), link=scope.link(CABLES)),
+                Fact(
+                    label="Patchkabel",
+                    count=_cable_count(db, inside),
+                    link=scope.link(CABLES, reiter="liste"),
+                ),
                 Fact(label="Feste Leitungen", count=len(runs), link=runs_link),
                 Fact(
                     label="Darin belegt",

@@ -19,9 +19,10 @@ import {
   type RunPort,
 } from "./api";
 import { RunNameForm } from "./CableForms";
+import { RunPlug } from "./kindIcons";
 import { portTitle, roomLabel, roomPlace } from "./parts";
 
-function EndFact({ label, end }: { label: string; end: RunEnd }) {
+function EndFact({ label, end, kind }: { label: string; end: RunEnd; kind: string }) {
   return (
     <div>
       <dt>{label}</dt>
@@ -33,6 +34,7 @@ function EndFact({ label, end }: { label: string; end: RunEnd }) {
             , {roomPlace(end.room)}
           </div>
         )}
+        <RunPlug end={end} kind={kind} />
       </dd>
     </div>
   );
@@ -155,8 +157,8 @@ export function RunPage({ id }: { id: number }) {
         )}
       </header>
       <dl className="facts facts-dense">
-        <EndFact label="Von" end={run.a} />
-        <EndFact label="Nach" end={run.b} />
+        <EndFact label="Von" end={run.a} kind={run.kind} />
+        <EndFact label="Nach" end={run.b} kind={run.kind} />
         {run.updated_by && (
           <div>
             <dt>Zuletzt geändert</dt>

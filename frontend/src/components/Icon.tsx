@@ -254,6 +254,61 @@ const PATHS = {
     "M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2z",
     "M19 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2z",
   ],
+  // Rack-Geräte nach Art (modules/racks/kindIcons.tsx), dazu Kabelarten und Dose
+  "rack-switch": [
+    "M2.5 7h19v10h-19z",
+    "M6 10.5h3",
+    "M6 13.5h.01",
+    "M10 13.5h.01",
+    "M14 13.5h.01",
+    "M18 13.5h.01",
+  ],
+  "rack-router": [
+    "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
+    "M12 7v10",
+    "M7 12h10",
+    "M10 9l2-2 2 2",
+    "M10 15l2 2 2-2",
+  ],
+  "rack-firewall": [
+    "M3 5h18v14H3z",
+    "M3 9.7h18",
+    "M3 14.3h18",
+    "M9 5v4.7",
+    "M15 9.7v4.6",
+    "M9 14.3V19",
+  ],
+  "rack-server": [
+    "M4 4h16v7H4z",
+    "M4 13h16v7H4z",
+    "M8 7.5h.01",
+    "M8 16.5h.01",
+    "M12 7.5h4",
+    "M12 16.5h4",
+  ],
+  "rack-speicher": [
+    "M12 9c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3z",
+    "M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6",
+    "M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
+  ],
+  "rack-usv": ["M2.5 6.5h16v11h-16z", "M21.5 10.5v3", "M11.5 9l-3 3.5h4l-3 3"],
+  "rack-leiste": ["M7.5 2.5h9v19h-9z", "M12 7h.01", "M12 12h.01", "M12 17h.01"],
+  "rack-patchfeld": [
+    "M2.5 7h19v10h-19z",
+    "M6.5 10.5v3",
+    "M10 10.5v3",
+    "M14 10.5v3",
+    "M17.5 10.5v3",
+  ],
+  dose: ["M4 4h16v16H4z", "M8 16v-5.5h2.5V8h3v2.5H16V16z"],
+  "art-kupfer": ["M6 9h12v11H6z", "M9 9V4.5h6V9", "M9.5 13v3", "M14.5 13v3"],
+  "art-lwl": [
+    "M7 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+    "M17 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+    "M7 12h.01",
+    "M17 12h.01",
+  ],
+  "art-strom": ["M9 3v5", "M15 3v5", "M6 8h12v3a6 6 0 0 1-12 0z", "M12 17v4"],
 } as const;
 
 export type IconName = keyof typeof PATHS;

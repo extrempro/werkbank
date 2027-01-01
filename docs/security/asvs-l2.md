@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 01.01.2027 | 0.473.0 | Seite „Kabel“: Verbindungen von Ende zu Ende, Stecker, Filter einklappen | nur Versionsdateien | unabhängiger Prüfer (Rechte je Rolle, was neue Felder verraten, Exporte, Adressparameter, ungewöhnliche Namen und Wege, Laufzeit); `tests/test_racks_cables.py`, `cables.test.tsx`, `racks.spec.ts` |
 | 01.01.2027 | 0.472.3 | Art bei neuen Rack-Modellen ohne Vorwahl, gleichnamiges Gerät am Punkt in der Topologie | nur Versionsdateien | unabhängiger Prüfer (was je Rolle und Bereich zu sehen ist, ungewöhnliche gemeldete Namen, Laufzeit, Links, erfundene Arten am Server); `tests/test_topology.py`, `topologyPage.test.tsx`, `racks.test.tsx` |
 | 01.01.2027 | 0.472.2 | Zuschnitt schmaler Geräte auf dem Produktfoto, nur im Browser | nur Versionsdateien | unabhängiger Prüfer (ungewöhnliche Bilder und Größen, Laufzeit, was hochgeladen wird); `photo.test.ts`, `PhotoWindow.test.tsx` |
 | 31.12.2026 | 0.472.1 | Uplink bei Geräten ohne Rack freiwillig | nur Versionsdateien | unabhängiger Prüfer (was jeder Einstieg vorwählt und an den Server schickt, vorhandene Kabel, Rechte ohne Angabe eines Uplinks); `standing.test.tsx`, `racks-ohne-rack.spec.ts` |
