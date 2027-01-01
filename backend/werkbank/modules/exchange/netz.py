@@ -26,6 +26,7 @@ from werkbank.modules.exchange.tables import (
     key_for,
     line,
     merged,
+    need_department,
     note,
     number,
     unique,
@@ -178,6 +179,7 @@ class Zones(Table):
     def prepare(self, ctx: Context, item: Item) -> None:
         if item.id is not None:
             return
+        need_department(ctx, item)
         kind, check = zone_kind_for(item.values["Zone"])
         if wanted := item.values.get("Art"):
             kind = key_for(wanted, KIND)
@@ -194,6 +196,7 @@ class Zones(Table):
                 "kind": key_for(values["Art"], KIND),
                 "check": key_for(values["Prüfung"], CHECK),
                 "provider": values.get("Anbieter", ""),
+                "department_id": department_of(ctx, current),
                 "contract_id": current.contract_id if current else None,
                 "default_ttl": _int(values.get("Standard-TTL", "")),
                 "note": values.get("Notiz", ""),
@@ -803,6 +806,9 @@ class Blocks(Table):
             return site_name(ctx, text) if text else ""
         return note(text, 2000) if column == "Notiz" else line(text, 120, column)
 
+    def prepare(self, ctx: Context, item: Item) -> None:
+        need_department(ctx, item)
+
     def save_one(self, ctx: Context, item: Item) -> int:
         values = merged(item)
         current = ctx.db.get(NetIpBlock, item.id) if item.id is not None else None
@@ -812,11 +818,12 @@ class Blocks(Table):
             provider=values.get("Anbieter", ""),
             contract_id=current.contract_id if current else None,
             site_id=_site_id(ctx, item, current),
+            department_id=department_of(ctx, current),
             note=values.get("Notiz", ""),
         )
         if item.id is None:
-            return ips.create_block(ctx.request, body, ctx.user, ctx.db)["id"]
-        ips.update_block(ctx.request, item.id, body, ctx.user, ctx.db)
+            return ips.add_block(ctx.request, body, ctx.user, ctx.db)["id"]
+        ips.change_block(ctx.request, item.id, body, ctx.user, ctx.db)
         return item.id
 
 

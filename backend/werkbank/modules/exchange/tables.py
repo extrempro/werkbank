@@ -324,6 +324,19 @@ def area_id_of(access: NetAccess, item: Item, current: Any) -> int | None:
     return unique(access.areas.items(), text, "Den Bereich") if text else None
 
 
+def lacks_department(ctx: Context, item: Item) -> bool:
+    """Neues braucht eine zuständige Abteilung, sobald es welche gibt"""
+    return (
+        item.before is None and bool(ctx.departments) and ctx.department_id not in ctx.departments
+    )
+
+
+def need_department(ctx: Context, item: Item) -> None:
+    """Für Listen ohne Bereich (DNS-Zonen, öffentliche Blöcke)"""
+    if lacks_department(ctx, item):
+        raise ChoiceMissingError(area=False, department=True)
+
+
 def default_choices(ctx: Context, access: NetAccess, item: Item) -> None:
     """Was für den ganzen Import gewählt ist. Einträge ohne Bereich kommen in den gewählten: neue
     immer, vorhandene nur, wenn sich an ihnen ohnehin etwas ändert. Wer schon einen Bereich hat,
@@ -332,9 +345,7 @@ def default_choices(ctx: Context, access: NetAccess, item: Item) -> None:
     changes = before is None or any(before[key] != text for key, text in item.values.items())
     needs_area = changes and not access.legacy and not merged(item).get("Bereich")
     no_area = needs_area and ctx.area_id not in access.areas
-    no_department = (
-        before is None and bool(ctx.departments) and ctx.department_id not in ctx.departments
-    )
+    no_department = lacks_department(ctx, item)
     if no_area or no_department:
         raise ChoiceMissingError(area=no_area, department=no_department)
     if needs_area and ctx.area_id is not None:

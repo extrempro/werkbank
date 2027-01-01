@@ -2,6 +2,7 @@ import type { Behind } from "./behindApi";
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import { NETZ_DNS_PATH } from "../../navigation";
+import type { DepartmentRef } from "./subnetsApi";
 
 export type ZoneKind = "oeffentlich" | "intern";
 export type ZoneCheck = "oeffentlich" | "intern" | "keine";
@@ -22,6 +23,8 @@ export interface Zone {
   kind: ZoneKind;
   check: ZoneCheck;
   provider: string;
+  /** Zuständige Abteilung; null bei älteren Zonen, bis jemand eine wählt */
+  department: DepartmentRef | null;
   contract: ZoneContract | null;
   default_ttl: number | null;
   note: string;
@@ -44,6 +47,15 @@ export interface Zone {
 export interface ZoneList {
   zones: Zone[];
   can_edit: boolean;
+  /** Zur Auswahl für „Zuständig“ */
+  departments: DepartmentRef[];
+}
+
+/** Mehrere DNS-Zonen oder öffentliche Blöcke einer Abteilung zuordnen */
+export interface DepartmentBulk {
+  ids: number[];
+  action: "abteilung";
+  value: number;
 }
 
 export interface DnsRecord {
@@ -73,6 +85,7 @@ export interface ZoneDetail {
   types: string[];
   checked_types: string[];
   can_pick_contract: boolean;
+  departments: DepartmentRef[];
 }
 
 export interface ZoneInput {
@@ -80,6 +93,7 @@ export interface ZoneInput {
   kind: ZoneKind;
   check: ZoneCheck;
   provider: string;
+  department_id: number | null;
   contract_id: number | null;
   default_ttl: number | null;
   note: string;
@@ -259,6 +273,14 @@ export function applyZoneFile(
 /** Zonendatei herunterladen (GET, Dateiname vom Server). */
 export function zoneFileUrl(zoneId: number): string {
   return `${BASE}/zones/${zoneId}/zonefile`;
+}
+
+export function previewZoneBulk(body: DepartmentBulk): Promise<BulkPreview> {
+  return postJson(`${BASE}/zones/bulk/preview`, body);
+}
+
+export function applyZoneBulk(body: DepartmentBulk): Promise<BulkDone> {
+  return postJson(`${BASE}/zones/bulk/apply`, body);
 }
 
 export function exportZones(ids: number[] | null): Promise<void> {

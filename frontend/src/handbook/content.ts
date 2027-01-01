@@ -3259,7 +3259,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Abteilungen“ siehst du je Abteilung, was sie nutzt und wofür sie zuständig ist: Stellen, Arbeitsplätze und die Arten ihrer Geräte, dazu Netze, VLANs, Racks, Rack-Geräte, Software, Laufwerke und Teams. Unter der Liste steht, was keiner Abteilung zugeordnet ist; ein Klick darauf öffnet die passende Liste.",
+                text: "Unter „Abteilungen“ siehst du je Abteilung, was sie nutzt und wofür sie zuständig ist: Stellen, Arbeitsplätze und die Arten ihrer Geräte, dazu Netze, VLANs, DNS-Zonen, öffentliche IP-Blöcke, Racks, Rack-Geräte, Software, Laufwerke und Teams. Unter der Liste steht, was keiner Abteilung zugeordnet ist; ein Klick darauf öffnet die passende Liste.",
               },
               {
                 kind: "text",
@@ -3267,7 +3267,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Eintragen musst du hier nichts. Die Abteilung steht an der Stelle, am Pool-Arbeitsplatz, am Netz, am Rack oder am Rack-Gerät; die Seite stellt das nur zusammen. Nutzen zwei Abteilungen einen Arbeitsplatz gemeinsam, zählen er und seine Geräte bei beiden. Software, Laufwerke und Teams stehen dort, wenn unter „Zuständigkeiten“ eine Stelle der Abteilung eingetragen ist. Ist dort nur eine Person direkt eingetragen, gehört sie zu keiner Abteilung und der Eintrag fehlt.",
+                text: "Eintragen musst du hier nichts. Die Abteilung steht an der Stelle, am Pool-Arbeitsplatz, am Netz, an der DNS-Zone, am öffentlichen IP-Block, am Rack oder am Rack-Gerät; die Seite stellt das nur zusammen. Nutzen zwei Abteilungen einen Arbeitsplatz gemeinsam, zählen er und seine Geräte bei beiden. Software, Laufwerke und Teams stehen dort, wenn unter „Zuständigkeiten“ eine Stelle der Abteilung eingetragen ist. Ist dort nur eine Person direkt eingetragen, gehört sie zu keiner Abteilung und der Eintrag fehlt.",
               },
               {
                 kind: "text",
@@ -3636,7 +3636,7 @@ export const AREAS: readonly Area[] = [
                   "Hardware-Arten: zum Beispiel Notebook, PC, Monitor. Bei jeder Art legst du fest, ob sie einen Datenträger hat und wie lange sie genutzt wird (Nutzungsdauer in Jahren, für den Erneuerungsbedarf in der Statistik).",
                   "Hersteller und Modelle: je Hersteller beliebig viele Modelle.",
                   "Gründe fürs Ausmustern: zum Beispiel defekt, veraltet, verloren oder gestohlen, Garantietausch.",
-                  "Abteilungen: Auswahl bei der Stelle, als verantwortliche Abteilung beim Pool-Arbeitsplatz und als zuständige Abteilung bei Netzen, VLANs, Racks und Rack-Geräten. Jede hat eine Farbe und ein Kürzel aus höchstens drei Zeichen; daran erkennst du sie in allen Listen. Die Werkbank schlägt beides vor, mit „Bearbeiten“ änderst du es. Ein Kürzel gibt es nur einmal.",
+                  "Abteilungen: Auswahl bei der Stelle, als verantwortliche Abteilung beim Pool-Arbeitsplatz und als zuständige Abteilung bei Netzen, VLANs, DNS-Zonen, öffentlichen IP-Blöcken, Racks und Rack-Geräten. Jede hat eine Farbe und ein Kürzel aus höchstens drei Zeichen; daran erkennst du sie in allen Listen. Die Werkbank schlägt beides vor, mit „Bearbeiten“ änderst du es. Ein Kürzel gibt es nur einmal.",
                   "Zwecke für Pool-Arbeitsplätze: Auswahl beim Pool-Arbeitsplatz, zum Beispiel Desk-Sharing, Gast oder Schulung.",
                   "Rollen für Rack-Geräte: welche Aufgabe ein Gerät im Rack hat, zum Beispiel Core-Switch, Access-Switch oder Backup-Server. Jede hat eine Farbe, die du mit „Bearbeiten“ änderst. Du wählst die Rolle am Rack-Gerät. Bereiche legen unter „Rack-Modelle“ selbst Rollen an.",
                   "Ausstattung Arbeitsplatz: Vorlagen mit Zeilen, zum Beispiel „1 Rechner (Notebook oder PC)“ und „2 Monitore“.",
@@ -3871,6 +3871,7 @@ export const AREAS: readonly Area[] = [
                   "Oben steht unter „Punkte zu klären“, wo das DNS anders antwortet, als es die Zone vorsieht. „Klären“ öffnet die Abweichung im Abgleich ihrer Zone.",
                   "Die Zonen stehen nach öffentlich, intern und Reverse getrennt. Der Balken zeigt, wie viele Einträge stimmen, abweichen oder nicht geprüft werden. Ein Klick auf eine Zeile öffnet die Zone.",
                   "Der Reiter „Abgleich“ zeigt alle Abweichungen über alle Zonen, die Zahl daran, wie viele offen sind. Jede Zone mit Prüfung hat dieselben Reiter: „Einträge“ und „Abgleich“, dort nur mit ihren eigenen Abweichungen.",
+                  "Hinter dem Namen steht die zuständige Abteilung, also wen man zu der Zone fragt. Sie gilt für die ganze Zone und ist Pflicht, sobald in den Stammdaten Abteilungen stehen. Ältere Zonen ohne findest du mit „Ohne Abteilung“: ankreuzen, „Bearbeiten“, Abteilung wählen.",
                   "Das Suchfeld findet Zonen und einzelne Einträge, auch nach ihrem Wert, z. B. einer IP-Adresse.",
                   "Über den Einträgen wählst du die Art: Adressen, Verweise, Mail, Server und Dienste oder Sonstige. Jede hat ihre Farbe und ihr Symbol. SPF, DKIM und DMARC stehen unter ihrem Namen da, daneben klein „TXT“.",
                   "Die Spalte „Gerät“ zeigt, welches Gerät hinter einem Eintrag steht. Die Werkbank findet es über die Adresse, auch bei CNAME, MX und PTR oder über eine öffentliche IP mit „Ziel intern“. Im Blatt siehst du den ganzen Weg. Steht dort kein Gerät, ist an der Adresse keins verknüpft.",
@@ -4422,10 +4423,10 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Sobald es einen Bereich gibt, ist er Pflicht, auch wenn du ältere Einträge bearbeitest. DNS-Zonen und öffentliche IPs haben keinen.",
+                  "Sobald es einen Bereich gibt, ist er Pflicht, auch wenn du ältere Einträge bearbeitest. DNS-Zonen und öffentliche IPs haben keinen Bereich, aber eine zuständige Abteilung.",
                   "Bist du in genau einem Bereich Mitglied, ist er schon gewählt, auch beim Import. Bei mehreren stehen deine oben. Bei einem neuen Gerät ist der Bereich seines Racks vorgeschlagen.",
                   "Die zuständige Abteilung folgt dem Bereich, bis du sie selbst wählst. Änderst du sie am Bereich, bleibt sie bei vorhandenen Einträgen, wie sie ist.",
-                  "Die zuständige Abteilung ist bei Netzen, VLANs, Racks und Rack-Geräten Pflicht, sobald in den Stammdaten welche stehen. Trag sie am Bereich ein, dann ist sie bei jedem neuen Eintrag schon gewählt.",
+                  "Die zuständige Abteilung ist bei Netzen, VLANs, DNS-Zonen, öffentlichen IP-Blöcken, Racks und Rack-Geräten Pflicht, sobald in den Stammdaten welche stehen. Trag sie am Bereich ein, dann ist sie bei jedem neuen Eintrag darin schon gewählt.",
                   "Ältere Einträge ohne Abteilung bleiben, bis jemand ihre Angaben bearbeitet. Du findest sie in den Listen mit dem Filter „Ohne Abteilung“.",
                   "Aus einem Bereich herausnehmen kannst du nichts, nur in einen anderen verschieben. Löschen lässt er sich erst, wenn nichts mehr dazugehört.",
                 ],
@@ -4440,7 +4441,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Wie bekommen vorhandene Einträge die Abteilung?",
-                    "In der Liste „Ohne Abteilung“ filtern, die Einträge ankreuzen, „Bearbeiten“, „Zuständige Abteilung“. Übergeordnete Netze änderst du einzeln.",
+                    "In der Liste „Ohne Abteilung“ filtern, die Einträge ankreuzen, „Bearbeiten“, „Zuständige Abteilung“. Übergeordnete Netze änderst du einzeln. Für öffentliche IPs steht hinter „…“ oben rechts „Abteilung für mehrere Blöcke“.",
                   ],
                 ],
               },
@@ -4467,7 +4468,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   [
                     "Block",
-                    "ein Netz vom Provider, z. B. 203.0.113.8/29, mit Bezeichnung, Provider, Standort und Vertrag",
+                    "ein Netz vom Provider, z. B. 203.0.113.8/29, mit Bezeichnung, Provider, Standort, zuständiger Abteilung und Vertrag",
                   ],
                   ["vergeben", "die Adresse ist mit Zweck eingetragen"],
                   ["frei", "die Adresse ist nicht eingetragen"],
@@ -4487,6 +4488,7 @@ export const AREAS: readonly Area[] = [
                   "Oben steht unter „Punkte zu klären“, was nicht zusammenpasst, mit einem Knopf direkt zur Adresse.",
                   "Jeder Block hat seine eigene Tabelle. Ein Klick auf eine Adresse öffnet sie als Blatt von rechts. Kleine IPv4-Blöcke (bis 256 Adressen) zeigen auch die freien Bereiche; „Eintragen“ beginnt mit der ersten freien Adresse.",
                   "Den Standort eines Blocks wählst du mit „Standort wählen“ oder unter „Block bearbeiten“. Er ist freiwillig. Über den Blöcken zeigst du mit einem Klick nur einen Standort.",
+                  "Die zuständige Abteilung steht oben am Block und gilt für alle seine Adressen. Sie ist Pflicht, sobald in den Stammdaten Abteilungen stehen. Fehlt sie an einem älteren Block, führt „Abteilung wählen“ dorthin; mehrere auf einmal änderst du über „…“ oben rechts.",
                   "Mehrere Adressen hintereinander: „Adresse eintragen“ und dann „Eintragen und nächste erfassen“.",
                   "Im Blatt siehst du, welche Namen mit A oder AAAA hierher zeigen, welche per CNAME dazukommen und was der Reverse-Eintrag (PTR) sagt. Den PTR liest die Werkbank nur, wenn du die passende Reverse-Zone unter DNS-Zonen pflegst.",
                   "„Gerät und Ziel intern“ nennt das Gerät am Ziel, wenn unter „Ziel intern“ genau eine Adresse aus deinen Netzen steht und dort ein Gerät verknüpft ist. Sonst steht dort das Gerät, das an der öffentlichen Adresse selbst eingetragen ist.",
@@ -5950,7 +5952,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Unter „Importieren“ „Aus NetBox holen“ wählen, dann Geräte, Racks oder Standorte, oder Netze, VLANs, IP-Adressen und DNS-Zonen. Modelle, Anschlüsse und Kabel kommen von selbst mit.",
-                  "Den Bereich und die zuständige Abteilung für alles Neue prüfen oder wählen: Dein Bereich und seine Abteilung sind vorausgewählt, wenn du nur in einem Mitglied bist. Sollen Einträge zu verschiedenen gehören, hol sie nacheinander. DNS-Zonen haben keins von beiden.",
+                  "Den Bereich und die zuständige Abteilung für alles Neue prüfen oder wählen: Dein Bereich und seine Abteilung sind vorausgewählt, wenn du nur in einem Mitglied bist. Sollen Einträge zu verschiedenen gehören, hol sie nacheinander. DNS-Zonen bekommen nur die Abteilung, einen Bereich haben sie nicht.",
                   "Mit „Nur bestimmte Tenants“ holst du auf Wunsch nur, was ihnen gehört. Der Tenant selbst wird nicht übernommen.",
                   "Unter „Orte aus NetBox“ je Ort den Raum wählen, die Vorschau prüfen und übernehmen.",
                 ],

@@ -240,7 +240,7 @@ describe("Abteilungen: Seite", () => {
     expect(await screen.findByText(/^Mit deinen Rechten stehen hier nicht:/)).toBeTruthy();
     expect(
       screen.getByText(
-        /Netze und VLANs, Racks und Rack-Geräte, Software mit Kosten, Kontingente, Tickets/,
+        /Netze, VLANs, DNS-Zonen und öffentliche IPs, Racks und Rack-Geräte, Software mit Kosten, Kontingente, Tickets/,
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("link", { name: /^Tickets/ })).toBeNull();
@@ -350,6 +350,11 @@ describe("Abteilungen: Adressen", () => {
     expect(dutyList("uebergeordnet", 3)).toBe(
       "/bestand/netz/netze?abteilung=3&gruppe=uebergeordnet",
     );
+  });
+
+  it("öffnet DNS-Zonen und öffentliche IPs gefiltert", () => {
+    expect(dutyList("zonen", 3)).toBe("/bestand/netz/dns?abteilung=3");
+    expect(dutyList("bloecke", "ohne")).toBe("/bestand/netz/ips?abteilung=ohne");
   });
 
   it("öffnet Zuständigkeiten nur für die gemeinte Art", () => {

@@ -1598,10 +1598,17 @@ def reactivate_hardware(
 
 
 def _responsible_columns() -> list[InstrumentedAttribute[int | None]]:
-    """Wo eine Abteilung für Netze, VLANs, Racks und Geräte zuständig oder am Pflegebereich
-    hinterlegt ist"""
+    """Wo eine Abteilung für Netze, VLANs, DNS-Zonen, öffentliche Blöcke, Racks und Geräte
+    zuständig oder am Pflegebereich hinterlegt ist"""
     # Spät importiert: Netz und Racks hängen selbst am IT-Bestand
-    from werkbank.modules.network.models import NetArea, NetParent, NetSubnet, NetVlan
+    from werkbank.modules.network.models import (
+        NetArea,
+        NetIpBlock,
+        NetParent,
+        NetSubnet,
+        NetVlan,
+        NetZone,
+    )
     from werkbank.modules.racks.models import Rack, RackDevice
 
     return [
@@ -1609,6 +1616,8 @@ def _responsible_columns() -> list[InstrumentedAttribute[int | None]]:
         NetSubnet.department_id,
         NetParent.department_id,
         NetVlan.department_id,
+        NetZone.department_id,
+        NetIpBlock.department_id,
         Rack.department_id,
         RackDevice.department_id,
     ]
@@ -2142,8 +2151,8 @@ def delete_department(
         for column in _responsible_columns()
     ):
         raise _conflict(
-            "Diese Abteilung ist noch bei Netzen, VLANs, Racks oder Geräten zuständig oder an "
-            "einem Pflegebereich hinterlegt."
+            "Diese Abteilung ist noch bei Netzen, VLANs, DNS-Zonen, öffentlichen IP-Blöcken, "
+            "Racks oder Geräten zuständig oder an einem Pflegebereich hinterlegt."
         )
     name = row.name
     db.delete(row)

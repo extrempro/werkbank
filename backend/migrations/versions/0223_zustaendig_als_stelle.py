@@ -11,15 +11,15 @@ steht im Verlauf des Kontos bzw. der Einstellung, mit dem bisherigen Eintrag.
 Rückweg: Stellen werden wieder zur Person der Stelle; ohne Person bleibt bei Einstellungen die
 Nummer und Bezeichnung als Text, bei Konten nichts. Hat die Person kein Konto, bleibt ihr Name.
 
-Revision ID: 0222
-Revises: 0221
+Revision ID: 0223
+Revises: 0222
 """
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0222"
-down_revision = "0221"
+revision = "0223"
+down_revision = "0222"
 branch_labels = None
 depends_on = None
 

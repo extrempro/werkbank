@@ -8,8 +8,8 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Geändert
 
-- **Konten ohne Stelle:** „Zuständig“ ist jetzt eine Stelle (`lic_accounts.responsible_position_id`, Migration 0222); angezeigt wird, wer sie gerade besetzt. Auch für mehrere Konten, in der Suche und im Excel-Export. `GET /api/licensing/accounts/choices/positions` ersetzt `/people`.
-- **M365-Einstellungen:** „Verantwortlich“ ist jetzt eine Stelle (`cfg_setting_meta.owner_position_id`, Migration 0222) statt freiem Text, auch für mehrere Einstellungen und im Excel-Export.
+- **Konten ohne Stelle:** „Zuständig“ ist jetzt eine Stelle (`lic_accounts.responsible_position_id`, Migration 0223); angezeigt wird, wer sie gerade besetzt. Auch für mehrere Konten, in der Suche und im Excel-Export. `GET /api/licensing/accounts/choices/positions` ersetzt `/people`.
+- **M365-Einstellungen:** „Verantwortlich“ ist jetzt eine Stelle (`cfg_setting_meta.owner_position_id`, Migration 0223) statt freiem Text, auch für mehrere Einstellungen und im Excel-Export.
 - Die Migration ersetzt Personen und Namen, die zu genau einer Stelle gehören. Andere Angaben bleiben, bis jemand eine Stelle wählt oder sie entfernt.
 - **Seite der Stelle:** „Zuständig für“ nennt auch Konten ohne Stelle und M365-Einstellungen, je nach Leserecht. Eine zuständige Stelle lässt sich nicht löschen; beim Zusammenführen wandern die Einträge mit.
 - **Suche:** M365-Einstellungen sind auch über die verantwortliche Stelle und ihre Person zu finden.
@@ -25,6 +25,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Behoben
 
 - **Software-Liste:** „Zuständig“ zeigt auch, wer über eine Stelle eingetragen ist, und nennt unbesetzte Stellen. Der Reiter „Software“ im Projekt zeigt diese Personen mit Bild und Link.
+
+## [0.484.0] – 2027-01-01
+
+### Neu
+
+- **Zuständige Abteilung an DNS-Zonen und öffentlichen IP-Blöcken** (`department_id`, Migration 0222): Pflicht beim Anlegen und Bearbeiten, sobald es Abteilungen gibt; vorhandene Einträge bleiben ohne, bis sie jemand bearbeitet. Marke in Liste und Kopf, Filter „Ohne Abteilung“ und nach Abteilung (`?abteilung=`), Gruppieren bei den Zonen, Spalte im Excel-Export.
+- **Mehrere auf einmal zuordnen:** Auswahl in der Liste der DNS-Zonen und „Abteilung für mehrere Blöcke“ bei den öffentlichen IPs, mit Vorschau (`POST /api/netz/zones/bulk/…`, `/api/netz/ip-blocks/bulk/…`).
+- Die Seite einer Abteilung nennt unter „Zuständig für“ auch DNS-Zonen und öffentliche IP-Blöcke, nur mit dem Recht „Netz“.
+
+### Geändert
+
+- Import (CSV, NetBox): Die gewählte Abteilung gilt auch für neue DNS-Zonen und öffentliche Blöcke.
+- Die Liste der IP-Adressen findet öffentliche Blöcke auch über den Filter nach Abteilung.
+- Läuft gerade eine andere Mehrfachänderung, kommt eine verständliche Meldung statt eines Fehlers.
 
 ## [0.483.0] – 2027-01-01
 

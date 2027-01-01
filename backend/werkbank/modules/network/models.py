@@ -64,6 +64,10 @@ class NetZone(Base):
         ForeignKey("budget_contracts.id", ondelete="SET NULL"), index=True
     )
     default_ttl: Mapped[int | None] = mapped_column(Integer)
+    # Zuständige Abteilung: reine Angabe, Rechte entstehen daraus nicht
+    department_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_departments.id", ondelete="RESTRICT"), index=True
+    )
     note: Mapped[str] = mapped_column(Text, default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -137,6 +141,10 @@ class NetIpBlock(Base):
     # Freiwillig: an welchem Standort der Block anliegt
     site_id: Mapped[int | None] = mapped_column(
         ForeignKey("inventory_sites.id", ondelete="RESTRICT"), index=True
+    )
+    # Zuständige Abteilung: reine Angabe, Rechte entstehen daraus nicht
+    department_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_departments.id", ondelete="RESTRICT"), index=True
     )
     note: Mapped[str] = mapped_column(Text, default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
