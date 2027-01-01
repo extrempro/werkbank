@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from tests.test_tickets import BASE, areas, client_for, db, new_ticket  # noqa: F401
 from werkbank.modules.inventory.models import (
+    InventoryDepartment,
     InventoryHardware,
     InventoryKind,
     InventoryLoan,
@@ -30,6 +31,7 @@ def _clear(db: Session) -> None:
     db.execute(delete(InventoryHardware).where(InventoryHardware.name.like("TK-Gerät%")))
     db.execute(delete(InventoryPosition).where(InventoryPosition.number.like("TK-%")))
     db.execute(delete(InventoryWorkplace).where(InventoryWorkplace.number.like("TKA-%")))
+    db.execute(delete(InventoryDepartment).where(InventoryDepartment.name == "TK-Abteilung"))
 
 
 @pytest.fixture(autouse=True)
@@ -49,8 +51,12 @@ def _inventory(db: Session) -> tuple[int, int]:
         kind = InventoryKind(name="Ticket-Testart")
         db.add(kind)
         db.flush()
+    department = InventoryDepartment(name="TK-Abteilung", color="rot", short="TKA")
+    db.add(department)
+    db.flush()
     position = InventoryPosition(
         number="TK-001",
+        department_id=department.id,
         name="Sachbearbeitung",
         person_name="M. Muster",
         person_upn="M.Muster@Example.com",
@@ -97,6 +103,8 @@ def test_reporter_inventory_only_with_inventory_rights(db: Session, areas: dict[
     assert [p["number"] for p in linked["positions"]] == ["TK-001"]
     pos = linked["positions"][0]
     assert [w["number"] for w in pos["workplaces"]] == ["TKA-001"]
+    assert pos["department"] == pos["department_ref"]["name"] == "TK-Abteilung"
+    assert (pos["department_ref"]["color"], pos["department_ref"]["short"]) == ("rot", "TKA")
     assert sorted(d["name"] for d in pos["devices"]) == ["TK-Gerät Monitor", "TK-Gerät Notebook"]
     assert linked["loans"][0]["number"] == "TKV-001"
     assert linked["loans"][0]["overdue"] is True and linked["loans"][0]["items"] == 1

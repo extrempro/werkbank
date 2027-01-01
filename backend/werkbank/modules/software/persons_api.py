@@ -24,7 +24,8 @@ from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser, now_utc
 from werkbank.core.xlsx import Sheet, as_cell, download
-from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
+from werkbank.modules.inventory.departments import DepartmentRef, department_refs
+from werkbank.modules.inventory.models import InventoryPosition
 from werkbank.modules.projects.team_api import OID_PATTERN
 from werkbank.modules.software.common import (
     MODULE,
@@ -169,19 +170,19 @@ def persons_of(db: Session, quota: SoftwareQuota) -> dict[str, Person]:
     return dict(sorted(result.items(), key=lambda pair: (pair[1].title.casefold(), pair[0])))
 
 
-def positions_of(db: Session, oids: set[str]) -> dict[str, tuple[str, str]]:
+def positions_of(db: Session, oids: set[str]) -> dict[str, tuple[str, DepartmentRef | None]]:
     """Stelle und Abteilung je Person (erste Stelle nach Nummer)."""
     if not oids:
         return {}
-    result: dict[str, tuple[str, str]] = {}
-    for position, department in db.execute(
-        select(InventoryPosition, InventoryDepartment.name)
-        .outerjoin(InventoryDepartment, InventoryDepartment.id == InventoryPosition.department_id)
+    result: dict[str, tuple[str, DepartmentRef | None]] = {}
+    departments = department_refs(db)
+    for position in db.scalars(
+        select(InventoryPosition)
         .where(func.lower(InventoryPosition.person_oid).in_(oids))
         .order_by(InventoryPosition.number)
-    ).all():
+    ):
         key = (position.person_oid or "").lower()
-        result.setdefault(key, (position.name, department or ""))
+        result.setdefault(key, (position.name, departments.get(position.department_id or 0)))
     return result
 
 
@@ -208,6 +209,8 @@ class PersonOut(BaseModel):
     entra_state: str
     position: str
     department: str
+    # Farbe und Kürzel dazu
+    department_ref: DepartmentRef | None
     status: str
     issues: list[IssueOut]
     # „Bewusst so lassen“: Grund, wer, wann
@@ -324,9 +327,9 @@ def _person_out(
     quota: SoftwareQuota,
     others: bool,
     assigned: int,
-    positions: dict[str, tuple[str, str]],
+    positions: dict[str, tuple[str, DepartmentRef | None]],
 ) -> PersonOut:
-    position, department = positions.get(person.oid, ("", ""))
+    position, department = positions.get(person.oid, ("", None))
     decided = person.issues[0] if person.status == "bewusst" else None
     return PersonOut(
         oid=person.oid,
@@ -339,7 +342,8 @@ def _person_out(
         note=person.entry.note if person.entry else "",
         entra_state=person.entra_state,
         position=position,
-        department=department,
+        department=department.name if department else "",
+        department_ref=department,
         status=person.status,
         issues=[IssueOut(kind=kind, label=label) for kind, label in person.labels],
         reason=decided.reason if decided else "",
@@ -979,7 +983,7 @@ def export_persons(
         ["Person", "Anmeldename", "Stelle", "Abteilung", "Seit", "Status", "Notiz", "Grund"]
     ]
     for person in persons.values():
-        position, department = positions.get(person.oid, ("", ""))
+        position, department = positions.get(person.oid, ("", None))
         labels = [label for _, label in person.labels]
         if person.status != "offen":
             labels.insert(0, STATUS_LABELS[person.status])
@@ -992,7 +996,7 @@ def export_persons(
                 person.title,
                 person.upn,
                 position,
-                department,
+                department.name if department else "",
                 person.entry.since if person.entry else None,
                 ", ".join(labels),
                 person.entry.note if person.entry else "",

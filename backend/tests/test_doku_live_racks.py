@@ -123,7 +123,7 @@ def test_device_card(setup: dict[str, int], space: int) -> None:
         "2026-12-02",
         "2028-12-31",
     )
-    assert card["responsible"] == f"{PREFIX} IT"
+    assert card["responsible"] == card["department"]["name"] == f"{PREFIX} IT"
     # Notiz und Seriennummer zeigt der Baustein nicht, also stehen sie auch nicht in der Antwort
     assert HIDDEN not in json.dumps(data, ensure_ascii=False) and "SN-1" not in json.dumps(data)
 

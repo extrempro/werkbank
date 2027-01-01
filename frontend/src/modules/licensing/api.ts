@@ -190,6 +190,7 @@ export interface LicenseSum {
 export interface DepartmentRow {
   /** Leer: Konten ohne Stelle, sie gehören zu keiner Abteilung */
   department: string;
+  department_ref: DepartmentRef | null;
   /** Paket → geplante Lizenzen */
   counts: Record<number, number>;
 }
@@ -305,7 +306,13 @@ export interface Deviation {
   /** Geplant (Stelle bzw. Kontingent) und Lizenzgruppen der Person in Entra */
   planned: DeviationGroup[];
   in_entra: DeviationGroup[];
-  position: { id: number; number: string; title: string; department: string } | null;
+  position: {
+    id: number;
+    number: string;
+    title: string;
+    department: string;
+    department_ref: DepartmentRef | null;
+  } | null;
   quota_name: string;
   fixes: DeviationFix[];
   /** Bewusst so gelassen (bis sich die Einzelheiten ändern) */
@@ -342,7 +349,13 @@ export const ADOPT_LIMIT = 500;
 
 /** Eine Stelle, deren Plan an die Lizenzgruppen in Entra angepasst würde */
 export interface AdoptLine {
-  position: { id: number; number: string; title: string; department: string };
+  position: {
+    id: number;
+    number: string;
+    title: string;
+    department: string;
+    department_ref: DepartmentRef | null;
+  };
   person_oid: string;
   person_name: string;
   before: string;
@@ -461,6 +474,7 @@ export interface LicenseCase {
   position_id: number;
   number: string;
   department: string;
+  department_ref: DepartmentRef | null;
   title: string;
   staff_group: string;
   person_oid: string | null;
