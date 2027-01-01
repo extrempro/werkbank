@@ -27,7 +27,7 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 - Ein neuer Bereich braucht nur einen Eintrag in `areasFor` (`frontend/src/navigation.ts`): Symbol, Kurzname, Abschnitt der Leiste, Gruppen. Die erlaubten Pfade für Anheften und „Zuletzt besucht“ stehen zusätzlich auf dem Server (`backend/werkbank/core/navigation.py`).
 - Unten rechts erscheint nach etwas Scrollen der Knopf „Nach oben“.
 - Maximale Inhaltsbreite 1180 px (Seiten mit Liste und Detail nebeneinander bis 1400 px), Abstand zum Rand 24 px (mobil 16 px).
-- **Tabelle mit Ansicht rechts** (Vorgänge im IT-Bestand, im IT-Budget Verträge; Trenner als gemeinsame Komponente `components/SplitHandle.tsx`): kompakter Kopf in einer Zeile, Suche und Filter in einer Zeile darüber, Tabelle über die ganze Breite; die ganze Zeile ist anklickbar, der Titel ist der Verweis. Gewählt: Tabelle und Ansicht nebeneinander (Start 54 %), Breite am Trenner einstellbar (30–75 %, im Browser gemerkt), schmale Tabelle nur Nr., Titel und Status, Ansicht mit dem Symbol „schliessen“. Masken zum Anlegen und Bearbeiten stehen in derselben Ansicht. Unter 1024 px eine Karte je Eintrag (Nummer, Art, Datum klein über dem Titel, rechts Status und Betrag), gewählt nur die Ansicht mit „Zur Liste“ (Symbol „zurueck“ davor).
+- **Tabelle mit Ansicht rechts** (Vorgänge im IT-Bestand; Trenner als gemeinsame Komponente `components/SplitHandle.tsx`): kompakter Kopf in einer Zeile, Suche und Filter in einer Zeile darüber, Tabelle über die ganze Breite; die ganze Zeile ist anklickbar, der Titel ist der Verweis. Gewählt: Tabelle und Ansicht nebeneinander (Start 54 %), Breite am Trenner einstellbar (30–75 %, im Browser gemerkt), schmale Tabelle nur Nr., Titel und Status, Ansicht mit dem Symbol „schliessen“. Masken zum Anlegen und Bearbeiten stehen in derselben Ansicht. Unter 1024 px eine Karte je Eintrag (Nummer, Art, Datum klein über dem Titel, rechts Status und Betrag), gewählt nur die Ansicht mit „Zur Liste“ (Symbol „zurueck“ davor).
 - **Reiter zwischen Seiten** (`components/PageTabs.tsx`, seit 0.319): Gehören mehrere Arbeitslisten zu einem Menüpunkt, stehen sie als Reiter unter der gemeinsamen Überschrift, jede mit eigener Adresse, Zahl der offenen Einträge und `aria-current` (Navigation, kein `tablist`). In `navigation.ts` hängen sie mit `pages` am Menüpunkt; `whenOpen` zeigt einen Reiter nur, solange dort etwas offen ist. Der Menüpunkt bleibt hervorgehoben und zählt alle zusammen. Reiter innerhalb einer Ansicht: `components/Tabs.tsx`.
 - **Filter über Listen** (gemeinsame Komponente `components/FilterBar.tsx`): Am Computer und Tablet Suche und weitere Filter in einer Zeile, jedes Feld mit sichtbarer Beschriftung, darunter der Status als Chips mit Anzahl („Offen · 3“), dazu „Filter aufheben“. Am Handy (bis 760 px) die Suche über die ganze Breite, darunter der Status als Auswahl und „Weitere Filter“ (mit Zahl der gesetzten Filter); die weiteren Filter öffnen in einem Blatt von unten mit „Zurücksetzen“ und „Fertig“. Umschalter zwischen Ansichten (z. B. Liste und Waben) sind keine Filter und bleiben Chips. Eine zweite Gruppe Chips, etwa die Kabelart mit Strich und Symbol als Legende, steht über `chips` rechts neben dem Status, am Handy im Blatt.
 - **Filter einklappen** (`components/filterFold.ts`, `components/FilterFoldButton.tsx`, seit 0.473, Vorbild: „Kabel“, auch an der DNS-Zone): Auf Seiten mit langer Liste und Reitern blendet ein Knopf rechts neben den Reitern Suche und Filter aus, am Handy nur als Symbol. Überschrift und Hauptaktion bleiben stehen. Ist etwas gefiltert, zeigt `FilterBar` „Die Liste ist gefiltert“ mit „Filter aufheben“. Gemerkt am Konto.
@@ -79,13 +79,13 @@ Ziel: Jeder Screen sieht gleich aufgebaut aus und wird gleich bedient. Maßstab 
 
 Die Liste soll so weit oben beginnen wie möglich. Reihenfolge von oben:
 
-1. **Kopf:** Titel, höchstens ein Satz, ein Hauptknopf. Seltenes steht hinter „…“ (`MenuButton`). Keine Kacheln mit Zahlen, die schon an Reitern oder Filtern stehen.
+1. **Kopf** (`components/ListHead.tsx`): Titel, höchstens ein Satz, ein Hauptknopf. Seltenes steht hinter „…“ (`MenuButton`). Keine Kacheln mit Zahlen, die schon an Reitern oder Filtern stehen.
 2. **Zu klären** (`TodoPanel`), nur wenn etwas offen ist.
 3. **Reiter** mit Anzahl, wo es mehrere Ansichten gibt, rechts daneben „Filter einklappen“ (siehe „Filter einklappen“). Ohne Reiter oder bei kurzen Listen entfällt der Knopf.
 4. **Filterkasten** (`FilterBar`): Suche, Auswahlen und Sortieren in einer Zeile, darunter Chips.
 5. **Liste** mit Trefferzahl.
 
-- **Typen als Marke:** Gibt es wenige feste Arten, steht jede als Marke mit Symbol, Farbe und Text, in der Liste, im Detail und im Filter gleich. Die Chips des Filters sind zugleich die Legende.
+- **Typen als Marke:** Gibt es wenige feste Arten, steht jede als Marke (`components/TypeTag.tsx`) mit Symbol, Farbe und Text, in der Liste, im Detail und im Filter gleich. Die Chips des Filters sind zugleich die Legende.
 - **Farbe nach Aufgabe**, nicht je Typ eine eigene: bei DNS fünf Gruppen für alle Typen. Nie nur Farbe, bei Kabeln auch Strich und Wort. Grün, Gelb und Rot bleiben dem Zustand vorbehalten; das dunkle Gelb für Singlemode ist die festgelegte Ausnahme.
 - **Zuordnung an einer Stelle** im Modul (wie `recordArt.ts`, `fiber.ts`), nicht je Seite.
 - **Keine Marke**, wenn die Art in der Liste überall gleich ist oder die Werte frei eingetragen werden.
@@ -295,6 +295,7 @@ Das Blatt beantwortet von oben nach unten: Was ist das? Stimmt etwas nicht? Womi
 5. **Verlauf** zuletzt: die neuesten drei, der Rest auf Knopfdruck; Änderungen als vorher und nachher.
 6. **Fester Rahmen:** oben Blättern und Schließen, unten die Hauptaktion zuerst und „Löschen“ oder „Freigeben“ rechts außen (`paging`, `foot`).
 
+- **Umsetzung** über `components/EntrySheet.tsx`: `EntrySheet` (Kopf, „Zu klären“, Rahmen) und `sheetPaging` (Blättern in der Reihenfolge der Liste). Eintragen und Ändern öffnet ein Fenster darüber. Seit 0.489.0 bei Zuständigkeiten, Verträgen, Jahresplanung und Konten.
 - **Farbe** nur mit Bedeutung: Standort, Abteilung, VLAN, Kabelart, Zustand. Grün, Gelb und Rot bleiben dem Zustand vorbehalten; Symbole und Linien sind neutral oder in der Primärfarbe.
 - **Am Handy** zeigt ein Kopf, der mehrfach untereinander steht, nur das Wichtigste, der Rest kommt über „Mehr“.
 - **Ausgenommen:** Fenster zum Bearbeiten und Entscheiden, Prüfblatt, Tickets, Projekte, Doku.

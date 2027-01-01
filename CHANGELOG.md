@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.489.0] – 2027-01-01
+
+### Geändert
+
+- **Zuständigkeiten, Verträge, Jahresplanung und Konten im aktuellen Design:** kompakter Kopf (`components/ListHead.tsx`), Einzelheiten im Blatt von rechts mit Kopf als Karte, „Zu klären“, „Vorige“ und „Nächste“ und festen Knöpfen (`components/EntrySheet.tsx`), feste Arten als Marke (`components/TypeTag.tsx`).
+- **Zuständigkeiten:** Das Blatt zeigt zuerst, wer zuständig ist, auch vorgesehene Rollen ohne Person. Eintragen, Rolle ändern und Laufwerk bearbeiten öffnen ein Fenster.
+- **Verträge:** Blatt statt Ansicht neben der Liste, Laufzeit als Linie mit dem letzten Tag zum Kündigen. Die Kacheln über der Liste entfallen; Soll und Ist stehen bei der Trefferzahl, der Rest an den Filtern.
+- **Jahresplanung:** Rechenweg je Budgetposten; abweichend planen im Fenster. **Konten:** Plan, Ist und Hochrechnung als Balken.
+
 ## [0.487.0] – 2027-01-01
 
 ### Geändert

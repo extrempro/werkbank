@@ -223,9 +223,13 @@ test("Jahresplanung: abweichend planen, fester Rahmen", async ({ page }) => {
   const sheet = page.getByRole("dialog", {
     name: `Plan für Vorhaben ${suffix}`,
   });
-  await sheet.getByLabel(/^Plan /).fill("4.500");
-  await sheet.getByLabel(/^Grund/).fill("Angebot liegt höher");
-  await sheet.getByRole("button", { name: "Übernehmen" }).click();
+  await expectNoA11yViolations(page);
+  await sheet.getByRole("button", { name: "Abweichend planen" }).click();
+  const form = page.getByRole("dialog", { name: "Abweichend planen" });
+  await form.getByLabel(/^Plan /).fill("4.500");
+  await form.getByLabel(/^Grund/).fill("Angebot liegt höher");
+  await expectNoA11yViolations(page);
+  await form.getByRole("button", { name: "Übernehmen" }).click();
   await expect(page.getByText(/ist mit 4\.500,00\s€ geplant/)).toBeVisible();
   await expectNoA11yViolations(page);
   await sheet.getByRole("button", { name: "Detail schließen" }).click();

@@ -16749,16 +16749,6 @@ td > .budget-row-actions {
   }
 }
 
-.budget-pane .detail-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--abstand-4);
-}
-
-.budget-pane .budget-badges {
-  margin: 6px 0 0;
-}
-
 .budget-cards-small {
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: var(--abstand-3);
@@ -16770,11 +16760,6 @@ td > .budget-row-actions {
 
 .budget-cards-small .budget-card-value {
   font-size: 1.125rem;
-}
-
-.budget-pane .budget-section-head h3 {
-  margin: 0;
-  font-size: 0.9375rem;
 }
 
 @media (max-width: 1023px) {
@@ -32662,36 +32647,18 @@ path.wn-warn-stroke {
 }
 
 .zk-people li,
-.zk-person {
+.zk-person-list li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--abstand-1) var(--abstand-2);
 }
 
-.zk-person {
-  /* Name (mit Stelle) links, Rolle und Austragen rechts; „Stelle zuordnen“ darunter */
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--farbe-trenner);
-}
-
-.zk-person .zk-person-actions {
-  justify-content: flex-end;
-}
-
-.zk-person-actions,
 .zk-role-actions {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--abstand-2);
-}
-
-.zk-person-actions select {
-  max-width: 14rem;
 }
 
 /* Stelle unter dem Namen, Hinweis „Stelle zuordnen“ mit Aktionen über die ganze Breite */
@@ -32713,11 +32680,12 @@ path.wn-warn-stroke {
 
 .zk-assign,
 .zk-assign-form {
-  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--abstand-2);
+  /* Eigene Zeile unter der Person */
+  width: 100%;
 }
 
 .zk-assign-form {
@@ -32739,16 +32707,6 @@ path.wn-warn-stroke {
   font-style: italic;
 }
 
-.zk-role-group + .zk-role-group {
-  margin-top: 10px;
-}
-
-.zk-role-title {
-  margin: 0 0 2px;
-  font-weight: 600;
-  color: var(--farbe-text-leise);
-}
-
 .zk-hint {
   margin: 0 var(--abstand-1) var(--abstand-1) 0;
 }
@@ -32760,13 +32718,6 @@ path.wn-warn-stroke {
 .zk-path {
   font-family: var(--schrift-mono);
   overflow-wrap: anywhere;
-}
-
-.zk-add,
-.zk-drive {
-  margin-top: 20px;
-  padding-top: var(--abstand-3);
-  border-top: 1px solid var(--farbe-trenner);
 }
 
 .zk-checks {
@@ -41719,7 +41670,12 @@ td .device-mark[data-vorschlag] {
 }
 
 .type-tag {
+  justify-self: start;
   font-family: inherit;
+}
+
+.hint-box p > .link-title {
+  padding-inline: 0;
 }
 
 /* Blatt zu einem Eintrag (components/EntrySheet.tsx) */
@@ -41967,7 +41923,7 @@ td .device-mark[data-vorschlag] {
 }
 
 .account-bars-track i[data-over] {
-  background: var(--farbe-fehler);
+  background: var(--farbe-gefahr);
 }
 
 @media (max-width: 760px) {

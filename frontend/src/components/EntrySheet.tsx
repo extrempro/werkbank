@@ -31,7 +31,7 @@ export interface EntryCardProps extends CardProps {
   facts?: ComponentProps<typeof HeadFacts>;
 }
 
-/** Kopf als Karte in einem Blatt. Beim Öffnen und Blättern steht der Fokus auf dem Namen, damit
+/** Kopf als Karte in einem Blatt. Beim Blättern steht der Fokus auf dem Namen, damit
  * Vorleseprogramme den Wechsel melden; dafür braucht die Karte je Eintrag einen eigenen `key`. */
 export function EntryCard({ title, copy, figures = [], facts, ...card }: EntryCardProps) {
   const heading = useRef<HTMLHeadingElement>(null);

@@ -40,6 +40,49 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.489.0",
+    date: "2027-01-01",
+    summary:
+      "Zuständigkeiten, Verträge, Jahresplanung und Konten sind übersichtlicher: Die Liste beginnt weiter oben, Einzelheiten öffnen sich rechts.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Ein Klick auf einen Vertrag öffnet ihn rechts über der Liste: oben Kosten, Partner und Notiz, darunter die Laufzeit als Linie mit dem letzten Tag zum Kündigen. Mit „Vorige“ und „Nächste“ gehst du zum nächsten Vertrag.",
+          "Soll und Ist aller laufenden Verträge stehen jetzt direkt über der Tabelle, die großen Kacheln entfallen.",
+          "In der Jahresplanung siehst du je Budgetposten Schritt für Schritt, wie sich der Plan ergibt. „Abweichend planen“ öffnet ein eigenes Fenster, der Excel-Export steht hinter „…“.",
+          "Konten zeigen Plan, Ist und Hochrechnung als Balken untereinander.",
+        ],
+        images: [
+          {
+            file: "0.489.0-vertrag-vorher.webp",
+            label: "Vorher",
+            alt: "Liste der Verträge mit vier großen Kacheln; der gewählte Vertrag steht als schmale Spalte neben der Tabelle.",
+          },
+          {
+            file: "0.489.0-vertrag-nachher.webp",
+            label: "Nachher",
+            alt: "Der Vertrag liegt als Blatt rechts über der Liste, mit Kosten im Kopf und der Laufzeit als Linie.",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Zuständigkeiten zeigen zuerst, wer zuständig ist, nach Rollen geordnet. Vorgesehene Rollen, in denen noch niemand steht, sind gestrichelt.",
+          "„Zuständige eintragen“, „Rolle ändern“ und „Bearbeiten“ öffnen ein eigenes Fenster. „Team eintragen“ und „Rollen“ stehen oben hinter „…“.",
+          "Software, Laufwerke und Teams erkennst du in der Liste an Symbol und Farbe.",
+        ],
+        images: [
+          {
+            file: "0.489.0-zustaendig.webp",
+            alt: "Blatt zu einem Laufwerk mit den Zuständigen je Rolle und dem Knopf „Zuständige eintragen“.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.487.0",
     date: "2027-01-01",
     summary: "Die Details einer IP-Adresse zeigen jetzt den ganzen Weg vom Namen bis zum Gerät.",
