@@ -509,8 +509,8 @@ export const HELP = {
     topic: ["it-bestand", "oeffentliche-ips"],
   },
   "netz.zustaendig": {
-    term: "Zuständig",
-    text: "Wer für die Adresse zuständig ist, kommt aus den Zuständigkeiten der gewählten Software. Die Personen siehst du, wenn du den IT-Bestand oder die Software lesen darfst.",
+    term: "Software und Zuständige",
+    text: "Wer für die Software an dieser Adresse zuständig ist, kommt aus den Zuständigkeiten der gewählten Software. Die Personen siehst du, wenn du den IT-Bestand oder die Software lesen darfst.",
     topic: ["it-bestand", "oeffentliche-ips"],
   },
   "netz.fremde_adressen": {

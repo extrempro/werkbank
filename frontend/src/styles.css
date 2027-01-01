@@ -33014,21 +33014,73 @@ path.wn-warn-stroke {
   overflow: clip;
 }
 
-.ip-block-head {
-  display: flex;
-  flex-wrap: wrap;
+/* Kopf eines Blocks: dieselbe Karte wie auf Detailseiten, ihr Rahmen ist der Block */
+.ip-block > .head-card {
+  border: 0;
+  border-radius: 0;
+}
+
+.ip-block h2 {
+  margin: 0;
+}
+
+/* Die Kennzahlen stehen neben dem Namen, sonst wäre der Kopf eine Reihe höher */
+.ip-block .head-top .actions {
   align-items: center;
   gap: var(--abstand-3) var(--abstand-5);
-  padding: var(--abstand-4);
 }
 
-.ip-block-head > div:first-child {
-  flex: 1 1 260px;
+.ip-block .head-figures {
+  padding: 0;
+  border: 0;
 }
 
-.ip-block-head h2,
-.ip-block-head p {
-  margin: 0;
+.ip-block .head-figures > .is-wide {
+  flex: none;
+}
+
+.ip-block-band {
+  display: flex;
+  align-items: flex-start;
+  background: var(--farbe-neutral-flaeche);
+}
+
+.ip-block-band > .head-facts {
+  flex: 1;
+  border-radius: 0;
+}
+
+.ip-block-band > .button {
+  flex: none;
+}
+
+@media (max-width: 760px) {
+  .ip-block .head-name {
+    flex-basis: 120px;
+  }
+
+  /* Bearbeiten bleibt als Stift neben dem Namen, die Kennzahlen rücken darunter */
+  .ip-block .head-top .actions {
+    display: contents;
+  }
+
+  .ip-block .head-figures {
+    order: 1;
+    flex-basis: 100%;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .ip-block .head-figures > .is-wide {
+    grid-column: auto;
+  }
+
+  .ip-block .head-figures .share {
+    min-width: 0;
+  }
+
+  .ip-block-word {
+    display: none;
+  }
 }
 
 .ip-block .table-wrap {
@@ -38628,13 +38680,6 @@ a.vlan-tag .vlan-number:last-child {
   }
 }
 
-.ip-block-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--abstand-2) var(--abstand-3);
-}
-
 .vlan-tags,
 .vlan-legend ul {
   display: flex;
@@ -39600,7 +39645,194 @@ body:has(.port-sheet) .feedback-region {
   margin-left: calc(-1 * var(--abstand-2));
 }
 
-/* Öffentliche IPs: Verlauf einer Adresse im Blatt */
+/* Blatt einer Adresse (network/AddressSheet.tsx): Kopf als Karte, darunter der Weg */
+.ap-sheet .head-top {
+  display: flex;
+  gap: var(--abstand-2) var(--abstand-3);
+}
+
+.ap-sheet .head-title {
+  align-items: center;
+  gap: 0 var(--abstand-1);
+}
+
+.ap-sheet .head-title h2 {
+  outline: none;
+  font-size: 1.25rem;
+}
+
+.ap-sheet .head-title .page-sub {
+  flex-basis: 100%;
+}
+
+/* Im Blatt ist es eng: „Geändert“ läuft mit, statt allein rechts zu stehen */
+.ap-sheet .head-facts > .head-changed {
+  margin-left: 0;
+}
+
+.addr-sheet .doku-backlinks {
+  margin: 0;
+}
+
+.addr-sheet .doku-backlinks h2 {
+  font-size: 1rem;
+}
+
+/* Im Fenster „Adresse eintragen“ */
+.addr-sheet.field-wide {
+  display: grid;
+}
+
+/* Weg vom Namen bis zum Gerät: Stationen mit Symbol und Linie, Fehlendes gestrichelt */
+.addr-way,
+.addr-way-names,
+.addr-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.addr-way > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: var(--abstand-3);
+  padding-bottom: var(--abstand-4);
+}
+
+.addr-way > li:last-child {
+  padding-bottom: 0;
+}
+
+.addr-way > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 40px;
+  bottom: 4px;
+  left: 17px;
+  width: 2px;
+  background: var(--farbe-rand-stark);
+}
+
+.addr-way > li > div {
+  display: grid;
+  justify-items: start;
+  gap: var(--abstand-1);
+  min-width: 0;
+}
+
+.addr-way-label {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+  color: var(--farbe-text-leise);
+  font-size: 0.8125rem;
+}
+
+.addr-way > [data-leer] .kind-tile {
+  box-sizing: border-box;
+  border: 1px dashed var(--farbe-rand-kontrast);
+  background: none;
+  color: var(--farbe-text-leise);
+}
+
+.addr-way > [data-hier] .kind-tile {
+  background: var(--farbe-primaer);
+  color: var(--farbe-auf-primaer);
+}
+
+.addr-way-line,
+.addr-way-names li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+  min-width: 0;
+}
+
+.addr-way-names {
+  display: grid;
+  gap: var(--abstand-1);
+}
+
+/* Software mit ihren Zuständigen */
+.addr-box {
+  display: grid;
+  gap: var(--abstand-3);
+  padding: var(--abstand-3) var(--abstand-4);
+  border: 1px solid var(--farbe-rand);
+  border-radius: 10px;
+}
+
+.addr-box > .device-mark {
+  flex-wrap: wrap;
+}
+
+.addr-box-end {
+  margin-left: auto;
+}
+
+.addr-roles {
+  display: grid;
+  gap: var(--abstand-2);
+  margin: 0;
+  padding-top: var(--abstand-3);
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.addr-roles > div {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--abstand-2);
+}
+
+.addr-roles dt {
+  color: var(--farbe-text-leise);
+}
+
+.addr-roles dd {
+  margin: 0;
+}
+
+/* Verlauf als Zeitleiste, das Neueste oben */
+.addr-history > li {
+  position: relative;
+  display: grid;
+  gap: var(--abstand-1);
+  padding: 0 0 var(--abstand-3) 20px;
+}
+
+.addr-history > li::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 0;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--farbe-rand-kontrast);
+  border-radius: 50%;
+}
+
+.addr-history > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 20px;
+  bottom: -4px;
+  left: 4px;
+  width: 2px;
+  background: var(--farbe-trenner);
+}
+
+@media (max-width: 760px) {
+  .addr-roles > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+/* Verlauf eines Netzes, Racks oder Geräts */
 .ip-history {
   margin-top: var(--abstand-4);
 }

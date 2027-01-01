@@ -211,6 +211,7 @@ def test_ips_rights_blocks_addresses_and_dns(db: Session, tmp_path: Path) -> Non
     }
     assert items["203.0.113.10"]["hints"] == []
     assert any("PTR" in hint for hint in items["203.0.113.13"]["hints"])
+    assert out_block["updated_at"] >= out_block["created_at"]
     free = {use["address"]: use for use in out_block["free_used"]}
     # Die interne Zone zählt nicht, nur öffentliche Zonen
     assert set(free) == {"203.0.113.14"}

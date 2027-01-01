@@ -1,19 +1,16 @@
 import { useEffect, useState } from "react";
-import { ApiError, errorText, formatDateTime } from "../../api";
+import { ApiError, errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
 import { SelectionBar, useBulkRun, useSelection } from "../../components/Bulk";
 import { BulkDialog } from "../../components/BulkDialog";
 import { useConfirm } from "../../components/ConfirmDialog";
-import { DetailSheet } from "../../components/DetailSheet";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar, PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { HeadCard } from "../../components/HeadCard";
 import { InfoTip } from "../../components/InfoTip";
 import { MenuButton } from "../../components/MenuButton";
-import { Link } from "../../components/Link";
 import { FixedChoice } from "../../components/ListChoice";
 import { Loading } from "../../components/Loading";
-import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
 import {
@@ -30,14 +27,15 @@ import { NETZ_SUBNETS_PATH } from "../../navigation";
 import { leaveMessage } from "../../components/nextMessage";
 import { navigate, setLeaveGuard, useSearchParam, useKept } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
-import { DeviceFact } from "./DeviceLinkField";
+import { AddressHints } from "./AddressSheet";
+import { HostSheet } from "./HostSheet";
 import { HistoryList } from "./HistoryList";
 import { PurposeField } from "./PurposeField";
-import { DeviceCard, DeviceMark } from "./BehindDevice";
+import { DeviceMark } from "./BehindDevice";
 import { deviceGroup, deviceWords, isLinked } from "./behindApi";
 import { deviceLinker } from "./deviceLinker";
 import { SubnetHead } from "./SubnetHead";
-import { addressKey, edgeLabel, fetchIpHistory, ipv4Range } from "./ipsApi";
+import { addressKey, edgeLabel, ipv4Range } from "./ipsApi";
 import { adressen, HostForm, ListImport, SubnetForm } from "./SubnetForms";
 import {
   applyHostBulk,
@@ -163,16 +161,6 @@ function Tiles({ detail, onOpen }: { detail: SubnetDetail; onOpen: (address: str
         })}
       </ul>
     </>
-  );
-}
-
-function Hints({ hints }: { hints: string[] }) {
-  return hints.length === 0 ? null : (
-    <div className="hint-box hint-warn field-wide">
-      {hints.map((hint) => (
-        <p key={hint}>{hint}</p>
-      ))}
-    </div>
   );
 }
 
@@ -370,6 +358,8 @@ export function SubnetPage({ id }: { id: number }) {
   const seen: SeenAddress | null =
     detail.seen.find((entry) => entry.address === freeAddress) ?? null;
   const columns = canEdit ? 6 : 5;
+  const at = shown.findIndex((host) => host.id === selectedHost?.id);
+  const step = (host: Host | undefined) => (at >= 0 && host ? () => open(host.address) : null);
 
   const hinted = all.filter(FILTERS.vorschlag);
   const linkable = hinted.filter((host) => host.behind.can_link);
@@ -836,115 +826,26 @@ export function SubnetPage({ id }: { id: number }) {
         />
       )}
       {(selectedHost || (freeAddress && !canEdit)) && (
-        <DetailSheet label={`Adresse ${selected}`} onClose={close}>
-          <div className="detail-body">
-            <p className="module-label">{`${subnet.cidr} ${subnet.name}`}</p>
-            <h2 className="mono dns-wrap">{selected}</h2>
-            <Hints hints={selectedHost?.hints ?? seen?.hints ?? []} />
-            {!selectedHost && !seen && <p>Diese Adresse ist nicht eingetragen.</p>}
-            {/* Ohne Leserecht steht unten, in welchem Bereich das Gerät geführt wird */}
-            {selectedHost && selectedHost.behind.state !== "verdeckt" && (
-              <DeviceCard behind={selectedHost.behind} onLink={connect} />
-            )}
-            {selectedHost && (
-              <dl className="facts">
-                <div>
-                  <dt>Name</dt>
-                  <dd className="dns-wrap">{selectedHost.name}</dd>
-                </div>
-                <div>
-                  <dt>Art</dt>
-                  <dd>
-                    {detail.kinds[selectedHost.kind]}
-                    {selectedHost.in_dhcp && ", liegt im DHCP-Bereich"}
-                  </dd>
-                </div>
-                {selectedHost.purpose && (
-                  <div>
-                    <dt>Zweck</dt>
-                    <dd>{selectedHost.purpose}</dd>
-                  </div>
-                )}
-                {/* Die Karte oben zeigt ein Gerät. Ein zweites oder verborgenes steht hier */}
-                <DeviceFact device={null} hidden={selectedHost.device_hidden} />
-                {(selectedHost.hardware_hidden ||
-                  (selectedHost.hardware && selectedHost.behind.device?.source === "rack")) && (
-                  <div>
-                    <dt>Gerät im IT-Bestand</dt>
-                    <dd>
-                      {selectedHost.hardware ? (
-                        <Link to={selectedHost.hardware.link}>{selectedHost.hardware.label}</Link>
-                      ) : (
-                        "verknüpft, sichtbar mit Leserecht im IT-Bestand"
-                      )}
-                    </dd>
-                  </div>
-                )}
-                <div>
-                  <dt>Namen im DNS</dt>
-                  <dd className="mono dns-wrap">
-                    {[...selectedHost.dns.names, ...selectedHost.dns.via_cname].join(", ") ||
-                      "keine"}
-                  </dd>
-                </div>
-                {selectedHost.dns.ptr.length > 0 && (
-                  <div>
-                    <dt>
-                      Reverse (PTR) <InfoTip term="netz.ptr" />
-                    </dt>
-                    <dd className="mono dns-wrap">{selectedHost.dns.ptr.join(", ")}</dd>
-                  </div>
-                )}
-                {selectedHost.note && (
-                  <div>
-                    <dt>Notiz</dt>
-                    <dd className="net-note">{selectedHost.note}</dd>
-                  </div>
-                )}
-                {selectedHost.updated_by && (
-                  <div>
-                    <dt>Zuletzt geändert</dt>
-                    <dd>
-                      <PersonName
-                        name={selectedHost.updated_by}
-                        oid={selectedHost.updated_by_oid}
-                      />{" "}
-                      <span className="small budget-muted">
-                        {formatDateTime(selectedHost.updated_at)}
-                      </span>
-                    </dd>
-                  </div>
-                )}
-              </dl>
-            )}
-            {selectedHost && canEdit && (
-              <div className="actions">
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  onClick={() => {
-                    setMessage(null);
-                    setEditing(true);
-                  }}
-                >
-                  Bearbeiten
-                </button>
-                <button
-                  type="button"
-                  className="button button-secondary button-danger"
-                  onClick={() => release(selectedHost)}
-                >
-                  Adresse freigeben
-                </button>
-              </div>
-            )}
-            <HistoryList
-              key={`${selected}-${round}`}
-              id="adresse-verlauf"
-              load={() => fetchIpHistory(selected)}
-            />
-          </div>
-        </DetailSheet>
+        <HostSheet
+          address={selected}
+          host={selectedHost}
+          seen={seen}
+          detail={detail}
+          round={round}
+          paging={{
+            position: at + 1,
+            total: shown.length,
+            onPrev: step(shown[at - 1]),
+            onNext: step(shown[at + 1]),
+          }}
+          onLink={connect}
+          onEdit={() => {
+            setMessage(null);
+            setEditing(true);
+          }}
+          onRelease={() => selectedHost && release(selectedHost)}
+          onClose={close}
+        />
       )}
       {canEdit && selectedHost && editing && (
         <HostForm
@@ -967,7 +868,13 @@ export function SubnetPage({ id }: { id: number }) {
           host={null}
           address={freeAddress ?? detail.next_free ?? ""}
           notice={created.notice}
-          context={seen && <Hints hints={seen.hints} />}
+          context={
+            seen && (
+              <div className="field-wide">
+                <AddressHints hints={seen.hints} />
+              </div>
+            )
+          }
           onCancel={close}
           onSaved={(address, next) => {
             const done = `${address} ist vergeben.`;

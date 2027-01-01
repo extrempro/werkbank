@@ -1,12 +1,16 @@
+import { useState } from "react";
 import { DeviceMark } from "./BehindDevice";
 import type { Selection } from "../../components/Bulk";
+import { CopyButton } from "../../components/CopyButton";
 import { DeptTag } from "../../components/DeptTag";
-import { Icon } from "../../components/Icon";
+import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
+import { HeadCard, HeadFacts, HeadFigure, HeadFigures } from "../../components/HeadCard";
+import { Icon, type IconName } from "../../components/Icon";
 import { Link } from "../../components/Link";
 import { NAME_TABLE_LIMIT, NameList } from "../../components/NameList";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
-import { siteMark, SiteTag, type SiteOption } from "../../components/SiteTag";
+import { siteMark, type SiteOption } from "../../components/SiteTag";
 import { SortHeader, type SortGroup } from "../../components/SortGroup";
 import { TodoPill } from "../../components/TodoPanel";
 import {
@@ -68,15 +72,169 @@ export function blockLines(block: IpBlock, rows: readonly IpAddress[]): BlockLin
   return lines;
 }
 
+/** Erste Adresse, die weder eingetragen ist noch von DNS oder Firewall genutzt wird */
+export const nextFree = (block: IpBlock, taken: readonly IpAddress[]): string | null =>
+  blockLines(block, taken).find(({ range }) => range && !range.use)?.range?.from ?? null;
+
 const STEP = 200;
 const lastPart = (address: string) => address.slice(address.lastIndexOf("."));
 const rangeText = ({ from, to, count }: FreeRange) =>
   count === 1 ? from : `${from} bis ${lastPart(to)}`;
 
+function FillIn({
+  icon,
+  cidr,
+  text,
+  onEdit,
+}: {
+  icon: IconName;
+  cidr: string;
+  text: string;
+  onEdit: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="button button-ghost button-dense with-icon"
+      aria-label={`${text}, ${cidr}`}
+      onClick={onEdit}
+    >
+      <Icon name={icon} small />
+      {text}
+    </button>
+  );
+}
+
+/** Kopf eines Blocks. Am Handy stehen mehrere untereinander, darum dort nur das Wichtigste. */
+function BlockHead({
+  block,
+  taken,
+  sites,
+  hasDepartments,
+  canEdit,
+  onEdit,
+}: {
+  block: IpBlock;
+  taken: readonly IpAddress[];
+  sites: readonly SiteOption[];
+  hasDepartments: boolean;
+  canEdit: boolean;
+  onEdit: () => void;
+}) {
+  const phone = useMediaQuery(PHONE_QUERY);
+  const [open, setOpen] = useState(false);
+  const { contract, department } = block;
+  const site = siteMark(sites, block.site);
+  const free = block.tiles ? nextFree(block, taken) : null;
+  const fill = { cidr: block.cidr, onEdit };
+  const rest = [block.provider, contract, block.updated_by, block.note].some(Boolean);
+  const full = !phone || open;
+  return (
+    <HeadCard
+      icon="netzwerk"
+      title={
+        <h2 id={`ip-block-${block.id}`} className="mono dns-wrap">
+          {block.cidr}
+        </h2>
+      }
+      sub={block.label || "ohne Bezeichnung"}
+      actions={
+        <>
+          <HeadFigures>
+            <HeadFigure label="Belegung" wide>
+              {block.tiles ? (
+                <UsageBar
+                  used={block.used}
+                  usable={block.usable}
+                  free={block.usable - block.used}
+                />
+              ) : (
+                `${block.used === 1 ? "1 Adresse" : `${block.used} Adressen`} eingetragen`
+              )}
+            </HeadFigure>
+            {block.tiles && (
+              <HeadFigure label="Nächste freie Adresse">
+                {free ? (
+                  <>
+                    <span className="mono dns-wrap">{free}</span>
+                    <CopyButton value={free} label={`Adresse ${free} kopieren`} />
+                  </>
+                ) : (
+                  "keine"
+                )}
+              </HeadFigure>
+            )}
+          </HeadFigures>
+          {canEdit && (
+            <button
+              type="button"
+              className="button button-secondary with-icon"
+              aria-label={`Block bearbeiten, ${block.cidr}`}
+              onClick={onEdit}
+            >
+              <Icon name="bearbeiten" small />
+              <span className="ip-block-word">Bearbeiten</span>
+            </button>
+          )}
+        </>
+      }
+    >
+      <div className="ip-block-band">
+        <HeadFacts
+          sites={site ? [site] : []}
+          at={
+            !site &&
+            canEdit &&
+            sites.length > 0 && <FillIn icon="ort-standort" text="Standort wählen" {...fill} />
+          }
+          owner={
+            department || (hasDepartments && !canEdit) ? (
+              <DeptTag department={department} none="ohne Abteilung" />
+            ) : (
+              hasDepartments && <FillIn icon="stellen" text="Abteilung wählen" {...fill} />
+            )
+          }
+          facts={
+            full
+              ? [
+                  block.provider !== "" && { label: "Provider", value: block.provider },
+                  contract && {
+                    label: "Vertrag",
+                    value:
+                      contract.title && contract.link ? (
+                        <Link to={contract.link}>{contract.title}</Link>
+                      ) : (
+                        "verknüpft (kein Zugriff aufs IT-Budget)"
+                      ),
+                  },
+                ]
+              : []
+          }
+          changed={full ? block : undefined}
+          note={full ? block.note : null}
+        />
+        {phone && rest && (
+          <button
+            type="button"
+            className="button button-ghost button-dense with-icon"
+            aria-expanded={open}
+            aria-label={`${open ? "Weniger" : "Mehr"} zu ${block.cidr}`}
+            onClick={() => setOpen(!open)}
+          >
+            <Icon name={open ? "pfeil-hoch" : "pfeil-runter"} small />
+            {open ? "Weniger" : "Mehr"}
+          </button>
+        )}
+      </div>
+    </HeadCard>
+  );
+}
+
 /** Ein Block: Kopf mit Belegung, darunter seine Adressen und freien Bereiche. */
 export function IpBlockSection({
   block,
   rows,
+  taken,
   uses,
   free,
   resetKey,
@@ -92,6 +250,8 @@ export function IpBlockSection({
   block: IpBlock;
   /** Eingetragene Adressen, gefiltert und sortiert */
   rows: readonly IpAddress[];
+  /** Alle eingetragenen Adressen des Blocks, auch ausgefilterte */
+  taken: readonly IpAddress[];
   /** Nicht eingetragene, aber genutzte Adressen, die zur Suche passen */
   uses: readonly FreeUse[];
   /** Freie Bereiche zeigen: nur ohne Suche und nach Adresse sortiert */
@@ -117,71 +277,16 @@ export function IpBlockSection({
         ];
   const visible = lines.slice(0, more.limit);
   const ids = visible.flatMap((line) => (line.item ? [line.item.id] : []));
-  const contract = block.contract;
   return (
     <section className="panel ip-block" aria-labelledby={`ip-block-${block.id}`}>
-      <div className="ip-block-head">
-        <div>
-          <div className="ip-block-title">
-            <h2 id={`ip-block-${block.id}`} className="mono dns-wrap">
-              {block.cidr}
-            </h2>
-            {block.site || !canEdit || sites.length === 0 ? (
-              <SiteTag site={siteMark(sites, block.site)} />
-            ) : (
-              <button
-                type="button"
-                className="button button-ghost button-dense with-icon"
-                aria-label={`Standort wählen, ${block.cidr}`}
-                onClick={() => onOpen(`block-${block.id}`)}
-              >
-                <Icon name="ort-standort" small />
-                Standort wählen
-              </button>
-            )}
-            {block.department || !canEdit || !hasDepartments ? (
-              (block.department || hasDepartments) && (
-                <DeptTag department={block.department} none="ohne Abteilung" />
-              )
-            ) : (
-              <button
-                type="button"
-                className="button button-ghost button-dense with-icon"
-                aria-label={`Abteilung wählen, ${block.cidr}`}
-                onClick={() => onOpen(`block-${block.id}`)}
-              >
-                <Icon name="stellen" small />
-                Abteilung wählen
-              </button>
-            )}
-          </div>
-          <p className="small budget-muted">
-            {[block.label, block.provider].filter(Boolean).join(" · ") || "ohne Bezeichnung"}
-            {contract && " · "}
-            {contract &&
-              (contract.title && contract.link ? (
-                <Link to={contract.link}>{contract.title}</Link>
-              ) : (
-                "Vertrag verknüpft"
-              ))}
-          </p>
-        </div>
-        {block.tiles ? (
-          <UsageBar used={block.used} usable={block.usable} free={block.usable - block.used} />
-        ) : (
-          <span>{block.used === 1 ? "1 Adresse" : `${block.used} Adressen`} eingetragen</span>
-        )}
-        {canEdit && (
-          <button
-            type="button"
-            className="button button-secondary button-dense"
-            aria-label={`Block bearbeiten, ${block.cidr}`}
-            onClick={() => onOpen(`block-${block.id}`)}
-          >
-            Block bearbeiten
-          </button>
-        )}
-      </div>
+      <BlockHead
+        block={block}
+        taken={taken}
+        sites={sites}
+        hasDepartments={hasDepartments}
+        canEdit={canEdit}
+        onEdit={() => onOpen(`block-${block.id}`)}
+      />
       {lines.length === 0 ? (
         <p className="panel-empty">Es ist noch keine Adresse eingetragen.</p>
       ) : (
