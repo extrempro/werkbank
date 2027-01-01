@@ -61,6 +61,7 @@ from werkbank.modules.racks.models import (
 from werkbank.modules.racks.places import seat_text
 from werkbank.modules.racks.plan_models import PlanPlace
 from werkbank.modules.racks.ports import kind_text, plug_name
+from werkbank.modules.racks.reach import Reach, best_of, run_reaches
 from werkbank.modules.racks.room_names import room_title
 
 router = APIRouter(prefix="/api/racks/strecken")
@@ -95,6 +96,10 @@ class RunOut(BaseModel):
     tested: int
     faults: int
     tested_on: date | None
+    # Höchste Geschwindigkeit in Gbit/s, die voraussichtlich geht, und wie viele Nummern sie
+    # schaffen (reach.py); leer: nicht beurteilbar
+    reach: int | None
+    reach_count: int
     # Nummern, an denen auf mindestens einer Seite ein Kabel steckt
     used: int
     a: RunEnd
@@ -182,6 +187,7 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
     }
     plugs = _plugs(db, [run.id for run in runs])
     tested = run_tests.tested_of(db, runs)
+    best = {run_id: best_of(found) for run_id, found in run_reaches(db, runs).items()}
     oids = user_oids(db, [run.updated_by_id for run in runs])
 
     def end(run_id: int, device_id: int) -> RunEnd:
@@ -202,6 +208,8 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
             kind_text=kind_text(run.kind),
             fiber=run.fiber,
             **asdict(tested[run.id]),
+            reach=best.get(run.id, (None, 0))[0],
+            reach_count=best.get(run.id, (None, 0))[1],
             count=run.count,
             used=used.get(run.id, 0),
             a=end(run.id, run.a_device_id),
@@ -243,6 +251,8 @@ class RunDetailOut(BaseModel):
     lines: list[RunLine]
     # Neueste zuerst
     tests: list[run_tests.RunTestOut]
+    # Was jede Nummer voraussichtlich überträgt, ab Nr. 1; nur bei LWL
+    reaches: list[Reach]
 
 
 # Vor „/{run_id}“, sonst hielte FastAPI das Wort für eine Kennung
@@ -320,6 +330,9 @@ def read_run(run_id: DbId, user: Reader, db: DbDep) -> RunDetailOut:
             for no in range(1, run.count + 1)
         ],
         tests=run_tests.tests_of(db, run_id),
+        reaches=run_reaches(db, db.scalars(select(RackRun).where(RackRun.id == run_id)).all()).get(
+            run_id, []
+        ),
     )
 
 
@@ -706,6 +719,8 @@ def export_runs(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Re
             "Zuletzt geprüft am",
             "Nummern geprüft",
             "Nummern mit Mängeln",
+            "Schafft voraussichtlich bis (Gbit/s)",
+            "Nummern mit dieser Geschwindigkeit",
         ]
     ]
     for run in runs:
@@ -724,7 +739,7 @@ def export_runs(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Re
                 end.place,
                 end.plug or None,
             ]
-        row += [run.tested_on, run.tested, run.faults]
+        row += [run.tested_on, run.tested, run.faults, run.reach, run.reach_count or None]
         rows.append(row)
     ip = request_ip(request)
     audit(
