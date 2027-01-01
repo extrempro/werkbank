@@ -232,10 +232,9 @@ const text = (value: string) => value.toLocaleLowerCase("de");
 /** Eingetragen, bevor es Bereiche gab */
 const createdAt = (row: Row) => (row.subnet ?? row.parent)?.created_at ?? "";
 const withoutArea = (row: Row) => row.subnet !== null && !row.subnet.area;
-const responsibleOf = ({ subnet, parent }: Row): SubnetResponsible | null =>
-  subnet ? subnet.responsible : onlyDepartment(parent?.department ?? null);
-const withoutDepartment = (row: Row) =>
-  row.subnet !== null && lacksDepartment(row.subnet.responsible);
+const responsibleOf = ({ subnet, parent, block }: Row): SubnetResponsible | null =>
+  subnet ? subnet.responsible : onlyDepartment((parent ?? block)?.department ?? null);
+const withoutDepartment = (row: Row) => lacksDepartment(responsibleOf(row));
 const netKey = (row: Row) => {
   const [base = "", prefix = ""] = row.cidr.split("/");
   return `${addressKey(base)}/${prefix.padStart(3, "0")}`;
@@ -382,14 +381,14 @@ export function SubnetsPage() {
     if (group === "standort") {
       return siteOf(row)?.name ?? WITHOUT_SITE;
     }
+    if (group === "zustaendig") {
+      return responsibleGroup(responsibleOf(row));
+    }
     if (!row.subnet) {
       return "Öffentliche Blöcke";
     }
     if (group === "bereich") {
       return row.subnet.area?.name ?? "Ohne Bereich";
-    }
-    if (group === "zustaendig") {
-      return responsibleGroup(row.subnet.responsible);
     }
     return "";
   };
@@ -416,8 +415,7 @@ export function SubnetsPage() {
         entry?.note ?? "",
         siteOf(row)?.name ?? "",
         entry?.area?.name ?? "",
-        row.parent?.department?.name ?? "",
-        ...responsibleWords(row.subnet?.responsible ?? null),
+        ...responsibleWords(responsibleOf(row)),
         row.block?.provider ?? "",
       ].some((value) => text(value).includes(needle))
     );
@@ -432,7 +430,9 @@ export function SubnetsPage() {
           ? atSite(site, row.subnet.site?.id) &&
             inArea(area, row.subnet.area, myAreas) &&
             inDept(department, row.subnet.responsible?.department?.id)
-          : atSite(site, row.block?.site?.id) && area === "" && department === ""),
+          : atSite(site, row.block?.site?.id) &&
+            area === "" &&
+            inDept(department, row.block?.department?.id)),
     )
     .sort(order);
   const tree = sortGroup.group === "uebergeordnet";
@@ -553,7 +553,7 @@ export function SubnetsPage() {
     const [first] = rows;
     return sortGroup.group === "standort" && first ? (
       <SiteTag site={siteMark(data?.sites, siteOf(first))} />
-    ) : byDepartment && first && (first.subnet ?? first.parent) ? (
+    ) : byDepartment && first ? (
       responsibleHead(responsibleOf(first))
     ) : (
       key
@@ -952,11 +952,8 @@ export function SubnetsPage() {
                                 {area ?? (entry && <span className="budget-muted">–</span>)}
                               </td>
                             ) : (
-                              <td
-                                data-label="Zuständig"
-                                className={entry ? undefined : "net-no-card"}
-                              >
-                                {entry && <Responsible value={responsibleOf(row)} />}
+                              <td data-label="Zuständig">
+                                <Responsible value={responsibleOf(row)} />
                                 {area && <div className="cell-sub">Bereich {area}</div>}
                               </td>
                             )}

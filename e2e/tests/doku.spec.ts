@@ -1923,12 +1923,11 @@ test("Doku: Verweis auf einen DNS-Eintrag, Live-Baustein „DNS-Zone“ und Rüc
   const roles = ["Doku.Nutzer", "Netz.Reader", "Netz.Editor"];
   const editor = await apiAs(browser, roles, s.editor);
   const zoneName = `doku-${stamp}.example.org`.toLowerCase();
-  const zone = await editor.post("/api/netz/zones", {
-    data: { name: zoneName, check: "keine" },
-    headers: HEADERS,
-  });
-  expect(zone.status()).toBe(200);
-  const zoneId = ((await zone.json()) as { id: number }).id;
+  const { id: zoneId } = await postOwned(
+    { request: editor },
+    "/api/netz/zones",
+    { name: zoneName, check: "keine" },
+  );
   for (const record of [
     { name: "mail-gw", type: "A", value: "192.0.2.13" },
     { name: "@", type: "TXT", value: '"v=spf1 -all"' },

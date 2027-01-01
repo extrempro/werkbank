@@ -522,7 +522,7 @@ def test_zones_and_records_crud(db: Session, tmp_path: Path) -> None:
     login_as(client, ["Bestand.Reader"], oid="bestand")
     assert client.get(ZONES_API).status_code == 403
     login_as(client, ["Netz.Reader"], oid="netz-leser")
-    assert client.get(ZONES_API).json() == {"zones": [], "can_edit": False}
+    assert client.get(ZONES_API).json() == {"zones": [], "can_edit": False, "departments": []}
     assert client.post(ZONES_API, json={"name": "example.com"}, headers=HEADERS).status_code == 403
 
     login_as(client, ["Netz.Reader", "Netz.Editor"], oid="netz-pflege")

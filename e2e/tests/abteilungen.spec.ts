@@ -37,6 +37,13 @@ async function clear(page: Page, tag: string, name: string) {
   for (const row of vlans.filter((entry) => entry.name.includes(tag))) {
     await page.request.delete(`/api/netz/vlans/${row.id}`, { headers });
   }
+  const { zones } = await get<{ zones: { id: number; name: string }[] }>(
+    page,
+    "/api/netz/zones",
+  );
+  for (const row of zones.filter((entry) => entry.name.includes(tag))) {
+    await page.request.delete(`/api/netz/zones/${row.id}`, { headers });
+  }
   // Hardware lässt sich nicht löschen: von der Stelle nehmen, damit die Stelle gehen kann
   const hardware = await get<{
     items: { id: number; holder: string | null }[];
@@ -118,7 +125,7 @@ test("Abteilungen: Farbe und Kürzel einstellen und überall wiederfinden", asyn
   );
   const area_id = areas[0]?.id ?? null;
   await postOwned(page, "/api/netz/vlans", {
-    number: 3100 + at,
+    number: 3150 + at,
     name: `VLAN ${tag}`,
     note: "",
     site_id: null,
@@ -135,6 +142,10 @@ test("Abteilungen: Farbe und Kürzel einstellen und überall wiederfinden", asyn
     vlan_id: null,
     dhcp_from: "",
     dhcp_to: "",
+    department_id,
+  });
+  const zone = await postOwned(page, "/api/netz/zones", {
+    name: `${tag}.example.com`,
     department_id,
   });
   const position = (await (
@@ -173,6 +184,7 @@ test("Abteilungen: Farbe und Kürzel einstellen und überall wiederfinden", asyn
   for (const [path, group] of [
     [`/bestand/netz/netze`, "zustaendig"],
     [`/bestand/netz/vlans`, "zustaendig"],
+    [`/bestand/netz/dns`, "zustaendig"],
     [`/bestand/racks/geraete`, "zustaendig"],
     [`/bestand/stellen`, "abteilung"],
     [`/bestand/hardware`, "abteilung"],
@@ -206,6 +218,7 @@ test("Abteilungen: Farbe und Kürzel einstellen und überall wiederfinden", asyn
   for (const path of [
     `/bestand/stellen/${position.id}`,
     `/bestand/racks/geraete/${device.id}`,
+    `/bestand/netz/dns/${zone.id}`,
   ]) {
     await page.goto(path);
     await expect(
@@ -249,6 +262,13 @@ test("Abteilungen: Farbe und Kürzel einstellen und überall wiederfinden", asyn
   await expect(page).toHaveURL(new RegExp(`abteilung=${department_id}`));
   await expect(page.locator("#inhalt tbody tr")).toHaveCount(1);
   await expect(page.locator("#inhalt tbody")).toContainText(`Netz ${tag}`);
+  await page.goto(`/bestand/abteilungen/${department_id}/zustaendig`);
+  await page.getByRole("link", { name: "In „DNS-Zonen“ öffnen" }).click();
+  await expect(page.locator("#inhalt tbody tr .dept-tag")).toHaveCount(1);
+  await expect(page.locator("#inhalt tbody")).toContainText(
+    `${tag}.example.com`,
+  );
+  await expectNoA11yViolations(page);
 
   await clear(page, tag, name);
 });

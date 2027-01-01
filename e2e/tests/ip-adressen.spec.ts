@@ -628,12 +628,7 @@ test("Netz: DNS-Einträge und Adressen zeigen ihr Gerät, ein Vorschlag wird ver
 
   // Zone: Das Gerät kommt über den Verweis und die Adresse, das Blatt zeigt den Weg
   const name = `geraet-${tag}.example.org`;
-  const zone = (await (
-    await page.request.post("/api/netz/zones", {
-      headers,
-      data: { name },
-    })
-  ).json()) as { id: number };
+  const zone = await postOwned(page, "/api/netz/zones", { name });
   for (const [record, type, value] of [
     ["srv", "A", `${net}.5`],
     ["www", "CNAME", "srv"],

@@ -40,6 +40,41 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.484.0",
+    date: "2027-01-01",
+    summary: "DNS-Zonen und öffentliche IP-Blöcke haben jetzt eine zuständige Abteilung.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "An jeder DNS-Zone und jedem öffentlichen IP-Block steht, welche Abteilung zuständig ist. Du siehst sie in der Liste und im Kopf.",
+          "Beim Anlegen und Bearbeiten ist die Abteilung Pflicht, sobald es Abteilungen gibt. Was schon eingetragen ist, bleibt ohne, bis es jemand bearbeitet.",
+          "„Ohne Abteilung“ zeigt, was noch fehlt. DNS-Zonen kreuzt du in der Liste an und ordnest sie zusammen zu. Bei den öffentlichen IPs geht das über „…“ und „Abteilung für mehrere Blöcke“.",
+          "Beide Listen kannst du nach einer Abteilung filtern, die DNS-Zonen auch nach Abteilung gruppieren.",
+          "Die Seite einer Abteilung nennt unter „Zuständig für“ jetzt auch ihre DNS-Zonen und öffentlichen IP-Blöcke.",
+          "Beim Import gilt die gewählte Abteilung auch für neue DNS-Zonen und öffentliche IP-Blöcke.",
+        ],
+        images: [
+          {
+            file: "0.484.0-dns-zonen-vorher.webp",
+            label: "Vorher",
+            alt: "Liste der DNS-Zonen mit Name, Zahl der Einträge und Stand, ohne Angabe, wer zuständig ist.",
+          },
+          {
+            file: "0.484.0-dns-zonen-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Liste mit Kästchen zum Auswählen, Spalte „Zuständig“ mit farbiger Marke der Abteilung und den Filtern „Abteilung“ und „Ohne Abteilung“.",
+          },
+          {
+            file: "0.484.0-abteilung-zustaendig.webp",
+            label: "Seite einer Abteilung",
+            alt: "Reiter „Zuständig für“ einer Abteilung mit ihren DNS-Zonen und öffentlichen IP-Blöcken.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.483.0",
     date: "2027-01-01",
     summary:

@@ -523,7 +523,7 @@ describe("ExchangePage", () => {
     expect(screen.getByRole<HTMLInputElement>("radio", { name: "IT" }).checked).toBe(true);
   });
 
-  it("holt DNS-Zonen einzeln oder alle, ohne Bereich und Abteilung", async () => {
+  it("holt DNS-Zonen einzeln oder alle, mit Abteilung, ohne Bereich", async () => {
     answer = {
       ...data,
       netbox: true,
@@ -539,7 +539,8 @@ describe("ExchangePage", () => {
     expect(screen.getByText("DNS-Zonen ohne Datei übernehmen.")).toBeTruthy();
     const dialog = within(await screen.findByRole("dialog", { name: "Aus NetBox holen" }));
     expect(dialog.queryByRole("radio", { name: /Netze/ })).toBeNull();
-    expect(dialog.queryByRole("radio", { name: "Technik" })).toBeNull();
+    expect(dialog.queryByText("Bereich für neue Einträge")).toBeNull();
+    expect(dialog.getByRole("radio", { name: "Technik" })).toBeTruthy();
     fireEvent.focus(dialog.getByRole("combobox", { name: /DNS-Zone hinzufügen/ }));
     fireEvent.click(await screen.findByRole("option", { name: /sw-1/ }));
     fireEvent.click(dialog.getByRole("button", { name: "Holen" }));

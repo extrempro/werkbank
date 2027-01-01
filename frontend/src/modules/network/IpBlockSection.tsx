@@ -1,5 +1,6 @@
 import { DeviceMark } from "./BehindDevice";
 import type { Selection } from "../../components/Bulk";
+import { DeptTag } from "../../components/DeptTag";
 import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
 import { NAME_TABLE_LIMIT, NameList } from "../../components/NameList";
@@ -82,6 +83,7 @@ export function IpBlockSection({
   sort,
   purposes,
   sites,
+  hasDepartments,
   canEdit,
   selection,
   selected,
@@ -98,6 +100,8 @@ export function IpBlockSection({
   sort: SortGroup<IpSort, "keine">;
   purposes: Record<Purpose, string>;
   sites: readonly SiteOption[];
+  /** Gibt es Abteilungen zur Auswahl? */
+  hasDepartments: boolean;
   canEdit: boolean;
   selection: Selection;
   selected: number | null;
@@ -133,6 +137,21 @@ export function IpBlockSection({
               >
                 <Icon name="ort-standort" small />
                 Standort wählen
+              </button>
+            )}
+            {block.department || !canEdit || !hasDepartments ? (
+              (block.department || hasDepartments) && (
+                <DeptTag department={block.department} none="ohne Abteilung" />
+              )
+            ) : (
+              <button
+                type="button"
+                className="button button-ghost button-dense with-icon"
+                aria-label={`Abteilung wählen, ${block.cidr}`}
+                onClick={() => onOpen(`block-${block.id}`)}
+              >
+                <Icon name="stellen" small />
+                Abteilung wählen
               </button>
             )}
           </div>

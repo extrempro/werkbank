@@ -33,6 +33,7 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.budget.models import BudgetContract
+from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.network.behind import BehindOut, behind_public, device_cells
 from werkbank.modules.network.device_links import (
     LINK_FIELD,
@@ -58,7 +59,16 @@ from werkbank.modules.network.models import (
     NetSubnet,
     NetZone,
 )
-from werkbank.modules.network.responsible import Ref
+from werkbank.modules.network.responsible import (
+    DepartmentBulk,
+    DepartmentIn,
+    Ref,
+    apply_departments,
+    check_department,
+    department_plan,
+    require_department,
+    wanted_department,
+)
 from werkbank.modules.network.service import address_from_reverse, fqdn_of, plain_text
 from werkbank.modules.network.sites import SiteRef, check_site, site_refs
 
@@ -453,6 +463,8 @@ class BlockOut(BaseModel):
     provider: str
     # None: keinem Standort zugeordnet
     site: Ref | None
+    # Zuständige Abteilung; None nur bei Blöcken von vor 0.484 oder ohne Abteilungen
+    department: DepartmentRef | None
     contract: ContractOut | None
     note: str
     usable: int
@@ -489,6 +501,8 @@ class IpsOut(BaseModel):
     external: list[ExternalOut]
     purposes: dict[str, str]
     sites: list[SiteRef]
+    # Zur Auswahl für „Zuständig“
+    departments: list[DepartmentRef]
     can_edit: bool
     can_pick_contract: bool
     # Rack-Gerät wählen: nur mit Recht „Racks & Kabel“
@@ -655,6 +669,7 @@ def overview(db: Session, user: CurrentUser) -> IpsOut:
     names = {block.id: block.cidr for block, _ in blocks}
     sites = site_refs(db)
     site_of = {site.id: Ref(id=site.id, name=site.name) for site in sites}
+    departments = department_refs(db)
     items = sorted(db.scalars(select(NetIpAddress)), key=lambda item: _sort_key(item.address))
     oids = user_oids(
         db,
@@ -715,6 +730,7 @@ def overview(db: Session, user: CurrentUser) -> IpsOut:
                 label=block.label,
                 provider=block.provider,
                 site=site_of.get(block.site_id or 0),
+                department=departments.get(block.department_id or 0),
                 contract=_contract(db, user, block.contract_id),
                 note=block.note,
                 usable=usable(network),
@@ -763,6 +779,7 @@ def overview(db: Session, user: CurrentUser) -> IpsOut:
         external=external,
         purposes=PURPOSE_TEXT,
         sites=sites,
+        departments=list(departments.values()),
         can_edit=user.has_any_role(Role.NETZ_EDITOR),
         can_pick_contract=user.has_any_role(Role.NETZ_EDITOR) and user.has_any_role(*BUDGET_ROLES),
         can_pick_device=user.has_any_role(Role.NETZ_EDITOR) and may_read_racks(user),
@@ -788,7 +805,7 @@ def get_ips(user: Reader, db: DbDep) -> IpsOut:
 # --- Blöcke -----------------------------------------------------------------------------------
 
 
-class BlockIn(BaseModel):
+class BlockIn(DepartmentIn):
     cidr: str = Field(min_length=1, max_length=60)
     label: str = Field(default="", max_length=120)
     provider: str = Field(default="", max_length=120)
@@ -852,6 +869,7 @@ def _block_audit(block: NetIpBlock) -> dict[str, object]:
         "anbieter": block.provider,
         "vertrag": block.contract_id,
         "standort": block.site_id,
+        "abteilung": block.department_id,
         "notiz_zeichen": len(block.note),
     }
 
@@ -881,10 +899,17 @@ def _lock_blocks(db: Session) -> None:
 
 @router.post("/ip-blocks")
 def create_block(request: Request, body: BlockIn, user: Editor, db: DbDep) -> dict[str, int]:
+    require_department(db, body.department_id)
+    return add_block(request, body, user, db)
+
+
+def add_block(request: Request, body: BlockIn, user: CurrentUser, db: Session) -> dict[str, int]:
+    """Block prüfen und anlegen (auch beim Import)."""
     network = parse_block(body.cidr)
     _lock_blocks(db)
     _no_overlap(db, network, None)
     check_site(db, body.site_id)
+    check_department(db, body.department_id)
     block = NetIpBlock(
         cidr=str(network),
         version=network.version,
@@ -892,6 +917,7 @@ def create_block(request: Request, body: BlockIn, user: Editor, db: DbDep) -> di
         provider=body.provider,
         contract_id=_check_contract(db, user, body.contract_id, None),
         site_id=body.site_id,
+        department_id=body.department_id,
         note=body.note,
         updated_by=user.display_name[:200],
         updated_by_id=user.user_id,
@@ -926,6 +952,17 @@ def update_block(
 ) -> dict[str, int]:
     _lock_blocks(db)
     block = _block(db, block_id, lock=True)
+    require_department(db, wanted_department(body, block.department_id))
+    return change_block(request, block.id, body, user, db)
+
+
+def change_block(
+    request: Request, block_id: int, body: BlockIn, user: CurrentUser, db: Session
+) -> dict[str, int]:
+    """Block ändern. Die Abteilung ist hier nicht Pflicht: Der Import ändert auch ältere Blöcke,
+    die noch keine haben."""
+    _lock_blocks(db)
+    block = _block(db, block_id, lock=True)
     network = parse_block(body.cidr)
     _no_overlap(db, network, block.id)
     if str(network) != block.cidr:
@@ -945,6 +982,7 @@ def update_block(
         site_id = body.site_id
     else:
         site_id = block.site_id
+    check_department(db, body.department_id)
     before = _block_audit(block)
     block.cidr = str(network)
     block.version = network.version
@@ -952,6 +990,7 @@ def update_block(
     block.provider = body.provider
     block.contract_id = _check_contract(db, user, body.contract_id, block.contract_id)
     block.site_id = site_id
+    block.department_id = wanted_department(body, block.department_id)
     block.note = body.note
     block.updated_by = user.display_name[:200]
     block.updated_by_id = user.user_id
@@ -997,6 +1036,44 @@ def delete_block(request: Request, block_id: ItemId, user: Editor, db: DbDep) ->
         db.delete(block)
     db.commit()
     return {"adressen": count}
+
+
+# --- Mehrere Blöcke ---------------------------------------------------------------------------
+
+
+def _block_plan(
+    db: Session, body: DepartmentBulk, *, lock: bool = False
+) -> tuple[Plan, list[tuple[NetIpBlock, str]]]:
+    query = select(NetIpBlock).where(NetIpBlock.id.in_(set(body.ids))).order_by(NetIpBlock.id)
+    found = list(db.scalars(query.with_for_update() if lock else query))
+    titles = [(block, f"{block.cidr} {block.label}".strip()) for block in found]
+    return department_plan(db, body, titles), titles
+
+
+@router.post("/ip-blocks/bulk/preview")
+def block_bulk_preview(body: DepartmentBulk, user: Editor, db: DbDep) -> BulkPreview:
+    return _block_plan(db, body)[0].preview(len(set(body.ids)))
+
+
+@router.post("/ip-blocks/bulk/apply")
+def block_bulk_apply(
+    request: Request, body: DepartmentBulk, user: Editor, db: DbDep, settings: SettingsDep
+) -> BulkResult:
+    # Hier nur kurz warten; im Hintergrund darf es länger dauern
+    lock_nets(db)
+    plan = _block_plan(db, body)[0]
+    return run_bulk(db, settings, "netz.ip_block", user, body, _ip(request), plan)
+
+
+@register_bulk(
+    "netz.ip_block", DepartmentBulk, ("Block", "Blöcke"), "/bestand/netz/ips", (Role.NETZ_EDITOR,)
+)
+def _apply_blocks(
+    db: Session, settings: Settings, user: CurrentUser, body: DepartmentBulk, ip: str | None
+) -> BulkResult:
+    lock_nets(db, BULK_WAIT_SECONDS)
+    plan, found = _block_plan(db, body, lock=True)
+    return apply_departments(db, user, ip, "ip_block", body, plan, found)
 
 
 # --- Adressen ---------------------------------------------------------------------------------
@@ -1342,11 +1419,13 @@ def export_addresses(request: Request, body: ExportIn, user: Reader, db: DbDep) 
     wanted = None if body.ids is None else set(body.ids)
     rows = [item for item in data.addresses if wanted is None or item.id in wanted]
     site_of = {block.id: block.site.name for block in data.blocks if block.site}
+    owners = {block.id: block.department.name for block in data.blocks if block.department}
     table: list[list[Cell]] = [
         [
             "Adresse",
             "Block",
             "Standort",
+            "Zuständig",
             "Zweck",
             "Dienst",
             "Ziel intern",
@@ -1367,6 +1446,7 @@ def export_addresses(request: Request, body: ExportIn, user: Reader, db: DbDep) 
                 item.address,
                 item.block,
                 site_of.get(item.block_id),
+                owners.get(item.block_id),
                 PURPOSE_TEXT.get(item.purpose, item.purpose),
                 item.service or None,
                 item.target or None,

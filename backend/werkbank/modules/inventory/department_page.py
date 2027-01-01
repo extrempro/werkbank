@@ -40,7 +40,7 @@ from werkbank.modules.inventory.staff import (
 from werkbank.modules.inventory.workplace_usage import KindCount
 from werkbank.modules.licensing.models import LicPackage, LicPosition, LicQuota, LicQuotaMember
 from werkbank.modules.licensing.quotas_api import quota_rows
-from werkbank.modules.network.models import NetParent, NetSubnet, NetVlan
+from werkbank.modules.network.models import NetIpBlock, NetParent, NetSubnet, NetVlan, NetZone
 from werkbank.modules.racks.common import name_order
 from werkbank.modules.racks.models import KINDS as RACK_KINDS
 from werkbank.modules.racks.models import Rack, RackDevice
@@ -60,6 +60,8 @@ router = APIRouter(prefix="/api/inventory")
 SUBNETS = "/bestand/netz/netze"
 PARENTS = "/bestand/netz/netze/uebergeordnet"
 VLANS = "/bestand/netz/vlans"
+ZONES = "/bestand/netz/dns"
+BLOCKS = "/bestand/netz/ips"
 RACKS_PAGE = "/bestand/racks"
 DEVICES = "/bestand/racks/geraete"
 RESPONSIBILITIES = "/bestand/zustaendigkeiten"
@@ -215,6 +217,34 @@ def _vlans(db: Session) -> list[tuple[int | None, DutyItem]]:
     ]
 
 
+def _zones(db: Session) -> list[tuple[int | None, DutyItem]]:
+    rows = db.execute(
+        select(NetZone.id, NetZone.name, NetZone.provider, NetZone.department_id).order_by(
+            NetZone.name
+        )
+    )
+    return [
+        (department, DutyItem(name=name, sub=provider, link=f"{ZONES}/{row_id}"))
+        for row_id, name, provider, department in rows
+    ]
+
+
+def _blocks(db: Session) -> list[tuple[int | None, DutyItem]]:
+    """Ein Block hat keine eigene Seite: Der Link führt zu den Blöcken seiner Abteilung."""
+    rows = db.execute(
+        select(NetIpBlock.cidr, NetIpBlock.label, NetIpBlock.provider, NetIpBlock.department_id)
+    ).all()
+    return [
+        (
+            department,
+            DutyItem(
+                name=cidr, sub=label or provider, link=f"{BLOCKS}?abteilung={department or 'ohne'}"
+            ),
+        )
+        for cidr, label, provider, department in sorted(rows, key=lambda row: _cidr_key(row.cidr))
+    ]
+
+
 def _racks(db: Session) -> list[tuple[int | None, DutyItem]]:
     rows = sorted(db.scalars(select(Rack)), key=lambda row: (name_order(row.name), row.id))
     return [
@@ -301,6 +331,8 @@ DUTIES = (
     DutySource("netze", NETZ, _nets(SUBNETS, NetSubnet)),
     DutySource("uebergeordnet", NETZ, _nets(PARENTS, NetParent)),
     DutySource("vlans", NETZ, _vlans),
+    DutySource("zonen", NETZ, _zones),
+    DutySource("bloecke", NETZ, _blocks),
     DutySource("racks", RACKS, _racks),
     DutySource("geraete", RACKS, _rack_devices),
     DutySource("software", (), _subjects("software")),

@@ -38448,6 +38448,25 @@ a.vlan-tag .vlan-number:last-child {
   min-width: 0;
 }
 
+/* Auf Karten ist die Spalte schmal: lange Namen trennen statt mitten im Wort umbrechen */
+.table-zones .dept-tag {
+  hyphens: auto;
+}
+
+/* Blöcke ankreuzen und gemeinsam einer Abteilung zuordnen */
+.block-picks {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.block-picks legend {
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
 /* Netze und VLANs: Die Abteilung behält bei jeder Breite ihre Spalte gleich hinter dem Namen und
    rückt nie darunter. Den Platz geben andere Angaben ab, die auch auf der Seite des Eintrags stehen. */
 @container (min-width: 761px) {

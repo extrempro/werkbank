@@ -325,7 +325,7 @@ function Tabs({
 /** Was es gibt, man aber ohne das Recht dazu nicht sieht */
 function missingRights(data: DepartmentPageData, tickets: boolean): string[] {
   return [
-    ...(data.duty_keys.includes("netze") ? [] : ["Netze und VLANs"]),
+    ...(data.duty_keys.includes("netze") ? [] : ["Netze, VLANs, DNS-Zonen und öffentliche IPs"]),
     ...(data.duty_keys.includes("racks") ? [] : ["Racks und Rack-Geräte"]),
     ...(data.software ? [] : ["Software mit Kosten"]),
     ...(data.quotas ? [] : ["Kontingente"]),
