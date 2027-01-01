@@ -12,7 +12,10 @@ import {
   AREA_PARAM,
   areaPicks,
   atSite,
+  DEPT_PARAM,
+  deptOptions,
   inArea,
+  inDept,
   PickField,
   SITE_PARAM,
   siteOptions,
@@ -280,6 +283,7 @@ export function SubnetsPage() {
   const [search, setSearch] = useKept("suche");
   const [site, setSite] = usePick(SITE_PARAM);
   const [area, setArea] = usePick(AREA_PARAM);
+  const [department, setDepartment] = usePick(DEPT_PARAM);
   const [filter, setFilter] = useState<Filter>(() => viewParam(FILTERS, "alle"));
   const [found, setFound] = useState<{ query: string; hits: AddressHit[] }>({
     query: "",
@@ -425,13 +429,16 @@ export function SubnetsPage() {
         matchesFilter(row, filter) &&
         matchesSearch(row) &&
         (row.subnet
-          ? atSite(site, row.subnet.site?.id) && inArea(area, row.subnet.area, myAreas)
-          : atSite(site, row.block?.site?.id) && area === ""),
+          ? atSite(site, row.subnet.site?.id) &&
+            inArea(area, row.subnet.area, myAreas) &&
+            inDept(department, row.subnet.responsible?.department?.id)
+          : atSite(site, row.block?.site?.id) && area === "" && department === ""),
     )
     .sort(order);
   const tree = sortGroup.group === "uebergeordnet";
   const parents = data?.parents ?? [];
-  const filtered = needle !== "" || filter !== "alle" || site !== "" || area !== "";
+  const filtered =
+    needle !== "" || filter !== "alle" || site !== "" || area !== "" || department !== "";
   /** Netze mit allem, worin sie liegen; dazu übergeordnete Netze, die selbst passen */
   const treeItems = () => {
     const around = new Set(shown.flatMap((row) => row.subnet?.within.map((up) => up.id) ?? []));
@@ -439,6 +446,7 @@ export function SubnetsPage() {
       (parent) =>
         atSite(site, parent.site?.id) &&
         inArea(area, parent.area, myAreas) &&
+        inDept(department, parent.department?.id) &&
         parentMatches(parent, filter) &&
         matchesSearch(parentRow(parent)),
     );
@@ -465,7 +473,7 @@ export function SubnetsPage() {
   }
   const more = useShowMore(
     STEP,
-    `${needle}|${filter}|${site}|${area}|${sortGroup.sort.key}|${sortGroup.group}`,
+    `${needle}|${filter}|${site}|${area}|${department}|${sortGroup.sort.key}|${sortGroup.group}`,
   );
   const visible = lines.slice(0, more.limit);
   const totals = new Map<string, number>();
@@ -698,22 +706,30 @@ export function SubnetsPage() {
               ? () => {
                   setSearch("");
                   setFilter("alle");
-                  replaceParams({ [SITE_PARAM]: "", [AREA_PARAM]: "" });
+                  replaceParams({ [SITE_PARAM]: "", [AREA_PARAM]: "", [DEPT_PARAM]: "" });
                   sortGroup.reset();
                 }
               : undefined
           }
           more={
-            data.areas.length > 0 ? (
+            <>
+              {data.areas.length > 0 && (
+                <PickField
+                  label="Bereich"
+                  value={area}
+                  options={areaPicks(data.areas, myAreas.length > 0)}
+                  onChange={setArea}
+                />
+              )}
               <PickField
-                label="Bereich"
-                value={area}
-                options={areaPicks(data.areas, myAreas.length > 0)}
-                onChange={setArea}
+                label="Abteilung"
+                value={department}
+                options={deptOptions(data.departments)}
+                onChange={setDepartment}
               />
-            ) : undefined
+            </>
           }
-          moreActive={area ? 1 : 0}
+          moreActive={[area, department].filter(Boolean).length}
           extra={<SortGroupFields state={sortGroup} />}
           saved={
             <SavedFilters
@@ -755,6 +771,14 @@ export function SubnetsPage() {
                   standard: "",
                   set: setArea,
                   text: optionLabel(areaPicks(data.areas, myAreas.length > 0), "Bereich "),
+                },
+                {
+                  key: "abteilung",
+                  label: "Abteilung",
+                  value: department,
+                  standard: "",
+                  set: setDepartment,
+                  text: optionLabel(deptOptions(data.departments)),
                 },
               ]}
             />

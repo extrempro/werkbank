@@ -68,6 +68,7 @@ from werkbank.modules.feedback.tasks import feedback_tasks
 from werkbank.modules.inventory.api import router as inventory_router
 from werkbank.modules.inventory.bulk_api import router as inventory_bulk_router
 from werkbank.modules.inventory.cases import router as inventory_cases_router
+from werkbank.modules.inventory.department_page import router as inventory_departments_router
 from werkbank.modules.inventory.entries_api import router as inventory_entries_router
 from werkbank.modules.inventory.entry_mails_api import router as entry_mails_router
 from werkbank.modules.inventory.entry_templates_api import router as entry_templates_router
@@ -378,6 +379,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(inventory_exits_router)
     app.include_router(inventory_staff_bulk_router)
     app.include_router(inventory_ticket_links_router)
+    app.include_router(inventory_departments_router)
     app.include_router(inventory_router)
     app.include_router(inventory_locations_router)
     app.include_router(inventory_staff_router)

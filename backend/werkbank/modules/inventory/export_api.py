@@ -80,6 +80,8 @@ class PositionsExportIn(ExportBase):
     filter: PositionFilter = "alle"
     liste: ListFilter = ""
     reason: PositionReason | Literal[""] = ""
+    # Abteilung, 0 = ohne
+    department: int | None = Field(default=None, ge=0, le=2_000_000_000)
 
 
 class WorkplacesExportIn(ExportBase):
@@ -88,6 +90,8 @@ class WorkplacesExportIn(ExportBase):
     reason: str = Field(default="", max_length=80)
     # Standort, 0 = ohne
     site: int | None = Field(default=None, ge=0, le=2_000_000_000)
+    # Abteilung, 0 = ohne
+    department: int | None = Field(default=None, ge=0, le=2_000_000_000)
 
 
 class CasesExportIn(ExportBase):
@@ -157,7 +161,9 @@ def export_positions(body: PositionsExportIn, user: Reader, db: DbDep) -> Respon
     """Stellen als Excel-Datei."""
     found = filtered_positions(position_summaries(db), body.q)
     if body.ids is None:
-        found = chosen_positions(found, body.filter, body.liste, body.reason, body.hidden)
+        found = chosen_positions(
+            found, body.filter, body.liste, body.reason, body.hidden, body.department
+        )
     entries, _ = arranged_positions(found, body.sort, body.group)
     entries = _pick(entries, body.ids, lambda entry: entry.id)
     rows: list[list[Any]] = [
@@ -208,7 +214,9 @@ def export_positions(body: PositionsExportIn, user: Reader, db: DbDep) -> Respon
 def export_workplaces(body: WorkplacesExportIn, user: Reader, db: DbDep) -> Response:
     """Arbeitsplätze als Excel-Datei."""
     entries, _ = arranged_workplaces(
-        filtered_workplaces(workplace_summaries(db), body.filter, body.q, body.reason, body.site),
+        filtered_workplaces(
+            workplace_summaries(db), body.filter, body.q, body.reason, body.site, body.department
+        ),
         body.sort,
         body.group,
     )

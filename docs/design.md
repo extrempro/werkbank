@@ -205,6 +205,7 @@ Die zuständige Abteilung, die Abteilung einer Stelle, eines Arbeitsplatzes und 
 - **Platz in Tabellen:** eigene Spalte direkt hinter dem Namen, nie als Unterzeile unter dem Namen, auch nicht bei mittlerer Breite (Ausnahme von „Breite Tabellen“). Wird es eng, weichen andere Spalten (Klasse `table-dept`): zuerst Knöpfe und „Nächste freie“ bei den Netzen, dann „Anschlüsse“ bei den VLANs, „Garantie bis“ bei der Hardware (`table-hardware`). In Karten am Handy ist sie eine eigene Zeile.
 - **Nach Abteilung gruppiert** steht die Marke nur im Kopf der Gruppe, nicht noch einmal an jeder Zeile.
 - **Auch hier (seit 0.479):** Kosten je Abteilung und Personen an Kontingenten einer Software, Eintritte und Austritte, Übersicht, Vorgänge und Abgleich der Lizenzverwaltung, Stelle des Melders am Ticket und Gerätekarte in der Dokumentation.
+- **Zur Abteilung führen:** An der Stelle und in der Liste der Abteilungen ist die Marke ein Link auf deren Seite (`.dept-link`), in klickbaren Zeilen anderer Listen nicht. Die Seite (`DepartmentDetailPage.tsx`) nutzt die volle Breite mit Reitern; der Überblick hat je Thema eine Zeile mit Zahl (`.dept-topics`), die zum Reiter führt.
 - **Bewusst als Text:** Auswahlfelder, Sätze, Verläufe, Statistik, globale Suche, Excel und die Abteilung aus Entra an Personen; sie ist nicht die aus den Stammdaten.
 
 ### Kabel und Verbindungen anzeigen
@@ -258,7 +259,7 @@ Gibt es in einer Liste Abweichungen oder Hinweise, steht über Suche und Filter 
 
 ### Detailseiten im IT-Bestand
 
-- **Kopf der Detailseiten** (`components/HeadCard.tsx`, seit 0.483.0; Netz, übergeordnetes Netz, VLAN, DNS-Zone, Rack-Gerät, feste Leitung, Hardware, Arbeitsplatz, Stelle): ein Kasten, überall gleich aufgebaut. Ohne Modul-Label, es steht im Menü und im Rücksprung.
+- **Kopf der Detailseiten** (`components/HeadCard.tsx`, seit 0.483.0; Netz, übergeordnetes Netz, VLAN, DNS-Zone, Rack-Gerät, feste Leitung, Hardware, Arbeitsplatz, Stelle, Abteilung): ein Kasten, überall gleich aufgebaut. Ohne Modul-Label, es steht im Menü und im Rücksprung.
   1. Zeichen der Art (beim VLAN seine Nummer), Name, daneben leise Art und Zusatz; rechts die Knöpfe, Löschen und Selteneres hinter „…“.
   2. Kennzahlen (`HeadFigures`), nur wo man etwas nachschlägt (freie Adresse, Seriennummer), Anteile als Balken. Eine feste Leitung ist als Linie in ihrer Kabelfarbe zwischen beiden Enden gezeichnet.
   3. Graues Band mit der Verwaltung (`HeadFacts`), immer in dieser Reihenfolge: Standort als Marke mit Raum und Rack, Zuständig, Bereich, Eigenes der Seite, rechts Geändert mit Datum, Notiz in eigener Zeile. Leeres entfällt. Gehört etwas zu einer Abteilung, ohne dass sie zuständig ist (Stelle, Pool), heißt es „Abteilung“.

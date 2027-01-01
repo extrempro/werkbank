@@ -8,10 +8,30 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Geändert
 
-- **Einheitlicher Kopf der Detailseiten** (`components/HeadCard.tsx`) bei Netz, übergeordnetem Netz, VLAN, DNS-Zone, Rack-Gerät, fester Leitung, Hardware, Arbeitsplatz und Stelle: oben Zeichen, Name und Knöpfe, darunter Kennzahlen, unten ein Band mit Standort, Zuständig, Bereich, letzter Änderung mit Datum und Notiz. Löschen und „Liste einfügen“ stehen hinter „…“. Ersetzt fünf verschiedene Bauarten.
+- **Einheitlicher Kopf der Detailseiten** (`components/HeadCard.tsx`) bei Netz, übergeordnetem Netz, VLAN, DNS-Zone, Rack-Gerät, fester Leitung, Hardware, Arbeitsplatz, Stelle und Abteilung: oben Zeichen, Name und Knöpfe, darunter Kennzahlen, unten ein Band mit Standort, Zuständig, Bereich, letzter Änderung mit Datum und Notiz. Löschen und „Liste einfügen“ stehen hinter „…“. Ersetzt fünf verschiedene Bauarten.
 - Feste Leitungen zeigen ihre beiden Enden mit einer Linie in der Kabelfarbe, Rack-Geräte die Belegung der Anschlüsse als Balken.
 - `GET /api/netz/vlans/{id}` und `/api/netz/uebergeordnet/{id}` liefern den Standort mit Farbe (`site_ref`), `GET /api/racks/strecken/{id}` die Standorte beider Enden (`sites`).
 - **Regeln** (`CLAUDE.md`, `docs/design.md`): zuständige Abteilung immer als Marke, einheitlicher Kopf für Detailseiten.
+## [0.482.0] – 2027-01-01
+
+### Neu
+
+- **Seite je Abteilung** unter „Abteilungen“ im IT-Bestand (`inventory/department_page.py`, `GET /api/inventory/departments` und `/{id}`): Stellen, Arbeitsplätze, Geräte, M365-Pakete, Kontingente und Software, dazu Netze, VLANs, Racks, Rack-Geräte, Software, Laufwerke und Teams, für die sie zuständig ist. Alles wird zusammengestellt, ohne eigenes Feld und ohne Migration. Jeder Teil fehlt ohne das passende Leserecht ganz, auch seine Anzahl.
+- **Offene Tickets der Abteilung** (`GET /api/tickets/by-department/{id}`) mit denselben Rechten wie an der Stelle; fremde Bereiche nur als Anzahl.
+- **Filter „Abteilung“** (`?abteilung=`) in Stellen, Arbeitsplätzen (beide auch im Excel-Export), IP-Adressen, VLANs, Racks, Rack-Geräten und Zuständigkeiten.
+- Die Suche findet Abteilungen, die Marke an der Stelle führt zu ihrer Seite.
+
+### Behoben
+
+- **Tickets an Stelle und Arbeitsplatz:** Der Abschnitt fehlte auch mit Zugang zum Ticketsystem, weil `Layout.tsx` nur die App-Rollen weitergab.
+- Steht in der Adresse ein unbekannter Standort oder eine unbekannte Abteilung, zeigen Stellen, Arbeitsplätze und Hardware nichts statt der Einträge „ohne“.
+
+## [0.481.1] – 2027-01-01
+
+### Behoben
+
+- **Abgleich mit der Personalliste:** Kostenstellen mit mehr als 80 Zeichen brechen das Übernehmen nicht mehr ab, weder bei gleichem Anfang noch beim nächsten Abgleich. Gekürzte Namen werden gezählt („… (2)“) und die Zuordnung gemerkt.
+
 ## [0.481.0] – 2027-01-01
 
 ### Neu

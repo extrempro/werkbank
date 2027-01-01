@@ -48,7 +48,7 @@ export const RELEASES: readonly Release[] = [
       {
         area: "IT-Bestand",
         entries: [
-          "Netze, VLANs, DNS-Zonen, Rack-Geräte, feste Leitungen, Hardware, Arbeitsplätze und Stellen haben oben alle denselben Kopf.",
+          "Netze, VLANs, DNS-Zonen, Rack-Geräte, feste Leitungen, Hardware, Arbeitsplätze, Stellen und Abteilungen haben oben alle denselben Kopf.",
           "Ganz oben stehen Symbol, Name und Knöpfe, darunter das, was du nachschlägst, zum Beispiel die nächste freie Adresse. Im grauen Band stehen, soweit es sie gibt, Standort, Zuständige, Bereich, letzte Änderung und Notiz.",
           "„Löschen“ steht bei übergeordneten Netzen, VLANs und festen Leitungen jetzt hinter „…“, ebenso „Liste einfügen“ bei einem Netz.",
           "Eine feste Leitung siehst du als Linie zwischen ihren beiden Enden, in der Farbe ihrer Kabelart.",
@@ -70,6 +70,55 @@ export const RELEASES: readonly Release[] = [
             label: "Netz",
             alt: "Seite eines Netzes mit demselben Kopf: Belegung, nächste freie Adresse und VLAN, darunter Standort, zuständige Abteilung und Bereich im grauen Band.",
           },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.482.0",
+    date: "2027-01-01",
+    summary: "Jede Abteilung hat eine eigene Seite: was sie nutzt und wofür sie zuständig ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Im Menü gibt es unter „Stellen & Plätze“ den neuen Punkt „Abteilungen“. Ein Klick auf eine Abteilung zeigt ihre Stellen, Arbeitsplätze, Geräte und Lizenzen, und für welche Netze, Racks, Software, Laufwerke und Teams sie zuständig ist.",
+          "Eintragen musst du nichts, die Seite stellt zusammen, was schon in der Werkbank steht. Was du sonst nicht sehen darfst, fehlt auch hier.",
+          "Software, Laufwerke und Teams zählen zur Abteilung, wenn bei „Zuständigkeiten“ eine ihrer Stellen eingetragen ist. Direkt eingetragene Personen gehören zu keiner Abteilung.",
+          "Stellen, Arbeitsplätze, IP-Adressen, VLANs, Racks, Rack-Geräte und Zuständigkeiten kannst du jetzt nach Abteilung filtern.",
+        ],
+        images: [
+          {
+            file: "0.482.0-abteilungen-liste.webp",
+            label: "Alle Abteilungen",
+            alt: "Liste der Abteilungen mit Stellen, Arbeitsplätzen, Geräten nach Art und dem, wofür sie zuständig sind.",
+          },
+          {
+            file: "0.482.0-abteilungen-seite.webp",
+            label: "Seite einer Abteilung",
+            alt: "Seite der Abteilung IT mit Reitern; der Überblick zeigt je Thema eine Zeile mit der Zahl.",
+          },
+        ],
+      },
+      {
+        area: "Tickets",
+        entries: [
+          "Hast du Zugang zu den Tickets, zeigt die Seite einer Abteilung auch die offenen Tickets der Personen auf ihren Stellen.",
+          "Auf der Seite einer Stelle und eines Arbeitsplatzes erscheinen die Tickets jetzt zuverlässig. Bisher fehlten sie dort.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.481.1",
+    date: "2027-01-01",
+    summary: "Der Abgleich mit der Personalliste kommt jetzt mit langen Kostenstellen zurecht.",
+    sections: [
+      {
+        area: "IT-Bestand und Lizenzverwaltung",
+        entries: [
+          "Der Abgleich bricht nicht mehr ab, wenn eine Kostenstelle mehr als 80 Zeichen hat oder mehrere gleich beginnen. Gekürzte Namen bekommen bei gleichem Anfang eine Zahl, zum Beispiel „(2)“.",
+          "Die Werkbank merkt sich, welche lange Kostenstelle zu welcher Abteilung gehört. Gibt es schon eine Abteilung mit dem gekürzten Namen, schlägt sie diese vor, und du entscheidest.",
         ],
       },
     ],
