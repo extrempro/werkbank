@@ -9,7 +9,6 @@ import { useModal } from "../../components/nav/useModal";
 import { navigate } from "../../router";
 import {
   fetchWiring,
-  PORT_KINDS,
   roomPath,
   type FROM_LOCATIONS,
   type RoomData,
@@ -26,7 +25,7 @@ import {
   type Trace,
   type Wire,
 } from "./cableLayout";
-import { artOf } from "./CablePlan";
+import { ART_NAMES, artLook, artOf } from "./fiber";
 import { CableSide } from "./CableSide";
 import {
   fitting,
@@ -241,6 +240,9 @@ function CableTools({
   const [first] = rooms;
   const toggle = (art: string) =>
     onOff(off.includes(art) ? off.filter((entry) => entry !== art) : [...off, art]);
+  // Solange nirgends ein Fasertyp steht, genügt „LWL“
+  const nameOf = (art: string) =>
+    art === "lwl" && !arts.some((entry) => entry.startsWith("lwl-")) ? "LWL" : ART_NAMES[art];
   const visible = arts.filter((art) => !off.includes(art)).length;
   return (
     <div className="cable-tools" data-arten={arts.length}>
@@ -279,11 +281,11 @@ function CableTools({
                 key={art}
                 type="button"
                 className="chip chip-filter cable-art"
-                data-art={art}
+                {...artLook(art)}
                 aria-pressed={!off.includes(art)}
                 onClick={() => toggle(art)}
               >
-                {PORT_KINDS[art] ?? "andere Arten"}
+                {nameOf(art)}
               </button>
             ))}
             <InfoTip term="racks.kabelverlauf" />
@@ -296,13 +298,13 @@ function CableTools({
             {() => (
               <>
                 {arts.map((art) => (
-                  <label key={art} className="check-label cable-art" data-art={art}>
+                  <label key={art} className="check-label cable-art" {...artLook(art)}>
                     <input
                       type="checkbox"
                       checked={!off.includes(art)}
                       onChange={() => toggle(art)}
                     />
-                    {PORT_KINDS[art] ?? "andere Arten"}
+                    {nameOf(art)}
                   </label>
                 ))}
                 <InfoTip term="racks.kabelverlauf" />
@@ -393,7 +395,10 @@ export function CableView({
   const { own, all, sections, exits, names, trace } = useShown(rooms, targets, choice);
   // Ein gewählter Weg bleibt ganz, auch wenn seine Art ausgeblendet ist
   const shown = useMemo(
-    () => all.filter((wire) => !off.includes(artOf(wire.kind)) || trace?.wires.has(wire.key)),
+    () =>
+      all.filter(
+        (wire) => !off.includes(artOf(wire.kind, wire.fiber)) || trace?.wires.has(wire.key),
+      ),
     [all, off, trace],
   );
 
@@ -407,7 +412,8 @@ export function CableView({
     );
   }
 
-  const arts = [...new Set(own.map((wire) => artOf(wire.kind)))];
+  const found = new Set(own.map((wire) => artOf(wire.kind, wire.fiber)));
+  const arts = Object.keys(ART_NAMES).filter((art) => found.has(art));
   const devices = rooms.flatMap((room) => room.data.racks.flatMap(fittedIn));
   // Über einen Link kommt oft nur der Anschluss mit
   const onPort = rooms

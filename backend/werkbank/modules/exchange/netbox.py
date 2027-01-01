@@ -72,6 +72,7 @@ from werkbank.modules.network.sites import site_names
 from werkbank.modules.network.zonefile import TTL_MAX
 from werkbank.modules.racks.activity import device_active, is_active
 from werkbank.modules.racks.common import RACK_ROLES
+from werkbank.modules.racks.fiber import fiber_text
 from werkbank.modules.racks.models import KINDS, RackDevice, RackModel, RackPortGroup
 from werkbank.modules.racks.port_vlans import WITH_VLANS, sites_of
 from werkbank.modules.racks.ports import check_groups
@@ -334,6 +335,7 @@ class Translator:
         self.renamed = self._own_names()
         self.places: dict[str, Place] = {}
         self.ports = _ports(sources)
+        self.glass = _glass(sources)
         self.flows = _flows(sources, self.ports)
         self.plugs = _plugs(sources, self.ports)
         self.own_forms = _own_forms(ctx) if self.reads_racks else set()
@@ -1252,7 +1254,15 @@ class Translator:
 
     def _cables(self, source: Source) -> list[CsvFile]:
         cables = _file(
-            source, ["Von Gerät", "Von Anschluss", "Nach Gerät", "Nach Anschluss", "Bezeichnung"]
+            source,
+            [
+                "Von Gerät",
+                "Von Anschluss",
+                "Nach Gerät",
+                "Nach Anschluss",
+                "Bezeichnung",
+                "Fasertyp",
+            ],
         )
         if not source.columns >= {"device_a", "device_b"}:
             cables.error = f"Die Spalten „Device A“ und „Device B“ fehlen. {ALL_DATA}"
@@ -1263,7 +1273,8 @@ class Translator:
             ends = [(row["device_a"], row["a"]), (row["device_b"], row["b"])]
             name = row.get("label", "")
             number = f"#{row['id']}" if row.get("id") else ""
-            cells = [ends[0][0], ends[0][1], ends[1][0], ends[1][1], name[:40]]
+            cells = [ends[0][0], ends[0][1], ends[1][0], ends[1][1], name[:40], ""]
+            fiber = fiber_of(row.get("type", ""))
             if any("," in device or not device or not port for device, port in ends):
                 cables.problems[line] = (
                     "Das Kabel hat mehr als ein Gerät je Ende, ein Gerät mit Komma im Namen oder "
@@ -1276,7 +1287,7 @@ class Translator:
             kinds = [kind for kind, _ in found]
             problem = next((text for _, text in found if text), "")
             if not problem and kinds == ["rear", "rear"]:
-                joined, problem = panels.pairs(line, name, ends)
+                joined, problem = panels.pairs(line, name, fiber, ends)
                 pairs += joined
                 if not problem:
                     continue
@@ -1291,6 +1302,12 @@ class Translator:
             for at, ((device, port), kind) in enumerate(zip(ends, kinds, strict=True)):
                 known = self.ports.get((kind, device.casefold(), port))
                 cells[at * 2 + 1] = known.name if known else port
+            # An einem Kupferanschluss ist der Typ in NetBox wohl vertippt; das Kabel kommt trotzdem
+            if all(
+                (kind, device.casefold(), port) in self.glass
+                for (device, port), kind in zip(ends, kinds, strict=True)
+            ):
+                cells[5] = fiber
             cables.rows.append((line, cells))
         runs = _file(
             source,
@@ -1301,6 +1318,7 @@ class Translator:
                 "Nach Patchfeld",
                 "Nach Anschluss",
                 "Anzahl",
+                "Fasertyp",
             ],
         )
         runs.rows = _runs(pairs)
@@ -1349,6 +1367,8 @@ class Pair:
     a: Port
     b_device: str
     b: Port
+    # Name wie in `FIBERS`; leer: nicht angegeben oder Kupfer
+    fiber: str = ""
 
 
 class Panels:
@@ -1358,10 +1378,13 @@ class Panels:
         # (Gerät, Rückanschluss) → Position → Frontanschluss
         self.behind: dict[tuple[str, str], dict[int, Port]] = defaultdict(dict)
         self.used: set[tuple[str, str]] = set()
+        self.glass: set[tuple[str, Port]] = set()
         count = 0
         for _, row in translator.rows("front"):
             device = row["device"].casefold()
             port = translator.ports["front", device, row["name"]]
+            if ("front", device, row["name"]) in translator.glass:
+                self.glass.add((device, port))
             for rear, position in _mapped(row):
                 self.behind[device, rear][position] = port
                 count += 1
@@ -1370,7 +1393,9 @@ class Panels:
                         "Die Patchfelder haben zu viele Anschlüsse. Teil die Dateien auf."
                     )
 
-    def pairs(self, line: int, label: str, ends: list[tuple[str, str]]) -> tuple[list[Pair], str]:
+    def pairs(
+        self, line: int, label: str, fiber: str, ends: list[tuple[str, str]]
+    ) -> tuple[list[Pair], str]:
         """Verbundene Anschlüsse vorn, oder der Grund, warum es keine gibt"""
         (a_device, a), (b_device, b) = sorted(ends)
         keys = {(a_device.casefold(), a), (b_device.casefold(), b)}
@@ -1380,7 +1405,18 @@ class Panels:
         left = self.behind.get((a_device.casefold(), a), {})
         right = self.behind.get((b_device.casefold(), b), {})
         found = [
-            Pair(line, label, a_device, left[at], b_device, right[at])
+            Pair(
+                line,
+                label,
+                a_device,
+                left[at],
+                b_device,
+                right[at],
+                fiber
+                if (a_device.casefold(), left[at]) in self.glass
+                and (b_device.casefold(), right[at]) in self.glass
+                else "",
+            )
             for at in sorted(left.keys() & right.keys())
         ]
         if found:
@@ -1405,7 +1441,8 @@ def _mapped(row: Row) -> list[tuple[str, int]]:
 
 
 def _runs(pairs: list[Pair]) -> list[tuple[int, list[str]]]:
-    """Fasst Paare zusammen, die auf beiden Seiten der Reihe nach liegen"""
+    """Fasst Paare zusammen, die auf beiden Seiten der Reihe nach liegen. Eine feste Leitung hat
+    nur einen Fasertyp: Nennt NetBox zwei verschiedene, sind es zwei."""
     out: list[tuple[int, list[str]]] = []
     ordered = sorted(
         set(pairs),
@@ -1419,6 +1456,7 @@ def _runs(pairs: list[Pair]) -> list[tuple[int, list[str]]]:
             and (last.a_device, last.b_device) == (pair.a_device, pair.b_device)
             and pair.a == Port(last.a.prefix, last.a.number + 1)
             and pair.b == Port(last.b.prefix, last.b.number + 1)
+            and len({entry.fiber for entry in [*blocks[-1], pair]} - {""}) < 2
         ):
             blocks[-1].append(pair)
         else:
@@ -1439,7 +1477,8 @@ def _runs(pairs: list[Pair]) -> list[tuple[int, list[str]]]:
         used.add(line)
         highest = max(highest, line)
         ends = [first.a_device, first.a.name, first.b_device, first.b.name]
-        out.append((line, [name[:40], *ends, str(len(block))]))
+        fiber = next((pair.fiber for pair in block if pair.fiber), "")
+        out.append((line, [name[:40], *ends, str(len(block)), fiber]))
     return sorted(out)
 
 
@@ -1489,6 +1528,13 @@ def _plug(kind: str, text: str) -> str:
     else:
         return ""
     return plug if FLOWS[PLUGS[plug]] == FLOW_OF.get(kind) else ""
+
+
+def fiber_of(text: str) -> str:
+    """„smf-os2“ oder „Multimode Fiber (OM4)“ → Fasertyp, wie ihn der Import nennt. Ohne Klasse
+    („smf“) bleibt er offen: Geraten wird nicht."""
+    found = re.search(r"\b(os[12]|om[1-5])\b", text.casefold())
+    return fiber_text(found[1]) if found else ""
 
 
 def _fiber_plug(kind: str, text: str) -> str:
@@ -1597,6 +1643,17 @@ def _ports(sources: list[Source]) -> dict[tuple[str, str, str], Port]:
             for number, (source_kind, name, _) in enumerate(entries, start=1):
                 out[source_kind, device, name] = Port(prefix, number)
     return out
+
+
+def _glass(sources: list[Source]) -> set[tuple[str, str, str]]:
+    """LWL-Anschlüsse: Liste, Gerät und Name in NetBox"""
+    return {
+        (source.kind, row["device"].casefold(), row["name"])
+        for source in sources
+        if source.kind in PORT_LISTS
+        for _, row in source.rows
+        if _port_kind(source.kind, row["type"]) == "LWL"
+    }
 
 
 def _flows(

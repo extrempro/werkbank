@@ -1,5 +1,7 @@
 """Suche in „Racks & Kabel“: Racks, Geräte, Modelle, Kabel, Räume und Access Points."""
 
+from typing import Any
+
 from sqlalchemy import case, cast, func, or_, select
 from sqlalchemy.orm import aliased
 from sqlalchemy.types import String
@@ -17,6 +19,7 @@ from werkbank.modules.monitoring.fortigate.models import FgDevice
 from werkbank.modules.racks.access_point_view import sees_new, sees_stock
 from werkbank.modules.racks.cables import PATCH, cable_ends
 from werkbank.modules.racks.common import RACK_ROLES, he_text
+from werkbank.modules.racks.fiber import FIBERS, fiber_text
 from werkbank.modules.racks.models import (
     KINDS,
     Rack,
@@ -36,6 +39,8 @@ from werkbank.modules.racks.plans import LOCATION_ROLES, tree_room
 from werkbank.modules.racks.room_names import room_title
 
 MODULE = "Racks & Kabel"
+# So lang muss ein Wort sein, damit die Suche auch im Fasertyp nachsieht
+FIBER_MIN = 3
 
 
 def racks_search(ctx: SearchContext) -> list[SearchHit]:
@@ -229,11 +234,27 @@ def _models(ctx: SearchContext) -> list[SearchHit]:
     ]
 
 
+def _fiber_column(ctx: SearchContext, key: Any) -> list[Any]:
+    """Fasertyp als Text wie in der Oberfläche. Bei „1“ oder „om“ zählt er nicht, sonst stünde
+    jedes Kabel mit OM1 in der Liste."""
+    if all(len(word) < FIBER_MIN for word in ctx.words):
+        return []
+    return [case(FIBERS, value=key, else_="")]
+
+
+def _with_fiber(text: str, fiber: str) -> str:
+    return " · ".join(part for part in (text, fiber_text(fiber)) if part)
+
+
 def _cables(ctx: SearchContext) -> list[SearchHit]:
-    """Nur an der Bezeichnung: Nach Geräten gesucht stünde sonst jedes Kabel daran in der Liste."""
-    rows = ctx.db.scalars(
-        select(RackCable)
-        .where(ctx.where(RackCable.label))
+    """An Bezeichnung und Fasertyp, nicht an den Geräten: Sonst stünde jedes Kabel daran in der
+    Liste."""
+    # Der Schlüssel einer Kassette fängt mit dem Fasertyp an (cassette_link.fiber_in)
+    fiber = func.coalesce(func.split_part(RackCassette.cable, "-", 1), RackCable.fiber)
+    rows = ctx.db.execute(
+        select(RackCable.id, RackCable.label, fiber.label("fiber"))
+        .outerjoin(RackCassette, RackCassette.cable_id == RackCable.id)
+        .where(ctx.where(RackCable.label, *_fiber_column(ctx, fiber)))
         .order_by(ctx.order(RackCable.label), func.lower(RackCable.label), RackCable.id)
         .limit(FETCH_PER_KIND)
     ).all()
@@ -242,10 +263,15 @@ def _cables(ctx: SearchContext) -> list[SearchHit]:
         SearchHit(
             module=MODULE,
             kind="Patchkabel",
-            title=row.label,
-            subtitle=" nach ".join(
-                ref.title
-                for ref in sorted(ends.get(row.id, []), key=lambda ref: ref.device_kind == PATCH)
+            title=row.label or "Ohne Bezeichnung",
+            subtitle=_with_fiber(
+                " nach ".join(
+                    ref.title
+                    for ref in sorted(
+                        ends.get(row.id, []), key=lambda ref: ref.device_kind == PATCH
+                    )
+                ),
+                row.fiber,
             ),
             link=f"/bestand/racks/kabel?reiter=liste&auswahl={row.id}",
         )
@@ -280,7 +306,7 @@ def _runs(ctx: SearchContext) -> list[SearchHit]:
         select(RackRun, start.name, end.name)
         .join(start, start.id == RackRun.a_device_id)
         .join(end, end.id == RackRun.b_device_id)
-        .where(ctx.where(RackRun.name, start.name, end.name))
+        .where(ctx.where(RackRun.name, start.name, end.name, *_fiber_column(ctx, RackRun.fiber)))
         .order_by(ctx.order(RackRun.name), func.lower(RackRun.name), RackRun.id)
         .limit(FETCH_PER_KIND)
     ).all()
@@ -289,7 +315,7 @@ def _runs(ctx: SearchContext) -> list[SearchHit]:
             module=MODULE,
             kind="Feste Leitung",
             title=run.name,
-            subtitle=f"von {a} nach {b}",
+            subtitle=_with_fiber(f"von {a} nach {b}", run.fiber),
             link=f"/bestand/racks/kabel/fest/{run.id}",
         )
         for run, a, b in rows

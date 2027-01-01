@@ -55,6 +55,7 @@ from werkbank.modules.racks.common import (
     rack_access,
     request_ip,
 )
+from werkbank.modules.racks.fiber import Fiber, check_fiber
 from werkbank.modules.racks.models import (
     RackCable,
     RackDevice,
@@ -288,11 +289,15 @@ class LinkIn(BaseModel):
     number: int | None = Field(default=None, ge=1, le=1000)
     # Anschluss am Patchfeld oder am anderen Gerät
     target_id: DbId
+    # Fasertyp des neuen Kabels; eine Leitung aus dem Raum hat keinen
+    fiber: Fiber = ""
 
     @model_validator(mode="after")
     def one_port(self) -> LinkIn:
         if (self.port_id is None) == (self.number is None):
             raise ValueError("Bitte einen eigenen Anschluss wählen.")
+        if self.fiber and self.way != "direkt":
+            raise ValueError("Einen Fasertyp gibt es hier nur bei einem direkten Kabel.")
         return self
 
 
@@ -343,6 +348,7 @@ def link_device(
         raise invalid("Das geht nur bei einem Gerät, das ohne Rack in einem Raum steht.")
     ip, reason = request_ip(request), f"{device.name} neu verbunden"
     start = _own_port(db, device.id, link)
+    check_fiber(start.kind, link.fiber)
     if link.target_id == start.id:
         raise invalid("Ein Kabel braucht zwei verschiedene Anschlüsse.")
     if link.way == "patchfeld" and link.target_id == start.panel_port_id:
@@ -367,6 +373,7 @@ def link_device(
         raise conflict(problem)
     label = cable_numbers.take_number(db, user, start.kind)
     cable = lay_cable(db, user, start, target, label)
+    cable.fiber = link.fiber
     log_ends(db, user, [([start, target], None, cable.label)])
     audit_cable(db, request, user, "verbunden", cable, [start, target])
 

@@ -303,6 +303,35 @@ def test_fiber_of_cables(net: Tests) -> None:
     net.send("put", f"/kabel/{wire}", {"label": "", "fiber": "om4"}, 409)
 
 
+def test_fiber_in_the_room_and_in_search(net: Tests) -> None:
+    """Kabelansicht und 3D färben nach dem Fasertyp, die globale Suche nennt und findet ihn"""
+    net.run("S1", 12, fiber="os2")
+    sfp, front = net.pid(net.sw[0], "SFP 1"), net.pid(net.pf[0], "3")
+    body = {"port_id": sfp, "other_id": front, "label": "L-1", "fiber": "om4"}
+    net.send("post", "/kabel", body)
+    room = net.rooms["Server"]
+    seen = net.send("get", f"/raum/{room}/kabel")
+    fibers = {port["id"]: port["fiber"] for port in seen["ports"]}
+    assert (fibers[sfp], fibers[front]) == ("om4", "om4")
+    assert {fiber for port, fiber in fibers.items() if port not in (sfp, front)} == {""}
+    assert {line["fiber"] for line in seen["lines"]} == {"os2"}
+
+    def hits(query: str) -> list[tuple[str, str]]:
+        found = net.send("get", f"/api/search?q={query}")["hits"]
+        return [
+            (hit["title"], hit["subtitle"])
+            for hit in found
+            if hit["kind"] in ("Patchkabel", "Feste Leitung")
+        ]
+
+    cable = ("L-1", "SW-1, SFP 1 nach PF-1, Anschluss 3 · Multimode OM4")
+    run = ("S1", "von PF-1 nach PF-2 · Singlemode OS2")
+    assert hits("om4") == hits("multimode") == hits("L-1 OM4") == [cable]
+    assert hits("singlemode") == [run]
+    # Zu kurz für den Fasertyp: sonst stünde bei „om“ jedes Multimode-Kabel da
+    assert hits("om") == [] and hits("L-1") == [cable]
+
+
 def test_fiber_of_a_cassette(net: Tests) -> None:
     """Aus einer Kassette gilt deren Typ; am Kabel lässt er sich nicht ändern."""
     frame = net.device("KR-1", FRAME, place={"rack_id": net.racks[0], "unit": 10})
@@ -315,6 +344,10 @@ def test_fiber_of_a_cassette(net: Tests) -> None:
     way = net.way(sfp)
     assert way["cable"]["fiber"] == "om4" and way["stops"][1]["via"]["fiber"] == "om4"
     assert net.send("get", "/kabel")["cables"][0]["fiber"] == "om4"
+    wired = net.send("get", f"/raum/{net.rooms['Server']}/kabel")["ports"]
+    assert {port["fiber"] for port in wired if port["cable_id"]} == {"om4"}
+    hits = net.send("get", "/api/search?q=multimode")["hits"]
+    assert [hit["kind"] for hit in hits] == ["Patchkabel"]
     label = way["cable"]["label"]
     net.send("put", f"/kabel/{way['cable']['id']}", {"label": label, "fiber": "os2"}, 409)
     # Die CSV-Datei nennt den Typ der Kassette; unverändert stört er beim Umbenennen nicht

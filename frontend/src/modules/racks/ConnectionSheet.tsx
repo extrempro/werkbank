@@ -128,7 +128,7 @@ export function ConnectionSheet({
               <ul className="connection-cables">
                 {inside.map((cable) => (
                   <li key={cable.id}>
-                    <CableIcon kind={cable.kind} />
+                    <CableIcon kind={cable.kind} fiber={cable.fiber} />
                     <span>
                       <Link to={`${RACK_CABLES_PATH}?reiter=liste&auswahl=${cable.id}`}>
                         {cable.label || "Ohne Bezeichnung"}

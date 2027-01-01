@@ -32,6 +32,7 @@ const port = (id: number, device: number, more: Partial<WiredPort> = {}): WiredP
   side: "vorn",
   rows: 1,
   cable_id: null,
+  fiber: "",
   ...more,
 });
 const device = (id: number, unit: number, more: Partial<Mounted> = {}) =>
@@ -75,7 +76,7 @@ const wiring: Wiring = {
     { id: 2, label: "", a: 12, b: 31 },
   ],
   frames: [],
-  lines: [{ run_id: 9, run: "S1", no: 4, a: 21, b: 41, room_id: 6, room: "1.02" }],
+  lines: [{ run_id: 9, run: "S1", no: 4, a: 21, b: 41, room_id: 6, room: "1.02", fiber: "" }],
 };
 const wires = wiresOf(wiring);
 const [cable, across, line] = wires as [

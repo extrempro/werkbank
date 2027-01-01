@@ -92,7 +92,7 @@ export class RackScene extends BaseScene {
 
   constructor(
     box: HTMLElement,
-    private readonly artOf: (kind: string) => string,
+    private readonly artOf: (kind: string, fiber: string) => string,
   ) {
     super(box, {
       label:
@@ -163,26 +163,26 @@ export class RackScene extends BaseScene {
       this.group.add(target);
       return [{ wire, path, target }];
     });
-    this.pale = [...new Set(this.cables.map(({ wire }) => this.artOf(wire.kind)))].flatMap(
-      (art) => {
-        const parts = this.cables
-          .filter(({ wire }) => this.artOf(wire.kind) === art)
-          .map(({ path }) => tubeOf(path, thin(art), 5));
-        const mesh = new Mesh(
-          mergeGeometries(parts),
-          new MeshStandardMaterial({
-            color: WIRE_COLORS[art] ?? WIRE_COLORS.eigene,
-            roughness: 0.6,
-            transparent: true,
-            depthWrite: false,
-          }),
-        );
-        parts.forEach((part) => part.dispose());
-        mesh.renderOrder = 5;
-        this.group.add(mesh);
-        return [mesh];
-      },
-    );
+    this.pale = [
+      ...new Set(this.cables.map(({ wire }) => this.artOf(wire.kind, wire.fiber))),
+    ].flatMap((art) => {
+      const parts = this.cables
+        .filter(({ wire }) => this.artOf(wire.kind, wire.fiber) === art)
+        .map(({ path }) => tubeOf(path, thin(art), 5));
+      const mesh = new Mesh(
+        mergeGeometries(parts),
+        new MeshStandardMaterial({
+          color: WIRE_COLORS[art] ?? WIRE_COLORS.eigene,
+          roughness: 0.6,
+          transparent: true,
+          depthWrite: false,
+        }),
+      );
+      parts.forEach((part) => part.dispose());
+      mesh.renderOrder = 5;
+      this.group.add(mesh);
+      return [mesh];
+    });
   }
 
   /** Hebt Auswahl und Weg hervor, der Rest tritt zurück */
@@ -229,7 +229,7 @@ export class RackScene extends BaseScene {
       return mesh;
     };
     for (const { wire, path } of shown) {
-      const color = WIRE_COLORS[this.artOf(wire.kind)] ?? WIRE_COLORS.eigene;
+      const color = WIRE_COLORS[this.artOf(wire.kind, wire.fiber)] ?? WIRE_COLORS.eigene;
       this.marks.add(
         new Mesh(
           tubeOf(path, radius, 8),

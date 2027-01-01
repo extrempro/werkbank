@@ -134,6 +134,7 @@ function LoadedForm({
     link: "",
     own: null,
     target: "",
+    fiber: "",
   });
   const [owner, setOwner] = useState(() => ownerOf(null, data));
   const chosen = catalog.models.find((entry) => String(entry.id) === model);

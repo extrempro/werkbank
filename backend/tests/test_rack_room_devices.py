@@ -299,6 +299,23 @@ def test_connected_right_away(office: Office) -> None:
     office.device("BS-4", "switch", 409, place=office.at("0.03"), link={**direct, "number": 2})
 
 
+def test_fiber_of_a_direct_cable(office: Office) -> None:
+    """Direktes LWL-Kabel gleich mit Fasertyp; an Kupfer und an einer Leitung gibt es keinen"""
+    sfp = office.pid(office.sw[0], "SFP 1")
+    link = {"way": "direkt", "prefix": "SFP", "number": 1, "target_id": sfp, "fiber": "os2"}
+    device = office.desk(link=link)
+    assert office.db.scalars(select(RackCable.fiber)).all() == ["os2"]
+    assert office.port(device, "SFP 1")["connected"] == "SW-1, SFP 1"
+    copper = {"way": "direkt", "number": 1, "target_id": office.pid(office.sw[0], "7")}
+    place = office.at("2.17")
+    office.device("BS-2", "switch", 409, place=place, link={**copper, "fiber": "os2"})
+    office.device("BS-2", "switch", 422, place=place, link={**copper, "fiber": "om9"})
+    office.device(
+        "BS-2", "switch", 422, place=place, link={**copper, "way": "patchfeld", "fiber": "os2"}
+    )
+    assert office.count(RackCable) == 1
+
+
 def test_moving_out_of_a_rack(office: Office) -> None:
     """Aus dem Behelfs-Rack ins Büro: Das Kabel zum Switch steckt danach vorn am Patchfeld"""
     device = office.switch("BS-1", 1)

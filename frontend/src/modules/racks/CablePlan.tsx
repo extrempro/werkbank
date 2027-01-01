@@ -13,14 +13,11 @@ import {
   type Wire,
 } from "./cableLayout";
 import { bodyOf, faceShapes, FIBRE_BODY, fibrePair, fibreStrip } from "./deviceFace";
+import { artLook, artOf } from "./fiber";
 import { isUpright, mediaOf } from "./layout";
 import { cutMiddle, useNamesShown } from "./rackNames";
 import type { Cassette, TechRoom } from "./api";
 import { roomLabel } from "./parts";
-
-/** Arten mit eigener Farbe; alle eigenen Arten teilen sich eine */
-export const artOf = (kind: string) =>
-  ["kupfer", "lwl", "strom"].includes(kind) ? kind : "eigene";
 
 const cut = (text: string, length: number) =>
   text.length > length ? `${text.slice(0, length - 1)}…` : text;
@@ -44,7 +41,7 @@ function FibrePair({ spot, r, dy }: { spot: PlacedPort; r: number; dy: number })
     <g key={off}>
       <circle
         className="cable-port"
-        data-art="lwl"
+        {...artLook(artOf("lwl", spot.port.fiber))}
         data-belegt={used}
         cx={spot.x}
         cy={spot.y + off}
@@ -75,7 +72,7 @@ function Port({ spot, chosen }: { spot: PlacedPort; chosen: boolean }) {
         <>
           <rect
             className="cable-port"
-            data-art={artOf(spot.port.kind)}
+            {...artLook(artOf(spot.port.kind, spot.port.fiber))}
             data-belegt={spot.port.cable_id !== null || undefined}
             x={spot.x - w / 2}
             y={spot.y - h / 2}
@@ -448,7 +445,7 @@ export const PaleWires = memo(function PaleWires({
       {wires.map((wire) => (
         <path
           key={wire.key}
-          data-art={artOf(wire.kind)}
+          {...artLook(artOf(wire.kind, wire.fiber))}
           data-verdeckt={hidden(wire, plan) || undefined}
           d={pathOf(routes.get(wire.key) ?? [])}
         />
@@ -475,9 +472,10 @@ export function BrightWires({
       {shown.map((wire) => {
         const d = pathOf(routes.get(wire.key) ?? []);
         return (
-          <g key={wire.key} data-weg={wire.key} data-art={artOf(wire.kind)}>
+          <g key={wire.key} data-weg={wire.key} {...artLook(artOf(wire.kind, wire.fiber))}>
             <path className="cable-halo" d={d} />
             <path data-verdeckt={hidden(wire, plan) || undefined} d={d} />
+            {wire.kind === "lwl" && <path className="cable-core" d={d} />}
             {[wire.a, wire.b].map((id) => {
               const spot = plan.ports.get(id);
               return (

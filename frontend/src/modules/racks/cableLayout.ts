@@ -34,6 +34,8 @@ export const NAME = 112;
 export interface Wire {
   key: string;
   kind: string;
+  /** Fasertyp; leer: kein LWL oder nicht angegeben */
+  fiber: string;
   /** Kennung des Kabels; null: feste Leitung */
   cable: number | null;
   name: string;
@@ -49,6 +51,7 @@ export interface Wire {
 
 export function wiresOf(wiring: Wiring): Wire[] {
   const kinds = new Map(wiring.ports.map((port) => [port.id, port.kind]));
+  const fibers = new Map(wiring.ports.map((port) => [port.id, port.fiber]));
   const seats = new Map(
     wiring.frames.flatMap(({ id, name, cassettes }) =>
       cassettes.map(({ cable_id, slot }) => [cable_id, { frame: id, slot, name }] as const),
@@ -64,6 +67,7 @@ export function wiresOf(wiring: Wiring): Wire[] {
       return {
         key: `k${cable.id}`,
         kind: kinds.get(cable.a) ?? "",
+        fiber: fibers.get(cable.a) ?? "",
         cable: cable.id,
         name: nameOf(cable.label, seat),
         a: cable.a,
@@ -75,6 +79,7 @@ export function wiresOf(wiring: Wiring): Wire[] {
     ...wiring.lines.map((line) => ({
       key: `s${line.run_id}-${line.no}`,
       kind: kinds.get(line.a) ?? "",
+      fiber: line.fiber,
       cable: null,
       name: `Feste Leitung ${line.run}, Nr. ${line.no}`,
       a: line.a,
@@ -84,6 +89,8 @@ export function wiresOf(wiring: Wiring): Wire[] {
     ...wiring.outside.map((entry) => ({
       key: entry.cable_id === null ? `l${entry.b}` : `k${entry.cable_id}`,
       kind: kinds.get(entry.a) ?? "",
+      // Eine Leitung in den Raum hat keinen; am Anschluss stünde der des Kabels vorn
+      fiber: entry.cable_id === null ? "" : (fibers.get(entry.a) ?? ""),
       cable: entry.cable_id,
       name: entry.cable_id === null ? "Leitung in den Raum" : nameOf(entry.label, undefined),
       a: entry.a,

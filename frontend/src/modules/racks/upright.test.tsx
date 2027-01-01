@@ -157,6 +157,7 @@ describe("Senkrechte Steckdosenleisten mit Kabeln", () => {
     side: "vorn",
     rows: 1,
     cable_id: null,
+    fiber: "",
     ...more,
   });
   const section: Section = {
@@ -174,6 +175,7 @@ describe("Senkrechte Steckdosenleisten mit Kabeln", () => {
   const wire = (a: number, b: number): Wire => ({
     key: `k${a}`,
     kind: "strom",
+    fiber: "",
     cable: a,
     name: "Kabel",
     a,

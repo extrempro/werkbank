@@ -10,7 +10,7 @@ import {
 } from "./api";
 import type { Wire } from "./cableLayout";
 import type { ShownRoom } from "./cableRooms";
-import { artOf } from "./CablePlan";
+import { artLook, artOf, fiberOfCassette, fiberText } from "./fiber";
 import type { Choice } from "./CableStage";
 import type { Targets } from "./cableTargets";
 import { fittedIn, heText, seatText, type Fitted } from "./layout";
@@ -58,7 +58,7 @@ function DevicePorts({
               <button
                 type="button"
                 className="cable-port-row"
-                data-art={artOf(cassette.kind)}
+                {...artLook(artOf(cassette.kind, fiberOfCassette(cassette)))}
                 onClick={() => onPort(wire.a)}
               >
                 <strong>Kassette {cassette.slot}</strong>
@@ -90,10 +90,11 @@ function DevicePorts({
             <button
               type="button"
               className="cable-port-row"
-              data-art={artOf(port.kind)}
+              {...artLook(artOf(port.kind, port.fiber))}
               onClick={() => onPort(port.id)}
             >
               <strong>{portTitle("", port.name)}</strong>
+              {port.fiber && <span className="small">{fiberText(port.fiber)}</span>}
               {here.map((wire) => {
                 const other = names.get(wire.a === port.id ? wire.b : wire.a);
                 return (

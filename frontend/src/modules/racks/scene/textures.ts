@@ -7,11 +7,14 @@ import { isUpright, mediaOf } from "../layout";
 import { cutMiddle } from "../rackNames";
 import { U, type Device3 } from "./space";
 
-/** Dieselben Farben wie `--kabel-…` in styles.css; three.js liest keine CSS-Variablen */
+/** Je Art aus `artOf` wie `--kabel-…` in styles.css; three.js liest keine CSS-Variablen. In hellem
+ *  und dunklem Design gleich, darum Strom grau: Anthrazit ginge vor den Gehäusen unter. */
 export const WIRE_COLORS: Record<string, string> = {
   kupfer: "#2f7de1",
-  lwl: "#0fa3a3",
-  strom: "#d0435a",
+  "lwl-single": "#d9a514",
+  "lwl-multi": "#0fa3a3",
+  lwl: "#86b3b1",
+  strom: "#8d97a6",
   eigene: "#8f5bd6",
 };
 const FONT = "Inter, sans-serif";
@@ -53,7 +56,7 @@ const dot = (pen: CanvasRenderingContext2D, fill: string, x: number, y: number, 
 
 /** Was die Seite eines Geräts über das Gerät hinaus braucht */
 export interface FaceLook {
-  artOf: (kind: string) => string;
+  artOf: (kind: string, fiber: string) => string;
   /** Name auf der Blende */
   names: boolean;
 }
@@ -62,7 +65,7 @@ function drawPorts(
   pen: CanvasRenderingContext2D,
   ports: readonly WiredPort[],
   spots: ReturnType<typeof faceOf>,
-  artOf: (kind: string) => string,
+  artOf: (kind: string, fiber: string) => string,
 ) {
   for (const port of ports) {
     const spot = spots.get(port.id);
@@ -70,7 +73,7 @@ function drawPorts(
       const used = port.cable_id !== null;
       const w = Math.max(spot.w - 1, 1);
       const pair = fibrePair(port.kind, w, spot.h);
-      const color = used ? (WIRE_COLORS[artOf(port.kind)] ?? "#8f5bd6") : "#10141a";
+      const color = used ? (WIRE_COLORS[artOf(port.kind, port.fiber)] ?? "#8f5bd6") : "#10141a";
       const core = used ? "#fff" : "#59626f";
       if (pair) {
         for (const y of [spot.y - pair.dy, spot.y + pair.dy]) {
@@ -107,7 +110,7 @@ function drawPorts(
 function stripTexture(
   { device, ports, height: tall }: Device3,
   front: boolean,
-  artOf: (kind: string) => string,
+  artOf: (kind: string, fiber: string) => string,
   renderer: WebGLRenderer,
   sharp: number,
 ) {

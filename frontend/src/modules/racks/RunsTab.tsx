@@ -23,7 +23,7 @@ import { usedLines } from "./connections";
 import { KindBar, kindPick } from "./KindBar";
 import { CableIcon, roomIcon, RunPlug } from "./kindIcons";
 import { FiberField } from "./FiberField";
-import { fiberPick, fiberText } from "./fiber";
+import { fiberPick, fiberText, lookOf } from "./fiber";
 import { ResultPill, testedText } from "./RunTests";
 import { placePicks } from "./placePicks";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
@@ -250,7 +250,7 @@ function RunCard({
           <Link to={runPath(run.id)}>{run.name}</Link>
         </h4>
         <span className="run-kind">
-          <CableIcon kind={run.kind} />
+          <CableIcon kind={run.kind} fiber={run.fiber} />
           {[run.kind_text, fiberText(run.fiber)].filter(Boolean).join(" ")}, {run.count}{" "}
           {LINES.get(run.kind) ?? "Nummern"}
         </span>
@@ -265,7 +265,7 @@ function RunCard({
           </span>
         </span>
       </header>
-      <div className="run-span" data-art={run.kind}>
+      <div className="run-span" {...lookOf(run.kind, run.fiber)}>
         <End end={run.a} kind={run.kind} />
         <div className="run-trunk">
           <Numbers run={run} used={usedLines(run, data.connections)} />
