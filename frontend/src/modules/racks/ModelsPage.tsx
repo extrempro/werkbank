@@ -664,8 +664,15 @@ export function ModelsPage() {
               )}
             </SelectionBar>
           )}
-          sub={(entry) => (
+          sub={(entry, _inStack, group) => (
             <>
+              {(group !== "art" || entry.passive) && (
+                <div className="cell-sub">
+                  {[group !== "art" && entry.kind_text, entry.passive && "passiv"]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </div>
+              )}
               {entry.inventory_model && (
                 <div className="cell-sub">im IT-Bestand: {entry.inventory_model.name}</div>
               )}
@@ -697,10 +704,6 @@ export function ModelsPage() {
             )
           }
           columns={[
-            {
-              label: "Art",
-              cell: (entry) => `${entry.kind_text}${entry.passive ? " · passiv" : ""}`,
-            },
             {
               label: "Größe",
               sort: "hoehe",

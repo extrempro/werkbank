@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.490.0] – 2027-01-01
+
+### Geändert
+
+- **NetBird-Peers, Zabbix-Hosts, FortiGate-Objekte und -Policies:** Einzelheiten im Blatt von rechts mit Kopf als Karte, „Zu klären“ und Blättern statt neben der Liste, die Tabelle behält ihre Breite. Die Policy zeigt ihren Weg als Stationen; ihre Filter lassen sich einklappen. Ein Gerät zum Host ordnet man im Fenster zu. Die Zahlen zum Fabric-Sync stehen unter der Liste der Objekte.
+- **Rack-Modelle:** Ein Klick zeigt zuerst das Modell mit gezeichneten Anschlüssen, auch ohne „Verwalten“; „Bearbeiten“ öffnet das Fenster.
+- **Rack-Geräte:** Kachel in der Farbe der Art, Filter einklappbar, Filter ohne Treffer entfallen, kürzerer Kopf.
+
+### Entfernt
+
+- `components/DetailPane.tsx` (Detail neben der Liste) und seine Gestaltung, ersetzt durch `components/EntrySheet.tsx`.
+
 ## [0.489.0] – 2027-01-01
 
 ### Geändert

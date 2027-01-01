@@ -41751,6 +41751,11 @@ td .device-mark[data-vorschlag] {
   background: var(--farbe-gefahr);
 }
 
+/* Adressen brechen sonst mitten in der letzten Zahl um */
+td[data-label="NetBird-IP"] {
+  white-space: nowrap;
+}
+
 /* Was noch einzutragen ist und der Knopf zum Einklappen der Filter, in einer Zeile */
 .list-note {
   display: flex;
@@ -41825,7 +41830,7 @@ td .device-mark[data-vorschlag] {
   grid-column: 1 / -1;
   grid-auto-columns: minmax(0, 18px);
   grid-auto-flow: column;
-  gap: 3px;
+  gap: var(--abstand-1);
 }
 
 .model-sockets[data-rows="2"] {
