@@ -23,6 +23,7 @@ from werkbank.modules.inventory.departments import (
     change_look,
     clean_short,
     department_refs,
+    lock_departments,
     new_department,
 )
 from werkbank.modules.inventory.hardware_usage import (
@@ -2048,6 +2049,7 @@ class DepartmentIn(NameIn):
 def create_department(
     request: Request, body: DepartmentIn, user: Editor, db: DbDep
 ) -> MasterDataOut:
+    lock_departments(db)
     _name_free(db, InventoryDepartment, body.name, None)
     row = new_department(db, body.name, body.color, body.short)
     details: dict[str, object] = {"name": row.name, "farbe": row.color, "kuerzel": row.short}
@@ -2060,6 +2062,7 @@ def create_department(
 def update_department(
     request: Request, department_id: ObjectId, body: DepartmentIn, user: Editor, db: DbDep
 ) -> MasterDataOut:
+    lock_departments(db)
     row = db.get(InventoryDepartment, department_id, with_for_update=True)
     if row is None:
         raise _not_found()

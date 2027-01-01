@@ -11,7 +11,6 @@ Revises: 0220
 import re
 import unicodedata
 from collections.abc import Collection, Iterator
-from itertools import count
 
 import sqlalchemy as sa
 from alembic import op
@@ -28,8 +27,8 @@ COLORS = ("blau", "petrol", "violett", "orange", "gruen", "rot", "pink", "grau")
 def _candidates(name: str) -> Iterator[str]:
     """Stand von werkbank/modules/inventory/departments.py bei dieser Migration"""
     words = [
-        word.upper()
-        for word in re.split(r"[\W_]+", unicodedata.normalize("NFC", name))
+        unicodedata.normalize("NFKC", word.upper())
+        for word in re.split(r"[\W_]+", unicodedata.normalize("NFKC", name))
         if word and word.casefold() not in {"und", "für", "der", "die", "das"}
     ]
     letters = "".join(words) or "A"
@@ -41,12 +40,14 @@ def _candidates(name: str) -> Iterator[str]:
     yield letters[:3]
     for number in range(2, 100):
         yield f"{letters[0]}{number}"
-    for number in count(100):
+    for number in range(100, 1000):
         yield str(number)
 
 
 def _short(name: str, taken: Collection[str]) -> str:
-    return next(short for short in _candidates(name) if short not in taken)
+    return next(
+        (short for short in _candidates(name) if short.isalnum() and short not in taken), ""
+    )
 
 
 def upgrade() -> None:

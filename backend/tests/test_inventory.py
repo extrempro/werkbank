@@ -2,6 +2,7 @@
 
 import struct
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from typing import Any
 
@@ -9,11 +10,12 @@ import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from tests.conftest import wait_until_blocked
 from tests.test_m365_api import ORIGIN, client_for
 from werkbank.core.branding import PNG_SIGNATURE, ImageError
 from werkbank.core.models import AuditLog
 from werkbank.modules.inventory.api import single_line
-from werkbank.modules.inventory.departments import suggest_short
+from werkbank.modules.inventory.departments import clean_short, lock_departments, suggest_short
 from werkbank.modules.inventory.models import (
     InventoryCity,
     InventoryDepartment,
@@ -701,6 +703,54 @@ def test_department_gets_color_and_short(db: Session) -> None:
             "AA",
         ]
         assert len({row["color"] for row in rows.values()}) == 3
+
+
+def test_same_department_at_once(db: Session) -> None:
+    """Gleichzeitig dieselbe Abteilung: eine kommt durch, die anderen erfahren es."""
+
+    def create(name: str) -> int:
+        reply = client.post(f"{BASE}/departments", json={"name": name}, headers=HEADERS)
+        return reply.status_code
+
+    with client_for(["Bestand.Editor"], "bestand-abteilung") as client:
+        with ThreadPoolExecutor(4) as pool:
+            codes = sorted(pool.map(create, ("Gleich", "gleich", "GLEICH", "Gleich")))
+        assert codes == [201, 409, 409, 409]
+
+
+def test_change_waits_before_locking_the_department(db: Session) -> None:
+    """Wartet die Änderung auf andere, hält sie die Abteilung noch nicht fest (sonst Verklemmen)."""
+    with client_for(["Bestand.Editor"], "bestand-abteilung") as client:
+        client.post(f"{BASE}/departments", json={"name": "Alpha"}, headers=HEADERS)
+        url = f"{BASE}/departments/{departments(client)['Alpha']['id']}"
+        lock_departments(db)
+        with ThreadPoolExecutor(1) as pool:
+            change = pool.submit(
+                client.put, url, json={"name": "Alpha", "short": "Q1"}, headers=HEADERS
+            )
+            wait_until_blocked(db)
+            db.scalars(
+                select(InventoryDepartment)
+                .where(InventoryDepartment.name == "Alpha")
+                .with_for_update(nowait=True)
+            ).one()
+            db.rollback()
+            assert change.result().status_code == 200
+
+
+def test_suggestions_run_out() -> None:
+    """Ist jedes Kürzel vergeben, bleibt es leer, statt zu lang zu werden."""
+    taken: set[str] = set()
+    for _ in range(1100):
+        taken.add(suggest_short("Alpha", taken))
+    assert "" in taken
+    assert max(map(len, taken)) == 3
+
+
+@pytest.mark.parametrize("name", ["ǰahr", "\uff30\uff22 Lager", "ﬁliale", "ß", "···"])
+def test_suggestion_is_a_valid_short(name: str) -> None:
+    short = suggest_short(name)
+    assert clean_short(short) == short
 
 
 def test_change_department_look(db: Session) -> None:

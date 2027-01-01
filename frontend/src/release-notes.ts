@@ -42,8 +42,7 @@ export const RELEASES: readonly Release[] = [
   {
     version: "0.478.0",
     date: "2027-01-01",
-    summary:
-      "Die zuständige Abteilung erkennst du jetzt überall an ihrer Farbe und ihrem Kürzel.",
+    summary: "Die zuständige Abteilung erkennst du jetzt überall an ihrer Farbe und ihrem Kürzel.",
     sections: [
       {
         area: "IT-Bestand",
@@ -73,9 +72,7 @@ export const RELEASES: readonly Release[] = [
       },
       {
         area: "Lizenzverwaltung",
-        entries: [
-          "Auch bei Stellen und Kontingenten steht die Abteilung als farbige Marke.",
-        ],
+        entries: ["Auch bei Stellen und Kontingenten steht die Abteilung als farbige Marke."],
       },
     ],
   },

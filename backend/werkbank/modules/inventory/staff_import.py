@@ -44,7 +44,7 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.uploads import receive_file
 from werkbank.modules.inventory.api import _audit, single_line
-from werkbank.modules.inventory.departments import new_department
+from werkbank.modules.inventory.departments import lock_departments, new_department
 from werkbank.modules.inventory.duplicates import (
     create_reviews,
     duplicate_numbers,
@@ -1108,6 +1108,7 @@ def apply(
         departments_created=0,
         departments_renamed=0,
     )
+    lock_departments(db)
     departments = _departments(db)
     # Kostenstellen: umbenennen, merken, anlegen
     for target in plan.targets.values():
