@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 from tests.test_rack_port_vlans import _switch, _vlan
 from tests.test_racks import PREFIX, READER, World
@@ -17,6 +17,7 @@ from werkbank.core.models import AuditLog
 from werkbank.core.sessions import now_utc
 from werkbank.modules.inventory.models import InventoryFloor
 from werkbank.modules.monitoring.zabbix.client import TextItem
+from werkbank.modules.racks.models import RackDevice
 from werkbank.modules.racks.neighbor_models import RackNeighborReading
 from werkbank.modules.racks.neighbor_readings import store_neighbor_items
 from werkbank.modules.racks.topology import _host
@@ -320,6 +321,71 @@ def test_unknown_devices(net: World) -> None:
     net.login(READER, "rack-lesend")
     (issue,) = plan(net)["issues"]
     assert issue["found"] == "" and issue["port"] == "1/1/1"
+
+
+@pytest.mark.db
+def test_same_name_but_another_kind(net: World) -> None:
+    three(net)
+    server = net.device("Buero-1", "server")
+    told = ("BUERO-1.example.com", "buero-1")
+    for name in told:
+        tells(net, ("9901", mac(1), [seen("1/1/1", name, mac(99))]))
+        (issue,) = plan(net)["issues"]
+        assert issue["kind"] == "unbekannt" and issue["found"] == name
+        same = {"device_id": server, "name": "Buero-1", "kind_text": "Server", "can_edit": True}
+        assert issue["namesake"] == same
+    # Wer den gemeldeten Namen nicht sieht, erfährt ihn auch nicht über das Gerät
+    net.login(READER, "rack-lesend")
+    (issue,) = plan(net)["issues"]
+    assert issue["found"] == "" and issue["namesake"] is None
+    net.login(ALL)
+    tells(net, ("9901", mac(1), [seen("1/1/1", "buero-2", mac(99)), seen("1/1/2", "", mac(98))]))
+    assert [issue["namesake"] for issue in plan(net)["issues"]] == [None, None]
+    # Die Kennung ist kein Name, auch wenn sie mangels Namen angezeigt wird; ein Patchfeld meldet
+    # sich nie
+    net.device(mac(97), "server")
+    net.device("Buero-4", "patchfeld")
+    tells(net, ("9901", mac(1), [seen("1/1/1", "", mac(97)), seen("1/1/2", "buero-4", mac(96))]))
+    issues = plan(net)["issues"]
+    assert {issue["found"] for issue in issues} == {mac(97), "buero-4"}
+    assert [issue["namesake"] for issue in issues] == [None, None]
+    # Passt der Name zu zweien, ist offen, welches gemeint ist
+    net.device("Buero-3.example.com", "server")
+    net.device("Buero-3.example.org", "server")
+    tells(net, ("9901", mac(1), [seen("1/1/1", "buero-3", mac(99))]))
+    (issue,) = plan(net)["issues"]
+    assert issue["namesake"] is None
+    # Steht der Name im Plan schon für mehrere, hülfe eine andere Art nicht
+    for domain in ("com", "org"):
+        net.device(f"Buero-5.example.{domain}", "switch")
+    net.device("Buero-5.example.net", "server")
+    tells(net, ("9901", mac(1), [seen("1/1/1", "buero-5", mac(99))]))
+    (issue,) = plan(net)["issues"]
+    assert issue["namesake"] is None
+    # Mit der richtigen Art ist es ohne neue Meldung im Plan
+    tells(net, ("9901", mac(1), [seen("1/1/1", "buero-1", mac(99))]))
+    net.db.get_one(RackDevice, server).kind = "switch"
+    net.db.commit()
+    data = plan(net)
+    assert data["issues"] == [] and unit(data, "Buero-1")["depth"] is not None
+
+
+@pytest.mark.db
+def test_same_name_in_a_foreign_area(net: World) -> None:
+    three(net)
+    own, foreign = net.areas()
+    net.login(ALL)
+    server = net.device("Buero-1", "server", area_id=own)
+    net.db.execute(update(RackDevice).values(area_id=own))
+    net.db.commit()
+    tells(net, ("9901", mac(1), [seen("1/1/1", "buero-1", mac(99))]))
+    for area, editable in ((own, True), (foreign, False)):
+        net.login(ALL)
+        net.db.execute(update(RackDevice).where(RackDevice.id == server).values(area_id=area))
+        net.db.commit()
+        net.login([*READER, "Monitoring.Reader"], "rack-a")
+        (issue,) = plan(net)["issues"]
+        assert issue["can_edit"] and issue["namesake"]["can_edit"] is editable
 
 
 @pytest.mark.db

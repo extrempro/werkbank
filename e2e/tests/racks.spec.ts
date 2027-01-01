@@ -261,7 +261,10 @@ test("Rack-Geräte und Modelle: suchen, ausbauen, löschen, nur lesen", async ({
   await loginAs(page, ALL, "Rita Rack");
   await page.goto("/bestand/racks/modelle");
   await page.getByRole("button", { name: "Modell anlegen" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  const fresh = page.getByRole("dialog");
+  await expect(fresh.getByLabel(/^Art/)).toHaveValue("");
+  await fresh.getByRole("button", { name: "Modell anlegen" }).click();
+  await expect(fresh.getByText("Wähl die Art.").first()).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
   await page.goto("/bestand/racks/geraete");

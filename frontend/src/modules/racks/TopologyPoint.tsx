@@ -226,6 +226,24 @@ export function PointDialog({
       </WindowActions>
     </>
   );
+  const { namesake } = issue;
+  const change = namesake && (
+    <>
+      <p className="form-effect">
+        Der Plan zeigt nur Switches, Router und Firewalls.{" "}
+        {namesake.can_edit
+          ? "Stell die Art am Gerät unter „Bearbeiten“ um, dann steht es im Plan, und dieser Punkt ist erledigt."
+          : "Das Gerät gehört zu einem Bereich, den du nicht pflegst. Bitte jemanden von dort, die Art umzustellen."}
+      </p>
+      <WindowActions>
+        <Link className="button button-primary" to={devicePath(namesake.device_id)}>
+          Gerät öffnen
+        </Link>
+      </WindowActions>
+    </>
+  );
+  // Genau denselben Namen gibt es kein zweites Mal
+  const taken = namesake?.name.toLowerCase() === issue.found.toLowerCase();
   const between: ReviewChoice[] = detail
     ? [
         {
@@ -278,12 +296,28 @@ export function PointDialog({
       ? between
       : issue.kind === "unbekannt"
         ? [
-            {
-              value: "anlegen",
-              label: "Gerät anlegen",
-              hint: "Es gehört zu euch und fehlt in der Werkbank.",
-              body: create,
-            },
+            ...(namesake
+              ? [
+                  {
+                    value: "art",
+                    label: "Art am Gerät ändern",
+                    hint: `„${namesake.name}“ ist schon eingetragen, aber als „${namesake.kind_text}“.`,
+                    body: change,
+                  },
+                ]
+              : []),
+            ...(taken
+              ? []
+              : [
+                  {
+                    value: "anlegen",
+                    label: "Gerät anlegen",
+                    hint: namesake
+                      ? "Es ist ein anderes Gerät und fehlt in der Werkbank."
+                      : "Es gehört zu euch und fehlt in der Werkbank.",
+                    body: create,
+                  },
+                ]),
           ]
         : [
             {
@@ -343,6 +377,15 @@ export function PointDialog({
               <dt>Gegenüber</dt>
               <dd>
                 <Link to={devicePath(found.device_id)}>{found.name}</Link>
+              </dd>
+            </>
+          )}
+          {namesake && (
+            <>
+              <dt>Gleicher Name</dt>
+              <dd>
+                <Link to={devicePath(namesake.device_id)}>{namesake.name}</Link>,{" "}
+                {namesake.kind_text}
               </dd>
             </>
           )}

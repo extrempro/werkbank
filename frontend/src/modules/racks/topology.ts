@@ -47,6 +47,8 @@ export interface NetIssue {
   found: string;
   /** das gemeldete Gerät, wenn es im Plan steht */
   found_id: number | null;
+  /** Heißt wie gemeldet, steht wegen seiner Art aber nicht im Plan; sonst null */
+  namesake: { device_id: number; name: string; kind_text: string; can_edit: boolean } | null;
   /** zabbix oder fortigate */
   source: string;
   read_at: string | null;
@@ -576,6 +578,9 @@ export function issueText(issue: NetIssue): string {
       return `${at}: Direkte Leitung zu ${issue.found}, von Hand bestätigt.`;
     }
     return `${at}: Hier meldet sich ${issue.found} von einem anderen Standort. Ob dazwischen eine direkte Leitung liegt, ist offen.`;
+  }
+  if (issue.namesake) {
+    return `${at}: Hier meldet sich ${issue.found}. Ein Gerät mit diesem Namen gibt es, aber als „${issue.namesake.kind_text}“.`;
   }
   return issue.found
     ? `${at}: Hier meldet sich ${issue.found}. Dieses Gerät ist nicht eingetragen.`

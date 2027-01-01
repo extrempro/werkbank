@@ -25,6 +25,8 @@ export function KindField({
   kinds,
   network,
   label = "Art",
+  id,
+  error = null,
   empty = false,
   wide = false,
   onChange,
@@ -34,6 +36,9 @@ export function KindField({
   /** Hat einen Netzwerkanschluss; null: je Gerät verschieden */
   network: boolean | null;
   label?: string;
+  /** Mit Kennung ist die Wahl Pflicht */
+  id?: string;
+  error?: string | null;
   /** Anfangs ist noch keine gewählt */
   empty?: boolean;
   wide?: boolean;
@@ -55,6 +60,9 @@ export function KindField({
       <Field
         label={label}
         info={<InfoTip term="racks.aktiv" />}
+        id={id}
+        required={id !== undefined}
+        error={error}
         wide={wide}
         hint={kind === "" ? undefined : hint}
       >

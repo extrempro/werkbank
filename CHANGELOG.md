@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.472.3] – 2027-01-01
+
+### Hinzugefügt
+
+- **Topologie, unbekanntes Gerät:** Heißt ein Rack-Gerät wie das gemeldete, steht wegen seiner Art aber nicht im Plan, nennt der Punkt es mit Art und Link (`namesake` in `topology.py`). Statt „Gerät anlegen“ steht dort „Art am Gerät ändern“.
+
+### Geändert
+
+- **Art bei neuen Rack-Modellen:** „Server“ ist nicht mehr vorgewählt, die Art ist Pflicht. Aus der Topologie heraus ist „Switch“ vorgewählt (`modelDraft` in `ModelFields.tsx`).
+
 ## [0.472.2] – 2027-01-01
 
 ### Behoben

@@ -215,6 +215,7 @@ describe("Fotos am Modell", () => {
     fireEvent.change(await screen.findByLabelText(/^Name des Modells/), {
       target: { value: "Switch 48" },
     });
+    fireEvent.change(screen.getByLabelText(/^Art/), { target: { value: "switch" } });
     choose("Vorderseite", picture);
     await apply("Vorderseite");
     save();
@@ -230,6 +231,8 @@ describe("Fotos am Modell", () => {
         "PUT /api/racks/modelle/9/foto/vorn",
         "PUT /api/racks/modelle/9",
         "PUT /api/racks/modelle/9/foto/vorn",
+        // Auf dem Foto eines Switches erkennt die Werkbank die Anschlüsse
+        "PUT /api/racks/modelle/9/foto/vorn/anschluesse",
       ]),
     );
   });

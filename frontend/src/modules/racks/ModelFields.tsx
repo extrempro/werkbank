@@ -1,4 +1,4 @@
-import { type Problem } from "../../components/Field";
+import { type Problem, problemFor } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
 import type { Ref } from "../network/subnetsApi";
@@ -23,9 +23,10 @@ export interface ModelDraft {
 
 export const HEIGHT_ERROR = `Trag die Höhe von 0,5 bis ${UNITS_MAX} ein, in halben Schritten.`;
 
-export const modelDraft = (model: RackModel | null): ModelDraft => ({
+/** `kind`: Art eines neuen Modells, wo sie naheliegt; sonst wählt die Person sie selbst */
+export const modelDraft = (model: RackModel | null, kind = ""): ModelDraft => ({
   name: model?.name ?? "",
-  kind: model?.kind ?? "server",
+  kind: model?.kind ?? kind,
   passive: model?.passive ?? false,
   units: heText(model?.units ?? 1),
   half: model?.half_depth ?? false,
@@ -37,6 +38,9 @@ export function modelProblems(draft: ModelDraft): Problem[] {
   const found: Problem[] = [];
   if (draft.name.trim() === "") {
     found.push({ id: "modell-name", label: "Modell", text: "Gib dem Modell einen Namen." });
+  }
+  if (draft.kind === "") {
+    found.push({ id: "modell-art", label: "Art", text: "Wähl die Art." });
   }
   if (heOf(draft.units, 0.5) === undefined) {
     found.push({
@@ -289,6 +293,9 @@ export function ModelFields({
           problems={problems}
         />
         <KindField
+          id="modell-art"
+          error={problemFor(problems, "modell-art")}
+          empty={draft.kind === ""}
           value={draft}
           kinds={catalog.kinds}
           network={hasNetwork(draft.ports)}
