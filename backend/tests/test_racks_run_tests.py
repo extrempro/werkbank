@@ -6,7 +6,8 @@ import os
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 from urllib.parse import quote
 
 import pytest
@@ -23,6 +24,8 @@ from tests.test_racks import ADMIN, READER, _clean
 from tests.test_racks_cables import Net
 from tests.xlsx_util import sheet_rows
 from werkbank.core.models import AuditLog
+from werkbank.modules.exchange.cabling import Cables
+from werkbank.modules.exchange.tables import Context, Item
 from werkbank.modules.racks import run_tests_api
 from werkbank.modules.racks.fiber import FIBERS, fibers_text
 from werkbank.modules.racks.models import FIBER_KNOWN, FRAME, RackCable, RackRun, RackRunTest
@@ -350,6 +353,10 @@ def test_fiber_of_a_cassette(net: Tests) -> None:
     assert [hit["kind"] for hit in hits] == ["Patchkabel"]
     label = way["cable"]["label"]
     net.send("put", f"/kabel/{way['cable']['id']}", {"label": label, "fiber": "os2"}, 409)
+    # Nennt NetBox einen anderen, hält das die neue Bezeichnung nicht auf
+    row = Item(id=way["cable"]["id"], values={"Bezeichnung": "B", "Fasertyp": "x"}, before={})
+    Cables().not_from_netbox(cast("Context", SimpleNamespace(db=net.db)), row)
+    assert row.values == {"Bezeichnung": "B"}
     # Die CSV-Datei nennt den Typ der Kassette; unverändert stört er beim Umbenennen nicht
     head = "Von Gerät;Von Anschluss;Nach Gerät;Nach Anschluss;Bezeichnung;Fasertyp"
     text = f"{head}\nSW-1;SFP 1;PF-1;3;Neu;Multimode OM4\n"

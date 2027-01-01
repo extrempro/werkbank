@@ -305,6 +305,13 @@ def test_fiber_of_a_direct_cable(office: Office) -> None:
     link = {"way": "direkt", "prefix": "SFP", "number": 1, "target_id": sfp, "fiber": "os2"}
     device = office.desk(link=link)
     assert office.db.scalars(select(RackCable.fiber)).all() == ["os2"]
+    logged = select(AuditLog.details).where(AuditLog.action == "rack_kabel.verbunden")
+    newest = office.db.scalars(logged.order_by(AuditLog.occurred_at.desc())).first()
+    assert newest is not None and newest["fasertyp"] == "Singlemode OS2"
+    # Dasselbe Kabel noch einmal: geändert wird der Typ nur am Kabel
+    same = {"way": "direkt", "port_id": office.pid(device, "SFP 1"), "target_id": sfp}
+    office.move(device, office.at("2.14"), link=same)
+    office.move(device, office.at("2.14"), 409, link={**same, "fiber": "om4"})
     assert office.port(device, "SFP 1")["connected"] == "SW-1, SFP 1"
     copper = {"way": "direkt", "number": 1, "target_id": office.pid(office.sw[0], "7")}
     place = office.at("2.17")

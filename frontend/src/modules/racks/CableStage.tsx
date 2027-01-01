@@ -84,7 +84,9 @@ function wireText(wire: Wire, plan: Plan): string {
     const spot = plan.ports.get(id);
     return spot ? portTitle(spot.device.name, spot.port.name) : "";
   };
-  const kind = fiberText(wire.fiber) || PORT_KINDS[wire.kind] || wire.kind;
+  const kind =
+    fiberText(wire.fiber) ||
+    (Object.hasOwn(PORT_KINDS, wire.kind) ? PORT_KINDS[wire.kind] : wire.kind);
   return `${wire.name}${kind && ` (${kind})`}: ${end(wire.a)} – ${end(wire.b) || wire.to || wire.room?.name || ""}`;
 }
 

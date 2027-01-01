@@ -1327,6 +1327,11 @@ class Translator:
                 "Kabel zwischen den Rückseiten zweier Patchfelder sind hier feste Leitungen; "
                 "nebeneinander liegende sind zusammengefasst."
             )
+        if open_lines := _unclear_fibers(pairs, runs.rows):
+            runs.notes.append(
+                "Ohne Fasertyp, weil NetBox ihn nicht an allen Kabeln oder verschieden nennt: "
+                f"{some_names(open_lines)}."
+            )
         return _filled(cables, runs)
 
     def _end(self, device: str, name: str, cable: set[str]) -> tuple[str, str]:
@@ -1441,8 +1446,9 @@ def _mapped(row: Row) -> list[tuple[str, int]]:
 
 
 def _runs(pairs: list[Pair]) -> list[tuple[int, list[str]]]:
-    """Fasst Paare zusammen, die auf beiden Seiten der Reihe nach liegen. Eine feste Leitung hat
-    nur einen Fasertyp: Nennt NetBox zwei verschiedene, sind es zwei."""
+    """Fasst Paare zusammen, die auf beiden Seiten der Reihe nach liegen. Der
+    Fasertyp gilt nur, wenn ihn alle nennen: Geteilt passte der Block nicht mehr zu der Leitung, die
+    hier schon steht, und geraten wird nicht."""
     out: list[tuple[int, list[str]]] = []
     ordered = sorted(
         set(pairs),
@@ -1456,7 +1462,6 @@ def _runs(pairs: list[Pair]) -> list[tuple[int, list[str]]]:
             and (last.a_device, last.b_device) == (pair.a_device, pair.b_device)
             and pair.a == Port(last.a.prefix, last.a.number + 1)
             and pair.b == Port(last.b.prefix, last.b.number + 1)
-            and len({entry.fiber for entry in [*blocks[-1], pair]} - {""}) < 2
         ):
             blocks[-1].append(pair)
         else:
@@ -1477,9 +1482,23 @@ def _runs(pairs: list[Pair]) -> list[tuple[int, list[str]]]:
         used.add(line)
         highest = max(highest, line)
         ends = [first.a_device, first.a.name, first.b_device, first.b.name]
-        fiber = next((pair.fiber for pair in block if pair.fiber), "")
+        fibers = {pair.fiber for pair in block}
+        fiber = first.fiber if len(fibers) == 1 else ""
         out.append((line, [name[:40], *ends, str(len(block)), fiber]))
     return sorted(out)
+
+
+def _unclear_fibers(pairs: list[Pair], runs: list[tuple[int, list[str]]]) -> list[str]:
+    """Feste Leitungen ohne Fasertyp, obwohl NetBox an einem ihrer Kabel einen nennt"""
+    typed = {(pair.a_device, pair.a.prefix, pair.a.number) for pair in pairs if pair.fiber}
+    first = {(pair.a_device, pair.a.name): pair.a for pair in pairs}
+    out = []
+    for _, (name, device, port, _, _, count, fiber) in runs:
+        start = first[device, port]
+        numbers = range(start.number, start.number + int(count))
+        if not fiber and any((device, start.prefix, number) in typed for number in numbers):
+            out.append(name)
+    return out
 
 
 # --- Anschlüsse benennen ----------------------------------------------------------------------

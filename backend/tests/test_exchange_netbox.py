@@ -281,10 +281,19 @@ def test_takes_over_fiber_types(nb: NetBox) -> None:
     assert len(lines) == 2
     assert any("K-1;" in line and line.endswith(";") for line in lines)
     assert any("P-1;Multimode OM4" in line for line in lines)
-    # Zwei Typen sind zwei feste Leitungen; was offen ist, läuft beim Nachbarn mit
-    runs = nb.lines("strecken")[1:]
-    assert any(line.endswith(";pf-1;1;pf-2;1;2;Singlemode OS2") for line in runs)
-    assert any(line.endswith(";pf-1;3;pf-2;3;1;Multimode OM3") for line in runs)
+    # Verschiedene oder fehlende Typen: eine feste Leitung ohne Fasertyp, und der Import sagt es
+    assert nb.lines("strecken")[1].endswith(";pf-1;1;pf-2;1;3;")
+    notes = [note for file in nb.preview(*files, rooms=rooms)["files"] for note in file["notes"]]
+    assert any("nicht an allen Kabeln" in note and "pf-1 \u2013 pf-2" in note for note in notes)
+    # Später überall gleich: derselbe Eintrag, nur der Typ kommt dazu
+    same = cables.replace("Multimode Fiber (OM3)", "Singlemode Fiber (OS2)").replace(
+        "pf-2,pf-1,Connected,", "pf-2,pf-1,Connected,smf-os2"
+    )
+    later = tuple({**FILES, "netbox_front ports": glass, "netbox_cables": same}.values())
+    rows = [r for r in nb.preview(*later, rooms=rooms)["rows"] if r["table"] == "strecken"]
+    assert [(r["status"], [c["field"] for c in r["changes"]]) for r in rows] == [
+        ("geaendert", ["Fasertyp"])
+    ]
     # Hier geändert und in NetBox leer: Das Eingetragene bleibt
     plain = cables.replace("Multimode Fiber (OM4)", "")
     files = tuple({**FILES, "netbox_front ports": glass, "netbox_cables": plain}.values())

@@ -358,6 +358,8 @@ def link_device(
         raise HTTPException(status_code=404, detail="Diesen Anschluss gibt es nicht mehr.")
     target = found[0]
     if link.way == "direkt" and start.cable_id is not None and start.cable_id == target.cable_id:
+        if link.fiber:
+            raise conflict("Dieses Kabel steckt schon. Den Fasertyp änderst du am Kabel.")
         return
     if start.panel_port_id is not None:
         _cut(db, user, ip, [start], reason)

@@ -412,7 +412,7 @@ export function CableView({
     );
   }
 
-  const found = new Set(own.map((wire) => artOf(wire.kind, wire.fiber)));
+  const found = new Set(all.map((wire) => artOf(wire.kind, wire.fiber)));
   const arts = Object.keys(ART_NAMES).filter((art) => found.has(art));
   const devices = rooms.flatMap((room) => room.data.racks.flatMap(fittedIn));
   // Über einen Link kommt oft nur der Anschluss mit

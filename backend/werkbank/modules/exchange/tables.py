@@ -191,6 +191,9 @@ class Table(ABC):
     def prepare(self, ctx: Context, item: Item) -> None:  # noqa: B027 (freiwillig)
         """Was mehrere Spalten zusammen angeht; darf `values` ergänzen"""
 
+    def not_from_netbox(self, ctx: Context, item: Item) -> None:  # noqa: B027 (freiwillig)
+        """Nimmt aus `values`, was für einen vorhandenen Eintrag nicht aus NetBox kommen kann"""
+
     def bundle(self, item: Item) -> Hashable | None:
         """Zeilen mit gleichem Wert werden zusammen gespeichert; None: jede für sich"""
         return None
