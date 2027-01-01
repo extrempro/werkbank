@@ -164,6 +164,11 @@ export const HELP = {
     text: "Geräte hängen an der Stelle. Wechselt oder geht die Person, wählst du je Gerät: zurückgeben (legt sofort eine Rückgabe an), hier lassen oder zu einer anderen Stelle der Person mitgeben.",
     topic: ["it-bestand", "stellen"],
   },
+  "stellenplan.wechsel-software": {
+    term: "Software-Zugänge beim Wechsel",
+    text: "Software-Zugänge gehören der Person, nicht der Stelle. Prüfe auf der Seite der Software, was die bisherige Person noch braucht.",
+    topic: ["it-bestand", "stellen"],
+  },
   "stellenplan.zusammenfuehrung": {
     term: "Zusammenführung prüfen",
     text: "Hier stehen doppelte Stellen und andere Fragen zum Stellenplan. Beim Zusammenführen wandern Geräte, Arbeitsplätze und Pakete mit; gelöscht wird nur die Stelle, die in der anderen aufgeht.",
@@ -626,6 +631,11 @@ export const HELP = {
   "racks.fasertyp": {
     term: "Fasertyp",
     text: "Singlemode (OS) und Multimode (OM) passen nicht zusammen: Auf einem Weg muss alles vom selben Typ sein, auch die Module in den Geräten. Die Werkbank warnt, wenn sich beide treffen.",
+    topic: ["it-bestand", "rack-kabel"],
+  },
+  "racks.reichweite": {
+    term: "Was die Leitung schafft",
+    text: "Aus Länge, Dämpfung und Fasertyp geschätzt, immer für ein Faserpaar. Es ersetzt keine Abnahme, und ob deine Module zur Faser passen, prüfst du am Gerät.",
     topic: ["it-bestand", "rack-kabel"],
   },
   "racks.pruefprotokoll": {
@@ -1126,6 +1136,16 @@ export const HELP = {
     text: "Geräte, die genau dieser Stelle zugeordnet sind, zum Beispiel ein Notebook. Beim Wechsel des Arbeitsplatzes bleiben sie bei der Stelle.",
     topic: ["it-bestand", "stellen"],
   },
+  "bestand.stelle-zustaendig": {
+    term: "Zuständig für",
+    text: "Alles, wofür diese Stelle eingetragen ist, zum Beispiel Software, Laufwerke, Konten ohne Stelle oder M365-Einstellungen. Wechselt die Person, bleibt die Zuständigkeit an der Stelle.",
+    topic: ["it-bestand", "stellen"],
+  },
+  "bestand.stelle-software": {
+    term: "Software der Person",
+    text: "Software, auf deren Nutzerliste die Person steht. Der Zugang gehört der Person und geht beim Wechsel nicht auf die nächste über.",
+    topic: ["it-bestand", "stellen"],
+  },
   "bestand.pool-stelle": {
     term: "Pool der Abteilung",
     text: "Pool-Arbeitsplätze mit derselben Abteilung wie die Stelle. Die Stelle kann sie nutzen, fest zugeordnet ist sie keinem; das ergibt sich allein aus der Abteilung.",
@@ -1358,6 +1378,16 @@ export const HELP = {
     term: "Protokoll",
     text: "Wer wann was an Einstellungen, Rollen, Zuständigkeit oder Status geändert hat, ohne Texte. Einträge bleiben drei Jahre.",
     topic: ["tickets", "betrieb"],
+  },
+  "bestand.abteilungen": {
+    term: "Abteilungen",
+    text: "Alles hier steht an den Stellen, Geräten, Netzen und Racks selbst und wird nur zusammengestellt. Was du mit deinen Rechten nicht sehen darfst, fehlt ganz, auch die Anzahl.",
+    topic: ["it-bestand", "abteilungen"],
+  },
+  "bestand.geraet-abteilung": {
+    term: "Abteilung eines Geräts",
+    text: "Ergibt sich aus der Stelle, dem Arbeitsplatz oder der Person, die es ausleiht. Bei Geräten im Rack ist es die zuständige Abteilung.",
+    topic: ["it-bestand", "hardware"],
   },
   "bestand.erneuerung": {
     term: "Erneuerung fällig",

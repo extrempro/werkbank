@@ -14,12 +14,14 @@ import { Link } from "../../components/Link";
 import { INVENTORY_MASTER_PATH, LICENSING_PACKAGES_PATH } from "../../navigation";
 import { setLeaveGuard } from "../../router";
 import type { Person } from "../inventory/api";
+import { LeavingSoftware } from "../inventory/LeavingSoftware";
 import {
   deviceProblems,
   DevicesError,
   devicesPart,
   PersonDevices,
   useLeavingDevices,
+  type DeviceSource,
 } from "../inventory/PersonDevices";
 import { PersonPicker } from "../inventory/PersonPicker";
 import {
@@ -94,9 +96,9 @@ export function PositionForm({
     setForm((current) => ({ ...current, [key]: value }));
 
   const before = detail?.person_oid ?? null;
-  const leaving = useLeavingDevices(
-    id !== null && before && form.person?.oid !== before ? { area: "lizenz", ids: [id] } : null,
-  );
+  const left: DeviceSource | null =
+    id !== null && before && form.person?.oid !== before ? { area: "lizenz", ids: [id] } : null;
+  const leaving = useLeavingDevices(left);
   const person: Person | null = form.person
     ? { oid: form.person.oid, name: form.person.name, upn: form.person.upn }
     : null;
@@ -267,6 +269,7 @@ export function PositionForm({
             problems={problems}
           />
           <DevicesError error={leaving.error} reload={leaving.reload} />
+          <LeavingSoftware source={left} />
         </section>
         <section aria-labelledby="lz-teil-lizenzen">
           <h3 id="lz-teil-lizenzen">Lizenzen</h3>

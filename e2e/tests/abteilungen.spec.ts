@@ -37,6 +37,27 @@ async function clear(page: Page, tag: string, name: string) {
   for (const row of vlans.filter((entry) => entry.name.includes(tag))) {
     await page.request.delete(`/api/netz/vlans/${row.id}`, { headers });
   }
+  const { zones } = await get<{ zones: { id: number; name: string }[] }>(
+    page,
+    "/api/netz/zones",
+  );
+  for (const row of zones.filter((entry) => entry.name.includes(tag))) {
+    await page.request.delete(`/api/netz/zones/${row.id}`, { headers });
+  }
+  // Hardware lässt sich nicht löschen: von der Stelle nehmen, damit die Stelle gehen kann
+  const hardware = await get<{
+    items: { id: number; holder: string | null }[];
+  }>(page, `/api/inventory/hardware?state=alle&q=${tag}`);
+  for (const row of hardware.items.filter((entry) => entry.holder)) {
+    const { position_id } = await get<{ position_id: number | null }>(
+      page,
+      `/api/inventory/hardware/${row.id}`,
+    );
+    await page.request.put(`/api/inventory/hardware/${row.id}/holder`, {
+      headers,
+      data: { before_position_id: position_id },
+    });
+  }
   const { items } = await get<{ items: { id: number }[] }>(
     page,
     `/api/inventory/positions?q=${tag}&hidden=true`,
@@ -104,7 +125,7 @@ test("Abteilungen: Farbe und Kürzel einstellen und überall wiederfinden", asyn
   );
   const area_id = areas[0]?.id ?? null;
   await postOwned(page, "/api/netz/vlans", {
-    number: 3100 + at,
+    number: 3150 + at,
     name: `VLAN ${tag}`,
     note: "",
     site_id: null,
@@ -123,12 +144,30 @@ test("Abteilungen: Farbe und Kürzel einstellen und überall wiederfinden", asyn
     dhcp_to: "",
     department_id,
   });
+  const zone = await postOwned(page, "/api/netz/zones", {
+    name: `${tag}.example.com`,
+    department_id,
+  });
   const position = (await (
     await page.request.post("/api/inventory/positions", {
       headers,
       data: { name: `Montage ${tag}`, department_id },
     })
   ).json()) as { id: number };
+  // Gerät an der Stelle: Die Abteilung kommt von dort
+  const { kinds } = await get<{ kinds: { id: number; name: string }[] }>(
+    page,
+    "/api/inventory/master-data",
+  );
+  const created = await page.request.post("/api/inventory/hardware", {
+    headers,
+    data: {
+      kind_id: kinds.find((kind) => kind.name === "Monitor")!.id,
+      name: `Monitor ${tag}`,
+      position_id: position.id,
+    },
+  });
+  expect(created.status()).toBe(201);
   await ownRoom(page, tag);
   const { models } = await get<{ models: { id: number; name: string }[] }>(
     page,
@@ -145,8 +184,10 @@ test("Abteilungen: Farbe und Kürzel einstellen und überall wiederfinden", asyn
   for (const [path, group] of [
     [`/bestand/netz/netze`, "zustaendig"],
     [`/bestand/netz/vlans`, "zustaendig"],
+    [`/bestand/netz/dns`, "zustaendig"],
     [`/bestand/racks/geraete`, "zustaendig"],
     [`/bestand/stellen`, "abteilung"],
+    [`/bestand/hardware`, "abteilung"],
   ]) {
     await page.goto(path);
     const search = page.getByLabel(/^(Suchen|Stellen durchsuchen)$/);
@@ -177,6 +218,7 @@ test("Abteilungen: Farbe und Kürzel einstellen und überall wiederfinden", asyn
   for (const path of [
     `/bestand/stellen/${position.id}`,
     `/bestand/racks/geraete/${device.id}`,
+    `/bestand/netz/dns/${zone.id}`,
   ]) {
     await page.goto(path);
     await expect(
@@ -184,6 +226,49 @@ test("Abteilungen: Farbe und Kürzel einstellen und überall wiederfinden", asyn
     ).toBeVisible();
     await expectNoA11yViolations(page);
   }
+
+  // Liste der Abteilungen: Die ganze Zeile führt zur Seite
+  await page.goto("/bestand/abteilungen");
+  const row = page.locator("#inhalt tbody tr").filter({ hasText: name });
+  await expect(row).toContainText("Monitor");
+  await expect(row).toContainText("1 Netz");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await row.getByText("1 Netz").click();
+  await expect(page).toHaveURL(
+    new RegExp(`/bestand/abteilungen/${department_id}$`),
+  );
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
+  // Jeder Reiter zeigt seinen Teil
+  for (const [tab, text] of [
+    ["Stellen & Plätze", `Montage ${tag}`],
+    ["Geräte", `Monitor ${tag}`],
+    ["Zuständig für", `Netz ${tag}`],
+  ]) {
+    await page
+      .getByRole("navigation", { name: "Bereiche der Abteilung" })
+      .getByRole("link", { name: new RegExp(`^${tab}`) })
+      .click();
+    await expect(page.locator("#inhalt").getByText(text).first()).toBeVisible();
+    await expectNoA11yViolations(page);
+    await expectControlsApart(page);
+  }
+
+  // Von dort in die ganze Liste, schon gefiltert
+  await page.getByRole("link", { name: "In „IP-Adressen“ öffnen" }).click();
+  await expect(page).toHaveURL(new RegExp(`abteilung=${department_id}`));
+  await expect(page.locator("#inhalt tbody tr")).toHaveCount(1);
+  await expect(page.locator("#inhalt tbody")).toContainText(`Netz ${tag}`);
+  await page.goto(`/bestand/abteilungen/${department_id}/zustaendig`);
+  await page.getByRole("link", { name: "In „DNS-Zonen“ öffnen" }).click();
+  await expect(page.locator("#inhalt tbody tr .dept-tag")).toHaveCount(1);
+  await expect(page.locator("#inhalt tbody")).toContainText(
+    `${tag}.example.com`,
+  );
+  await expectNoA11yViolations(page);
 
   await clear(page, tag, name);
 });

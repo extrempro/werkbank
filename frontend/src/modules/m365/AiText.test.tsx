@@ -29,6 +29,7 @@ function detail(description: string | null, state: "ungeprueft" | "geprueft" | n
       description,
       reasoning: null,
       criticality: null,
+      owner_position: null,
       owner: null,
       learn_url: null,
       target_set: false,

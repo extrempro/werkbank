@@ -55,6 +55,8 @@ export interface ResponsiblePerson {
   /** Stelle: Kennung, „Nummer Bezeichnung“, Link (nur mit Leserecht im IT-Bestand) */
   position_id?: number | null;
   position_label?: string;
+  /** Abteilung der Stelle */
+  department_id?: number | null;
   position_link?: string | null;
   /** Stelle ohne Person */
   vacant?: boolean;
@@ -103,6 +105,8 @@ export interface SubjectList {
   can_edit_roles: boolean;
   can_add_drives: boolean;
   can_add_teams: boolean;
+  /** Abteilungen der zuständigen Stellen, für den Filter */
+  departments?: { id: number; name: string }[];
 }
 
 export interface TeamChoice {
@@ -135,6 +139,16 @@ export interface PositionChoice {
   /** Wer die Stelle besetzt (leer: unbesetzt) */
   person: string;
   oid: string | null;
+}
+
+/** Zuständige Stelle mit der Person, die sie gerade besetzt (leer: unbesetzt) */
+export interface PositionRef {
+  id: number;
+  label: string;
+  person: string;
+  oid: string | null;
+  /** Seite der Stelle, nur wer sie öffnen darf */
+  link: string | null;
 }
 
 export interface PersonChoice {

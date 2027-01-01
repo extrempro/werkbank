@@ -1,3 +1,4 @@
+import { departmentPath } from "./departmentsApi";
 import { DeptTag } from "../../components/DeptTag";
 import { useEffect, useState, type ReactNode } from "react";
 import { errorText } from "../../api";
@@ -44,6 +45,7 @@ import { DeviceRows } from "./DeviceRows";
 import { successionText } from "./entriesApi";
 import { listPath } from "./paged";
 import { LocationPanel } from "./PlaceInfo";
+import { PositionLinksPanels } from "./PositionLinks";
 import { PositionPoolPanel } from "./PoolPanel";
 import { PositionForm } from "./PositionsPage";
 import { useJump } from "./useJump";
@@ -151,7 +153,15 @@ function PositionFacts({ position, tickets }: { position: Position; tickets: Rea
         {tickets && <HeadFigure label="Tickets">{tickets}</HeadFigure>}
       </HeadFigures>
       <HeadFacts
-        department={<DeptTag department={position.department_ref} none="keine" />}
+        department={
+          position.department_ref ? (
+            <Link className="dept-link" to={departmentPath(position.department_ref.id)}>
+              <DeptTag department={position.department_ref} />
+            </Link>
+          ) : (
+            <DeptTag department={null} none="keine" />
+          )
+        }
         facts={[
           position.staff_group !== "" && {
             label: "Beschäftigungsgruppe",
@@ -357,6 +367,10 @@ export function PositionDetailPage({
                 />
               </div>
               <div>
+                <PositionLinksPanels
+                  key={`bezug-${position.id}-${position.person?.oid ?? ""}`}
+                  positionId={position.id}
+                />
                 {withTickets && (
                   <PersonTickets
                     data={tickets}

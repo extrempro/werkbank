@@ -333,7 +333,7 @@ describe("areasFor", () => {
       [null, ["Vorgänge", "Eintritte", "Austritte", "Statistik", "Standorte"]],
       ["Geräte & Software", ["Hardware", "Zuständigkeiten"]],
       ["Ausgabe & Verleih", ["Ausgabe", "Rückgabe", "Verleih"]],
-      ["Stellen & Plätze", ["Stellen", "Arbeitsplätze"]],
+      ["Stellen & Plätze", ["Stellen", "Arbeitsplätze", "Abteilungen"]],
       ["Verwaltung", ["Stammdaten"]],
     ]);
     expect(bestand?.groups[4]?.collapsed).toBe(true);

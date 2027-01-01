@@ -3,12 +3,14 @@ import { BULK_CLEAR, bulkValueOf, type BulkDone } from "../../components/Bulk";
 import { Field } from "../../components/Field";
 import { BulkDialog } from "../../components/BulkDialog";
 import type { FeedbackMessage } from "../../components/Feedback";
+import { LeavingSoftware } from "../inventory/LeavingSoftware";
 import {
   deviceProblems,
   DevicesError,
   devicesPart,
   PersonDevices,
   useLeavingDevices,
+  type DeviceSource,
 } from "../inventory/PersonDevices";
 import {
   applyPositionBulk,
@@ -48,7 +50,8 @@ export function PositionBulkDialog({
 }) {
   const [field, setField] = useState<PositionBulkField | "">("");
   const [value, setValue] = useState("");
-  const leaving = useLeavingDevices(field === "person_clear" ? { area: "lizenz", ids } : null);
+  const left: DeviceSource | null = field === "person_clear" ? { area: "lizenz", ids } : null;
+  const leaving = useLeavingDevices(left);
   const noun = (count: number) => (count === 1 ? "1 Stelle" : `${count} Stellen`);
   const body: PositionBulk | null =
     field === "" ||
@@ -165,6 +168,7 @@ export function PositionBulkDialog({
         />
       )}
       <DevicesError error={leaving.error} reload={leaving.reload} />
+      <LeavingSoftware source={left} />
       <p className="form-effect">
         <strong>Wirkt auf:</strong> Lizenzplanung und IT-Bestand. In Entra ändert sich nichts.
       </p>

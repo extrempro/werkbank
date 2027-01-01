@@ -468,7 +468,7 @@ def export_list(body: ExportIn, user: Reader, db: DbDep) -> Response:
                 r.notice_deadline,
                 r.groups,
                 r.mismatches,
-                ", ".join(c.name for c in r.responsible),
+                ", ".join(c.name or f"{c.position_label} (unbesetzt)" for c in r.responsible),
             ]
         )
     write_audit(

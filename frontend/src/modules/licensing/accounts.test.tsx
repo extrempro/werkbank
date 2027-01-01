@@ -49,6 +49,7 @@ function account(id: number, overrides: Partial<Account> = {}): Account {
     kind_id: null,
     kind_name: "",
     reason: "",
+    responsible: null,
     responsible_oid: null,
     responsible_name: "",
     recheck_on: null,
@@ -101,7 +102,62 @@ const LIST: AccountList = {
   ],
 };
 
+const PLACE = { id: 12, number: "ST-012", name: "Betrieb", person: "Zoe Muster", oid: null };
+const REF = { id: 12, label: "ST-012 Betrieb", person: "", oid: null, link: "/bestand/stellen/12" };
+
 describe("Konten ohne Stelle", () => {
+  it("zeigt die zuständige Stelle mit Link und nennt sie unbesetzt", async () => {
+    const item = {
+      ...LIST.items[1],
+      responsible_oid: null,
+      responsible_name: "",
+      responsible: REF,
+    };
+    stubFetch({
+      "GET /api/licensing/accounts": { ...LIST, items: [item] },
+      "GET /api/licensing/accounts/2/events": [],
+    });
+    window.history.replaceState(null, "", "/?auswahl=2");
+    render(<AccountsPage />);
+    const sheet = within(await screen.findByRole("dialog", { name: /Test Konto/ }));
+    expect(sheet.getByText("unbesetzt")).toBeTruthy();
+    expect(sheet.getByRole("link", { name: "ST-012 Betrieb" }).getAttribute("href")).toBe(
+      "/bestand/stellen/12",
+    );
+    const table = within(screen.getByRole("table", { name: "Konten ohne Stelle", hidden: true }));
+    expect(table.queryByRole("link", { name: "ST-012 Betrieb", hidden: true })).toBeNull();
+  });
+
+  it("behält die bisherige Person, bis eine Stelle gewählt oder sie entfernt wird", async () => {
+    const calls = stubFetch({
+      "GET /api/licensing/accounts": LIST,
+      "GET /api/licensing/accounts/2/events": [],
+      "GET /api/licensing/accounts/choices/positions": [PLACE],
+      "PUT /api/licensing/accounts/2": LIST.items[1],
+    });
+    window.history.replaceState(null, "", "/?auswahl=2");
+    render(<AccountsPage />);
+    const sheet = within(await screen.findByRole("dialog", { name: /Test Konto/ }));
+    const puts = () => calls.filter((call) => call.method === "PUT").map((call) => call.body);
+    const edit = async () =>
+      fireEvent.click(await sheet.findByRole("button", { name: "Einordnung ändern" }));
+    await edit();
+    expect(sheet.getByText(/Bisher eingetragen: Ina Beispiel/)).toBeTruthy();
+    fireEvent.click(sheet.getByRole("button", { name: "Bisherigen Eintrag entfernen" }));
+    expect(sheet.queryByText(/Bisher eingetragen/)).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Verwerfen" }));
+    await edit();
+    expect(sheet.getByText(/Bisher eingetragen: Ina Beispiel/)).toBeTruthy();
+    fireEvent.change(sheet.getByRole("combobox", { name: /^Zuständige Stelle/ }), {
+      target: { value: "betrieb" },
+    });
+    fireEvent.click(await sheet.findByRole("option", { name: /ST-012 Betrieb/ }));
+    expect(sheet.queryByText(/Bisher eingetragen/)).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Einordnung speichern" }));
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(puts()[0]).toMatchObject({ responsible_position_id: 12, responsible_oid: null });
+  });
+
   it("zeigt Liste, Vorschlag und öffnet das Fenster über die ganze Zeile", async () => {
     stubFetch({
       "GET /api/licensing/accounts": LIST,
@@ -148,6 +204,7 @@ describe("Konten ohne Stelle", () => {
     expect(put?.body).toEqual({
       kind_id: 3,
       reason: "Scanner im Flur",
+      responsible_position_id: null,
       responsible_oid: null,
       recheck_on: null,
       license_package_id: 7,
@@ -305,6 +362,7 @@ describe("Konten ohne Stelle", () => {
         ],
         samples: [],
       },
+      "GET /api/licensing/accounts/choices/positions": [PLACE],
       "POST /api/licensing/accounts/bulk/apply": { affected: 2, unchanged: 0, skipped: 1 },
     });
     render(<AccountsPage />);
@@ -315,6 +373,10 @@ describe("Konten ohne Stelle", () => {
     expect(await form.findByRole("button", { name: "2 Konten einordnen" })).toBeDisabled();
     fireEvent.change(form.getByLabelText(/^Grund/), { target: { value: "Nach Muster" } });
     fireEvent.change(form.getByLabelText(/^Erneut prüfen am/), { target: { value: "2027-06-01" } });
+    fireEvent.change(form.getByRole("combobox", { name: /^Zuständige Stelle/ }), {
+      target: { value: "betrieb" },
+    });
+    fireEvent.click(await form.findByRole("option", { name: /ST-012 Betrieb/ }));
     expect(form.getByText(/kein Vorschlag/)).toBeTruthy();
     // Nach einer Änderung erst wieder, wenn die neue Vorschau da ist
     expect(form.getByRole("button", { name: "einordnen" })).toBeDisabled();
@@ -325,7 +387,7 @@ describe("Konten ohne Stelle", () => {
       kind_id: null,
       reason: "Nach Muster",
       license_package_id: null,
-      responsible_oid: null,
+      responsible_position_id: 12,
       recheck_on: "2027-06-01",
     });
     expect(screen.queryByRole("dialog")).toBeNull();

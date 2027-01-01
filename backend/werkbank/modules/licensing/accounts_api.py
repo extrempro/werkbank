@@ -4,12 +4,13 @@ Lesen: Lizenz-Leser, Lizenz-Verwalter und IT-Admins (Werkbank.Admin). Einordnen 
 pflegen: Lizenz-Verwalter und IT-Admins. Die Werkbank schreibt nichts in Entra.
 """
 
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.bulk import MAX_DB_ID, MAX_IDS, BulkId, BulkPreview, BulkResult, Plan
@@ -37,6 +38,15 @@ from werkbank.modules.licensing.models import (
     LicAccountKind,
     LicGroupMember,
     LicPackage,
+)
+from werkbank.modules.responsibilities.positions import (
+    PositionChoiceOut,
+    PositionRefOut,
+    chosen_position,
+    find_positions,
+    label_of,
+    like_text,
+    position_refs,
 )
 
 router = APIRouter(prefix="/api/licensing/accounts")
@@ -82,6 +92,8 @@ class AccountOut(BaseModel):
     kind_id: int | None
     kind_name: str
     reason: str
+    # Zuständige Stelle; sonst im Altbestand eine Person direkt
+    responsible: PositionRefOut | None
     responsible_oid: str | None
     responsible_name: str
     recheck_on: date | None
@@ -155,13 +167,16 @@ def _package_names(db: Session) -> dict[int, str]:
     return dict(db.execute(select(LicPackage.id, LicPackage.name)).tuples().all())
 
 
-def accounts_out(db: Session, rows: list[LicAccount]) -> list[AccountOut]:
+def accounts_out(
+    db: Session, rows: list[LicAccount], user: CurrentUser | None = None
+) -> list[AccountOut]:
     all_kinds = kinds(db)
     packs = _packages_by_oid(db)
     state = group_state(db)
     names = _package_names(db)
     today = today_local()
     oids = user_oids(db, [row.classified_by_id for row in rows])
+    refs = position_refs(db, [row.responsible_position_id for row in rows], user)
     result = []
     for row in rows:
         hint = suggest(row, all_kinds) if row.kind_id is None else None
@@ -179,6 +194,7 @@ def accounts_out(db: Session, rows: list[LicAccount]) -> list[AccountOut]:
                 kind_id=row.kind_id,
                 kind_name=row.kind.name if row.kind else "",
                 reason=row.reason,
+                responsible=refs.get(row.responsible_position_id or 0),
                 responsible_oid=row.responsible_oid,
                 responsible_name=row.responsible_name,
                 recheck_on=row.recheck_on,
@@ -198,7 +214,7 @@ def accounts_out(db: Session, rows: list[LicAccount]) -> list[AccountOut]:
 @router.get("")
 def list_accounts(user: Reader, db: DbDep) -> AccountsOut:
     rows = without_position(db)
-    items = accounts_out(db, rows)
+    items = accounts_out(db, rows, user)
     counts = {key: 0 for key in STATUS_LABELS}
     for item in items:
         counts[item.status] += 1
@@ -281,6 +297,8 @@ def account_events(account_id: AccountId, user: Reader, db: DbDep) -> list[Event
 class ClassifyIn(BaseModel):
     kind_id: int = Field(ge=1, le=MAX_DB_ID)
     reason: str = Field(min_length=3, max_length=300)
+    responsible_position_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
+    # Nur, wer schon direkt eingetragen ist und ohne Stelle bleiben soll
     responsible_oid: str | None = Field(default=None, pattern=r"^([0-9a-fA-F-]{36})?$")
     recheck_on: date | None = None
     # Gewolltes Paket; leer: keine Lizenz
@@ -305,18 +323,41 @@ def _kind(db: Session, kind_id: int) -> LicAccountKind:
     return kind
 
 
-def _responsible(
-    db: Session, oid: str | None, current: str | None = None
-) -> tuple[str | None, str]:
-    """`current`: wer schon eingetragen ist, darf bleiben, auch wenn das Konto deaktiviert ist."""
+@dataclass(frozen=True)
+class Responsible:
+    """Zuständig: eine Stelle; im Altbestand auch noch eine Person direkt."""
+
+    position_id: int | None = None
+    oid: str | None = None
+    name: str = ""
+    # Für Vorschau und Verlauf
+    label: str = ""
+
+
+def _current(row: LicAccount, refs: dict[int, PositionRefOut]) -> Responsible:
+    ref = refs.get(row.responsible_position_id or 0)
+    return Responsible(
+        row.responsible_position_id,
+        row.responsible_oid,
+        row.responsible_name,
+        ref.label if ref else row.responsible_name,
+    )
+
+
+def _position(db: Session, position_id: int | None) -> Responsible | None:
+    if position_id is None:
+        return None
+    row = chosen_position(db, position_id)
+    return Responsible(position_id=row.id, label=label_of(row))
+
+
+def _kept_person(row: LicAccount, oid: str | None) -> Responsible:
+    """Person direkt: Wer schon eingetragen ist, darf bleiben; neu geht nur eine Stelle."""
     if not oid:
-        return None, ""
-    person = db.scalar(select(LicAccount).where(LicAccount.oid == oid.lower()))
-    if person is None:
-        raise HTTPException(status_code=422, detail="Diese Person gibt es in Entra nicht.")
-    if not person.enabled and person.oid != current:
-        raise HTTPException(status_code=422, detail="Das Konto der zuständigen Person ist inaktiv.")
-    return person.oid, person.name
+        return Responsible()
+    if oid.lower() != row.responsible_oid:
+        raise HTTPException(status_code=422, detail="Wähle als Zuständige eine Stelle.")
+    return Responsible(None, row.responsible_oid, row.responsible_name, row.responsible_name)
 
 
 def _wanted_package(db: Session, package_id: int | None) -> LicPackage | None:
@@ -333,7 +374,7 @@ def _classify(
     row: LicAccount,
     kind: LicAccountKind,
     reason: str,
-    responsible: tuple[str | None, str],
+    responsible: Responsible,
     recheck_on: date | None,
     pack: LicPackage | None,
     user: CurrentUser,
@@ -341,7 +382,8 @@ def _classify(
     row.kind_id = kind.id
     row.kind = kind
     row.reason = reason
-    row.responsible_oid, row.responsible_name = responsible
+    row.responsible_position_id = responsible.position_id
+    row.responsible_oid, row.responsible_name = responsible.oid, responsible.name
     row.recheck_on = recheck_on
     row.license_wanted = pack is not None
     row.license_package_id = pack.id if pack else None
@@ -368,25 +410,27 @@ def _summary(
 def classify_account(
     request: Request, account_id: AccountId, body: ClassifyIn, user: Editor, db: DbDep
 ) -> AccountOut:
-    # Erst das Paket, dann das Konto: gleiche Reihenfolge wie beim Löschen eines Pakets
+    # Erst Paket und Stelle, dann das Konto: gleiche Reihenfolge wie beim Löschen eines Pakets
+    # und beim Zusammenführen von Stellen
     pack = _wanted_package(db, body.license_package_id)
+    position = _position(db, body.responsible_position_id)
     row = _open_account(db, account_id, body.seen)
     kind = _kind(db, body.kind_id)
     if body.recheck_on is not None and body.recheck_on <= today_local():
         raise HTTPException(
             status_code=422, detail="„Erneut prüfen am“ muss in der Zukunft liegen."
         )
-    responsible = _responsible(db, body.responsible_oid, row.responsible_oid)
+    responsible = position or _kept_person(row, body.responsible_oid)
     _classify(row, kind, body.reason, responsible, body.recheck_on, pack, user)
     _event(
         db,
         row,
         user,
-        f"{_summary(kind, pack, body.recheck_on, responsible[1])}. Grund: {body.reason}",
+        f"{_summary(kind, pack, body.recheck_on, responsible.label)}. Grund: {body.reason}",
     )
     _audit(db, request, user, "konto_eingeordnet", "konto", row.id, {"art": kind.name})
     db.commit()
-    return accounts_out(db, [row])[0]
+    return accounts_out(db, [row], user)[0]
 
 
 @router.delete("/{account_id}/classification")
@@ -406,6 +450,7 @@ def reopen_account(
     row.kind_id = None
     row.kind = None
     row.reason = ""
+    row.responsible_position_id = None
     row.responsible_oid = None
     row.responsible_name = ""
     row.recheck_on = None
@@ -417,7 +462,7 @@ def reopen_account(
     _event(db, row, user, "Einordnung aufgehoben, wieder offen")
     _audit(db, request, user, "konto_wieder_offen", "konto", row.id)
     db.commit()
-    return accounts_out(db, [row])[0]
+    return accounts_out(db, [row], user)[0]
 
 
 @router.post("/refresh")
@@ -432,30 +477,14 @@ def refresh(request: Request, user: Editor, db: DbDep, directory: DirectoryDep) 
     return list_accounts(user, db)
 
 
-class PersonOut(BaseModel):
-    oid: str
-    name: str
-    upn: str
-
-
-@router.get("/people")
-def search_people(
+@router.get("/choices/positions")
+def choose_positions(
     user: Editor,
     db: DbDep,
-    q: Annotated[str, Query(min_length=2, max_length=60, pattern=r"^[^\x00-\x1f]*$")],
-) -> list[PersonOut]:
-    """Aktive Konten aus dem letzten Abgleich, für „zuständig“."""
-    needle = f"%{q.strip().lower()}%"
-    rows = db.scalars(
-        select(LicAccount)
-        .where(
-            LicAccount.enabled.is_(True),
-            or_(func.lower(LicAccount.name).like(needle), func.lower(LicAccount.upn).like(needle)),
-        )
-        .order_by(func.lower(LicAccount.name))
-        .limit(20)
-    )
-    return [PersonOut(oid=row.oid, name=row.name, upn=row.upn) for row in rows]
+    q: Annotated[str, Query(min_length=2, max_length=60)],
+) -> list[PositionChoiceOut]:
+    """Stellen für „Zuständig“: Suche nach Nummer, Bezeichnung und Person."""
+    return find_positions(db, like_text(q))
 
 
 # --- Mehrfach ---------------------------------------------------------------------------------
@@ -468,7 +497,7 @@ class BulkClassify(BaseModel):
     reason: str = Field(min_length=3, max_length=300)
     license_package_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     # Für alle gleich; leer: je Konto bleibt, was dort steht
-    responsible_oid: str | None = Field(default=None, pattern=r"^([0-9a-fA-F-]{36})?$")
+    responsible_position_id: int | None = Field(default=None, ge=1, le=MAX_DB_ID)
     recheck_on: date | None = None
     # Stand je Konto, auf dem die Auswahl beruht (`classified_at`); fehlt er: noch offen
     seen: dict[int, datetime | None] = Field(default_factory=dict, max_length=MAX_IDS)
@@ -505,9 +534,10 @@ def _bulk_plan(
         raise HTTPException(
             status_code=422, detail="„Erneut prüfen am“ muss in der Zukunft liegen."
         )
-    # Schon in der Vorschau melden, wenn es die Person nicht gibt
-    person = _responsible(db, body.responsible_oid)
-    more = bool(body.responsible_oid or body.recheck_on)
+    # Schon in der Vorschau melden, wenn es die Stelle nicht gibt
+    position = _position(db, body.responsible_position_id)
+    refs = position_refs(db, [row.responsible_position_id for row in rows], None)
+    more = bool(position or body.recheck_on)
     pack = _wanted_package(db, body.license_package_id)
     new_pack = pack.id if pack else None
     names = _package_names(db)
@@ -538,9 +568,9 @@ def _bulk_plan(
         else:
             chosen[row.id] = kind
             after = f"{kind.name}, {pack.name if pack else 'keine Lizenz'}"
-            if body.responsible_oid:
-                before += f", zuständig {row.responsible_name or 'niemand'}"
-                after += f", zuständig {person[1]}"
+            if position:
+                before += f", zuständig {_current(row, refs).label or 'niemand'}"
+                after += f", zuständig {position.label}"
             if body.recheck_on:
                 old = row.recheck_on.strftime("%d.%m.%Y") if row.recheck_on else "nie"
                 before += f", erneut prüfen {old}"
@@ -557,8 +587,10 @@ def bulk_preview(body: BulkClassify, user: Editor, db: DbDep) -> BulkPreview:
 
 @router.post("/bulk/apply")
 def bulk_apply(request: Request, body: BulkClassify, user: Editor, db: DbDep) -> BulkResult:
-    # Erst das Paket, dann die Konten: gleiche Reihenfolge wie beim Löschen eines Pakets
+    # Erst Paket und Stelle, dann die Konten: gleiche Reihenfolge wie beim Löschen eines Pakets
+    # und beim Zusammenführen von Stellen
     _wanted_package(db, body.license_package_id)
+    position = _position(db, body.responsible_position_id)
     # Erst sperren, dann planen: Eine gleichzeitige Einordnung ist danach fertig und zu sehen
     db.scalars(
         select(LicAccount)
@@ -568,7 +600,7 @@ def bulk_apply(request: Request, body: BulkClassify, user: Editor, db: DbDep) ->
         .execution_options(populate_existing=True)
     ).all()
     plan, rows, chosen, pack = _bulk_plan(db, body)
-    chosen_person = _responsible(db, body.responsible_oid) if body.responsible_oid else None
+    refs = position_refs(db, [row.responsible_position_id for row in rows], None)
     today = today_local()
     for row in rows:
         kind = chosen.get(row.id)
@@ -577,13 +609,13 @@ def bulk_apply(request: Request, body: BulkClassify, user: Editor, db: DbDep) ->
         # Nicht gewählt: Zuständige und ein künftiges „Erneut prüfen am“ bleiben
         kept = row.recheck_on if row.recheck_on and row.recheck_on > today else None
         recheck = body.recheck_on or kept
-        responsible = chosen_person or (row.responsible_oid, row.responsible_name)
+        responsible = position or _current(row, refs)
         _classify(row, kind, body.reason, responsible, recheck, pack, user)
         _event(
             db,
             row,
             user,
-            f"{_summary(kind, pack, recheck, responsible[1])} (mehrfach). Grund: {body.reason}",
+            f"{_summary(kind, pack, recheck, responsible.label)} (mehrfach). Grund: {body.reason}",
         )
     details = {
         "konten": len(chosen),
@@ -623,6 +655,7 @@ def export_accounts(request: Request, body: ExportIn, user: Reader, db: DbDep) -
             "Vorschlag",
             "Grund",
             "Zuständig",
+            "Zuständige Stelle",
             "Erneut prüfen am",
             "Gewollte Lizenz",
             "Lizenzgruppen",
@@ -638,7 +671,10 @@ def export_accounts(request: Request, body: ExportIn, user: Reader, db: DbDep) -
                 item.kind_name or None,
                 item.suggestion.kind_name if item.suggestion else None,
                 item.reason or None,
-                item.responsible_name or None,
+                (item.responsible.person or "unbesetzt")
+                if item.responsible
+                else item.responsible_name or None,
+                item.responsible.label if item.responsible else None,
                 item.recheck_on,
                 _wanted_label(item) if item.kind_id else None,
                 ", ".join(item.packages) or None,

@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -21,6 +22,13 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from werkbank.db import Base
+
+# Verantwortliche Stelle (owner_position_id): Der IT-Bestand und die Tabellen, auf die er selbst
+# verweist, müssen mit registriert sein. Die Netze bringen IT-Bestand, Software und Tickets mit
+# und verweisen auf die Racks.
+from werkbank.modules.doku import models as _doku_models  # noqa: F401
+from werkbank.modules.network import models as _network_models  # noqa: F401
+from werkbank.modules.racks import models as _racks_models  # noqa: F401
 
 
 class SnapshotStatus(StrEnum):
@@ -133,6 +141,9 @@ class CfgSettingMeta(Base):
     """Gepflegte Angaben zu einer Einstellung (spec.md 7.5). Höchstens eine Zeile je Einstellung."""
 
     __tablename__ = "cfg_setting_meta"
+    __table_args__ = (
+        CheckConstraint("owner_position_id IS NULL OR owner IS NULL", name="verantwortlich"),
+    )
 
     setting_id: Mapped[int] = mapped_column(
         ForeignKey("cfg_settings.id", ondelete="CASCADE"), primary_key=True
@@ -140,6 +151,11 @@ class CfgSettingMeta(Base):
     description: Mapped[str | None] = mapped_column(Text)
     reasoning: Mapped[str | None] = mapped_column(Text)
     criticality: Mapped[str | None] = mapped_column(String(16))
+    # Zuständige Stelle; die Person kommt beim Lesen aus dem Stellenplan
+    owner_position_id: Mapped[int | None] = mapped_column(
+        ForeignKey("inventory_positions.id", ondelete="RESTRICT"), index=True
+    )
+    # Freier Text: nur noch Altbestand, der keiner Stelle eindeutig zuzuordnen war
     owner: Mapped[str | None] = mapped_column(String(256))
     learn_url: Mapped[str | None] = mapped_column(String(500))
     # Soll-Wert: target_value zählt nur, wenn target_set wahr ist (auch JSON null ist ein Wert)

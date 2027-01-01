@@ -390,14 +390,13 @@ export function ProjectSoftwareTab({ projectId, closed }: { projectId: number; c
                           <dt>Ansprechpartner</dt>
                           <dd>
                             {item.details.contacts.map((contact) => (
-                              <span
-                                key={`${contact.kind}${contact.name}`}
-                                className="software-person"
-                              >
-                                {contact.kind === "intern" ? (
+                              <span key={contact.id} className="software-person">
+                                {contact.kind === "extern" ? (
+                                  `${contact.name}${contact.partner ? ` (${contact.partner})` : ""}`
+                                ) : contact.name ? (
                                   <PersonName oid={contact.oid} name={contact.name} />
                                 ) : (
-                                  `${contact.name}${contact.partner ? ` (${contact.partner})` : ""}`
+                                  `${contact.position} (unbesetzt)`
                                 )}
                               </span>
                             ))}

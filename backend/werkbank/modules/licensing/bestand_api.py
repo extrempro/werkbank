@@ -74,6 +74,8 @@ def position_license(
             select(LicQuota)
             .join(LicQuotaMember, LicQuotaMember.quota_id == LicQuota.id)
             .where(LicQuotaMember.person_oid == oid)
+            # Bei mehreren immer dasselbe, auch auf der Seite der Abteilung
+            .order_by(LicQuotaMember.id)
             .limit(1)
         )
         via = "kontingent" if quota else None

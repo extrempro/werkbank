@@ -7,7 +7,7 @@ haben; die Werkbank zeigt dann, was fehlt.
 """
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Annotated, Literal, get_args
@@ -85,6 +85,7 @@ from werkbank.modules.inventory.person_change import (
 )
 from werkbank.modules.inventory.personnel_list import KEEP, last_list_at, list_status, usage
 from werkbank.modules.inventory.places import room_place, room_spots
+from werkbank.modules.inventory.position_links import PositionLinksOut, position_links
 from werkbank.modules.inventory.position_usage import (
     PositionReason,
     PositionTodo,
@@ -320,6 +321,8 @@ class PositionListOut(BaseModel):
     # Zahl je Filter und offene Punkte, beides über den ganzen Bestand ohne Suche und Filter
     counts: dict[str, int] = {}
     todo: PositionTodoSummary = PositionTodoSummary()
+    # Abteilungen mit Stellen, für den Filter
+    departments: list[DepartmentRef] = []
 
 
 class DeletedOut(BaseModel):
@@ -418,6 +421,8 @@ class WorkplaceSummary(BaseModel):
     department_id: int | None
     department: str | None
     department_ref: DepartmentRef | None = None
+    # Abteilungen, die hier sitzen: beim Pool seine, sonst die der Stellen
+    departments: list[int] = []
     room_id: int | None
     place: str | None
     positions: list[PositionBrief]
@@ -451,6 +456,8 @@ class WorkplaceListOut(BaseModel):
     todo: MissingSummary = MissingSummary()
     # Standorte, an denen etwas ist, für den Filter und die Marke
     sites: list[SiteRef] = []
+    # Abteilungen, die hier sitzen, für den Filter
+    departments: list[DepartmentRef] = []
 
 
 class WorkplaceOut(WorkplaceSummary):
@@ -711,9 +718,10 @@ def _device_summaries(db: Session, rows: list[InventoryHardware]) -> list[Hardwa
         return []
     kinds, models = _names(db)
     places, known, guarantees = _places(db), holders(db), warranties(db)
-    use = usages(db, rows)
+    use, departments = usages(db, rows), department_refs(db)
     return [
-        _summary(row, kinds, models, places, known, guarantees, use.get(row.id)) for row in rows
+        _summary(row, kinds, models, places, known, guarantees, use.get(row.id), departments)
+        for row in rows
     ]
 
 
@@ -947,6 +955,11 @@ def workplace_summaries(
         spot = spots.get(row.room_id) if row.room_id else None
         department = departments.get(row.department_id or 0)
         seated = sorted(positions_of.get(row.id, []), key=lambda entry: entry.number)
+        sitting = (
+            [row.department_id]
+            if row.pool
+            else [positions[entry.id].department_id for entry in seated]
+        )
         result.append(
             WorkplaceSummary(
                 id=row.id,
@@ -960,6 +973,7 @@ def workplace_summaries(
                 department_id=row.department_id,
                 department=department.name if department else None,
                 department_ref=department,
+                departments=sorted({entry for entry in sitting if entry is not None}),
                 room_id=row.room_id,
                 place=places.get(row.room_id) if row.room_id else None,
                 positions=seated,
@@ -1201,6 +1215,8 @@ POSITION_GROUPS: dict[str, Callable[[PositionSummary], str]] = {
 }
 
 
+# Filter nach Abteilung; 0 = ohne
+DepartmentQuery = Annotated[int | None, Query(ge=0, le=MAX_DB_ID)]
 PositionFilter = Literal["alle", "besetzt", "unbesetzt", "wechsel"]
 ListFilter = Literal["", "fehlt", "ausserhalb"]
 
@@ -1218,19 +1234,26 @@ def _position_filter(entry: PositionSummary, filter_: PositionFilter) -> bool:
             return True
 
 
+def _present(db: Session, wanted: Collection[int | None]) -> list[DepartmentRef]:
+    """Abteilungen zur Auswahl im Filter, nach Name."""
+    return [ref for key, ref in department_refs(db).items() if key in wanted]
+
+
 def chosen_positions(
     rows: list[PositionSummary],
     filter_: PositionFilter,
     liste: ListFilter,
     reason: PositionReason | Literal[""],
     hidden: bool,
+    department: int | None = None,
 ) -> list[PositionSummary]:
-    """Filter der Liste. Der Filter zur Personalliste und ein Grund aus „Zu klären“ zeigen auch
-    die sonst ausgeblendeten Stellen (freie, ohne Konto)."""
+    """Filter der Liste (``department``: 0 = ohne). Der Filter zur Personalliste und ein Grund aus
+    „Zu klären“ zeigen auch die sonst ausgeblendeten Stellen (freie, ohne Konto)."""
     return [
         entry
         for entry in rows
         if _position_filter(entry, filter_)
+        and (department is None or (entry.department_id or 0) == department)
         and (not liste or entry.list_status == liste)
         and (not reason or any(todo.reason == reason for todo in entry.todo))
         and (hidden or liste or reason or not entry.hidden)
@@ -1288,6 +1311,7 @@ def list_positions(
     liste: Annotated[ListFilter, Query()] = "",
     filter_: Annotated[PositionFilter, Query(alias="filter")] = "alle",
     reason: Annotated[PositionReason | Literal[""], Query()] = "",
+    department: DepartmentQuery = None,
 ) -> PositionListOut:
     """Stellen seitenweise; ``q`` sucht in Nummer, Name, Person, Abteilung und Arbeitsplätzen.
 
@@ -1295,12 +1319,14 @@ def list_positions(
     ``hidden=true``; sie gehören zum gemeinsamen Stellenplan, sind für den IT-Bestand aber leer.
     """
     everything = position_summaries(db)
-    found = chosen_positions(filtered_positions(everything, q), filter_, liste, reason, True)
+    found = chosen_positions(
+        filtered_positions(everything, q), filter_, liste, reason, True, department
+    )
     hidden_count = sum(1 for entry in found if entry.hidden)
     found = chosen_positions(found, "alle", liste, reason, hidden)
     rows, groups = arranged_positions(found, sort, group)
-    # Zahlen an den Filtern: ohne Suche und Grund, aber passend zum Filter der Personalliste
-    shown = chosen_positions(everything, "alle", liste, "", hidden)
+    # Zahlen an den Filtern: ohne Suche und Grund, aber passend zu den übrigen Filtern
+    shown = chosen_positions(everything, "alle", liste, "", hidden, department)
     return PositionListOut(
         items=rows[offset : offset + limit],
         total=len(rows),
@@ -1312,6 +1338,7 @@ def list_positions(
             for key in get_args(PositionFilter)
         },
         todo=todo_summary((entry.id, entry.todo) for entry in everything),
+        departments=_present(db, {entry.department_id for entry in everything}),
     )
 
 
@@ -1344,6 +1371,12 @@ def create_position(request: Request, body: PositionIn, user: Editor, db: DbDep)
 @router.get("/positions/{position_id}")
 def read_position(position_id: ObjectId, user: Reader, db: DbDep) -> PositionOut:
     return position_out(db, _position(db, position_id))
+
+
+@router.get("/positions/{position_id}/links")
+def read_position_links(position_id: ObjectId, user: Reader, db: DbDep) -> PositionLinksOut:
+    """Zuständigkeiten der Stelle, dazu Software und Verleih der Person darauf."""
+    return position_links(db, user, _position(db, position_id))
 
 
 @router.put("/positions/{position_id}")
@@ -1594,14 +1627,16 @@ def filtered_workplaces(
     q: str,
     reason: str = "",
     site: int | None = None,
+    department: int | None = None,
 ) -> list[WorkplaceSummary]:
-    """Arbeitsplätze nach Filter, fehlendem Teil (``reason``, nur „Zu klären“), Standort und Suche
-    (Nummer, Name, Raum, Vorlage, Zweck, Stellen)."""
+    """Arbeitsplätze nach Filter, fehlendem Teil (``reason``, nur „Zu klären“), Standort,
+    Abteilung und Suche (Nummer, Name, Raum, Vorlage, Zweck, Stellen)."""
     rows = [
         entry
         for entry in everything
         if _workplace_filter(entry, filter_)
         and (site is None or (entry.site_id or 0) == site)
+        and (department is None or department in (entry.departments or [0]))
         and (not reason or (entry.todo and any(part.label == reason for part in entry.lacking)))
     ]
     needle = q.strip().casefold()
@@ -1647,11 +1682,12 @@ def list_workplaces(
     group: GroupQuery = "",
     reason: Annotated[str, Query(max_length=80)] = "",
     site: Annotated[int | None, Query(ge=0, le=MAX_DB_ID)] = None,
+    department: DepartmentQuery = None,
 ) -> WorkplaceListOut:
     """Arbeitsplätze seitenweise; ``q`` sucht in Nummer, Name, Raum, Vorlage und Stellen."""
     everything = workplace_summaries(db)
     rows, groups = arranged_workplaces(
-        filtered_workplaces(everything, filter_, q, reason, site), sort, group
+        filtered_workplaces(everything, filter_, q, reason, site, department), sort, group
     )
     return WorkplaceListOut(
         items=rows[offset : offset + limit],
@@ -1670,6 +1706,7 @@ def list_workplaces(
             }
         ),
         sites=site_choices(db, (entry.site_id for entry in everything)),
+        departments=_present(db, {key for entry in everything for key in entry.departments}),
     )
 
 

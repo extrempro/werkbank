@@ -4,6 +4,7 @@ from sqlalchemy import select
 
 from werkbank.core.roles import Role
 from werkbank.core.search import FETCH_PER_KIND, SearchContext, SearchHit
+from werkbank.modules.inventory.models import InventoryPosition
 from werkbank.modules.m365_config.models import CfgChange, CfgSetting, CfgSettingMeta
 
 MODULE = "M365-Konfiguration"
@@ -25,12 +26,19 @@ def m365_config_search(ctx: SearchContext) -> list[SearchHit]:
     settings = ctx.db.execute(
         select(CfgSetting)
         .outerjoin(CfgSettingMeta, CfgSettingMeta.setting_id == CfgSetting.id)
+        .outerjoin(InventoryPosition, InventoryPosition.id == CfgSettingMeta.owner_position_id)
         .where(
             ctx.where(
                 CfgSetting.path,
                 CfgSetting.object_name,
                 CfgSettingMeta.description,
                 CfgSettingMeta.reasoning,
+                # Verantwortliche Stelle und wer sie besetzt, früher freier Text
+                CfgSettingMeta.owner,
+                InventoryPosition.number,
+                InventoryPosition.name,
+                InventoryPosition.person_name,
+                InventoryPosition.person_text,
             )
         )
         .order_by(CfgSetting.active.desc(), CfgSetting.path)
