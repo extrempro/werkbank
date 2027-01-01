@@ -1,5 +1,6 @@
 import { Icon, type IconName } from "../../components/Icon";
 import type { RunEnd, TechRoom } from "./api";
+import { lookOf } from "./fiber";
 import { PortDrawing } from "./PortForms";
 
 // Maps statt Objekte: Eigene Arten heißen, wie man will, auch wie eine Eigenschaft von Objekten
@@ -25,9 +26,9 @@ export const roomIcon = ({ kind }: Pick<TechRoom, "kind">): IconName =>
   kind ? "rack" : "arbeitsplatz";
 
 /** Stecker in der Farbe der Kabelart; die Art steht immer als Text daneben */
-export function CableIcon({ kind }: { kind: string }) {
+export function CableIcon({ kind, fiber = "" }: { kind: string; fiber?: string }) {
   return (
-    <span className="cable-symbol" data-art={kind}>
+    <span className="cable-symbol" {...lookOf(kind, fiber)}>
       <Icon name={CABLES.get(kind) ?? "link"} />
     </span>
   );

@@ -739,6 +739,11 @@ class Cables(RackTable):
                 "Zum Umstecken trenn es zuerst am Gerät."
             )
 
+    def not_from_netbox(self, ctx: Context, item: Item) -> None:
+        # Der Typ steht an der Kassette; ein anderer in NetBox hielte sonst die ganze Zeile auf
+        if FIBER in item.values and item.id and cassette_link.fibers_of(ctx.db, [item.id]):
+            del item.values[FIBER]
+
     def save_one(self, ctx: Context, item: Item) -> int:
         values = merged(item)
         label = values.get("Bezeichnung", "")

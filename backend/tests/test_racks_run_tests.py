@@ -6,7 +6,8 @@ import os
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 from urllib.parse import quote
 
 import pytest
@@ -23,6 +24,8 @@ from tests.test_racks import ADMIN, READER, _clean
 from tests.test_racks_cables import Net
 from tests.xlsx_util import sheet_rows
 from werkbank.core.models import AuditLog
+from werkbank.modules.exchange.cabling import Cables
+from werkbank.modules.exchange.tables import Context, Item
 from werkbank.modules.racks import run_tests_api
 from werkbank.modules.racks.fiber import FIBERS, fibers_text
 from werkbank.modules.racks.models import FIBER_KNOWN, FRAME, RackCable, RackRun, RackRunTest
@@ -303,6 +306,35 @@ def test_fiber_of_cables(net: Tests) -> None:
     net.send("put", f"/kabel/{wire}", {"label": "", "fiber": "om4"}, 409)
 
 
+def test_fiber_in_the_room_and_in_search(net: Tests) -> None:
+    """Kabelansicht und 3D färben nach dem Fasertyp, die globale Suche nennt und findet ihn"""
+    net.run("S1", 12, fiber="os2")
+    sfp, front = net.pid(net.sw[0], "SFP 1"), net.pid(net.pf[0], "3")
+    body = {"port_id": sfp, "other_id": front, "label": "L-1", "fiber": "om4"}
+    net.send("post", "/kabel", body)
+    room = net.rooms["Server"]
+    seen = net.send("get", f"/raum/{room}/kabel")
+    fibers = {port["id"]: port["fiber"] for port in seen["ports"]}
+    assert (fibers[sfp], fibers[front]) == ("om4", "om4")
+    assert {fiber for port, fiber in fibers.items() if port not in (sfp, front)} == {""}
+    assert {line["fiber"] for line in seen["lines"]} == {"os2"}
+
+    def hits(query: str) -> list[tuple[str, str]]:
+        found = net.send("get", f"/api/search?q={query}")["hits"]
+        return [
+            (hit["title"], hit["subtitle"])
+            for hit in found
+            if hit["kind"] in ("Patchkabel", "Feste Leitung")
+        ]
+
+    cable = ("L-1", "SW-1, SFP 1 nach PF-1, Anschluss 3 · Multimode OM4")
+    run = ("S1", "von PF-1 nach PF-2 · Singlemode OS2")
+    assert hits("om4") == hits("multimode") == hits("L-1 OM4") == [cable]
+    assert hits("singlemode") == [run]
+    # Zu kurz für den Fasertyp: sonst stünde bei „om“ jedes Multimode-Kabel da
+    assert hits("om") == [] and hits("L-1") == [cable]
+
+
 def test_fiber_of_a_cassette(net: Tests) -> None:
     """Aus einer Kassette gilt deren Typ; am Kabel lässt er sich nicht ändern."""
     frame = net.device("KR-1", FRAME, place={"rack_id": net.racks[0], "unit": 10})
@@ -315,8 +347,16 @@ def test_fiber_of_a_cassette(net: Tests) -> None:
     way = net.way(sfp)
     assert way["cable"]["fiber"] == "om4" and way["stops"][1]["via"]["fiber"] == "om4"
     assert net.send("get", "/kabel")["cables"][0]["fiber"] == "om4"
+    wired = net.send("get", f"/raum/{net.rooms['Server']}/kabel")["ports"]
+    assert {port["fiber"] for port in wired if port["cable_id"]} == {"om4"}
+    hits = net.send("get", "/api/search?q=multimode")["hits"]
+    assert [hit["kind"] for hit in hits] == ["Patchkabel"]
     label = way["cable"]["label"]
     net.send("put", f"/kabel/{way['cable']['id']}", {"label": label, "fiber": "os2"}, 409)
+    # Nennt NetBox einen anderen, hält das die neue Bezeichnung nicht auf
+    row = Item(id=way["cable"]["id"], values={"Bezeichnung": "B", "Fasertyp": "x"}, before={})
+    Cables().not_from_netbox(cast("Context", SimpleNamespace(db=net.db)), row)
+    assert row.values == {"Bezeichnung": "B"}
     # Die CSV-Datei nennt den Typ der Kassette; unverändert stört er beim Umbenennen nicht
     head = "Von Gerät;Von Anschluss;Nach Gerät;Nach Anschluss;Bezeichnung;Fasertyp"
     text = f"{head}\nSW-1;SFP 1;PF-1;3;Neu;Multimode OM4\n"

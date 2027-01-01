@@ -1,7 +1,7 @@
 import { Link } from "../../components/Link";
 import { devicePath, runPath, type WayStop } from "./api";
 import { cableText } from "./cassettes";
-import { fiberText } from "./fiber";
+import { fiberText, lookOf } from "./fiber";
 import { portTitle, roomLabel } from "./parts";
 import { poeText } from "./poe";
 
@@ -28,7 +28,7 @@ export function Via({ stop }: { stop: WayStop }) {
     return null;
   }
   return (
-    <span className="way-via" data-art={via.kind} data-verbindung={via.type}>
+    <span className="way-via" {...lookOf(via.kind, via.fiber)} data-verbindung={via.type}>
       <span className="way-via-text">
         {via.type === "strecke" ? (
           <>

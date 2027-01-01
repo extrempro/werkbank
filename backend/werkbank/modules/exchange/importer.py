@@ -453,6 +453,8 @@ class Run:
         if item.before is not None:
             old = item.before
             item.values = {key: text for key, text in item.values.items() if old[key] != text}
+            if row.netbox:
+                table.not_from_netbox(ctx, item)
             self._seat_only(table, row, item, old)
         row.title = table.title_of({**dict.fromkeys(table_names(table), ""), **merged(item)})
         return item

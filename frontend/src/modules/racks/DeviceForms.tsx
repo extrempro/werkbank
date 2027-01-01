@@ -413,6 +413,7 @@ export function MoveForm({
     // Was schon steckt, ist dann kein Uplink und bleibt: also ein freier Anschluss
     own: adds ? (proposedPort(free, device.kind)?.key ?? null) : null,
     target: "",
+    fiber: "",
   });
   const state = useSave(onSaved);
   const dirty = useDirty([JSON.stringify(seat)]);

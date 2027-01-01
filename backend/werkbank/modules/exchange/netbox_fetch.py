@@ -724,7 +724,7 @@ def _port_table(kind: str, rows: list[Item], rear: dict[int, str], *, vlans: boo
 
 
 def _cable_table(found: Selection) -> Table:
-    out = [["ID", "Label", "Device A", "Termination A", "Device B", "Termination B"]]
+    out = [["ID", "Label", "Device A", "Termination A", "Device B", "Termination B", "Type"]]
     for row, a, b in found.cables:
         cells = [text_of(row["id"]), text_of(row.get("label"))]
         for ends in (a, b):
@@ -737,7 +737,7 @@ def _cable_table(found: Selection) -> Table:
         for at, ends in ((2, a), (4, b)):
             if len(ends) > 1 and "," not in cells[at]:
                 cells[at] = f"{cells[at]}, {cells[at]}"
-        out.append(cells)
+        out.append([*cells, choice_of(row.get("type"), "value")])
     return out
 
 

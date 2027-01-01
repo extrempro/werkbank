@@ -23,7 +23,7 @@ import {
   type View,
   type ViewGroup,
 } from "./connections";
-import { FIBER_PARAM, fiberPick, fibersOf } from "./fiber";
+import { FIBER_PARAM, fiberPick, fibersOf, lookOf } from "./fiber";
 import { FiberTag } from "./FiberTag";
 import { textMatch } from "./GroupedList";
 import { hasKind, KIND_PARAM, KindBar } from "./KindBar";
@@ -233,7 +233,11 @@ function Row({
           <span>{portTitle("", from.port)}</span>
           <PlugTag plug={from.plug} kind={view.connection.kind} />
           <FiberTag fibers={fibersOf(view.connection)} />
-          <span className="cable-line" data-art={view.connection.kind} aria-hidden="true" />
+          <span
+            className="cable-line"
+            {...lookOf(view.connection.kind, ...fibersOf(view.connection))}
+            aria-hidden="true"
+          />
         </span>
         <ConnectionPath view={view} />
         <ConnectionTarget view={view} rooms={data.rooms} />

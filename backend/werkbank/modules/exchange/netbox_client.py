@@ -89,7 +89,7 @@ LISTS: dict[str, tuple[str, str, str]] = {
         "Konsolenserver-Anschlüsse",
         "id,name,label,device,type,speed,description,cable",
     ),
-    "cables": ("dcim/cables/", "Kabel", "id,label,a_terminations,b_terminations"),
+    "cables": ("dcim/cables/", "Kabel", "id,label,type,a_terminations,b_terminations"),
     "addresses": (
         "ipam/ip-addresses/",
         "IP-Adressen",

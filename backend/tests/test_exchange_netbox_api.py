@@ -317,6 +317,7 @@ class FakeNetbox:
             )
         self.data["cables"].append(
             {"id": number, "label": label, "a_terminations": sides[0], "b_terminations": sides[1]}
+            | {"type": {"value": "smf-os2", "label": "Singlemode Fiber (OS2)"}}
         )
 
     def _place(self, row: dict[str, Any], name: str) -> set[object]:
@@ -499,6 +500,7 @@ def test_odd_answers_do_not_break() -> None:
     cables = text(found.files["netbox_kabel.csv"])
     # Zwei Anschlüsse an einem Ende: Die Vorschau nennt das als Fehler
     assert "96;Leitung;sw-1, sw-1;eth0, eth0;;" in cables
+    assert cables.split("\r\n")[0].endswith(";Type") and ";smf-os2" in cables
     assert text(found.files["netbox_frontanschluesse.csv"]).split("\r\n")[1].endswith(";:")
     netbox.data["devices"] = [{"id": True}, {"name": "x"}]
     assert "Geräte" not in fetch(netbox, CONFIG, "alles", [], nobody).counts

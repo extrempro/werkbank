@@ -2,7 +2,16 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Connection, Run, RunTest } from "./api";
 import { FiberField } from "./FiberField";
-import { fiberHint, fiberPick, fibersOf, fibersText, isMixed } from "./fiber";
+import {
+  artLook,
+  artOf,
+  fiberHint,
+  fiberPick,
+  fibersOf,
+  fibersText,
+  isMixed,
+  lookOf,
+} from "./fiber";
 import { RunTests, testedText, testOf } from "./RunTests";
 
 const run = {
@@ -206,6 +215,20 @@ describe("Fasertyp", () => {
     ]);
     expect(rows.map((entry) => pick.test(entry, "offen"))).toEqual([false, true, false]);
     expect(rows.map((entry) => pick.test(entry, "gemischt"))).toEqual([true, false, false]);
+  });
+
+  it("bestimmt bei LWL die Farbe, auf einem gemischten Weg keine von beiden", () => {
+    expect(lookOf("lwl", "os2", "", "os1")).toEqual({ "data-art": "lwl", "data-faser": "single" });
+    expect(lookOf("lwl", "om4")["data-faser"]).toBe("multi");
+    expect(lookOf("lwl", "om4", "os2")["data-faser"]).toBeUndefined();
+    expect(lookOf("kupfer", "om4")["data-faser"]).toBeUndefined();
+    expect(["os2", "om3", ""].map((fiber) => artOf("lwl", fiber))).toEqual([
+      "lwl-single",
+      "lwl-multi",
+      "lwl",
+    ]);
+    expect([artOf("strom"), artOf("antenne")]).toEqual(["strom", "eigene"]);
+    expect(artLook("lwl-multi")).toEqual({ "data-art": "lwl", "data-faser": "multi" });
   });
 
   it("steht bei mehreren Leitungen auf „bitte wählen“", () => {

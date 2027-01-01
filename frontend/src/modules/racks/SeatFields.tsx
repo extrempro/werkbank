@@ -1,3 +1,4 @@
+import { FiberField } from "./FiberField";
 import { problemFor, Segmented, type Problem } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { FixedChoice, ListChoice } from "../../components/ListChoice";
@@ -196,6 +197,9 @@ function LinkFields({
           value={seat.target}
           onChange={(target) => onChange({ ...seat, target })}
         />
+      )}
+      {!panel && own?.kind === "lwl" && targets && targets.length > 0 && (
+        <FiberField value={seat.fiber} onChange={(fiber) => onChange({ ...seat, fiber })} />
       )}
     </>
   );

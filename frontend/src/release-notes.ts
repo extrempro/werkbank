@@ -40,6 +40,41 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.475.0",
+    date: "2027-01-01",
+    summary:
+      "Kabel haben jetzt überall dieselben Farben, und bei LWL erkennst du Singlemode und Multimode auf einen Blick.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neue Kabelfarben auf der Seite „Kabel“, in der Kabelansicht eines Raums und in 3D: Singlemode ist gelb, Multimode türkis, LWL ohne Angabe blass türkis und Strom grau. Kupfer bleibt blau.",
+          "In der Kabelansicht und in 3D kannst du Singlemode und Multimode einzeln ausblenden. Am Kabel und in der Liste der Anschlüsse steht der Fasertyp auch als Text.",
+          "Holst du Kabel aus NetBox, kommt der Fasertyp mit, wenn er dort eingetragen ist.",
+          "Hängt ein Gerät ohne Rack direkt per LWL am Netz, gibst du den Fasertyp gleich beim Uplink an.",
+          "Die Suche ganz oben findet LWL-Kabel und feste Leitungen auch nach ihrem Fasertyp, zum Beispiel mit „OM4“.",
+        ],
+        images: [
+          {
+            file: "0.475.0-kabelfarben-vorher.webp",
+            label: "Vorher",
+            alt: "Seite „Kabel“ mit vier LWL-Verbindungen eines Switches, alle in derselben Farbe.",
+          },
+          {
+            file: "0.475.0-kabelfarben-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselben Verbindungen: Singlemode in Gelb, Multimode in Türkis und eine ohne Angabe in blassem Türkis, jeweils als doppelter Strich.",
+          },
+          {
+            file: "0.475.0-kabelansicht.webp",
+            label: "Kabelansicht",
+            alt: "Zwei Racks mit dem gewählten Gerät SW-1: Kupferkabel blau, Singlemode gelb, Multimode türkis und Strom grau; rechts die Anschlüsse mit Fasertyp.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.474.0",
     date: "2027-01-01",
     summary:

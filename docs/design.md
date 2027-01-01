@@ -199,7 +199,20 @@ Steht der Standort nur bei einer Angabe zum Ort (Hardware, Arbeitsplätze, Rack-
 
 ### Kabel und Verbindungen anzeigen
 
-Kabelarten unterscheiden sich überall durch Symbol, Strich und Wort, nie nur durch Farbe (`modules/racks/kindIcons.tsx`, Attribut `data-art`): Kupfer durchgezogen, LWL doppelt, Strom gestrichelt; fest Verlegtes ist dick, ein Patchkabel dünn. Eine Verbindung ist eine Zeile von links nach rechts (`ConnectionPath.tsx`): Anschluss, Linie mit Kabelnummer, Patchfelder als Kästchen mit Nummer, Ziel mit Symbol der Geräteart. Ein offenes Ziel ist gestrichelt umrandet und heißt „Ziel offen“. Wird es schmal, entfällt die Zeichnung, und der Weg steht als Text unter dem Ziel. Der Stecker steht als Zeichnung mit Namen (`PlugTag`), nie nur als Bild. Der Standort ist auf dieser Seite eine Auswahl in der Filterzeile statt der Leiste, weil die Kabelart dort schon Chips hat.
+Kabelarten unterscheiden sich überall durch Symbol, Strich und Wort, nie nur durch Farbe (`modules/racks/kindIcons.tsx`, Attribute `data-art` und `data-faser` aus `lookOf` in `fiber.ts`); fest Verlegtes ist dick, ein Patchkabel dünn. Farbe und Strich sind seit 0.475 auf der Seite „Kabel“, in der Kabelansicht und in 3D gleich:
+
+| Kabel | Farbe | Strich |
+|---|---|---|
+| Kupfer | Blau (`--kabel-kupfer`) | durchgezogen |
+| LWL Singlemode | dunkles Gelb (`--kabel-single`) | doppelt |
+| LWL Multimode | Türkis (`--kabel-multi`) | doppelt |
+| LWL ohne Angabe, gemischter Weg | blasses Türkis (`--kabel-lwl`) | doppelt |
+| Strom | Anthrazit, dunkel Hellgrau (`--kabel-strom`) | gestrichelt |
+| eigene Arten | Violett (`--kabel-eigene`) | durchgezogen |
+
+Die Farben halten hell und dunkel 3:1 zum Hintergrund. In der Zeichnung eines Raums und in 3D ist Strom mittelgrau, weil Anthrazit vor Racks und Gehäusen unterginge (`--kabel-strom-zeichnung`, `WIRE_COLORS` in `scene/textures.ts`); dort heißt gestrichelt „andere Seite des Racks“, die Art steht in der Legende, am Zeiger und in der Liste. Belegte Buchsen haben dort die Farbe ihres Kabels, die Kacheln am Gerät (`port-tile`) behalten eigene.
+
+Eine Verbindung ist eine Zeile von links nach rechts (`ConnectionPath.tsx`): Anschluss, Linie mit Kabelnummer, Patchfelder als Kästchen mit Nummer, Ziel mit Symbol der Geräteart. Ein offenes Ziel ist gestrichelt umrandet und heißt „Ziel offen“. Wird es schmal, entfällt die Zeichnung, und der Weg steht als Text unter dem Ziel. Der Stecker steht als Zeichnung mit Namen (`PlugTag`), nie nur als Bild. Der Standort ist auf dieser Seite eine Auswahl in der Filterzeile statt der Leiste, weil die Kabelart dort schon Chips hat.
 
 ### VLANs anzeigen
 
