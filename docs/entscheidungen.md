@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 01.01.2027 | Kabelfarben folgen bei LWL dem Fasertyp und sind überall gleich; Strom wird grau statt gelb oder rot (0.475) | Singlemode ist am Mantel meist gelb; Strom in Gelb daneben wäre verwechselbar. Farbe trägt nichts allein, Strich und Text sagen dasselbe |
 | 01.01.2027 | Der Fasertyp ist freiwillig, und Singlemode an Multimode warnt nur (0.474) | Der Bestand hat noch keine Angabe, und eine falsch abgelesene soll das Eintragen nicht blockieren |
 | 01.01.2027 | Prüfprotokolle als PDF mit `pypdfium2` auf dem Server lesen, in einem eigenen Prozess mit Grenzen (0.476) | `pypdf` verliert bei einem Hersteller Leerzeichen, das Lesen im Browser müsste der Server trotzdem nachprüfen; BSD-3-Clause und Apache-2.0 passen zu MIT |
 | 01.01.2027 | Messwerte nicht nach Norm bewerten, nur „auffällig“ gegenüber den übrigen Fasern (0.476) | Grenzwerte hängen von Strecke, Steckern und Norm ab; das Ergebnis nennt das Messgerät |

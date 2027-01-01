@@ -1223,6 +1223,16 @@ test("Feste Leitung: Prüfprotokoll hochladen und löschen, Fasertyp einzeln und
   await bulk.getByRole("button", { name: "1 feste Leitung ändern" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("Multimode OM4").first()).toBeVisible();
+
+  // In der Kabelansicht des Raums ist Multimode eine eigene Art zum Ausblenden
+  const { racks } = (await (await page.request.get("/api/racks")).json()) as {
+    racks: (Named & { room: Named })[];
+  };
+  const own = racks.find((rack) => rack.name.includes(tag))!;
+  await page.goto(`/bestand/racks/raum/${own.room.id}?ansicht=kabel`);
+  const lines = page.locator('.cable-pale path[data-faser="multi"]');
+  await expect(lines).toHaveCount(12);
+  await expectNoA11yViolations(page);
 });
 
 test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", async ({

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { portTitle } from "../parts";
 import type { Section, Trace, Wire } from "../cableLayout";
-import { artOf } from "../CablePlan";
+import { artOf } from "../fiber";
 import type { Choice } from "../CableStage";
 import { NamesToggle } from "../RackLabels";
 import { useNamesShown } from "../rackNames";

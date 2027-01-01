@@ -10,7 +10,7 @@ import {
 } from "./api";
 import type { Wire } from "./cableLayout";
 import type { ShownRoom } from "./cableRooms";
-import { artOf } from "./CablePlan";
+import { artLook, artOf, fiberOfCassette, fiberText } from "./fiber";
 import type { Choice } from "./CableStage";
 import type { Targets } from "./cableTargets";
 import { fittedIn, heText, seatText, type Fitted } from "./layout";
@@ -58,7 +58,7 @@ function DevicePorts({
               <button
                 type="button"
                 className="cable-port-row"
-                data-art={artOf(cassette.kind)}
+                {...artLook(artOf(cassette.kind, fiberOfCassette(cassette)))}
                 onClick={() => onPort(wire.a)}
               >
                 <strong>Kassette {cassette.slot}</strong>
@@ -77,7 +77,9 @@ function DevicePorts({
   const own = ports.filter((port) => port.device_id === device);
   const used = own.flatMap((port) => {
     const here = wires.filter((wire) => wire.a === port.id || wire.b === port.id);
-    return here.length > 0 ? [{ port, here }] : [];
+    // Liegt vorn ein Kabel und hinten eine feste Leitung, zählt für die Farbe das Kabel
+    const front = here.find((wire) => wire.cable !== null) ?? here[0];
+    return front ? [{ port, here, front }] : [];
   });
   return (
     <section aria-labelledby="kabel-anschluesse">
@@ -85,12 +87,12 @@ function DevicePorts({
         {used.length} von {own.length} Anschlüssen belegt
       </h3>
       <ul className="cable-ports">
-        {used.map(({ port, here }) => (
+        {used.map(({ port, here, front }) => (
           <li key={port.id}>
             <button
               type="button"
               className="cable-port-row"
-              data-art={artOf(port.kind)}
+              {...artLook(artOf(port.kind, front.fiber))}
               onClick={() => onPort(port.id)}
             >
               <strong>{portTitle("", port.name)}</strong>
@@ -103,6 +105,7 @@ function DevicePorts({
                       : wire.to
                         ? `${wire.name}: ${wire.to}`
                         : `${wire.name} nach ${wire.room?.name ?? "unbekannt"}`}
+                    {wire.fiber && ` · ${fiberText(wire.fiber)}`}
                   </span>
                 );
               })}

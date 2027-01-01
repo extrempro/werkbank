@@ -74,6 +74,7 @@ const port = (id: number, device: number, more: Partial<WiredPort> = {}): WiredP
   side: "vorn",
   rows: 1,
   cable_id: null,
+  fiber: "",
   ...more,
 });
 const stop = (id: number, device: number, name: string, at: TechRoom): WayStop => ({
@@ -91,7 +92,7 @@ const stop = (id: number, device: number, name: string, at: TechRoom): WayStop =
   via: null,
   access_point: null,
 });
-const line = { run_id: 9, run: "S1", no: 1, a: 21, b: 41, room_id: 6, room: "1.02" };
+const line = { run_id: 9, run: "S1", no: 1, a: 21, b: 41, room_id: 6, room: "1.02", fiber: "" };
 const wiring: Wiring = {
   outside: [],
   ports: [
@@ -289,7 +290,9 @@ describe("Kabel wählen", () => {
       clientX: number("x") + 280,
       clientY: number("y") + number("height"),
     });
-    fireEvent.click(screen.getByRole("button", { name: /^Feste Leitung S1, Nr\. 1: PF-1/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Feste Leitung S1, Nr\. 1 \(Kupfer.*\): PF-1/ }),
+    );
     await screen.findByText(/^Weg von SW-1/);
     expect(window.location.search).toContain("anschluss=21");
   });
@@ -341,6 +344,33 @@ describe("Kabel wählen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Kupfer" }));
     expect(bright()).toEqual(["k1", "s9-1"]);
     expect(pale()).toBe(2);
+  });
+
+  it("trennt LWL nach dem Fasertyp, in Farbe, Legende und Text", async () => {
+    const glass = { ...wiring, lines: [] };
+    glass.ports = wiring.ports.map((entry) =>
+      [11, 21].includes(entry.id)
+        ? { ...entry, kind: "lwl", fiber: "os2" }
+        : [12, 22].includes(entry.id)
+          ? { ...entry, kind: "lwl" }
+          : entry,
+    );
+    const before = answers["/api/racks/raum/5/kabel"];
+    answers["/api/racks/raum/5/kabel"] = glass;
+    try {
+      await open();
+      const single = screen.getByRole("button", { name: "Singlemode" });
+      expect(single).toHaveAttribute("data-faser", "single");
+      expect(screen.getByRole("button", { name: "LWL ohne Angabe" })).not.toHaveAttribute(
+        "data-faser",
+      );
+      const lines = () => document.querySelectorAll('.cable-pale path[data-faser="single"]');
+      expect(lines()).toHaveLength(1);
+      fireEvent.click(single);
+      expect(lines()).toHaveLength(0);
+    } finally {
+      answers["/api/racks/raum/5/kabel"] = before;
+    }
   });
 
   it("nennt den Fehler, wenn die Kabel nicht laden", async () => {

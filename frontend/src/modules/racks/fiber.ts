@@ -26,6 +26,32 @@ export const fiberText = (fiber: string) =>
 const modeOf = (fiber: string) =>
   fiber.startsWith("os") ? "single" : fiber.startsWith("om") ? "multi" : "";
 
+/** Farbe und Strich eines Kabels (styles.css, „Kabelarten“). Bei LWL zählt der Fasertyp; treffen
+ *  sich auf einem Weg beide, gilt die Farbe für „nicht angegeben“. */
+export function lookOf(kind: string, ...fibers: readonly string[]) {
+  const modes = new Set(kind === "lwl" ? fibers.map(modeOf).filter(Boolean) : []);
+  return { "data-art": kind, "data-faser": modes.size === 1 ? [...modes][0] : undefined };
+}
+
+/** Arten in der Zeichnung und in 3D, je mit eigener Farbe; alle eigenen Arten teilen sich eine */
+export const ART_NAMES: Record<string, string> = {
+  kupfer: "Kupfer",
+  "lwl-single": "Singlemode",
+  "lwl-multi": "Multimode",
+  lwl: "LWL ohne Angabe",
+  strom: "Strom",
+  eigene: "andere Arten",
+};
+export function artOf(kind: string, fiber = ""): string {
+  const mode = kind === "lwl" ? modeOf(fiber) : "";
+  return mode ? `lwl-${mode}` : ["kupfer", "lwl", "strom"].includes(kind) ? kind : "eigene";
+}
+/** Attribute für die Gestaltung zu einer Art aus `artOf` */
+export function artLook(art: string) {
+  const [kind, mode] = art.split("-");
+  return { "data-art": kind, "data-faser": mode };
+}
+
 /** Eine Kassette nennt ihren Fasertyp vorn im Schlüssel, „om4-lc-lc“ */
 export const fiberOfCassette = ({ kind, cable }: Pick<Cassette, "kind" | "cable">) =>
   kind === "lwl" ? cable.slice(0, 3) : "";

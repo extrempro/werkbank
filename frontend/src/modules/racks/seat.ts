@@ -31,6 +31,8 @@ export interface Seat {
   /** Eigener Anschluss; null: der Vorschlag gilt */
   own: string | null;
   target: string;
+  /** Fasertyp eines direkten LWL-Kabels; leer: nicht angegeben */
+  fiber: string;
 }
 
 /** Diese Arten gibt es nur im Rack; wie der Server (`RACK_ONLY`) */
@@ -252,7 +254,14 @@ export function useSeat(
         ? { room_id: room.id, spot: seat.spot.trim() }
         : null;
   const linkInput: LinkInput | null =
-    link && own && target ? { way: link, target_id: target.id, ...own.input } : null;
+    link && own && target
+      ? {
+          way: link,
+          target_id: target.id,
+          fiber: link === "direkt" && own.kind === "lwl" ? seat.fiber : "",
+          ...own.input,
+        }
+      : null;
   return {
     way,
     mount,

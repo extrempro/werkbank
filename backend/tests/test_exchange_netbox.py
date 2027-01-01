@@ -21,6 +21,7 @@ from werkbank.modules.exchange.netbox import (
     _port_kind,
     _ports,
     _runs,
+    fiber_of,
     kind_of,
     source_of,
 )
@@ -215,8 +216,8 @@ def test_runs_joined() -> None:
 
     rows = _runs([pair(2, 1, 1), pair(4, 3, 3), pair(3, 2, 2), pair(5, 5, 9, "S-9")])
     assert rows == [
-        (2, ["pf-1 \u2013 pf-2", "pf-1", "1", "pf-2", "1", "3"]),
-        (5, ["S-9", "pf-1", "5", "pf-2", "9", "1"]),
+        (2, ["pf-1 \u2013 pf-2", "pf-1", "1", "pf-2", "1", "3", ""]),
+        (5, ["S-9", "pf-1", "5", "pf-2", "9", "1", ""]),
     ]
 
 
@@ -239,6 +240,65 @@ def nb(migrated_db: None, db_session: Session, tmp_path: Path) -> Iterator[NetBo
     _clean_all(db_session)
     yield NetBox(db_session, client_for(make_app(settings_with_key(tmp_path))))
     _clean_all(db_session)
+
+
+@pytest.mark.parametrize(
+    ("text", "fiber"),
+    [
+        ("smf-os2", "Singlemode OS2"),
+        ("mmf-om4", "Multimode OM4"),
+        ("Multimode Fiber (OM3)", "Multimode OM3"),
+        # Ohne Klasse wird nicht geraten
+        ("smf", ""),
+        ("Singlemode Fiber", ""),
+        ("cat6a", ""),
+        ("aoc", ""),
+        ("", ""),
+    ],
+)
+def test_fiber_of(text: str, fiber: str) -> None:
+    assert fiber_of(text) == fiber
+
+
+@pytest.mark.db
+def test_takes_over_fiber_types(nb: NetBox) -> None:
+    """Typ des Kabels in NetBox wird der Fasertyp, aber nur zwischen LWL-Anschlüssen"""
+    nb.login(ALL)
+    glass = FRONT.replace("8P8C", "LC")
+    cables = (
+        "ID,Label,Termination A,Termination B,Device A,Device B,Status,Type\n"
+        # Ein Ende ist Kupfer
+        "80,K-1,GigabitEthernet1/0/1,eth0,sw-1,sw-2,Connected,Multimode Fiber (OM4)\n"
+        "81,P-1,GigabitEthernet1/0/5,1,sw-1,pf-1,Connected,Multimode Fiber (OM4)\n"
+        "91,,1,1,pf-1,pf-2,Connected,Singlemode Fiber (OS2)\n"
+        "92,,2,2,pf-2,pf-1,Connected,\n"
+        "93,,3,3,pf-1,pf-2,Connected,Multimode Fiber (OM3)\n"
+    )
+    files = tuple({**FILES, "netbox_front ports": glass, "netbox_cables": cables}.values())
+    rooms = {"Standort A / Etage 1": nb.rooms["Verteiler"]}
+    nb.apply(*files, rooms=rooms)
+    lines = nb.lines("kabel")[1:]
+    assert len(lines) == 2
+    assert any("K-1;" in line and line.endswith(";") for line in lines)
+    assert any("P-1;Multimode OM4" in line for line in lines)
+    # Verschiedene oder fehlende Typen: eine feste Leitung ohne Fasertyp, und der Import sagt es
+    assert nb.lines("strecken")[1].endswith(";pf-1;1;pf-2;1;3;")
+    notes = [note for file in nb.preview(*files, rooms=rooms)["files"] for note in file["notes"]]
+    assert any("nicht an allen Kabeln" in note and "pf-1 \u2013 pf-2" in note for note in notes)
+    # Später überall gleich: derselbe Eintrag, nur der Typ kommt dazu
+    same = cables.replace("Multimode Fiber (OM3)", "Singlemode Fiber (OS2)").replace(
+        "pf-2,pf-1,Connected,", "pf-2,pf-1,Connected,smf-os2"
+    )
+    later = tuple({**FILES, "netbox_front ports": glass, "netbox_cables": same}.values())
+    rows = [r for r in nb.preview(*later, rooms=rooms)["rows"] if r["table"] == "strecken"]
+    assert [(r["status"], [c["field"] for c in r["changes"]]) for r in rows] == [
+        ("geaendert", ["Fasertyp"])
+    ]
+    # Hier geändert und in NetBox leer: Das Eingetragene bleibt
+    plain = cables.replace("Multimode Fiber (OM4)", "")
+    files = tuple({**FILES, "netbox_front ports": glass, "netbox_cables": plain}.values())
+    again = nb.preview(*files, rooms=rooms)
+    assert not [row for row in again["rows"] if row["table"] == "kabel"]
 
 
 def _failed(result: Any) -> dict[str, str]:

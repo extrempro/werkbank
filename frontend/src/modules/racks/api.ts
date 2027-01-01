@@ -242,6 +242,8 @@ export interface WiredPort {
   side: Side;
   rows: number;
   cable_id: number | null;
+  /** Fasertyp des Kabels darin; leer: Kupfer, Strom, nicht angegeben oder frei */
+  fiber: string;
 }
 
 /** Alles, was in einem Raum steckt */
@@ -257,6 +259,7 @@ export interface Wiring {
     b: number;
     room_id: number | null;
     room: string;
+    fiber: string;
   }[];
   /** Kassettenrahmen; das Kabel läuft durch seine Kassette */
   frames: Frame[];
@@ -1113,6 +1116,8 @@ export type LinkInput = {
   way: "patchfeld" | "direkt";
   /** Anschluss am Patchfeld oder am anderen Gerät */
   target_id: number;
+  /** Fasertyp, nur bei einem direkten LWL-Kabel */
+  fiber: string;
 } & ({ port_id: number } | { prefix: string; number: number });
 
 export interface ModelInput {

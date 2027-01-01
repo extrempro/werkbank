@@ -332,7 +332,7 @@ describe("Platz ohne Rack: Gerät", () => {
       path: "/api/racks/geraete/7/platz",
       body: {
         place: { room_id: 9, spot: "Regal" },
-        link: { way: "patchfeld", port_id: 108, target_id: 401 },
+        link: { way: "patchfeld", port_id: 108, target_id: 401, fiber: "" },
       },
     });
   });
@@ -486,8 +486,8 @@ describe("Geräte ohne Rack in Listen und Zeichnungen", () => {
   it("führt Kabel in Büros aus der Kabelansicht hinaus", () => {
     const wires = wiresOf({
       ports: [
-        { id: 11, kind: "kupfer" },
-        { id: 12, kind: "kupfer" },
+        { id: 11, kind: "lwl", fiber: "os2" },
+        { id: 12, kind: "lwl", fiber: "os2" },
       ] as never,
       cables: [],
       frames: [],
@@ -501,6 +501,8 @@ describe("Geräte ohne Rack in Listen und Zeichnungen", () => {
       ["k3", "bs-1, Anschluss 8 (Raum 2.14)"],
       ["l62", "bs-2, Anschluss 8 (Raum 2.15)"],
     ]);
+    // Am Anschluss steht der Typ des Kabels vorn; die Leitung dahinter hat keinen
+    expect(wires.map(({ fiber }) => fiber)).toEqual(["os2", ""]);
     expect(exitsOf(wires.slice(0, 1))).toEqual([{ id: null, name: "Raum 2.14" }]);
     expect(exitsOf(wires)).toEqual([{ id: null, name: "Räume ohne Rack" }]);
   });

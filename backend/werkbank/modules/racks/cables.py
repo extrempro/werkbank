@@ -1028,7 +1028,10 @@ def audit_cable(
     ends: list[PortRef],
     **more: Any,
 ) -> None:
-    details = {"enden": [ref.title for ref in ends], "bezeichnung": cable.label, **more}
+    details: dict[str, Any] = {"enden": [ref.title for ref in ends], "bezeichnung": cable.label}
+    if cable.fiber:
+        details["fasertyp"] = fiber_text(cable.fiber)
+    details |= more
     if ref := cassette_link.refs_of(db, [cable.id]).get(cable.id):
         details["kassette"] = cassette_link.ref_text(ref)
     ip = request_ip(request)

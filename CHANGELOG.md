@@ -12,6 +12,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Zuordnung** der Fasern zu den Nummern der Leitung, Ergebnis je Nummer, Hinweis „auffällig“ gegenüber den übrigen Fasern.
 - Neues Paket `pypdfium2` (Text aus PDFs).
 
+## [0.475.0] – 2027-01-01
+
+### Neu
+
+- **Fasertyp an weiteren Stellen:** „Aus NetBox holen“ und CSV-Dateien aus NetBox übernehmen den Kabeltyp (`smf-os2`, `mmf-om4` …) für Patchkabel und feste Leitungen zwischen LWL-Anschlüssen; beim direkten Uplink eines Geräts ohne Rack ist er wählbar (`link.fiber`); die Kabelansicht und 3D liefern und zeigen ihn (`fiber` in `GET /api/racks/raum/{id}/kabel`); die globale Suche nennt und findet ihn.
+- **Kabelansicht und 3D:** Singlemode, Multimode und LWL ohne Angabe lassen sich einzeln ausblenden.
+
+### Geändert
+
+- **Kabelfarben** überall gleich (`--kabel-…` in `styles.css`, `WIRE_COLORS`): Singlemode gelb, Multimode türkis, LWL ohne Angabe blass türkis, Strom anthrazit bzw. grau, Kupfer blau, eigene Arten violett.
+
 ## [0.474.0] – 2027-01-01
 
 ### Neu

@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import { Icon, type IconName } from "../../components/Icon";
 import type { ConnectionStop, TechRoom } from "./api";
 import { roomOf, targetOf, type View } from "./connections";
+import { fibersOf, lookOf } from "./fiber";
 import { deviceIcon, PlugTag } from "./kindIcons";
 import { portTitle, roomLabel } from "./parts";
 
@@ -13,9 +14,17 @@ const viaText = ({ via }: ConnectionStop) =>
       : (via?.name ?? "");
 
 /** Strich in der Art des Kabels: Kupfer glatt, LWL doppelt, Strom gestrichelt, fest verlegt dick */
-function Line({ kind, fixed, children }: { kind: string; fixed: boolean; children?: ReactNode }) {
+function Line({
+  look,
+  fixed,
+  children,
+}: {
+  look: ReturnType<typeof lookOf>;
+  fixed: boolean;
+  children?: ReactNode;
+}) {
   return (
-    <span className="cable-line" data-art={kind} data-fest={fixed ? "" : undefined}>
+    <span className="cable-line" {...look} data-fest={fixed ? "" : undefined}>
       <span>{children}</span>
     </span>
   );
@@ -29,10 +38,10 @@ export function ConnectionPath({ view }: { view: View }) {
   const over = between.map((stop) => `${stop.device} ${stop.port}`).join(", ");
   return (
     <>
-      <span className="connection-path" data-art={kind}>
+      <span className="connection-path" {...lookOf(kind, ...fibersOf(view.connection))}>
         {steps.map((stop, index) => (
           <Fragment key={stop.port_id}>
-            <Line kind={kind} fixed={stop.via?.type !== "kabel"}>
+            <Line look={lookOf(kind, stop.via?.fiber ?? "")} fixed={stop.via?.type !== "kabel"}>
               {viaText(stop)}
             </Line>
             {index < between.length && (

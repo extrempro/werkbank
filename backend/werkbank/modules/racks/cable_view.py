@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from werkbank.modules.inventory.models import InventoryRoom
 from werkbank.modules.racks.cables import port_refs
-from werkbank.modules.racks.cassette_link import FrameOut, frames_in
+from werkbank.modules.racks.cassette_link import FrameOut, fibers_of, frames_in
 from werkbank.modules.racks.models import (
     Rack,
     RackCable,
@@ -37,6 +37,8 @@ class WiredPort(BaseModel):
     side: str
     rows: int
     cable_id: int | None
+    # Fasertyp des Kabels darin; leer: Kupfer, Strom, nicht angegeben oder frei
+    fiber: str
 
 
 class WiredCable(BaseModel):
@@ -57,6 +59,7 @@ class WiredLine(BaseModel):
     # Raum am anderen Ende; None: auch in diesem Raum
     room_id: int | None
     room: str
+    fiber: str
 
 
 class WiredOutside(BaseModel):
@@ -145,7 +148,7 @@ def _lines(db: Session, ports: list[_Port], room_id: int, rooms: dict[int, str])
     run_ids = {run_id for _, run_id in here}
     if not run_ids:
         return []
-    names = {run.id: run.name for run in db.scalars(select(RackRun).where(RackRun.id.in_(run_ids)))}
+    runs = {run.id: run for run in db.scalars(select(RackRun).where(RackRun.id.in_(run_ids)))}
     ends: dict[tuple[int | None, int | None], list[tuple[int, int | None, str]]] = {}
     for port_id, run_id, run_no, port_room, room_name, room_kind in db.execute(
         select(
@@ -170,17 +173,18 @@ def _lines(db: Session, ports: list[_Port], room_id: int, rooms: dict[int, str])
         for other, end_room, loose in ends.get((run, port.run_no), []):
             inside = end_room == room_id
             # Liegt beides hier, genügt die Leitung einmal
-            if other == port.id or (inside and other < port.id) or run not in names:
+            if other == port.id or (inside and other < port.id) or run not in runs:
                 continue
             out.append(
                 WiredLine(
                     run_id=run,
-                    run=names[run],
+                    run=runs[run].name,
                     no=port.run_no or 0,
                     a=port.id,
                     b=other,
                     room_id=None if inside else end_room,
                     room="" if inside else loose or rooms.get(end_room or 0, "ohne Raum"),
+                    fiber=runs[run].fiber,
                 )
             )
     return out
@@ -222,9 +226,20 @@ def _outside(db: Session, ports: list[_Port], cables: list[WiredCable]) -> list[
     return out
 
 
+def _fibers(db: Session, cable_ids: set[int]) -> dict[int, str]:
+    """Fasertyp je Kabel, soweit angegeben; bei einem aus einer Kassette gilt deren Typ."""
+    rows = db.execute(
+        select(RackCable.id, RackCable.fiber).where(
+            RackCable.id.in_(cable_ids), RackCable.fiber != ""
+        )
+    )
+    return {cable_id: fiber for cable_id, fiber in rows} | fibers_of(db, cable_ids)
+
+
 def wiring_of(db: Session, room_id: int, rooms: dict[int, str]) -> WiringOut:
     ports = _ports(db, room_id)
     cables = _cables(db, ports)
+    fibers = _fibers(db, {port.cable_id for port in ports if port.cable_id is not None})
     return WiringOut(
         ports=[
             WiredPort(
@@ -238,6 +253,7 @@ def wiring_of(db: Session, room_id: int, rooms: dict[int, str]) -> WiringOut:
                 side=port.side,
                 rows=port.rows,
                 cable_id=port.cable_id,
+                fiber=fibers.get(port.cable_id or 0, ""),
             )
             for port in ports
         ],

@@ -23,10 +23,12 @@ import {
   type Wire,
 } from "./cableLayout";
 import { NamesToggle } from "./RackLabels";
-import { artOf, BrightWires, Devices, isSmall, Names, PaleWires, Rooms } from "./CablePlan";
+import { BrightWires, Devices, isSmall, Names, PaleWires, Rooms } from "./CablePlan";
 import { useCamera, type Area } from "./cableCamera";
 import { useGestures } from "./cableGestures";
 import { spokenSeat } from "./cassettes";
+import { PORT_KINDS } from "./api";
+import { artLook, artOf, fiberText } from "./fiber";
 import { portTitle } from "./parts";
 
 export interface Choice {
@@ -76,13 +78,16 @@ function hitAt(
   return wires.length > 0 ? { wires } : { device, wires };
 }
 
-/** Text zu einem Kabel: Bezeichnung und beide Enden */
+/** Text zu einem Kabel: Bezeichnung, Art und beide Enden; die Farbe sagt nichts allein */
 function wireText(wire: Wire, plan: Plan): string {
   const end = (id: number) => {
     const spot = plan.ports.get(id);
     return spot ? portTitle(spot.device.name, spot.port.name) : "";
   };
-  return `${wire.name}: ${end(wire.a)} – ${end(wire.b) || wire.to || wire.room?.name || ""}`;
+  const kind =
+    fiberText(wire.fiber) ||
+    (Object.hasOwn(PORT_KINDS, wire.kind) ? PORT_KINDS[wire.kind] : wire.kind);
+  return `${wire.name}${kind && ` (${kind})`}: ${end(wire.a)} – ${end(wire.b) || wire.to || wire.room?.name || ""}`;
 }
 
 /** Mehrere Kabel an derselben Stelle: welches ist gemeint? */
@@ -121,7 +126,7 @@ function WirePicker({
             <button
               type="button"
               className="button button-secondary cable-pick"
-              data-art={artOf(wire.kind)}
+              {...artLook(artOf(wire.kind, wire.fiber))}
               onClick={() => onPick(wire)}
             >
               {wireText(wire, plan)}

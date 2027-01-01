@@ -20,7 +20,7 @@ import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { KindBar, kindPick } from "./KindBar";
 import { CableIcon, deviceIcon, PlugTag, shortKind } from "./kindIcons";
 import { placePicks } from "./placePicks";
-import { fiberPick, fiberText } from "./fiber";
+import { fiberPick, fiberText, lookOf } from "./fiber";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { portTitle, roomLabel, roomPlace } from "./parts";
 
@@ -160,12 +160,12 @@ function CableCard({
       onClick={onOpen}
     >
       <span className="cable-card-head">
-        <CableIcon kind={cable.kind} />
+        <CableIcon kind={cable.kind} fiber={cable.fiber} />
         <strong className="dns-wrap">{cable.name}</strong>
         <span className="small">{fiberText(cable.fiber) || shortKind(cable.kind_text)}</span>
         {home && <SiteTag site={siteById(data.sites, home.site_id)} small />}
       </span>
-      <span className="cable-card-ends" data-art={cable.kind}>
+      <span className="cable-card-ends" {...lookOf(cable.kind, cable.fiber)}>
         {[cable.a, cable.b].map((end) => (
           <span key={end.port_id}>
             <strong className="dns-wrap">{end.device}</strong>
@@ -283,7 +283,7 @@ export function CablesTab({
         groups={groups}
         start={{ sort: { key: "bezeichnung", up: true }, group: "keine" }}
         title={{ label: "Bezeichnung", sort: "bezeichnung" }}
-        lead={(row) => <CableIcon kind={row.kind} />}
+        lead={(row) => <CableIcon kind={row.kind} fiber={row.fiber} />}
         sub={(row) => (
           <div className="cell-sub">
             {[row.kind_text, fiberText(row.fiber), row.cassette && seatName(row.cassette)]

@@ -99,6 +99,14 @@
   --farbe-diff-neu-flaeche: #e6f4ea;
   --farbe-diff-neu-text: #1b5e20;
   --farbe-balken: #1f57c3;
+  /* Kabelarten, überall gleich; in 3D `WIRE_COLORS` (scene/textures.ts) */
+  --kabel-kupfer: #2f7de1;
+  --kabel-single: #a07a00;
+  --kabel-multi: #0b8a8a;
+  --kabel-lwl: #648d8b;
+  --kabel-strom: #3d4654;
+  --kabel-strom-zeichnung: #7a8493;
+  --kabel-eigene: #8f5bd6;
   --radius: 10px;
   --schrift:
     "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -179,6 +187,13 @@
   --farbe-diff-neu-flaeche: #15301c;
   --farbe-diff-neu-text: #9fdcaa;
   --farbe-balken: #5b8def;
+  --kabel-kupfer: #5b8def;
+  --kabel-single: #e3b72c;
+  --kabel-multi: #27bdb8;
+  --kabel-lwl: #93b8b6;
+  --kabel-strom: #c3cad4;
+  --kabel-strom-zeichnung: #a9b2bf;
+  --kabel-eigene: #a67ee6;
 }
 
 /* Schriften liegen in der Anwendung selbst (siehe src/fonts/README.md). */
@@ -12616,20 +12631,35 @@ td > .budget-row-actions {
 .cable-line,
 .cable-card-ends,
 .connection-path,
-.run-span {
-  --farbe-art: var(--farbe-text-mittel);
+.run-span,
+.way-via,
+[data-art="eigene"] {
+  --farbe-art: var(--kabel-eigene);
 }
 
 [data-art="kupfer"] {
-  --farbe-art: var(--farbe-balken);
+  --farbe-art: var(--kabel-kupfer);
 }
 
 [data-art="lwl"] {
-  --farbe-art: var(--farbe-technik);
+  --farbe-art: var(--kabel-lwl);
+}
+
+[data-faser="single"] {
+  --farbe-art: var(--kabel-single);
+}
+
+[data-faser="multi"] {
+  --farbe-art: var(--kabel-multi);
 }
 
 [data-art="strom"] {
-  --farbe-art: var(--farbe-warn-rand-stark);
+  --farbe-art: var(--kabel-strom);
+}
+
+/* Auf den dunklen Racks der Zeichnung ginge Anthrazit unter; in 3D ist es genauso grau */
+:is(.cable-view, .cable-tools) [data-art="strom"] {
+  --farbe-art: var(--kabel-strom-zeichnung);
 }
 
 .cable-symbol {
@@ -33975,12 +34005,24 @@ tr[data-art="uebergeordnet"] > th {
   }
 }
 
-.cable-tools,
-.cable-view {
-  --kabel-kupfer: #2f7de1;
-  --kabel-lwl: #0fa3a3;
-  --kabel-strom: #d0435a;
-  --kabel-eigene: #8f5bd6;
+@container (max-width: 1720px) {
+  .cable-tools[data-arten="5"] .cable-arts {
+    display: none;
+  }
+
+  .cable-tools[data-arten="5"] .cable-arts-narrow {
+    display: block;
+  }
+}
+
+@container (max-width: 1860px) {
+  .cable-tools[data-arten="6"] .cable-arts {
+    display: none;
+  }
+
+  .cable-tools[data-arten="6"] .cable-arts-narrow {
+    display: block;
+  }
 }
 
 /* Bei wenig Platz rücken beide Knöpfe zusammen in die nächste Zeile */
@@ -33990,41 +34032,29 @@ tr[data-art="uebergeordnet"] > th {
   gap: var(--abstand-2);
 }
 
-/* Eigene Arten stehen im Weg mit ihrem Namen, daher zuerst die Vorgabe */
-.cable-side .way-via {
-  --kabel: var(--kabel-eigene);
-}
-
-:is(.cable-view, .cable-tools) [data-art="kupfer"] {
-  --kabel: var(--kabel-kupfer);
-}
-
-:is(.cable-view, .cable-tools) [data-art="lwl"] {
-  --kabel: var(--kabel-lwl);
-}
-
-:is(.cable-view, .cable-tools) [data-art="strom"] {
-  --kabel: var(--kabel-strom);
-}
-
-:is(.cable-view, .cable-tools) [data-art="eigene"] {
-  --kabel: var(--kabel-eigene);
-}
-
 .cable-art {
   display: inline-flex;
   align-items: center;
   gap: var(--abstand-2);
 }
 
+/* Strich wie auf der Seite „Kabel“; der helle Grund hebt ihn auch vom gewählten Chip ab */
 .cable-art::before {
-  width: 18px;
-  height: 4px;
-  border: 1px solid var(--farbe-flaeche);
-  border-radius: 3px;
-  background: var(--kabel);
-  box-sizing: content-box;
+  flex: none;
+  width: 22px;
+  border-bottom: 4px solid var(--farbe-art);
+  border-radius: 1px;
+  background: var(--farbe-flaeche);
+  box-shadow: 0 0 0 2px var(--farbe-flaeche);
   content: "";
+}
+
+.cable-art[data-art="lwl"]::before {
+  border-bottom-style: double;
+}
+
+.cable-art[data-art="strom"]::before {
+  border-bottom-style: dashed;
 }
 
 /* Zeichnung und Seitenleiste nebeneinander, beide gleich hoch; ist es eng, untereinander */
@@ -35854,7 +35884,7 @@ tr[data-art="uebergeordnet"] > th {
 }
 
 .cable-port[data-belegt] {
-  fill: var(--kabel);
+  fill: var(--farbe-art);
 }
 
 /* Auf dem petrolfarbenen Gehäuse hebt erst der dunkle Rand eine belegte LWL-Buchse ab */
@@ -35912,7 +35942,7 @@ tr[data-art="uebergeordnet"] > th {
 .cable-pale path,
 .cable-bright path {
   fill: none;
-  stroke: var(--kabel);
+  stroke: var(--farbe-art);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -35946,6 +35976,12 @@ tr[data-art="uebergeordnet"] > th {
   stroke-width: max(9.3px, calc(4.6px / var(--massstab)));
 }
 
+/* LWL doppelt: heller Kern im Strich */
+.cable-bright .cable-core {
+  stroke: var(--farbe-flaeche);
+  stroke-width: max(1.6px, calc(0.9px / var(--massstab)));
+}
+
 .cable-bright circle {
   fill: #f2a33a;
   stroke: #14213d;
@@ -35954,7 +35990,7 @@ tr[data-art="uebergeordnet"] > th {
 
 .cable-bright circle[data-verdeckt] {
   fill: #fff;
-  stroke: var(--kabel);
+  stroke: var(--farbe-art);
 }
 
 .cable-sign rect {
@@ -36038,10 +36074,18 @@ tr[data-art="uebergeordnet"] > th {
   width: 100%;
   height: auto;
   min-height: 44px;
-  border-left: 6px solid var(--kabel);
+  border-left: 6px solid var(--farbe-art);
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.cable-pick[data-art="lwl"] {
+  border-left-style: double;
+}
+
+.cable-pick[data-art="strom"] {
+  border-left-style: dashed;
 }
 
 .cable-side h2 {
@@ -36115,7 +36159,7 @@ tr[data-art="uebergeordnet"] > th {
   width: 12px;
   height: 12px;
   border-radius: 3px;
-  background: var(--kabel);
+  background: var(--farbe-art);
   content: "";
 }
 
@@ -36156,7 +36200,7 @@ tr[data-art="uebergeordnet"] > th {
 }
 
 .cable-side .way-via {
-  border-left: 6px solid var(--kabel);
+  border-left: 6px solid var(--farbe-art);
 }
 
 .rack-card {
@@ -39326,7 +39370,7 @@ body:has(.port-sheet) .feedback-region {
   min-height: 40px;
   margin-left: var(--abstand-5);
   padding-left: var(--abstand-3);
-  border-left: var(--strich) solid var(--farbe-rand-kontrast);
+  border-left: var(--strich) solid var(--farbe-art);
   font-size: 0.8125rem;
 }
 
@@ -39377,7 +39421,7 @@ body:has(.port-sheet) .feedback-region {
     margin: 0;
     padding: var(--abstand-1) var(--abstand-2) 0;
     border-left: 0;
-    border-top: var(--strich) solid var(--farbe-rand-kontrast);
+    border-top: var(--strich) solid var(--farbe-art);
   }
 
   .way-stops .way-via[data-art="lwl"] {
