@@ -9,6 +9,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Behoben
 
 - **Gerät aus der Topologie anlegen:** Nach „Anlegen und nächstes eintragen“ öffnet sich die Maske leer für das nächste Gerät; vorher blieben die alten Angaben stehen und die Knöpfe gesperrt (`TopologyPage.tsx`).
+- **Tests:** Ein Test zum Patchkabel am Gerät ohne Rack bediente eine falsche Adresse und scheiterte deshalb gelegentlich (`standing.test.tsx`).
 
 ## [0.473.0] – 2027-01-01
 
