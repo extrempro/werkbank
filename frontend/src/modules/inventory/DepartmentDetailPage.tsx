@@ -12,6 +12,9 @@ import { paletteClass } from "../../palette";
 import { navigate } from "../../router";
 import { formatEuro } from "../budget/api";
 import { fetchDepartmentTickets, type TicketRefs } from "../tickets/api";
+import type { Backlink } from "../doku/api";
+import { BacklinkPanel } from "../doku/DokuBacklinks";
+import { useBacklinks } from "../doku/useBacklinks";
 import { PersonTickets, seesTickets, usePersonTickets } from "../tickets/PersonTickets";
 import { KindList } from "./DeviceRows";
 import { DepartmentDialog } from "./DepartmentDialog";
@@ -213,6 +216,10 @@ function UsedTopics({ data }: { data: DepartmentPageData }) {
   );
 }
 
+/** Der letzte Reiter heißt nach dem, was die Person dort sieht */
+const ticketTab = (tickets: boolean, docs: boolean) =>
+  tickets && docs ? "Tickets & Doku" : docs ? "Doku" : "Tickets";
+
 function ticketCount(tickets: Tickets): ReactNode {
   return tickets === "laden" ? "…" : tickets === "fehler" ? "?" : tickets.open;
 }
@@ -226,13 +233,24 @@ function ticketText(tickets: Tickets): string {
   }
   const subjects = tickets.items.slice(0, 2).map((ticket) => ticket.subject);
   return tickets.open > 0
-    ? subjects.join(", ") + (tickets.open > 2 ? ` und ${tickets.open - 2} weitere` : "")
+    ? subjects.join(", ") +
+        (tickets.open > 2
+          ? ` und ${tickets.open - 2} ${tickets.open === 3 ? "weiteres" : "weitere"}`
+          : "")
     : tickets.hidden > 0
       ? "keine in deinen Bereichen"
       : "keine";
 }
 
-function Overview({ data, tickets }: { data: DepartmentPageData; tickets: Tickets | null }) {
+function Overview({
+  data,
+  tickets,
+  docs,
+}: {
+  data: DepartmentPageData;
+  tickets: Tickets | null;
+  docs: readonly Backlink[];
+}) {
   return (
     <>
       <TodoPanel items={todoItems(data)} />
@@ -266,20 +284,38 @@ function Overview({ data, tickets }: { data: DepartmentPageData; tickets: Ticket
           </ul>
         )}
       </Group>
-      {tickets && (
-        <Group id="abteilung-tickets" title="Tickets">
+      {(tickets || docs.length > 0) && (
+        <Group id="abteilung-tickets" title={ticketTab(tickets !== null, docs.length > 0)}>
           <ul className="dept-topics">
-            <Topic
-              to={departmentPath(data.id, "tickets")}
-              icon="tickets"
-              title="Offene Tickets"
-              count={ticketCount(tickets)}
-            >
-              <span>{ticketText(tickets)}</span>
-              {typeof tickets !== "string" && tickets.hidden > 0 && (
-                <span className="fg-sub">{tickets.hidden} in anderen Bereichen</span>
-              )}
-            </Topic>
+            {tickets && (
+              <Topic
+                to={departmentPath(data.id, "tickets")}
+                icon="tickets"
+                title="Offene Tickets"
+                count={ticketCount(tickets)}
+              >
+                <span>{ticketText(tickets)}</span>
+                {typeof tickets !== "string" && tickets.hidden > 0 && (
+                  <span className="fg-sub">{tickets.hidden} in anderen Bereichen</span>
+                )}
+              </Topic>
+            )}
+            {docs.length > 0 && (
+              <Topic
+                to={departmentPath(data.id, "tickets")}
+                icon="doku"
+                title="Doku-Seiten"
+                count={docs.length}
+              >
+                <span>
+                  {docs
+                    .slice(0, SHOWN)
+                    .map((page) => page.title)
+                    .join(", ")}
+                  {rest(docs.length)}
+                </span>
+              </Topic>
+            )}
           </ul>
         </Group>
       )}
@@ -291,32 +327,37 @@ function Tabs({
   data,
   tab,
   tickets,
+  docs,
 }: {
   data: DepartmentPageData;
   tab: DepartmentTab;
   tickets: Tickets | null;
+  docs: number;
 }) {
   const counts: Partial<Record<DepartmentTab, number>> = {
     stellen: data.positions.length,
     geraete: data.devices.length,
     zustaendig: data.duties.reduce((sum, duty) => sum + duty.items.length, 0),
-    ...(tickets && typeof tickets !== "string" ? { tickets: tickets.open } : {}),
+    // Solange die Tickets laden, keine Zahl: Sonst stünde dort kurz nur die der Seiten
+    ...(tickets && typeof tickets === "string"
+      ? {}
+      : { tickets: (tickets ? tickets.open : 0) + docs }),
   };
   return (
     <nav className="project-tabs" aria-label="Bereiche der Abteilung">
-      {DEPARTMENT_TABS.filter((entry) => entry.id !== "tickets" || tickets !== null).map(
-        (entry) => (
-          <Link
-            key={entry.id}
-            to={departmentPath(data.id, entry.id)}
-            className={entry.id === tab ? "project-tab project-tab-on" : "project-tab"}
-            aria-current={entry.id === tab ? "page" : undefined}
-          >
-            {entry.label}
-            {counts[entry.id] !== undefined && ` (${counts[entry.id]})`}
-          </Link>
-        ),
-      )}
+      {DEPARTMENT_TABS.filter(
+        (entry) => entry.id !== "tickets" || tickets !== null || docs > 0,
+      ).map((entry) => (
+        <Link
+          key={entry.id}
+          to={departmentPath(data.id, entry.id)}
+          className={entry.id === tab ? "project-tab project-tab-on" : "project-tab"}
+          aria-current={entry.id === tab ? "page" : undefined}
+        >
+          {entry.id === "tickets" ? ticketTab(tickets !== null, docs > 0) : entry.label}
+          {counts[entry.id] !== undefined && ` (${counts[entry.id]})`}
+        </Link>
+      ))}
     </nav>
   );
 }
@@ -352,7 +393,8 @@ export function DepartmentDetailPage({
     fetchDepartmentTickets(departmentId),
   );
   const tickets = withTickets ? loaded : null;
-  const tab = wanted === "tickets" && !withTickets ? "uebersicht" : wanted;
+  const docs = useBacklinks("abteilung", String(departmentId)) ?? [];
+  const tab = wanted === "tickets" && !withTickets && docs.length === 0 ? "uebersicht" : wanted;
 
   useEffect(() => {
     let active = true;
@@ -407,8 +449,8 @@ export function DepartmentDetailPage({
             )}
           </header>
           <Feedback message={message} onClose={() => setMessage(null)} />
-          <Tabs data={data} tab={tab} tickets={tickets} />
-          {tab === "uebersicht" && <Overview data={data} tickets={tickets} />}
+          <Tabs data={data} tab={tab} tickets={tickets} docs={docs.length} />
+          {tab === "uebersicht" && <Overview data={data} tickets={tickets} docs={docs} />}
           {tab === "stellen" && <SeatsPanels data={data} />}
           {tab === "geraete" && <DevicesPanel data={data} />}
           {tab === "lizenzen" && <LicensesPanels data={data} />}
@@ -421,6 +463,7 @@ export function DepartmentDetailPage({
               named
             />
           )}
+          {tab === "tickets" && docs.length > 0 && <BacklinkPanel kind="abteilung" pages={docs} />}
           {missing.length > 0 && (
             <p className="small">Mit deinen Rechten stehen hier nicht: {missing.join(", ")}.</p>
           )}

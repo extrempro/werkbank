@@ -3274,7 +3274,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Was du sonst nicht sehen darfst, fehlt auch hier, zum Beispiel Netze, Racks, Softwarekosten oder Kontingente. Hast du Zugang zu den Tickets, stehen hier die offenen Tickets der Personen auf den Stellen. Aus Bereichen, die du nicht siehst, nennt die Werkbank nur die Zahl.",
+                text: "Was du sonst nicht sehen darfst, fehlt auch hier, zum Beispiel Netze, Racks, Softwarekosten oder Kontingente. Hast du Zugang zu den Tickets, stehen hier die offenen Tickets der Personen auf den Stellen. Aus Bereichen, die du nicht siehst, nennt die Werkbank nur die Zahl. Verweist eine Seite der Dokumentation auf die Abteilung („/“, dann „Verweis“), steht sie im selben Reiter.",
               },
               {
                 kind: "hint",
@@ -6320,7 +6320,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Über „+ Baustein“ oder „/“ fügst du einen Verweis auf ein Ticket, ein Gerät, eine Stelle, einen Arbeitsplatz, einen Raum, ein IT-Projekt, einen Vertrag, eine Software, ein Laufwerk, ein Team, eine DNS-Zone, einen DNS-Eintrag oder eine öffentliche IP-Adresse ein. Er erscheint als Kästchen mit dem aktuellen Stand, zum Beispiel „T-1042 · In Arbeit“; ein Klick öffnet das Objekt. Die Leiste hat dafür auch den Knopf „#“.",
+                text: "Über „+ Baustein“ oder „/“ fügst du einen Verweis auf ein Ticket, ein Gerät, eine Stelle, einen Arbeitsplatz, eine Abteilung, einen Raum, ein IT-Projekt, einen Vertrag, eine Software, ein Laufwerk, ein Team, eine DNS-Zone, einen DNS-Eintrag oder eine öffentliche IP-Adresse ein. Er erscheint als Kästchen mit dem aktuellen Stand, zum Beispiel „T-1042 · In Arbeit“; ein Klick öffnet das Objekt. Die Leiste hat dafür auch den Knopf „#“.",
               },
               {
                 kind: "terms",
@@ -6382,7 +6382,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Umgekehrt zeigen Tickets, Geräte, Stellen, Arbeitsplätze, Projekte, Verträge, Software, Laufwerke und Teams in den Zuständigkeiten sowie DNS-Zonen, DNS-Einträge und öffentliche IP-Adressen unter „In der Dokumentation“, welche Seiten auf sie verweisen, auch über die Live-Bausteine „Ansprechpartner“, „DNS-Zone“ und „Softwarekarte“. Dort stehen nur Seiten, die du lesen darfst.",
+                text: "Umgekehrt zeigen Tickets, Geräte, Stellen, Arbeitsplätze, Abteilungen, Projekte, Verträge, Software, Laufwerke und Teams in den Zuständigkeiten sowie DNS-Zonen, DNS-Einträge und öffentliche IP-Adressen unter „In der Dokumentation“, welche Seiten auf sie verweisen, auch über die Live-Bausteine „Ansprechpartner“, „DNS-Zone“ und „Softwarekarte“. Dort stehen nur Seiten, die du lesen darfst.",
               },
             ],
           },
