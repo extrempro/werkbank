@@ -227,8 +227,12 @@ export function TopologyPage() {
   const [cables, setCables] = useState(false);
   /** VPN-Tunnel ansehen: einer Firewall oder alle */
   const [tunnels, setTunnels] = useState<number | "alle" | null>(null);
-  /** Name des Geräts, das gerade angelegt wird */
-  const [creating, setCreating] = useState<string | null>(null);
+  // Gerät anlegen: vorgeschlagener Name; jede Runde beginnt mit einer leeren Maske
+  const [creating, setCreating] = useState<{
+    name: string;
+    round: number;
+    notice: string | null;
+  } | null>(null);
   const fail = (problem: unknown) =>
     setMessage({ kind: "alert", text: errorText(problem, "Das ließ sich nicht speichern.") });
   const places = useMoves(data, fail);
@@ -496,7 +500,7 @@ export function TopologyPage() {
           review={review}
           onCreate={(name) => {
             review.close();
-            setCreating(name);
+            setCreating({ name, round: 0, notice: null });
           }}
           onDone={(done, both) => {
             const { unit_id: here, found_id: there } = review.current ?? {};
@@ -534,13 +538,20 @@ export function TopologyPage() {
       )}
       {creating !== null && (
         <DeviceCreateForm
-          name={creating}
+          key={creating.round}
+          name={creating.name}
+          notice={creating.notice}
           // Hier melden sich fast immer Switches
           modelKind="switch"
           onCancel={() => setCreating(null)}
           onSaved={(_, name, next) => {
-            setCreating(next ? "" : null);
-            setMessage({ kind: "status", text: `${name} ist angelegt.` });
+            const text = `${name} ist angelegt.`;
+            if (next) {
+              setCreating({ name: "", round: creating.round + 1, notice: text });
+            } else {
+              setCreating(null);
+              setMessage({ kind: "status", text });
+            }
             reload();
           }}
         />
