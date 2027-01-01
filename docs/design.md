@@ -205,6 +205,7 @@ Die zuständige Abteilung, die Abteilung einer Stelle, eines Arbeitsplatzes und 
 - **Platz in Tabellen:** eigene Spalte direkt hinter dem Namen, nie als Unterzeile unter dem Namen, auch nicht bei mittlerer Breite (Ausnahme von „Breite Tabellen“). Wird es eng, weichen andere Spalten (Klasse `table-dept`): zuerst Knöpfe und „Nächste freie“ bei den Netzen, dann „Anschlüsse“ bei den VLANs, „Garantie bis“ bei der Hardware (`table-hardware`). In Karten am Handy ist sie eine eigene Zeile.
 - **Nach Abteilung gruppiert** steht die Marke nur im Kopf der Gruppe, nicht noch einmal an jeder Zeile.
 - **Auch hier (seit 0.479):** Kosten je Abteilung und Personen an Kontingenten einer Software, Eintritte und Austritte, Übersicht, Vorgänge und Abgleich der Lizenzverwaltung, Stelle des Melders am Ticket und Gerätekarte in der Dokumentation.
+- **Zur Abteilung führen:** An der Stelle und in der Liste der Abteilungen ist die Marke ein Link auf deren Seite (`.dept-link`), in klickbaren Zeilen anderer Listen nicht. Die Seite (`DepartmentDetailPage.tsx`) nutzt die volle Breite mit Reitern; der Überblick hat je Thema eine Zeile mit Zahl (`.dept-topics`), die zum Reiter führt.
 - **Bewusst als Text:** Auswahlfelder, Sätze, Verläufe, Statistik, globale Suche, Excel und die Abteilung aus Entra an Personen; sie ist nicht die aus den Stammdaten.
 
 ### Kabel und Verbindungen anzeigen

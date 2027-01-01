@@ -46,7 +46,8 @@ describe("Filter aus der Adresse", () => {
       null,
       0,
       4,
-      0,
+      // Unbekanntes findet nichts, statt wie „ohne“ zu wirken
+      2_000_000_000,
     ]);
     expect(listAddress({ grund: "", standort: "4" })).toBe("?standort=4");
     expect(listAddress({ grund: "" })).toBe("");

@@ -30,8 +30,8 @@ from werkbank.modules.racks.clusters import Clusters, clusters_of, read_members
 from werkbank.modules.racks.common import (
     NETZ_ROLES,
     RoomRef,
-    _name_order,
     device_rooms,
+    name_order,
     rack_access,
 )
 from werkbank.modules.racks.exits import ExitOut, exits_of
@@ -1213,7 +1213,7 @@ def _unit_rows(
     rows.sort(
         key=lambda row: (
             order.get(row.room.id, 0) if row.room else len(order),
-            _name_order(row.name),
+            name_order(row.name),
         )
     )
     return rows

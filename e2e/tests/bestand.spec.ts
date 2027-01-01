@@ -675,7 +675,7 @@ test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
 
   // Abteilung in den Stammdaten
   await page.goto("/bestand/stammdaten");
-  await page.getByRole("button", { name: "Abteilungen" }).click();
+  await page.getByRole("button", { name: "Abteilungen", exact: true }).click();
   await page.getByLabel("Neue Abteilung").fill(`Abteilung ${stamp}`);
   await page.getByRole("button", { name: "Hinzufügen" }).click();
   await expect(page.getByText(`Abteilung ${stamp}`)).toBeVisible();

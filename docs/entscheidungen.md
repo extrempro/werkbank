@@ -4,6 +4,7 @@ Neueste oben. Je Eintrag: Entscheidung, Grund, Version bzw. Datum. Fachliche Ent
 
 | Datum | Entscheidung | Grund |
 |---|---|---|
+| 01.01.2027 | Die Seite einer Abteilung rechnet alles aus vorhandenen Angaben zusammen und speichert nichts; Zuständigkeiten ohne Stelle zählen zu keiner Abteilung (0.482) | Ein zweiter Ort zum Pflegen liefe auseinander. Die Abteilung einer direkt eingetragenen Person käme nur aus Entra und heißt dort oft anders als in den Stammdaten |
 | 01.01.2027 | Was eine LWL-Leitung schafft, wird aus Messwerten und veröffentlichten Grenzwerten geschätzt und heißt höchstens „voraussichtlich“; bei widersprüchlichen Quellen gilt der strengere Wert (0.480) | Die Messwerte allein sagen den meisten nichts. Eine Abnahme braucht eine Messung mit Lichtquelle und Leistungsmesser; „bestanden“ bleibt Sache des Messgeräts |
 | 01.01.2027 | An Multimode zählen 40 und 100 Gbit/s nicht zu „schafft bis“ (0.480) | Übliche Module (SR4) brauchen acht Fasern, eine Nummer ist ein Faserpaar; BiDi ist ein Sonderfall |
 | 01.01.2027 | Farbe und Kürzel stehen an der Abteilung in den Stammdaten; die Marke bekommt in Tabellen eine eigene Spalte hinter dem Namen und rückt nie darunter (0.478) | Eine Stelle zum Pflegen, überall dasselbe Aussehen. Unter dem Namen ging die Abteilung unter; bei wenig Platz sind andere Spalten eher verzichtbar |

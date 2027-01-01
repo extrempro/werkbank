@@ -22,7 +22,7 @@ import {
 import { activityText } from "./activity";
 import { BulkBar } from "./BulkBar";
 import { DeviceCreateForm } from "./DeviceCreateForm";
-import { placePicks } from "./placePicks";
+import { deptPick, placePicks } from "./placePicks";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import {
   lacksDepartment,
@@ -399,6 +399,7 @@ export function DevicesPage() {
               (device) => [roomOf(device)],
               (device) => [device.area?.id],
             ),
+            deptPick<Device>(data.departments),
           ]}
           sorts={SORTS}
           groups={GROUPS}
