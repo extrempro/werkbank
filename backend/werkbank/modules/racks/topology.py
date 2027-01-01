@@ -36,6 +36,8 @@ from werkbank.modules.racks.common import (
 )
 from werkbank.modules.racks.exits import ExitOut, exits_of
 from werkbank.modules.racks.models import (
+    KINDS,
+    RACK_ONLY,
     Rack,
     RackDevice,
     RackPort,
@@ -116,6 +118,16 @@ class KeptOut(BaseModel):
     at: datetime
 
 
+class NamesakeOut(BaseModel):
+    """Ein Rack-Gerät, das so heißt wie das gemeldete, aber wegen seiner Art nicht im Plan steht"""
+
+    device_id: int
+    name: str
+    kind_text: str
+    # Darf die Person seine Art ändern?
+    can_edit: bool
+
+
 class IssueOut(BaseModel):
     """Zu klären: gemeldet wird etwas anderes als eingetragen, ein unbekanntes Gerät oder eins, das
     selbst nichts davon weiß (einseitig). entfernt: Es steht an einem anderen Standort, ob die
@@ -133,6 +145,8 @@ class IssueOut(BaseModel):
     found: str
     # Das gemeldete Gerät, wenn es im Plan steht
     found_id: int | None
+    # Nur bei einem unbekannten Gerät, dessen Namen die Person sieht
+    namesake: NamesakeOut | None = None
     # Woraus gelesen und wann: zabbix oder fortigate
     source: str
     read_at: datetime | None
@@ -499,49 +513,94 @@ def _host(name: str) -> str:
     return found[1] if found else ""
 
 
+class _Names:
+    """Geräte nach Namen; die Domain darf auf einer Seite fehlen, aber nicht eine andere sein"""
+
+    def __init__(self) -> None:
+        self.full: dict[str, set[int]] = defaultdict(set)
+        self.hosts: dict[str, set[int]] = defaultdict(set)
+
+    def add(self, name: str, key: int) -> None:
+        self.full[_full(name)].add(key)
+        if host := _host(name):
+            self.hosts[host].add(key)
+
+    def find(self, name: str) -> set[int]:
+        if not name:
+            return set()
+        return (
+            self.full.get(_full(name))
+            or self.full.get(_host(name))
+            or self.hosts.get(_full(name))
+            or set()
+        )
+
+
 class _Lookup:
     """Findet zu einem gemeldeten Nachbarn das Gerät: über die Kennung, sonst über den Namen,
     beides nur, wenn es genau eins gibt."""
 
     def __init__(self, db: Session, units: dict[int, Unit], reported: list[_Reported]) -> None:
         self.chassis: dict[str, set[int]] = defaultdict(set)
-        self.names: dict[str, set[int]] = defaultdict(set)
-        self.hosts: dict[str, set[int]] = defaultdict(set)
+        self.names = _Names()
         for unit in units.values():
             for name in (unit.name, *(device.name for device in unit.devices)):
-                self._add(name, unit.id)
+                self.names.add(name, unit.id)
         serials = unit_by_serial(units.values())
         for name, found in read_members(db):
             for serial, host in found.hosts.items():
                 if serial in serials:
-                    self._add(host, serials[serial])
+                    self.names.add(host, serials[serial])
             # Trägt der Verbund den Namen eines Mitglieds, meint der Name nur dieses
-            known = {_full(host) for host in found.hosts.values()} | self.names.keys()
+            known = {_full(host) for host in found.hosts.values()} | self.names.full.keys()
             if found.active in serials and (len(found.serials) < 2 or _full(name) not in known):
-                self._add(name, serials[found.active])
+                self.names.add(name, serials[found.active])
         for item in reported:
             own = (item.row.data or {}).get("self") or {}
             if own.get("chassis"):
                 self.chassis[own["chassis"]].add(item.unit.id)
             if own.get("name"):
-                self._add(own["name"], item.unit.id)
-
-    def _add(self, name: str, unit: int) -> None:
-        self.names[_full(name)].add(unit)
-        if host := _host(name):
-            self.hosts[host].add(unit)
+                self.names.add(own["name"], item.unit.id)
 
     def find(self, neighbor: dict[str, Any]) -> int | None:
         found = self.chassis.get(neighbor["chassis"]) if neighbor["chassis"] else None
-        if not found and neighbor["name"]:
-            # Die Domain darf auf einer Seite fehlen, aber nicht eine andere sein
-            name = neighbor["name"]
-            found = (
-                self.names.get(_full(name))
-                or self.names.get(_host(name))
-                or self.hosts.get(_full(name))
-            )
+        found = found or self.names.find(neighbor["name"])
         return next(iter(found)) if found and len(found) == 1 else None
+
+
+def _mark_namesakes(db: Session, points: list[Point], lookup: _Lookup, access: NetAccess) -> None:
+    """Steht das unbekannte Gerät schon unter den Rack-Geräten, nur mit einer Art, die nicht in den
+    Plan gehört? Genannt wird es nur, wenn es mit der richtigen Art auch gefunden würde."""
+    # Spricht im Plan schon etwas für mehrere Geräte, änderte die Art daran nichts
+    unknown = [
+        point
+        for point in points
+        if point.out.kind == "unbekannt"
+        and point.out.found
+        and not lookup.chassis.get(point.neighbor["chassis"])
+        and not lookup.names.find(point.neighbor["name"])
+    ]
+    if not unknown:
+        return
+    names = _Names()
+    rows = {}
+    # Ein Patchfeld oder Einbauteil meldet sich nie: Dort ist der gleiche Name Zufall
+    wrong = RackDevice.kind.not_in((*NODES, PATCH, *RACK_ONLY))
+    for row in db.execute(
+        select(RackDevice.id, RackDevice.name, RackDevice.kind, RackDevice.area_id).where(wrong)
+    ):
+        rows[row.id] = row
+        names.add(row.name, row.id)
+    for point in unknown:
+        found = names.find(point.neighbor["name"])
+        if len(found) == 1:
+            row = rows[next(iter(found))]
+            point.out.namesake = NamesakeOut(
+                device_id=row.id,
+                name=row.name,
+                kind_text=KINDS.get(row.kind, row.kind),
+                can_edit=access.may_edit(row.area_id),
+            )
 
 
 @dataclass
@@ -553,6 +612,7 @@ class Point:
     # None: unbekanntes Gerät
     far: End | None
     row: RackNeighborReading
+    neighbor: dict[str, Any]
     # Fingerabdruck aus allem, auch was die Person nicht sieht
     value: str
     # Anderer Standort: welches Kabel der direkten Leitung widerspricht, und das andere Ende
@@ -808,6 +868,7 @@ def _point(
         near=near,
         far=far,
         row=item.row,
+        neighbor=neighbor,
         value=digest(kind, device_id, near.port, entered, other, neighbor["port_id"]),
     )
 
@@ -943,9 +1004,12 @@ def read_state(db: Session, user: CurrentUser, now: datetime) -> State:
         {key: room.site_id for key, room in device_rooms(db).items()},
         {key: row.action for key, row in decided.items()},
     )
-    read = _read(reported, _Lookup(db, units, reported), cabled, units, visible.sees, sites)
+    lookup = _Lookup(db, units, reported)
+    access = rack_access(db, user)
+    read = _read(reported, lookup, cabled, units, visible.sees, sites)
     _with_keys(read.points)
-    _mark(db, read.points, units, rack_access(db, user), decided)
+    _mark(db, read.points, units, access, decided)
+    _mark_namesakes(db, read.points, lookup, access)
     return State(units, cabled, reported, unplaced, read, _plugs(cabled, read, reported))
 
 

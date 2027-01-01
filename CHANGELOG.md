@@ -9,7 +9,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 ### Neu
 
 - **Reiter „Verbindungen“ auf der Seite „Kabel“** (Vorgabe): je Zeile ein ganzer Weg von Anschluss zu Anschluss, durch Patchfelder, feste Leitungen und Leitungen in einen Raum hindurch (`racks/connections.py`, `connections` in `GET /api/racks/kabel`). Gruppiert nach Gerät oder Raum steht er an beiden Enden; Filter „Ziel offen“, Blatt mit allen Stationen und Excel-Export (`POST /api/racks/kabel/verbindungen/export`, Audit `rack_verbindungen.exportiert`).
-- **Stecker** an beiden Enden von Verbindungen, Patchkabeln und festen Leitungen, mit Zeichnung, in der Suche der Kabelliste und der festen Leitungen und in allen drei Excel-Exporten.
+- **Stecker** an beiden Enden von Verbindungen, Patchkabeln und festen Leitungen, mit Zeichnung, in der Suche und in allen drei Excel-Exporten.
 - **„Filter einklappen“**: blendet Suche und Filter aus, am Konto gemerkt (`components/filterFold.ts`).
 
 ### Geändert
@@ -22,6 +22,16 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - „Nach Gerät“ zählte nur Kabel, bei denen das Gerät am ersten Ende steht.
 - Bei Geräten ohne Rack stand hinter „über“ nichts.
+
+## [0.472.3] – 2027-01-01
+
+### Hinzugefügt
+
+- **Topologie, unbekanntes Gerät:** Heißt ein Rack-Gerät wie das gemeldete, steht wegen seiner Art aber nicht im Plan, nennt der Punkt es mit Art und Link (`namesake` in `topology.py`). Statt „Gerät anlegen“ steht dort „Art am Gerät ändern“.
+
+### Geändert
+
+- **Art bei neuen Rack-Modellen:** „Server“ ist nicht mehr vorgewählt, die Art ist Pflicht. Aus der Topologie heraus ist „Switch“ vorgewählt (`modelDraft` in `ModelFields.tsx`).
 
 ## [0.472.2] – 2027-01-01
 

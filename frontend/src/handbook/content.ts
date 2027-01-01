@@ -4874,6 +4874,7 @@ export const AREAS: readonly Area[] = [
                   "Meldet sich ein Switch von einem anderen Standort, zeichnet der Plan noch keine Leitung: Über manche Strecken sehen sich Switches, die kein Kabel verbindet. „Geht über die Firewall“ trägt das Kabel zum gewählten Anschluss der Firewall ein. „Direkte Leitung“ nimmst du, wenn es sie wirklich gibt, zum Beispiel über eigene Glasfaser. Ist dort ein anderes Kabel eingetragen, änderst du zuerst das Kabel. Geht es über ein Gerät des Anbieters, nimm „Bewusst so lassen“.",
                   "Steht die Firewall in einem anderen Raum als der Switch, trag den Weg über die Patchfelder am Anschluss ein. Der Punkt verschwindet dann von selbst.",
                   "„Gerät anlegen“ öffnet die Maske für ein neues Gerät mit dem gemeldeten Namen.",
+                  "„Art am Gerät ändern“ steht dort, wenn es ein Gerät mit diesem Namen schon gibt, zum Beispiel als Server. Der Plan zeigt nur Switches, Router und Firewalls: Öffne das Gerät, stell unter „Bearbeiten“ die Art um, und der Punkt ist erledigt.",
                   "„Bewusst so lassen“ mit Grund, zum Beispiel beim Gerät eines Anbieters. Der Punkt steht dann unter „Bewusst so gelassen“ und lässt sich dort wieder öffnen. Ändert sich dort etwas, ist er wieder offen.",
                 ],
               },
@@ -4947,6 +4948,10 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "faq",
                 items: [
+                  [
+                    "Ein Switch fehlt im Plan. Warum?",
+                    "Meist steht am Gerät eine andere Art, zum Beispiel „Server“. Öffne es unter „Rack-Geräte“ und stell unter „Bearbeiten“ die Art auf „Switch“. Steht auch am Modell die falsche Art, lass sie dort ändern, sonst gilt sie wieder für das nächste Gerät.",
+                  ],
                   [
                     "Ein Switch steht ohne Verbindung da. Warum?",
                     "Es ist kein Kabel eingetragen, und es ist nichts gelesen. Trag das Kabel ein oder verknüpfe den Switch auf seiner Seite bei „VLANs lesen aus“ mit seinem Eintrag in Zabbix oder der FortiGate. Ist beides da, kann es einige Stunden dauern, bis der Switch seine Nachbarn meldet.",
@@ -5075,7 +5080,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Wähl unter „Rack-Geräte“ „Gerät anlegen“. So legst du auch Geräte an, die noch in kein Rack kommen.",
                   "Entscheide, ob das Gerät nur hier geführt wird, schon im IT-Bestand steht oder dort auch angelegt werden soll. Für Patchfelder, Steckdosenleisten, Fachböden und Blenden genügt „nur hier“.",
-                  "Wähl ein Modell oder leg ein neues an. Von ihm kommen Größe und Anschlüsse.",
+                  "Wähl ein Modell oder leg ein neues an. Von ihm kommen Art, Größe und Anschlüsse. Achte bei einem neuen auf die Art: Nur Switches, Router und Firewalls stehen in der Topologie.",
                   "Gib dem Gerät einen Namen, meist den Hostnamen.",
                   "Wähl bei „Platz“ „Im Rack“ und das Rack. Es erscheint daneben, am Handy darunter. Grün umrandet ist, wo das Gerät passt; klick auf einen Platz oder trag die Höheneinheit ein. Steht der Platz noch nicht fest, nimm „Noch offen“.",
                 ],

@@ -51,7 +51,7 @@ export const RELEASES: readonly Release[] = [
           "„Kabel“ beginnt mit dem neuen Reiter „Verbindungen“: je Zeile ein ganzer Weg, gezeichnet vom Anschluss bis zum Ziel. Wege, die an einem Patchfeld ohne Ziel enden, findest du mit „Ziel offen“.",
           "„Feste Leitungen“ zeigt beide Räume und jede Nummer. Ein Klick auf eine belegte Nummer öffnet die Verbindung.",
           "Die Patchkabel stehen jetzt unter „Kabelliste“, mit der Bezeichnung vorn und dem Gerät, zu dem der Weg führt.",
-          "An beiden Enden steht der Stecker mit Zeichnung, zum Beispiel RJ45, LC oder E2000. In der Kabelliste findest du ihn auch über die Suche.",
+          "An beiden Enden steht der Stecker mit Zeichnung, zum Beispiel RJ45, LC oder E2000. Auch die Suche findet ihn.",
           "Kupfer, LWL und Strom haben eigene Symbole und Striche. Am Handy sind alle drei Reiter als Karten aufgebaut.",
           "Mit „Filter einklappen“ verschwindet der Kasten mit Suche und Filtern, und die Liste bekommt mehr Platz.",
           "Gruppiert nach Gerät fehlten bisher Kabel, bei denen das Gerät am zweiten Ende hing. Bei Geräten ohne Rack blieb außerdem eine Angabe halb leer. Beides stimmt jetzt.",
@@ -71,6 +71,33 @@ export const RELEASES: readonly Release[] = [
             file: "0.473.0-feste-leitungen.webp",
             label: "Feste Leitungen",
             alt: "Feste Leitung zwischen zwei Räumen: links und rechts Raum, Patchfeld und Stecker, dazwischen die Nummern 1 bis 24, belegte gefüllt.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.472.3",
+    date: "2027-01-01",
+    summary: "Ein Switch mit falscher Art fällt jetzt in der Topologie auf.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Legst du ein neues Modell für ein Rack-Gerät an, wählst du die Art jetzt selbst. Bisher war „Server“ vorgewählt, und so wurde ein Switch leicht als Server angelegt. Er fehlte dann in der Topologie.",
+          "Meldet ein Switch ein Gerät, das es mit diesem Namen schon gibt, nur mit einer anderen Art, steht das jetzt am Punkt, mit Link zum Gerät. Dort stellst du die Art um.",
+          "Legst du ein Gerät aus der Topologie heraus an und nimmst ein neues Modell, ist „Switch“ schon gewählt.",
+        ],
+        images: [
+          {
+            file: "0.472.3-art-vorher.webp",
+            label: "Vorher",
+            alt: "Fenster zu einem Punkt: Ein Gerät meldet sich und ist angeblich nicht eingetragen.",
+          },
+          {
+            file: "0.472.3-art-nachher.webp",
+            label: "Nachher",
+            alt: "Dasselbe Fenster: Ein Gerät mit diesem Namen gibt es, aber als Server, mit der Möglichkeit „Art am Gerät ändern“.",
           },
         ],
       },
