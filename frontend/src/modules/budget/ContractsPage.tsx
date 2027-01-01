@@ -1,8 +1,10 @@
-import { BackLink } from "../../components/BackLink";
+import { DetailSheet } from "../../components/DetailSheet";
+import { sheetPaging } from "../../components/EntrySheet";
+import { ListHead } from "../../components/ListHead";
 import { InfoTip } from "../../components/InfoTip";
 import { Loading } from "../../components/Loading";
 import { rowLink } from "../../components/rowLink";
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
 import { FilterBar } from "../../components/FilterBar";
 import {
@@ -16,8 +18,6 @@ import { BulkDialog } from "../../components/BulkDialog";
 import { FormDialog } from "../../components/FormDialog";
 import { useDirty } from "../../components/useDirty";
 import { useConfirm } from "../../components/ConfirmDialog";
-import { Link } from "../../components/Link";
-import { SplitHandle, useSplit } from "../../components/SplitHandle";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
 import {
   compareStable,
@@ -70,7 +70,7 @@ import {
 } from "./api";
 import { contractPath } from "./links";
 import { ContractDetail } from "./ContractDetail";
-import { BudgetHead, FormStep, ReadOnlyNote } from "./shared";
+import { FormStep, ReadOnlyNote } from "./shared";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { ListPicker } from "../inventory/LookupPicker";
 import {
@@ -705,7 +705,6 @@ interface Loaded {
 
 const CONTRACT_FILTERS = ["laufend", "bald", "gekuendigt", "avv", "alle"] as const;
 type ContractFilter = (typeof CONTRACT_FILTERS)[number];
-const SPLIT_KEY = "werkbank-vertraege-breite";
 
 /** IT-Budget › Verträge: Tabelle mit Ansicht rechts. Ein gewählter Vertrag (eigene Adresse)
  *  öffnet neben der Tabelle; anlegen und bearbeiten im Fenster. */
@@ -741,7 +740,6 @@ export function ContractsPage({
   // Nach dem Speichern neu laden: Reihenfolge und Termine rechnet der Server.
   const [round, setRound] = useState(0);
   const layoutRef = useRef<HTMLDivElement>(null);
-  const [split, changeSplit] = useSplit(SPLIT_KEY);
   const sortGroup = useSortGroup<ContractSort, ContractGroup>({
     storageKey: "werkbank-vertraege-ansicht",
     sorts: CONTRACT_SORTS,
@@ -843,7 +841,6 @@ export function ContractsPage({
     }
   }
   const soon = running.filter(isSoon).length;
-  const missingDpa = running.filter((entry) => entry.dpa_status === "fehlt").length;
   const target = all.reduce((sum, entry) => sum + entry.current_year_cents, 0);
   const actual = all.reduce((sum, entry) => sum + entry.year_actual_cents, 0);
   const yearName = data?.list.current_year_name ?? "";
@@ -896,30 +893,29 @@ export function ContractsPage({
 
   return (
     <div className="page page-wide budget-page">
-      <BudgetHead
+      <ListHead
+        module="IT-Budget"
         title="Verträge"
-        sub="Soll: im Jahr fällige Zahlungen. Ist: gebuchte Rechnungen der zugeordneten Posten im Jahr."
+        sub="Laufzeiten, Kündigungstermine und Kosten im Jahr."
       >
         {data && (
-          <div className="budget-head-actions settings-form">
-            <Field label={label} className="narrow">
-              {(control) => (
-                <select
-                  {...control}
-                  value={data.list.year}
-                  onChange={(event) => {
-                    rememberYear(Number(event.target.value));
-                    setYear(Number(event.target.value));
-                  }}
-                >
-                  {data.list.years.map((entry) => (
-                    <option key={entry.year} value={entry.year}>
-                      {entry.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
+          <>
+            <label className="list-head-year">
+              <span className="visually-hidden">{label}</span>
+              <select
+                value={data.list.year}
+                onChange={(event) => {
+                  rememberYear(Number(event.target.value));
+                  setYear(Number(event.target.value));
+                }}
+              >
+                {data.list.years.map((entry) => (
+                  <option key={entry.year} value={entry.year}>
+                    {entry.name}
+                  </option>
+                ))}
+              </select>
+            </label>
             {canEdit && (
               <button
                 type="button"
@@ -932,9 +928,9 @@ export function ContractsPage({
                 Vertrag anlegen
               </button>
             )}
-          </div>
+          </>
         )}
-      </BudgetHead>
+      </ListHead>
       <ReadOnlyNote roles={roles} />
 
       {failed && (
@@ -943,37 +939,6 @@ export function ContractsPage({
         </p>
       )}
       {!failed && !data && <Loading page />}
-      {data && all.length > 0 && (
-        <dl className="budget-cards">
-          <div className="panel budget-card">
-            <dt>Laufende Verträge</dt>
-            <dd className="budget-card-value">{running.length}</dd>
-            <dd className="budget-card-sub">
-              {soon} {soon === 1 ? "Kündigungstermin" : "Kündigungstermine"} in {NOTICE_SOON_DAYS}{" "}
-              Tagen
-            </dd>
-          </div>
-          <div className="panel budget-card">
-            <dt>Soll {yearName}</dt>
-            <dd className="budget-card-value">{formatEuro(target)}</dd>
-            <dd className="budget-card-sub">fällige Zahlungen</dd>
-          </div>
-          <div className="panel budget-card">
-            <dt>Ist {yearName}</dt>
-            <dd className="budget-card-value">{formatEuro(actual)}</dd>
-            <dd className="budget-card-sub">{share(actual, target)} % des Solls</dd>
-          </div>
-          <div className="panel budget-card">
-            <dt>
-              AVV fehlt <InfoTip term="budget.avv" />
-            </dt>
-            <dd className="budget-card-value">{missingDpa}</dd>
-            <dd className="budget-card-sub">
-              {missingDpa > 0 ? "bitte nachreichen" : "bei allen laufenden Verträgen da"}
-            </dd>
-          </div>
-        </dl>
-      )}
       {data && all.length > 0 && (
         <FilterBar<ContractFilter>
           search={{
@@ -1063,7 +1028,9 @@ export function ContractsPage({
         <div className="list-head">
           <p role="status" className="small budget-muted">
             {filtered ? `${shown.length} von ${all.length}` : all.length}{" "}
-            {all.length === 1 ? "Vertrag" : "Verträge"}
+            {all.length === 1 ? "Vertrag" : "Verträge"} · Soll {yearName}{" "}
+            <strong>{formatEuro(target)}</strong> · Ist <strong>{formatEuro(actual)}</strong> (
+            {share(actual, target)} %) <InfoTip term="budget.ist" />
           </p>
           {shown.length > 0 && (
             <span className="list-head-actions">
@@ -1101,15 +1068,7 @@ export function ContractsPage({
         <p className="panel panel-empty">Es sind noch keine Verträge angelegt.</p>
       )}
       {data && (all.length > 0 || paneOpen) && (
-        <div
-          ref={layoutRef}
-          className={
-            paneOpen
-              ? "case-layout case-layout-table case-layout-detail"
-              : "case-layout case-layout-table"
-          }
-          style={{ "--case-split": split } as CSSProperties}
-        >
+        <div ref={layoutRef} className="case-layout case-layout-table">
           <div className="panel case-list">
             <div className="case-scroll">
               {all.length > 0 && shown.length === 0 && (
@@ -1314,49 +1273,37 @@ export function ContractsPage({
               </BulkDialog>
             )}
           </div>
-          {paneOpen && (
-            <SplitHandle value={split} onChange={changeSplit} container={() => layoutRef.current} />
-          )}
-          <div className="case-main">
-            {paneOpen && (
-              <>
-                <BackLink
-                  className="case-back"
-                  to={BUDGET_CONTRACTS_PATH}
-                  onBack={() => closeView()}
-                >
-                  Alle Verträge
-                </BackLink>
-                {selectedId !== undefined && !selected && (
-                  <p className="panel panel-empty">
-                    Diesen Vertrag gibt es nicht.{" "}
-                    <Link to={BUDGET_CONTRACTS_PATH}>Zu den Verträgen</Link>
-                  </p>
-                )}
-                {selected && (
-                  <ContractDetail
-                    contract={selected}
-                    year={data.list.year}
-                    yearName={yearName}
-                    accounts={data.accounts}
-                    canEdit={canEdit}
-                    onEdit={() => setForm({ kind: "bearbeiten", id: selected.id })}
-                    onDeleted={() => {
-                      setStatus(`${selected.title} ist gelöscht.`);
-                      setRound(round + 1);
-                      closeView();
-                    }}
-                    onItemsCreated={(text) => {
-                      setStatus(text);
-                      setRound(round + 1);
-                    }}
-                    onClose={closeView}
-                  />
-                )}
-              </>
-            )}
-          </div>
         </div>
+      )}
+      {data && selectedId !== undefined && !selected && (
+        <DetailSheet label="Vertrag" onClose={closeView}>
+          <p className="hint-box hint-warn">Diesen Vertrag gibt es nicht.</p>
+        </DetailSheet>
+      )}
+      {data && selected && (
+        <ContractDetail
+          contract={selected}
+          year={data.list.year}
+          yearName={yearName}
+          accounts={data.accounts}
+          canEdit={canEdit}
+          paging={sheetPaging(
+            ordered,
+            (entry) => entry.id === selected.id,
+            (entry) => select(entry.id),
+          )}
+          onEdit={() => setForm({ kind: "bearbeiten", id: selected.id })}
+          onDeleted={() => {
+            setStatus(`${selected.title} ist gelöscht.`);
+            setRound(round + 1);
+            closeView();
+          }}
+          onItemsCreated={(text) => {
+            setStatus(text);
+            setRound(round + 1);
+          }}
+          onClose={closeView}
+        />
       )}
       {data && canEdit && form !== null && (form.kind === "neu" || selected) && (
         <ContractForm

@@ -1,7 +1,11 @@
+import { EntrySheet, sheetPaging } from "../../components/EntrySheet";
+import { ListHead } from "../../components/ListHead";
 import { useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
-import { DetailSheet } from "../../components/DetailSheet";
+import { MenuButton } from "../../components/MenuButton";
+import { FormDialog } from "../../components/FormDialog";
+import type { SheetPaging } from "../../components/DetailSheet";
 import { Feedback } from "../../components/Feedback";
 import { Field, RequiredNote } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
@@ -37,7 +41,7 @@ import {
 } from "./api";
 import { PlanTypePill } from "./pills";
 import { contractPath, itemPath } from "./links";
-import { BudgetHead, ReadOnlyNote } from "./shared";
+import { ReadOnlyNote } from "./shared";
 
 type PlanSort = "posten" | "konto" | "vorjahr" | "berechnet" | "plan";
 type PlanGroup = "planart" | "konto" | "keine";
@@ -186,6 +190,7 @@ export function AnnualPlanPage({ roles }: { roles: readonly string[] }) {
         ? (line: PlanLine) => PLAN_TYPE_LABELS[line.kind]
         : null;
   const buckets = groupedBy(shown, groupKey);
+  const shownInOrder = buckets.flatMap((bucket) => bucket.rows);
   const filtered = needle !== "" || filter !== "alle";
   const chosen = lines.find((line) => line.item_id === chosenId) ?? null;
   const problems = lines.filter((line) => line.problem !== null);
@@ -201,14 +206,15 @@ export function AnnualPlanPage({ roles }: { roles: readonly string[] }) {
 
   return (
     <div className="page page-wide budget-page">
-      <BudgetHead
-        title={data ? `Jahresplanung ${label} ${data.year_name}` : "Jahresplanung"}
-        sub="Die Fixkosten rechnet die Werkbank aus Verträgen und laufenden Budgetposten, geplant zusätzlich kommt aus den Posten mit dieser Planart. Plane nur dort abweichend, wo du es besser weißt, und nenn den Grund. Alle Beträge sind brutto."
+      <ListHead
+        module="IT-Budget"
+        title={data ? `Jahresplanung ${data.year_name}` : "Jahresplanung"}
+        sub="Berechnet aus Verträgen und laufenden Posten, alle Beträge brutto."
       >
         {data && (
-          <div className="budget-head-actions">
-            <label className="filter-field">
-              {label}
+          <>
+            <label className="list-head-year">
+              <span className="visually-hidden">{label}</span>
               <select
                 value={data.year}
                 onChange={(event) => chooseYear(Number(event.target.value))}
@@ -221,12 +227,18 @@ export function AnnualPlanPage({ roles }: { roles: readonly string[] }) {
                 ))}
               </select>
             </label>
-            <a className="button button-secondary" href={annualPlanExportUrl(data.year)} download>
-              Excel-Export
-            </a>
-          </div>
+            <MenuButton
+              actions={[
+                {
+                  label: "Excel-Export",
+                  icon: "herunterladen",
+                  download: annualPlanExportUrl(data.year),
+                },
+              ]}
+            />
+          </>
         )}
-      </BudgetHead>
+      </ListHead>
       <ReadOnlyNote roles={roles} />
       {failed && (
         <p role="alert" className="hint-box hint-bad">
@@ -236,7 +248,10 @@ export function AnnualPlanPage({ roles }: { roles: readonly string[] }) {
       {!failed && !data && <Loading page />}
       {data && (
         <>
-          <section className="panel budget-annual-sums" aria-labelledby="planung-summen">
+          <section
+            className="panel budget-annual-sums plan-compact"
+            aria-labelledby="planung-summen"
+          >
             <h2 id="planung-summen" className="visually-hidden">
               Rahmen und Puffer
             </h2>
@@ -304,30 +319,31 @@ export function AnnualPlanPage({ roles }: { roles: readonly string[] }) {
           </section>
 
           {problems.length > 0 && (
-            <section className="hint-box hint-warn" aria-labelledby="planung-fehlt">
-              <h2 id="planung-fehlt" className="budget-hint-title">
-                {problems.length === 1
-                  ? "1 Budgetposten kann nicht berechnet werden"
-                  : `${problems.length} Budgetposten können nicht berechnet werden`}
-              </h2>
-              <ul>
-                {problems.slice(0, 5).map((line) => (
-                  <li key={line.item_id}>
-                    <strong>{line.name}</strong>: {line.problem}.{" "}
-                    <Link
-                      to={
-                        line.contract_id !== null
-                          ? contractPath(line.contract_id)
-                          : itemPath(line.item_id, data.year)
-                      }
-                    >
-                      {line.contract_id !== null ? "Vertrag ergänzen" : "Budgetposten ergänzen"}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              {problems.length > 5 && (
-                <p className="small">
+            <section className="hint-box hint-warn" aria-label="Zu klären">
+              <p className="hint-title">Zu klären</p>
+              {problems.slice(0, 3).map((line) => (
+                <p key={line.item_id}>
+                  <button
+                    type="button"
+                    className="button-link link-title"
+                    onClick={() => open(line.item_id)}
+                  >
+                    {line.name}
+                  </button>
+                  : {line.problem}, zählt bis dahin mit {formatEuro(line.plan_cents)}.{" "}
+                  <Link
+                    to={
+                      line.contract_id !== null
+                        ? contractPath(line.contract_id)
+                        : itemPath(line.item_id, data.year)
+                    }
+                  >
+                    {line.contract_id !== null ? "Vertrag ergänzen" : "Budgetposten ergänzen"}
+                  </Link>
+                </p>
+              ))}
+              {problems.length > 3 && (
+                <p>
                   <button
                     type="button"
                     className="button button-ghost button-dense"
@@ -337,9 +353,6 @@ export function AnnualPlanPage({ roles }: { roles: readonly string[] }) {
                   </button>
                 </p>
               )}
-              <p className="small">
-                Sie zählen bis dahin mit 0 € oder dem, was du abweichend planst.
-              </p>
             </section>
           )}
 
@@ -521,17 +534,21 @@ export function AnnualPlanPage({ roles }: { roles: readonly string[] }) {
         </>
       )}
       {data && chosen && (
-        <DetailSheet label={`Plan für ${chosen.name}`} onClose={() => open(null)}>
-          <PlanDetail
-            key={`${chosen.item_id}-${chosen.hand_cents ?? "berechnet"}`}
-            data={data}
-            line={chosen}
-            previousName={previousName}
-            editable={editable}
-            onChanged={apply}
-            onFailed={fail}
-          />
-        </DetailSheet>
+        <PlanDetail
+          paging={sheetPaging(
+            shownInOrder,
+            (line) => line.item_id === chosen.item_id,
+            (line) => open(line.item_id),
+          )}
+          onClose={() => open(null)}
+          key={`${chosen.item_id}-${chosen.hand_cents ?? "berechnet"}`}
+          data={data}
+          line={chosen}
+          previousName={previousName}
+          editable={editable}
+          onChanged={apply}
+          onFailed={fail}
+        />
       )}
       <Feedback message={message} onClose={() => setMessage(null)} />
     </div>
@@ -546,7 +563,11 @@ function PlanDetail({
   editable,
   onChanged,
   onFailed,
+  onClose,
+  paging,
 }: {
+  onClose: () => void;
+  paging: SheetPaging;
   data: AnnualPlan;
   line: PlanLine;
   previousName: string;
@@ -559,6 +580,7 @@ function PlanDetail({
   const [amountError, setAmountError] = useState<string | null>(null);
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [planning, setPlanning] = useState(false);
 
   const onSave = (event: FormEvent) => {
     event.preventDefault();
@@ -576,67 +598,167 @@ function PlanDetail({
       .finally(() => setBusy(false));
   };
 
+  const diff = line.previous_cents === null ? null : line.plan_cents - line.previous_cents;
   return (
-    <div className="detail-body">
-      <p className="module-label">Jahresplanung {data.year_name}</p>
-      <h2>{line.name}</h2>
-      <p className="budget-badges">
-        <PlanTypePill type={line.kind} />
-        <span className="pill pill-neutral">{RUNTIME_LABELS[line.runtime]}</span>
-        {line.hand_cents !== null && <span className="pill pill-todo">abweichend geplant</span>}
-      </p>
-      <dl className="facts">
-        <div>
-          <dt>Konto</dt>
-          <dd>{accountText(line)}</dd>
-        </div>
-        {line.partner_name && (
-          <div>
-            <dt>Partner</dt>
-            <dd>{line.partner_name}</dd>
-          </div>
-        )}
-        <div>
-          <dt>So wird gerechnet</dt>
-          <dd>
-            {line.source === "vertrag" && line.contract_id !== null ? (
+    <>
+      <EntrySheet
+        id={line.item_id}
+        label={`Plan für ${line.name}`}
+        onClose={onClose}
+        paging={paging}
+        icon="posten"
+        title={line.name}
+        sub={
+          <>
+            <PlanTypePill type={line.kind} />{" "}
+            <span className="pill pill-neutral">{RUNTIME_LABELS[line.runtime]}</span>
+            {line.hand_cents !== null && (
               <>
-                Vertrag <Link to={contractPath(line.contract_id)}>{line.contract_title}</Link>:{" "}
-                {formulaText(line)}
-                {line.ends_in_year ? " (endet im Jahr)" : ""}
+                {" "}
+                <span className="pill pill-todo">abweichend geplant</span>
               </>
-            ) : (
-              "Betrag am Budgetposten"
             )}
-            {line.problem && <span className="budget-bad budget-line">{line.problem}</span>}
-          </dd>
-        </div>
-        <div>
-          <dt>Plan {previousName}</dt>
-          <dd>{line.previous_cents === null ? "–" : formatEuro(line.previous_cents)}</dd>
-        </div>
-        <div>
-          <dt>
-            Berechnet <InfoTip term="budget.berechnet" />
-          </dt>
-          <dd>{formatEuro(line.calc_cents)}</dd>
-        </div>
-        <div>
-          <dt>Plan {data.year_name}</dt>
-          <dd>
-            <strong>{formatEuro(line.plan_cents)}</strong>
-            {line.hand_cents !== null && line.reason && (
-              <span className="budget-line">Grund: {line.reason}</span>
+          </>
+        }
+        figures={[
+          {
+            label: `Plan ${data.year_name}`,
+            value: <span className="head-big">{formatEuro(line.plan_cents)}</span>,
+          },
+          {
+            label: `Plan ${previousName}`,
+            value: (
+              <>
+                {line.previous_cents === null ? "–" : formatEuro(line.previous_cents)}
+                {diff ? (
+                  <span className="small budget-muted">
+                    {diff > 0 ? "+" : "−"}
+                    {formatEuro(Math.abs(diff))}
+                  </span>
+                ) : null}
+              </>
+            ),
+          },
+        ]}
+        facts={{
+          facts: [
+            { label: "Konto", value: accountText(line) },
+            line.partner_name ? { label: "Partner", value: line.partner_name } : null,
+            {
+              label: "Posten",
+              value: <Link to={itemPath(line.item_id, data.year)}>{line.number}</Link>,
+            },
+          ],
+        }}
+        hints={
+          line.problem
+            ? [
+                {
+                  key: "problem",
+                  text: (
+                    <>
+                      {line.problem}.{" "}
+                      {line.contract_id !== null && (
+                        <Link to={contractPath(line.contract_id)}>Vertrag ergänzen</Link>
+                      )}
+                    </>
+                  ),
+                },
+              ]
+            : []
+        }
+        foot={
+          editable && (
+            <>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => setPlanning(true)}
+              >
+                {line.hand_cents === null ? "Abweichend planen" : "Abweichung ändern"}
+              </button>
+              {line.hand_cents !== null && (
+                <ConfirmButton
+                  className="button button-secondary"
+                  confirm={{
+                    title: "Berechnung übernehmen?",
+                    text: `${line.name} wird wieder mit dem berechneten Betrag von ${formatEuro(line.calc_cents)} geplant. Der abweichende Betrag und sein Grund entfallen.`,
+                    action: "Übernehmen",
+                  }}
+                  onConfirm={() =>
+                    resetPlanValue(data.year, line.item_id)
+                      .then((result) =>
+                        onChanged(result, `${line.name} ist wieder mit der Berechnung geplant.`),
+                      )
+                      .catch((problem: unknown) =>
+                        onFailed(problem, "Die Berechnung konnte nicht übernommen werden."),
+                      )
+                  }
+                >
+                  Berechnung übernehmen
+                </ConfirmButton>
+              )}
+            </>
+          )
+        }
+      >
+        <section>
+          <h3>
+            So wird gerechnet <InfoTip term="budget.berechnet" />
+          </h3>
+          <ol className="plan-steps">
+            <li>
+              <span>
+                {line.source === "vertrag" && line.contract_id !== null ? (
+                  <>
+                    Vertrag <Link to={contractPath(line.contract_id)}>{line.contract_title}</Link>
+                  </>
+                ) : (
+                  "Betrag am Budgetposten"
+                )}
+                <span className="small budget-muted">
+                  {line.source === "vertrag" ? formulaText(line) : ""}
+                  {line.ends_in_year ? " (endet im Jahr)" : ""}
+                </span>
+              </span>
+              <span
+                className={
+                  line.hand_cents !== null ? "betrag budget-struck budget-muted" : "betrag"
+                }
+              >
+                {formatEuro(line.calc_cents)}
+              </span>
+            </li>
+            {line.hand_cents !== null && (
+              <li data-hand="">
+                <span>
+                  Abweichend geplant{line.reason && <span className="small">{line.reason}</span>}
+                </span>
+                <span className="betrag">{formatEuro(line.hand_cents)}</span>
+              </li>
             )}
-          </dd>
-        </div>
-      </dl>
-      <p>
-        <Link to={itemPath(line.item_id, data.year)}>Zum Budgetposten</Link>
-      </p>
-      {editable && (
-        <form className="settings-form" onSubmit={onSave} noValidate>
-          <h3>Abweichend planen</h3>
+            <li data-summe="">
+              <span>Plan {data.year_name}</span>
+              <strong className="betrag">{formatEuro(line.plan_cents)}</strong>
+            </li>
+          </ol>
+        </section>
+      </EntrySheet>
+      {planning && (
+        <FormDialog
+          narrow
+          title="Abweichend planen"
+          sub={`${line.name}, berechnet sind ${formatEuro(line.calc_cents)}`}
+          dirty={amount !== euroInput(line.hand_cents ?? line.calc_cents) || reason !== line.reason}
+          busy={busy}
+          onClose={() => setPlanning(false)}
+          onSubmit={onSave}
+          actions={
+            <button type="submit" className="button button-primary" disabled={busy}>
+              Übernehmen
+            </button>
+          }
+        >
           <RequiredNote />
           <Field label={`Plan ${data.year_name}`} required className="narrow" error={amountError}>
             {(control) => (
@@ -665,34 +787,8 @@ function PlanDetail({
               />
             )}
           </Field>
-          <div className="actions">
-            <button type="submit" className="button button-primary" disabled={busy}>
-              Übernehmen
-            </button>
-            {line.hand_cents !== null && (
-              <ConfirmButton
-                className="button button-secondary"
-                confirm={{
-                  title: "Berechnung übernehmen?",
-                  text: `${line.name} wird wieder mit dem berechneten Betrag von ${formatEuro(line.calc_cents)} geplant. Der abweichende Betrag und sein Grund entfallen.`,
-                  action: "Übernehmen",
-                }}
-                onConfirm={() =>
-                  resetPlanValue(data.year, line.item_id)
-                    .then((result) =>
-                      onChanged(result, `${line.name} ist wieder mit der Berechnung geplant.`),
-                    )
-                    .catch((problem: unknown) =>
-                      onFailed(problem, "Die Berechnung konnte nicht übernommen werden."),
-                    )
-                }
-              >
-                Berechnung übernehmen
-              </ConfirmButton>
-            )}
-          </div>
-        </form>
+        </FormDialog>
       )}
-    </div>
+    </>
   );
 }
