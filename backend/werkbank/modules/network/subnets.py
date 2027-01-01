@@ -434,6 +434,7 @@ class PublicOut(BaseModel):
     provider: str
     # None: keinem Standort zugeordnet
     site: Ref | None
+    department: DepartmentRef | None
     usable: int
     used: int
 
@@ -683,6 +684,7 @@ def _public(db: Session, labels: Labels) -> list[PublicOut]:
             label=block.label,
             provider=block.provider,
             site=labels.ref(labels.sites, block.site_id),
+            department=labels.departments.get(block.department_id or 0),
             usable=usable(ipaddress.ip_network(block.cidr)),
             used=counts.get(block.id, 0),
         )

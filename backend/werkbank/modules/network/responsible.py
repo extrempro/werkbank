@@ -1,18 +1,21 @@
-"""Zuständig für Netze, Racks und Geräte ist eine Abteilung aus den Stammdaten des IT-Bestands.
+"""Zuständig für Netze, DNS-Zonen, öffentliche IP-Blöcke, Racks und Geräte ist eine Abteilung aus
+den Stammdaten des IT-Bestands.
 
-Eine reine Angabe: Ändern darf, wer den Bereich des Eintrags pflegt (network/areas.py). Bis 0.336
+Eine reine Angabe: Ändern darf, wer den Bereich des Eintrags pflegt (network/areas.py), DNS-Zonen
+und öffentliche Blöcke, wer das Netz pflegt; sie haben keinen Bereich. Bis 0.336
 stand hier eine Stelle. Einträge, deren Stelle keine Abteilung hatte, zeigen sie weiter, bis
 jemand eine Abteilung wählt.
 """
 
-from typing import Annotated, Any, Protocol
+from collections.abc import Iterable
+from typing import Annotated, Any, Literal, Protocol
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from werkbank.core.bulk import MAX_DB_ID
+from werkbank.core.bulk import MAX_DB_ID, MAX_IDS, Plan
 from werkbank.modules.inventory.departments import DepartmentRef
 from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
 from werkbank.modules.inventory.personnel_list import KEEP
@@ -90,12 +93,53 @@ def check_department(db: Session, department_id: int | None) -> None:
 
 
 def require_department(db: Session, department_id: int | None) -> None:
-    """Netze, VLANs, Racks und Geräte brauchen eine zuständige Abteilung, sobald es in den
-    Stammdaten eine gibt. Der Server ergänzt sie nicht: Die Vorauswahl über den Bereich steht
-    sichtbar in der Maske."""
+    """Netze, VLANs, DNS-Zonen, öffentliche Blöcke, Racks und Geräte brauchen eine zuständige
+    Abteilung, sobald es in den Stammdaten eine gibt. Der Server ergänzt sie nicht: Die Vorauswahl
+    über den Bereich steht sichtbar in der Maske."""
     if department_id is None and db.scalar(select(InventoryDepartment.id).limit(1)) is not None:
         raise HTTPException(status_code=422, detail="Bitte die zuständige Abteilung wählen.")
     check_department(db, department_id)
+
+
+def wanted_department(body: DepartmentIn, current: int | None) -> int | None:
+    """Fehlt die Angabe (noch offene ältere Seite nach einem Update), bleibt die Abteilung."""
+    return body.department_id if "department_id" in body.model_fields_set else current
+
+
+class DepartmentBulk(BaseModel):
+    """Mehrere DNS-Zonen oder Blöcke auf einmal einer Abteilung zuordnen"""
+
+    ids: list[Annotated[int, Field(ge=1, le=MAX_DB_ID)]] = Field(min_length=1, max_length=MAX_IDS)
+    action: Literal["abteilung"]
+    value: Annotated[int, Field(ge=1, le=MAX_DB_ID)] | None = None
+
+
+class Owned(Protocol):
+    """Eintrag, an dem nur eine Abteilung stehen kann, nie eine ältere Stelle"""
+
+    id: Any
+    department_id: Any
+
+
+def department_plan[T: Owned](
+    db: Session, body: DepartmentBulk, found: Iterable[tuple[T, str]]
+) -> Plan:
+    """Vorschau zu `found` (Eintrag und Titel); prüft auch die gewählte Abteilung"""
+    require_department(db, body.value)
+    names = department_names(db)
+    plan = Plan()
+    rows = list(found)
+    known = {row.id for row, _ in rows}
+    for missing in dict.fromkeys(body.ids):
+        if missing not in known:
+            plan.add_blocked(missing, "gibt es nicht mehr")
+    for row, title in rows:
+        if row.department_id == body.value:
+            plan.same.append(row.id)
+        else:
+            before, after = names.get(row.department_id or 0), names.get(body.value or 0)
+            plan.add_change(row.id, title, before or "ohne", after or "ohne")
+    return plan
 
 
 def assign_department(row: Assigned, department_id: int | None) -> None:

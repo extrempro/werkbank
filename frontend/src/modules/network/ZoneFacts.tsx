@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatDate } from "../inventory/api";
+import { DeptTag } from "../../components/DeptTag";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
@@ -40,6 +41,7 @@ function ZonePagesFact({ id }: { id: number }) {
 export function ZoneFacts({ zone }: { zone: Zone }) {
   return (
     <div className="zone-facts">
+      {zone.department && <DeptTag department={zone.department} small />}
       <span>
         {KIND_LABELS[zone.kind]} · {CHECK_LABELS[zone.check]}
       </span>

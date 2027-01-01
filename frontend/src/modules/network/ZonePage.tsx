@@ -857,6 +857,7 @@ export function ZonePage({
           {canEdit && selected === "zone" && (
             <ZoneForm
               zone={zone}
+              departments={data.departments}
               canPickContract={data.can_pick_contract}
               onCancel={close}
               onDelete={removeZone}

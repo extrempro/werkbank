@@ -478,7 +478,7 @@ export function ImportPanel({
             }
             hint={
               departmentNote(defaults, choices) ??
-              "Gilt für alle neuen Netze, VLANs, Racks und Geräte. Was schon in der Werkbank steht, behält seine Abteilung."
+              "Gilt für alle neuen Netze, VLANs, DNS-Zonen, öffentlichen Blöcke, Racks und Geräte. Was schon in der Werkbank steht, behält seine Abteilung."
             }
             options={data.departments.map((entry) => ({ id: entry.id, label: entry.name }))}
             value={defaults.department}

@@ -86,6 +86,7 @@ const list: SubnetsData = {
       label: "Leitung A",
       provider: "Provider C",
       site: null,
+      department: { id: 4, name: "Abteilung B" },
       usable: 6,
       used: 2,
     },
