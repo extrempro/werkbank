@@ -3,6 +3,8 @@ import type { IconName } from "../../components/Icon";
 import { DEPT_PARAM } from "../../components/PickFilter";
 import {
   INVENTORY_DEPARTMENTS_PATH,
+  NETZ_DNS_PATH,
+  NETZ_IPS_PATH,
   NETZ_SUBNETS_PATH,
   NETZ_VLANS_PATH,
   RACK_DEVICES_PATH,
@@ -22,7 +24,16 @@ import {
 const BASE = "/api/inventory/departments";
 
 export type DutyKey =
-  "netze" | "uebergeordnet" | "vlans" | "racks" | "geraete" | "software" | "laufwerke" | "teams";
+  | "netze"
+  | "uebergeordnet"
+  | "vlans"
+  | "zonen"
+  | "bloecke"
+  | "racks"
+  | "geraete"
+  | "software"
+  | "laufwerke"
+  | "teams";
 
 /** Art der Einträge, für die eine Abteilung zuständig sein kann */
 export const DUTIES: Record<
@@ -54,6 +65,20 @@ export const DUTIES: Record<
     query: "&gruppe=uebergeordnet",
   },
   vlans: { one: "VLAN", many: "VLANs", icon: "netzwerk", path: NETZ_VLANS_PATH, list: "VLANs" },
+  zonen: {
+    one: "DNS-Zone",
+    many: "DNS-Zonen",
+    icon: "netzwerk",
+    path: NETZ_DNS_PATH,
+    list: "DNS-Zonen",
+  },
+  bloecke: {
+    one: "öffentlicher IP-Block",
+    many: "öffentliche IP-Blöcke",
+    icon: "netzwerk",
+    path: NETZ_IPS_PATH,
+    list: "Öffentliche IPs",
+  },
   racks: {
     one: "Rack",
     many: "Racks",

@@ -26,7 +26,7 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplacePurpose,
 )
 from werkbank.modules.licensing.models import LicPackage, LicPosition, LicQuota, LicQuotaMember
-from werkbank.modules.network.models import NetParent, NetSubnet, NetVlan
+from werkbank.modules.network.models import NetIpBlock, NetParent, NetSubnet, NetVlan, NetZone
 from werkbank.modules.racks.models import Rack, RackDevice
 from werkbank.modules.responsibilities.models import (
     Drive,
@@ -39,7 +39,7 @@ from werkbank.modules.tickets.models import Ticket
 
 pytestmark = pytest.mark.db
 
-NETZ_KEYS = ["netze", "uebergeordnet", "vlans"]
+NETZ_KEYS = ["netze", "uebergeordnet", "vlans", "zonen", "bloecke"]
 RACK_KEYS = ["racks", "geraete"]
 OPEN_KEYS = ["software", "laufwerke", "teams"]
 
@@ -50,6 +50,8 @@ def _clear(db: Session) -> None:
         delete(NetSubnet).where(NetSubnet.name.like("Abt-%")),
         delete(NetParent).where(NetParent.name.like("Abt-%")),
         delete(NetVlan).where(NetVlan.name.like("Abt-%")),
+        delete(NetZone).where(NetZone.name.like("abt-%")),
+        delete(NetIpBlock).where(NetIpBlock.label.like("Abt-%")),
         delete(RackDevice).where(RackDevice.name.like("Abt-%")),
         delete(Rack).where(Rack.name.like("Abt-%")),
         delete(Software).where(Software.name.like("Abt-%")),
@@ -127,7 +129,13 @@ def _duties(db: Session, at: dict[str, int]) -> dict[str, int]:
     parent = NetParent(cidr="10.0.0.0/8", version=4, name="Abt-Block", department_id=buying)
     vlan = NetVlan(number=3999, name="Abt-VLAN")
     rack = Rack(room_id=room, name="Abt-Rack 1", units=42, department_id=buying)
-    db.add_all([later, first, parent, vlan, rack])
+    zone = NetZone(name="abt-a.example.com", provider="Anbieter A", department_id=buying)
+    block = NetIpBlock(cidr="203.0.113.8/29", version=4, label="Abt-Leitung", department_id=buying)
+    loose = [
+        NetZone(name="abt-b.example.com"),
+        NetIpBlock(cidr="198.51.100.8/29", version=4, label="Abt-Leitung B"),
+    ]
+    db.add_all([later, first, parent, vlan, rack, zone, block, *loose])
     db.flush()
     server = RackDevice(
         name="Abt-Server", kind="server", rack_id=rack.id, unit=1, department_id=buying
@@ -153,6 +161,7 @@ def _duties(db: Session, at: dict[str, int]) -> dict[str, int]:
     db.commit()
     return {
         "first": first.id,
+        "zone": zone.id,
         "parent": parent.id,
         "rack": rack.id,
         "room": room,
@@ -177,12 +186,15 @@ def test_list_counts_what_departments_use(db: Session) -> None:
     assert buying["duties"] == [
         {"key": "netze", "count": 2},
         {"key": "uebergeordnet", "count": 1},
+        {"key": "zonen", "count": 1},
+        {"key": "bloecke", "count": 1},
         {"key": "racks", "count": 1},
         {"key": "geraete", "count": 1},
         {"key": "laufwerke", "count": 1},
     ]
     assert body["positions_without"] == 1
-    assert {"key": "vlans", "count": 1} in body["duties_without"]
+    for key in ("vlans", "zonen", "bloecke"):
+        assert {"key": key, "count": 1} in body["duties_without"]
 
 
 def test_page_collects_usage_and_duties(db: Session) -> None:
@@ -203,6 +215,21 @@ def test_page_collects_usage_and_duties(db: Session) -> None:
     assert duties["uebergeordnet"][0]["link"] == (
         f"/bestand/netz/netze/uebergeordnet/{ids['parent']}"
     )
+    assert duties["zonen"] == [
+        {
+            "name": "abt-a.example.com",
+            "sub": "Anbieter A",
+            "link": f"/bestand/netz/dns/{ids['zone']}",
+        }
+    ]
+    # Ein Block hat keine eigene Seite
+    assert duties["bloecke"] == [
+        {
+            "name": "203.0.113.8/29",
+            "sub": "Abt-Leitung",
+            "link": f"/bestand/netz/ips?abteilung={at['buying']}",
+        }
+    ]
     assert duties["racks"] == [
         {
             "name": "Abt-Rack 1",

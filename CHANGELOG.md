@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.484.0] – 2027-01-01
+
+### Neu
+
+- **Zuständige Abteilung an DNS-Zonen und öffentlichen IP-Blöcken** (`department_id`, Migration 0222): Pflicht beim Anlegen und Bearbeiten, sobald es Abteilungen gibt; vorhandene Einträge bleiben ohne, bis sie jemand bearbeitet. Marke in Liste und Kopf, Filter „Ohne Abteilung“ und nach Abteilung (`?abteilung=`), Gruppieren bei den Zonen, Spalte im Excel-Export.
+- **Mehrere auf einmal zuordnen:** Auswahl in der Liste der DNS-Zonen und „Abteilung für mehrere Blöcke“ bei den öffentlichen IPs, mit Vorschau (`POST /api/netz/zones/bulk/…`, `/api/netz/ip-blocks/bulk/…`).
+- Die Seite einer Abteilung nennt unter „Zuständig für“ auch DNS-Zonen und öffentliche IP-Blöcke, nur mit dem Recht „Netz“.
+
+### Geändert
+
+- Import (CSV, NetBox): Die gewählte Abteilung gilt auch für neue DNS-Zonen und öffentliche Blöcke.
+- Die Liste der IP-Adressen findet öffentliche Blöcke auch über den Filter nach Abteilung.
+- Läuft gerade eine andere Mehrfachänderung, kommt eine verständliche Meldung statt eines Fehlers.
+
 ## [0.483.0] – 2027-01-01
 
 ### Geändert

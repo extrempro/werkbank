@@ -7,7 +7,15 @@ import { useConfirm } from "../../components/ConfirmDialog";
 import { DetailSheet } from "../../components/DetailSheet";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar } from "../../components/FilterBar";
-import { atSite, SITE_PARAM, usePick } from "../../components/PickFilter";
+import {
+  atSite,
+  DEPT_PARAM,
+  deptOptions,
+  inDept,
+  PickField,
+  SITE_PARAM,
+  usePick,
+} from "../../components/PickFilter";
 import { InfoTip } from "../../components/InfoTip";
 import { Loading } from "../../components/Loading";
 import { MenuButton } from "../../components/MenuButton";
@@ -431,6 +439,7 @@ export function IpsPage() {
   const [round, setRound] = useState(0);
   const [search, setSearch] = useKept("suche");
   const [site, setSite] = usePick(SITE_PARAM);
+  const [department, setDepartment] = usePick(DEPT_PARAM);
   const [filter, setFilter] = useState<Filter>(() => viewParam(FILTERS, "alle"));
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -497,7 +506,9 @@ export function IpsPage() {
     block.department?.name ?? "",
   ];
   const inFilter = (block: IpBlock) =>
-    atSite(site, block.site?.id) && (filter === "alle" || !block.department);
+    atSite(site, block.site?.id) &&
+    inDept(department, block.department?.id) &&
+    (filter === "alle" || !block.department);
   const filteredBlocks = new Set((data?.blocks ?? []).filter(inFilter).map((block) => block.id));
   const blockOf = new Map((data?.blocks ?? []).map((block) => [block.id, blockTexts(block)]));
   const shown = all
@@ -528,7 +539,7 @@ export function IpsPage() {
     );
   const shownIds = shown.map((item) => item.id);
   const selection = useSelection(shownIds, shownIds);
-  const filtered = needle !== "" || site !== "" || filter !== "alle";
+  const filtered = needle !== "" || site !== "" || department !== "" || filter !== "alle";
   /** Nicht eingetragene, aber genutzte Adressen; nur bei einer Suche nötig, sonst stehen sie im Block */
   const matchingUses = (block: IpBlock) =>
     block.free_used.filter((use) => matches([use.address, ...use.dns.names]));
@@ -796,11 +807,22 @@ export function IpsPage() {
               placeholder: "Adresse, Dienst, Standort, Name oder Notiz …",
               onChange: setSearch,
             }}
+            more={
+              (hasDepartments || department !== "") && (
+                <PickField
+                  label="Abteilung"
+                  value={department}
+                  options={deptOptions(data.departments)}
+                  onChange={setDepartment}
+                />
+              )
+            }
+            moreActive={department === "" ? 0 : 1}
             onReset={
               filtered || sortGroup.changed
                 ? () => {
                     setSearch("");
-                    setSite("");
+                    replaceParams({ [SITE_PARAM]: "", [DEPT_PARAM]: "" });
                     setFilter("alle");
                     sortGroup.reset();
                   }
@@ -837,7 +859,7 @@ export function IpsPage() {
           )}
           {filtered && shownBlocks.length === 0 && (
             <p className="panel panel-empty">
-              {filter === "alle"
+              {filter === "alle" && department === ""
                 ? "Keine Adresse passt zu Suche und Filter."
                 : "Kein Block passt zu Suche und Filter."}
             </p>

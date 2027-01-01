@@ -259,13 +259,24 @@ describe("IpsPage", () => {
   it("zeigt die Abteilung am Block, filtert danach und verlangt sie beim Bearbeiten", async () => {
     stub({ "GET /api/netz/ips": owned });
     render(<IpsPage />);
-    expect(await screen.findByText("Abteilung A")).toBeVisible();
+    expect(await screen.findByText("Abteilung A", { selector: ".dept-tag *" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /^Ohne Abteilung/ }));
     expect(screen.queryByRole("heading", { name: "203.0.113.8/29" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Abteilung wählen, 198.51.100.8/29" }));
     const dialog = within(await screen.findByRole("dialog"));
     fireEvent.click(dialog.getByRole("button", { name: "Änderungen speichern" }));
     expect(dialog.getAllByText(/Wähl eine Abteilung\./)[0]).toBeVisible();
+  });
+
+  it("zeigt über die Adresse nur die Blöcke einer Abteilung", async () => {
+    window.history.replaceState(null, "", "/bestand/netz/ips?abteilung=3");
+    stub({ "GET /api/netz/ips": owned });
+    render(<IpsPage />);
+    expect(await screen.findByRole("heading", { name: "203.0.113.8/29" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "198.51.100.8/29" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
+    expect(screen.getByRole("heading", { name: "198.51.100.8/29" })).toBeVisible();
+    expect(window.location.search).not.toContain("abteilung");
   });
 
   it("ordnet mehrere Blöcke einer Abteilung zu, vorgewählt sind die ohne", async () => {

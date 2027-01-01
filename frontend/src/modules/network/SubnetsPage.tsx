@@ -430,7 +430,9 @@ export function SubnetsPage() {
           ? atSite(site, row.subnet.site?.id) &&
             inArea(area, row.subnet.area, myAreas) &&
             inDept(department, row.subnet.responsible?.department?.id)
-          : atSite(site, row.block?.site?.id) && area === "" && department === ""),
+          : atSite(site, row.block?.site?.id) &&
+            area === "" &&
+            inDept(department, row.block?.department?.id)),
     )
     .sort(order);
   const tree = sortGroup.group === "uebergeordnet";
