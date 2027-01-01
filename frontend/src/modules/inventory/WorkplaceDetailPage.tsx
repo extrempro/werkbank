@@ -5,14 +5,13 @@ import { BackLink } from "../../components/BackLink";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { DayHistory } from "../../components/DayHistory";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
-import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
+import { HeadCard, HeadFacts, HeadFigure, HeadFigures } from "../../components/HeadCard";
 import { Link } from "../../components/Link";
 import { Loading } from "../../components/Loading";
 import { MenuButton } from "../../components/MenuButton";
 import { PersonName } from "../../components/PersonName";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
-import { SiteTag } from "../../components/SiteTag";
 import { INVENTORY_WORKPLACES_PATH } from "../../navigation";
 import { navigate } from "../../router";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
@@ -69,15 +68,12 @@ function Sitting({ entry }: { entry: PositionBrief }) {
 function WorkplaceFacts({ workplace, tickets }: { workplace: Workplace; tickets: ReactNode }) {
   const { positions, location } = workplace;
   return (
-    <dl className="asset-facts">
-      <div>
-        <dt>{positions.length > 1 ? "Hier sitzen" : "Hier sitzt"}</dt>
-        <dd>
+    <>
+      <HeadFigures>
+        <HeadFigure label={positions.length > 1 ? "Hier sitzen" : "Hier sitzt"}>
           {workplace.pool ? (
             <span className="dept-line">
-              Pool{" "}
-              {workplace.department_ref && <DeptTag department={workplace.department_ref} small />}
-              {workplace.purpose && <span>{workplace.purpose}</span>}
+              Pool {workplace.purpose && <span>{workplace.purpose}</span>}
             </span>
           ) : positions.length === 0 ? (
             <span className="pill pill-info">frei</span>
@@ -88,43 +84,29 @@ function WorkplaceFacts({ workplace, tickets }: { workplace: Workplace; tickets:
               ))}
             />
           )}
-        </dd>
-      </div>
-      <div>
-        <dt>Raum</dt>
-        <dd>
-          {location ? (
-            <>
-              <Link to={locationPath(location.floor_id, location.room_id)}>
-                {[workplace.room ?? location.room, location.floor].join(", ")}
-              </Link>
-              <SiteTag site={workplace.site_ref ?? { name: location.site }} small />
-            </>
-          ) : (
-            "keiner"
-          )}
-        </dd>
-      </div>
-      <div>
-        <dt>Ausstattung</dt>
-        <dd>
+        </HeadFigure>
+        <HeadFigure label="Ausstattung">
           {equipmentPill(workplace)}
           {workplace.kit && <span className="asset-fact-note">Vorlage {workplace.kit}</span>}
-        </dd>
-      </div>
-      {tickets && (
-        <div>
-          <dt>Tickets</dt>
-          <dd>{tickets}</dd>
-        </div>
-      )}
-      {workplace.note && (
-        <div>
-          <dt>Notiz</dt>
-          <dd>{workplace.note}</dd>
-        </div>
-      )}
-    </dl>
+        </HeadFigure>
+        {tickets && <HeadFigure label="Tickets">{tickets}</HeadFigure>}
+      </HeadFigures>
+      <HeadFacts
+        sites={location ? [workplace.site_ref ?? { name: location.site }] : []}
+        noSite="ohne Raum"
+        at={
+          location && (
+            <Link to={locationPath(location.floor_id, location.room_id)}>
+              {[workplace.room ?? location.room, location.floor].join(", ")}
+            </Link>
+          )
+        }
+        department={
+          workplace.pool && <DeptTag department={workplace.department_ref} none="keine" />
+        }
+        note={workplace.note}
+      />
+    </>
   );
 }
 
@@ -312,40 +294,38 @@ export function WorkplaceDetailPage({
       {!failed && !workplace && <Loading page />}
       {workplace && (
         <>
-          <header className="page-head asset-head">
-            <span className="kind-sign kind-sign-large">
-              <Icon name="arbeitsplatz" />
-            </span>
-            <div className="asset-title">
-              <p className="module-label">IT-Bestand · Arbeitsplatz</p>
-              <h1>{workplaceName(workplace)}</h1>
-              <p className="page-sub">{typeLabel(workplace)}</p>
-            </div>
-            {canEdit && (
-              <div className="project-actions">
-                <button type="button" className="button button-secondary" onClick={edit}>
-                  Bearbeiten
-                </button>
-                <MenuButton
-                  actions={[
-                    {
-                      label: "Arbeitsplatz löschen",
-                      icon: "loeschen",
-                      run: () => remove(workplace),
-                    },
-                  ]}
-                />
-              </div>
-            )}
-          </header>
+          <HeadCard
+            icon="arbeitsplatz"
+            title={<h1>{workplaceName(workplace)}</h1>}
+            sub={typeLabel(workplace)}
+            actions={
+              canEdit && (
+                <>
+                  <button type="button" className="button button-secondary" onClick={edit}>
+                    Bearbeiten
+                  </button>
+                  <MenuButton
+                    actions={[
+                      {
+                        label: "Arbeitsplatz löschen",
+                        icon: "loeschen",
+                        run: () => remove(workplace),
+                      },
+                    ]}
+                  />
+                </>
+              )
+            }
+          >
+            <WorkplaceFacts
+              workplace={workplace}
+              tickets={
+                withTickets && <OpenTickets data={tickets} onJump={() => jump(TICKETS_PANEL)} />
+              }
+            />
+          </HeadCard>
           <Feedback message={message} onClose={() => setMessage(null)} />
           {confirmDialog}
-          <WorkplaceFacts
-            workplace={workplace}
-            tickets={
-              withTickets && <OpenTickets data={tickets} onJump={() => jump(TICKETS_PANEL)} />
-            }
-          />
           <nav className="project-tabs" aria-label="Bereiche des Arbeitsplatzes">
             {WORKPLACE_TABS.map((entry) => (
               <Link

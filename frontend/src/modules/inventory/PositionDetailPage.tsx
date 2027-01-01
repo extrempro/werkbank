@@ -5,8 +5,8 @@ import { BackLink } from "../../components/BackLink";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { DayHistory } from "../../components/DayHistory";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
-import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
+import { HeadCard, HeadFacts, HeadFigure, HeadFigures } from "../../components/HeadCard";
 import { Link } from "../../components/Link";
 import { Loading } from "../../components/Loading";
 import { MenuButton } from "../../components/MenuButton";
@@ -106,10 +106,9 @@ function PositionFacts({ position, tickets }: { position: Position; tickets: Rea
   const { successor } = position;
   const pool = position.pool_list ?? [];
   return (
-    <dl className="asset-facts">
-      <div>
-        <dt>Besetzt durch</dt>
-        <dd>
+    <>
+      <HeadFigures>
+        <HeadFigure label="Besetzt durch">
           {personName(position) ? (
             <PersonName name={personName(position)} oid={position.person?.oid} />
           ) : (
@@ -118,11 +117,8 @@ function PositionFacts({ position, tickets }: { position: Position; tickets: Rea
           {!position.person && position.person_text && (
             <span className="asset-fact-note">ohne Konto in Entra</span>
           )}
-        </dd>
-      </div>
-      <div>
-        <dt>{position.workplace_list.length > 1 ? "Arbeitsplätze" : "Arbeitsplatz"}</dt>
-        <dd>
+        </HeadFigure>
+        <HeadFigure label={position.workplace_list.length > 1 ? "Arbeitsplätze" : "Arbeitsplatz"}>
           {position.workplace_list.length > 0 ? (
             <AllOf
               items={position.workplace_list.map((seat) => (
@@ -141,51 +137,30 @@ function PositionFacts({ position, tickets }: { position: Position; tickets: Rea
           ) : (
             "keiner"
           )}
-        </dd>
-      </div>
-      <div>
-        <dt>Geräte</dt>
-        <dd>{deviceCount(position)}</dd>
-      </div>
-      <div>
-        <dt>Abteilung</dt>
-        <dd>
-          <DeptTag department={position.department_ref} none="keine" />
-        </dd>
-      </div>
-      {position.staff_group && (
-        <div>
-          <dt>Beschäftigungsgruppe</dt>
-          <dd>{position.staff_group}</dd>
-        </div>
-      )}
-      {successor && (
-        <div>
-          <dt>
-            Nachfolge <InfoTip term="bestand.nachfolge" />
-          </dt>
-          <dd>
+        </HeadFigure>
+        <HeadFigure label="Geräte">{deviceCount(position)}</HeadFigure>
+        {successor && (
+          <HeadFigure label="Nachfolge" info="bestand.nachfolge">
             <PersonName oid={successor.person_oid} name={successor.name} />
             <span className="asset-fact-note">
               {successionText(successor.first_day, successor.leave_on)} ·{" "}
               <Link to={`${ENTRIES_PATH}?auswahl=${successor.entry_id}`}>Eintritt öffnen</Link>
             </span>
-          </dd>
-        </div>
-      )}
-      {tickets && (
-        <div>
-          <dt>Tickets</dt>
-          <dd>{tickets}</dd>
-        </div>
-      )}
-      {position.note && (
-        <div>
-          <dt>Notiz</dt>
-          <dd>{position.note}</dd>
-        </div>
-      )}
-    </dl>
+          </HeadFigure>
+        )}
+        {tickets && <HeadFigure label="Tickets">{tickets}</HeadFigure>}
+      </HeadFigures>
+      <HeadFacts
+        department={<DeptTag department={position.department_ref} none="keine" />}
+        facts={[
+          position.staff_group !== "" && {
+            label: "Beschäftigungsgruppe",
+            value: position.staff_group,
+          },
+        ]}
+        note={position.note}
+      />
+    </>
   );
 }
 
@@ -324,36 +299,38 @@ export function PositionDetailPage({
       {!failed && !position && <Loading page />}
       {position && (
         <>
-          <header className="page-head asset-head">
-            <span className="kind-sign kind-sign-large">
-              <Icon name="stellen" />
-            </span>
-            <div className="asset-title">
-              <p className="module-label">IT-Bestand · Stelle</p>
-              <h1>{position.name}</h1>
-              <p className="page-sub mono">{position.number}</p>
-            </div>
-            {canEdit && (
-              <div className="project-actions">
-                <button type="button" className="button button-secondary" onClick={edit}>
-                  Bearbeiten
-                </button>
-                <MenuButton
-                  actions={[
-                    { label: "Stelle löschen", icon: "loeschen", run: () => remove(position) },
-                  ]}
-                />
-              </div>
-            )}
-          </header>
+          <HeadCard
+            icon="stellen"
+            title={<h1>{position.name}</h1>}
+            sub={
+              <>
+                Stelle · <span className="mono">{position.number}</span>
+              </>
+            }
+            actions={
+              canEdit && (
+                <>
+                  <button type="button" className="button button-secondary" onClick={edit}>
+                    Bearbeiten
+                  </button>
+                  <MenuButton
+                    actions={[
+                      { label: "Stelle löschen", icon: "loeschen", run: () => remove(position) },
+                    ]}
+                  />
+                </>
+              )
+            }
+          >
+            <PositionFacts
+              position={position}
+              tickets={
+                withTickets && <OpenTickets data={tickets} onJump={() => jump(TICKETS_PANEL)} />
+              }
+            />
+          </HeadCard>
           <Feedback message={message} onClose={() => setMessage(null)} />
           {confirmDialog}
-          <PositionFacts
-            position={position}
-            tickets={
-              withTickets && <OpenTickets data={tickets} onJump={() => jump(TICKETS_PANEL)} />
-            }
-          />
           <TodoPanel items={todoItems(position, canEdit ? edit : null)} />
           <nav className="project-tabs" aria-label="Bereiche der Stelle">
             {POSITION_TABS.map((entry) => (

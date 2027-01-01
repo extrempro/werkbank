@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.483.0] – 2027-01-01
+
+### Geändert
+
+- **Einheitlicher Kopf der Detailseiten** (`components/HeadCard.tsx`) bei Netz, übergeordnetem Netz, VLAN, DNS-Zone, Rack-Gerät, fester Leitung, Hardware, Arbeitsplatz und Stelle: oben Zeichen, Name und Knöpfe, darunter Kennzahlen, unten ein Band mit Standort, Zuständig, Bereich, letzter Änderung mit Datum und Notiz. Löschen und „Liste einfügen“ stehen hinter „…“. Ersetzt fünf verschiedene Bauarten.
+- Feste Leitungen zeigen ihre beiden Enden mit einer Linie in der Kabelfarbe, Rack-Geräte die Belegung der Anschlüsse als Balken.
+- `GET /api/netz/vlans/{id}` und `/api/netz/uebergeordnet/{id}` liefern den Standort mit Farbe (`site_ref`), `GET /api/racks/strecken/{id}` die Standorte beider Enden (`sites`).
+- **Regeln** (`CLAUDE.md`, `docs/design.md`): zuständige Abteilung immer als Marke, einheitlicher Kopf für Detailseiten.
+
 ## [0.478.0] – 2027-01-01
 
 ### Neu

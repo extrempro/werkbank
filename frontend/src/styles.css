@@ -12631,6 +12631,7 @@ td > .budget-row-actions {
 .cable-line,
 .cable-card-ends,
 .connection-path,
+.run-line,
 .run-span,
 .way-via,
 [data-art="eigene"] {
@@ -33488,37 +33489,6 @@ tr[data-art="uebergeordnet"] > th {
   padding: var(--abstand-4);
 }
 
-/* Seite eines Geräts: das Wichtigste in einem Streifen, darunter Reiter */
-.device-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--abstand-3) var(--abstand-6);
-  margin: 0;
-  padding: var(--abstand-4);
-  border: 1px solid var(--farbe-rand);
-  border-radius: var(--radius);
-  background: var(--farbe-flaeche);
-}
-
-.device-head > div {
-  min-width: 0;
-}
-
-.device-head dt {
-  color: var(--farbe-text-leise);
-  font-size: 0.8125rem;
-}
-
-.device-head dd {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--abstand-1) var(--abstand-2);
-  min-height: 32px;
-  margin: 0;
-  font-weight: 600;
-}
-
 .device-tab > .rack-section:first-child,
 .device-tab .rack-head .actions {
   margin-top: 0;
@@ -33632,10 +33602,6 @@ tr[data-art="uebergeordnet"] > th {
 @media (max-width: 760px) {
   .history-day ol > li {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .device-head > div {
-    flex: 1 1 130px;
   }
 }
 
@@ -38387,12 +38353,6 @@ a.vlan-tag .vlan-number:last-child {
   margin-top: var(--abstand-1);
 }
 
-/* Neben Text in den Angaben einer Seite: auf einer Höhe */
-.asset-facts dd .site-tag {
-  align-self: center;
-  vertical-align: middle;
-}
-
 .site-tag.is-small {
   padding: 1px 8px 1px 6px;
   font-size: 0.75rem;
@@ -40288,16 +40248,16 @@ tr[data-klaeren] > :first-child {
 }
 
 .kind-sign-large {
-  width: 52px;
-  height: 52px;
+  width: 44px;
+  height: 44px;
   border-radius: 12px;
   background: var(--farbe-auswahl);
   color: var(--farbe-auswahl-text);
 }
 
 .kind-sign-large .icon {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
 }
 
 .with-kind {
@@ -40316,47 +40276,7 @@ tr[data-klaeren] > :first-child {
   gap: var(--abstand-1);
 }
 
-/* Detailseiten im IT-Bestand: Kopf mit Symbol, das Wichtigste auf einen Blick, zwei Spalten */
-.asset-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--abstand-3) var(--abstand-4);
-}
-
-.asset-head > .asset-title {
-  flex: 1 1 260px;
-  min-width: 0;
-}
-
-.asset-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--abstand-3) var(--abstand-6);
-  margin: 0;
-  padding: var(--abstand-4) 18px;
-  border: 1px solid var(--farbe-rand);
-  border-radius: var(--radius);
-  background: var(--farbe-flaeche);
-}
-
-.asset-facts dt {
-  font-size: 0.8125rem;
-  color: var(--farbe-text-leise);
-}
-
-.asset-facts dd {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--abstand-1) var(--abstand-2);
-  min-height: 28px;
-  margin: 2px 0 0;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
+/* Detailseiten im IT-Bestand: Zusammengehöriges in zwei Spalten */
 .asset-columns {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
@@ -41180,158 +41100,331 @@ td .device-mark[data-vorschlag] {
   }
 }
 
-/* Angaben oben am Netz (network/SubnetHead.tsx) */
-.net-head {
-  container-type: inline-size;
-  overflow: hidden;
-  padding: 0;
+/* Kopf der Detailseiten im IT-Bestand (components/HeadCard.tsx): ein Kasten, oben wer es ist, in
+   der Mitte Kennzahlen, unten die Verwaltung */
+.page:has(> .head-card) {
+  gap: var(--abstand-3);
 }
 
-.net-head dl,
-.net-head dd {
+.head-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 12px;
+  background: var(--farbe-flaeche);
+}
+
+.head-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-4);
+  margin: 0;
+  padding: 10px var(--abstand-4);
+}
+
+.head-top .actions {
   margin: 0;
 }
 
-.net-head dt {
+.head-top .menu-button-list {
+  width: max-content;
+}
+
+.head-name {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.head-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--abstand-3);
+}
+
+.head-title .page-sub {
+  margin: 0;
+}
+
+/* „Hilfe“ hängt der Rahmen der App an die Überschrift; hier steht sie nach Art und Zusatz */
+.head-title .title-pin {
+  order: 1;
+  margin: 0;
+}
+
+.head-name > .small {
+  margin: 0;
+}
+
+/* VLAN: Die Nummer ist das Zeichen */
+.head-title:has(.vlan-tag) {
+  align-items: center;
+}
+
+.head-title .vlan-tag {
+  gap: var(--abstand-4);
+}
+
+.head-title .vlan-number {
+  display: inline-grid;
+  place-content: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 var(--abstand-2);
+  border-radius: 12px;
+  font-size: 1.125rem;
+}
+
+.head-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-2) var(--abstand-5);
+  margin: 0;
+  padding: 10px var(--abstand-4);
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.head-figures:empty {
+  display: none;
+}
+
+.head-figures > div {
+  min-width: 0;
+}
+
+.head-figures > div:not(:last-child) {
+  padding-right: var(--abstand-5);
+  border-right: 1px solid var(--farbe-trenner);
+}
+
+.head-figures > .is-wide {
+  flex: 1 1 200px;
+  max-width: 325px;
+}
+
+.head-figures dt,
+.head-facts dt {
   display: flex;
   align-items: center;
   gap: var(--abstand-1);
   color: var(--farbe-text-leise);
+  font-weight: 400;
+}
+
+.head-figures dt {
+  min-height: 24px;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.head-figures dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+  min-height: 28px;
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.head-figures .share {
+  flex: 1;
+  font-weight: 400;
+}
+
+.head-big {
+  font-size: 1.25rem;
+}
+
+/* Balken neben „33 belegt, 19 frei“ */
+.head-ports {
+  width: 90px;
+}
+
+.head-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--abstand-4);
+  margin: 0;
+  padding: 5px var(--abstand-4);
+  border-top: 1px solid var(--farbe-trenner);
+  border-radius: 0 0 11px 11px;
+  background: var(--farbe-neutral-flaeche);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.head-facts > div {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-width: 0;
+  min-height: 28px;
+}
+
+.head-facts dt {
+  flex: none;
+}
+
+.head-facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-0) var(--abstand-2);
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.head-facts > .head-changed {
+  margin-left: auto;
+}
+
+.head-facts > .head-note {
+  flex-basis: 100%;
+}
+
+/* Feste Leitung: beide Enden, dazwischen die Leitung in ihrer Farbe (fiber.ts) */
+.head-run .head-figures {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 0.7fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--abstand-5);
+}
+
+.head-run .head-figures > div {
+  padding: 0;
+  border: 0;
+}
+
+.head-run .head-figures > div:not(.run-line) dd {
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.head-run .head-figures > div:not(.run-line) dd > :first-child {
+  flex-basis: 100%;
+}
+
+.run-line {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--abstand-3);
+  text-align: center;
+}
+
+.run-line::before {
+  position: absolute;
+  top: calc(50% - 3px);
+  right: 0;
+  left: 0;
+  box-sizing: border-box;
+  height: 6px;
+  border: solid var(--farbe-art);
+  border-width: 2px 0;
+  content: "";
+}
+
+.run-line[data-art="kupfer"]::before {
+  border-width: 4px 0 0;
+}
+
+.head-run .run-line dt {
+  min-height: 0;
+  color: var(--farbe-text);
+  font-weight: 600;
+}
+
+.head-run .run-line dd {
+  min-height: 0;
   font-size: 0.8125rem;
   font-weight: 400;
 }
 
-.net-head-main {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--abstand-4) var(--abstand-6);
-  padding: var(--abstand-4);
-}
-
-.net-head-main > div {
-  display: grid;
-  align-content: start;
-  gap: var(--abstand-2);
-  min-width: 0;
-}
-
-.net-head-main > [data-breit] {
-  flex: 1 1 260px;
-  max-width: 300px;
-}
-
-.net-head-main dt {
-  min-height: 24px;
-}
-
-.net-head-main dd {
-  display: flex;
-  align-items: center;
-  min-height: 32px;
-}
-
-.net-head-main .share {
-  flex: 1;
-}
-
-.net-head-free {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--abstand-1);
-}
-
-.net-head-free b {
-  font-size: 1.25rem;
-}
-
-.net-head-rest {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--abstand-1) var(--abstand-5);
-  padding: var(--abstand-2) var(--abstand-4);
-  border-top: 1px solid var(--farbe-trenner);
-  background: var(--farbe-neutral-flaeche);
-  font-size: 0.875rem;
-}
-
-.net-head-rest > div {
-  display: flex;
-  align-items: center;
-  gap: var(--abstand-2);
-  min-width: 0;
-  min-height: 32px;
-}
-
-.net-head-rest dd {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--abstand-2);
-  min-width: 0;
-}
-
-.net-head-rest > [data-breit] {
-  flex-basis: 100%;
-}
-
-@container (max-width: 560px) {
-  .net-head-main {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 760px) {
+  .head-top {
+    gap: var(--abstand-2) var(--abstand-3);
+    padding-inline: var(--abstand-3);
   }
 
-  .net-head-main > [data-breit],
-  .net-head-main > :nth-child(2) {
+  .head-top .kind-sign-large {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+  }
+
+  .head-top .actions {
+    width: 100%;
+  }
+
+  .head-figures {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--abstand-2) var(--abstand-4);
+    padding: var(--abstand-2) var(--abstand-3);
+  }
+
+  .head-figures > div:not(:last-child) {
+    padding: 0;
+    border: 0;
+  }
+
+  .head-figures > .is-wide {
     grid-column: 1 / -1;
     max-width: none;
   }
+
+  .head-facts {
+    padding: var(--abstand-1) var(--abstand-3);
+  }
+
+  .head-facts > .head-changed {
+    margin-left: 0;
+  }
+
+  .head-run .head-figures {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--abstand-2);
+  }
+
+  .head-run .head-figures > .run-line {
+    justify-items: start;
+    gap: 0;
+    padding-left: 20px;
+    text-align: left;
+  }
+
+  .run-line::before,
+  .run-line[data-art="kupfer"]::before {
+    top: 0;
+    right: auto;
+    bottom: 0;
+    width: 6px;
+    height: auto;
+    border-width: 0 2px;
+  }
+
+  .run-line[data-art="kupfer"]::before {
+    border-width: 0 0 0 4px;
+  }
 }
 
-/* DNS-Zone: flacher Kopf, damit die Einträge weit oben beginnen */
+/* DNS-Zone: enge Abstände, damit die Einträge weit oben beginnen */
 .zone-page {
   gap: var(--abstand-3);
 }
 
-.zone-page .page-head {
-  align-items: center;
-  margin: 0;
-}
-
-.zone-page .page-head h1,
 .zone-page .list-head {
   margin: 0;
 }
 
-.zone-page .menu-button-list {
-  width: max-content;
-}
-
-.zone-facts {
+/* Ohne Reiter steht „Filter einklappen“ allein rechts */
+.zone-fold {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--abstand-4);
-  color: var(--farbe-text-mittel);
-  font-size: 0.875rem;
-  line-height: 1.6;
-}
-
-.zone-facts-person {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--abstand-2);
-}
-
-.zone-facts-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--abstand-3);
-}
-
-.zone-facts-row > .zone-facts {
-  flex: 1;
+  justify-content: flex-end;
 }
 
 .zone-tabs > .page-tabs {
@@ -41346,13 +41439,5 @@ td .device-mark[data-vorschlag] {
   .zone-page .filter-search {
     flex: 1 1 200px;
     min-width: 200px;
-  }
-}
-
-/* Am Handy liegt der Knopf rechts oben neben den Angaben */
-@media (max-width: 760px) {
-  .zone-facts-row {
-    min-height: 44px;
-    padding-right: 52px;
   }
 }

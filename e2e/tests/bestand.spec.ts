@@ -862,7 +862,9 @@ test("IT-Bestand: Stelle und Arbeitsplatz anlegen", async ({
   ).toBeVisible();
   const seat = page.locator(".dept-line").filter({ hasText: /^Pool/ });
   await expect(seat).toContainText("Desk-Sharing");
-  await expect(seat.locator(".dept-tag")).toContainText(`Abteilung ${stamp}`);
+  await expect(page.locator(".head-facts .dept-tag")).toContainText(
+    `Abteilung ${stamp}`,
+  );
   // Der Pool nennt die Stellen seiner Abteilung
   const users = page.getByRole("region", { name: /Wer ihn nutzen kann \(1\)/ });
   await expect(

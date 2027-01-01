@@ -195,7 +195,7 @@ Ein Standort steht in Listen und Angaben zu Netz, Racks, Rack-Geräten, Hardware
 
 Über der Liste steht die Leiste der Standorte (`SiteBar`) statt eines Filters „Standort“ in der Filterleiste: je Standort Name und Anzahl, dazu „Alle“ und „Ohne Standort“. Ein zweiter Klick hebt die Wahl auf. Am Handy und bei mehr als sechs Möglichkeiten wird sie zur Auswahl. Die Wahl steht in der Adresse (`?standort=`), „Filter aufheben“ setzt sie zurück. Zählt etwas an mehreren Standorten mit, sagt das ein Hinweis daneben.
 
-Steht der Standort nur bei einer Angabe zum Ort (Hardware, Arbeitsplätze, Rack-Geräte), kommt die kleine Marke unter Raum und Etage (`RoomLines` in `modules/inventory/devices.tsx`), auf der Seite des Eintrags neben sie. Diese Listen behalten den Filter „Standort“ und haben keine Leiste. Im Baum der Standorte trägt nur das Gebäude-Symbol die Farbe. Wo Farben schon einen Zustand zeigen (IT-Monitoring), gibt es keine farbige Marke.
+Steht der Standort nur bei einer Angabe zum Ort (Hardware, Arbeitsplätze, Rack-Geräte), kommt die kleine Marke unter Raum und Etage (`RoomLines` in `modules/inventory/devices.tsx`), auf der Seite des Eintrags steht sie im Band des Kopfes vor Raum und Etage (`HeadFacts`). Diese Listen behalten den Filter „Standort“ und haben keine Leiste. Im Baum der Standorte trägt nur das Gebäude-Symbol die Farbe. Wo Farben schon einen Zustand zeigen (IT-Monitoring), gibt es keine farbige Marke.
 
 ### Abteilungen anzeigen
 
@@ -257,7 +257,12 @@ Gibt es in einer Liste Abweichungen oder Hinweise, steht über Suche und Filter 
 
 ### Detailseiten im IT-Bestand
 
-- Kopf mit Symbol der Art, „Bearbeiten“ als Knopf, Selteneres hinter „…“. Darunter das Wichtigste auf einen Blick (`.asset-facts`), dann „Zu klären“, dann wenige Reiter: „Überblick“ zeigt Zusammengehöriges auf einer Seite in zwei Spalten (`.asset-columns`), am Tablet und Handy untereinander.
+- **Kopf der Detailseiten** (`components/HeadCard.tsx`, seit 0.483.0; Netz, übergeordnetes Netz, VLAN, DNS-Zone, Rack-Gerät, feste Leitung, Hardware, Arbeitsplatz, Stelle): ein Kasten, überall gleich aufgebaut. Ohne Modul-Label, es steht im Menü und im Rücksprung.
+  1. Zeichen der Art (beim VLAN seine Nummer), Name, daneben leise Art und Zusatz; rechts die Knöpfe, Löschen und Selteneres hinter „…“.
+  2. Kennzahlen (`HeadFigures`), nur wo man etwas nachschlägt (freie Adresse, Seriennummer), Anteile als Balken. Eine feste Leitung ist als Linie in ihrer Kabelfarbe zwischen beiden Enden gezeichnet.
+  3. Graues Band mit der Verwaltung (`HeadFacts`), immer in dieser Reihenfolge: Standort als Marke mit Raum und Rack, Zuständig, Bereich, Eigenes der Seite, rechts Geändert mit Datum, Notiz in eigener Zeile. Leeres entfällt. Gehört etwas zu einer Abteilung, ohne dass sie zuständig ist (Stelle, Pool), heißt es „Abteilung“.
+  - Farbe tragen dort nur die Marken, keine weiteren Flächen oder Streifen. Neue Detailseiten nehmen diesen Kopf; was er nennt, steht nicht noch einmal auf einem Reiter.
+- Darunter „Zu klären“, dann wenige Reiter: „Überblick“ zeigt Zusammengehöriges auf einer Seite in zwei Spalten (`.asset-columns`), am Tablet und Handy untereinander.
 - Zusammenhänge (Arbeitsplatz, Stelle, Person) stehen als Kette (`.asset-chain`).
 - Was laut Vorlage fehlt, steht als eigene Zeile über den vorhandenen Geräten, mit „Zuordnen“ (`DeviceRows.tsx`). Tickets haben eine Zahl im Kopf („2 offen“), die zum Block springt.
 - **Verlauf** nach Tagen mit Uhrzeit und Person, je Änderung vorher und nachher (`components/DayHistory.tsx`), zuerst 20 Einträge. Gleiche Klassen wie bei den Rack-Geräten (`history-day`, `history-who`, `history-values`).
@@ -379,11 +384,6 @@ Kopfzeile, Navigation, Seitentitel, Filter-Chips, Tabelle, Listeneintrag, Detail
 - **Text:** „Wird geladen …“, bei einem Teil der Seite mit Namen („Anschlüsse werden geladen …“). Bekannte lange Wartezeiten nennt der Satz.
 - **Zeit:** Die Anzeige erscheint nach 0,4 Sekunden, damit kurzes Laden nicht flackert. Groß steht nach acht Sekunden dabei, dass es länger dauert.
 - **Ansage und Bewegung:** `role="status"`, das Bild ist nur Schmuck (`aria-hidden`). Laden mehrere Kästen zugleich, meldet sich einer (`silent` an den übrigen). Bei „Bewegung reduzieren“ steht das Bild still.
-
-### Angaben oben auf einer Seite (Netz, DNS-Zone)
-
-- **Kasten** (`SubnetHead`, `.net-head`): oben groß, was man sucht (Belegung, nächste freie Adresse mit Kopieren, VLAN, Standort), darunter eine ruhige Zeile mit dem Rest.
-- **Eine Zeile** (`ZoneFacts`, `.zone-facts`), wenn darunter eine lange Liste beginnt: Angaben als Text nebeneinander, Leeres entfällt ganz. Seltene Aktionen stehen hinter „…“ (`MenuButton`), auch Downloads (`download` statt `run`).
 
 ### Angaben zum Nachlesen (dichte Liste)
 
