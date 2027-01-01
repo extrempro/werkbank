@@ -70,6 +70,19 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.473.1",
+    date: "2027-01-01",
+    summary: "Aus der Topologie lassen sich mehrere Geräte nacheinander anlegen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Legst du aus der Topologie heraus ein Gerät an, öffnet „Anlegen und nächstes eintragen“ jetzt ein leeres Fenster für das nächste Gerät. Bisher blieb es gesperrt stehen.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.473.0",
     date: "2027-01-01",
     summary:
