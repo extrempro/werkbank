@@ -27,7 +27,7 @@ def main() -> int:
         # Braucht pypdfium2 für den Text und würde es sonst erst beim Lesen nachladen
         codecs.lookup("utf-16-le")
         # Ab hier: keine weitere Datei, keine Verbindung und kein Prozess
-        resource.setrlimit(resource.RLIMIT_NOFILE, (3, 3))
+        resource.setrlimit(resource.RLIMIT_NOFILE, (0, 0))
         resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
         document = pypdfium2.PdfDocument(data)
         if len(document) > pages_max:

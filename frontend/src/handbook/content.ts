@@ -5449,7 +5449,7 @@ export const AREAS: readonly Area[] = [
                   "Unter „Kabel“, Reiter „Feste Leitungen“, auf den Namen der Leitung klicken.",
                   "„Prüfprotokoll hochladen“ wählen und die Datei hineinziehen: PDF, PNG oder JPG, bis 20 MB.",
                   "Aus vielen PDFs liest die Werkbank Datum, Messfirma und Messwerte selbst und füllt die Maske aus. Prüf die Angaben, gespeichert wird erst mit „Hochladen“.",
-                  "Unter „Zuordnung“ steht, welche Fasern zu welchen Nummern gehören. Vorgabe: zwei Fasern je Nummer, ab Nummer 1.",
+                  "Unter „Zuordnung“ steht, welche Fasern zu welchen Nummern gehören. Vorgabe: zwei Fasern je Nummer, ab Nummer 1. Fehlt eine Faser, bleibt ihr Platz frei.",
                   "Lässt sich die Datei nicht lesen, gibst du Datum und Ergebnis selbst an, dazu, ob es für die ganze Leitung oder nur für einzelne Nummern gilt.",
                 ],
               },

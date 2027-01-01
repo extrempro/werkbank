@@ -136,8 +136,10 @@ export function assign(
     return { wrong: "fasern" };
   }
   const start = /^\d{1,3}$/.test(first.trim()) ? Number(first) : 0;
-  // Fehlt eine Faser dazwischen, bleibt ihr Platz frei
-  const noOf = (fiber: number) => start + Math.floor((fiber - (chosen[0] ?? 0)) / perNumber);
+  // Fehlt eine Faser, bleibt ihr Platz frei; ein Paar beginnt bei einer ungeraden
+  const lowest = chosen[0] ?? 1;
+  const base = perNumber === 2 ? lowest - ((lowest - 1) % 2) : lowest;
+  const noOf = (fiber: number) => start + Math.floor((fiber - base) / perNumber);
   if (start < 1 || noOf(chosen.at(-1) ?? 0) > run.count) {
     return { wrong: "nummer" };
   }

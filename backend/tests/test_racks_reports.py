@@ -87,6 +87,7 @@ def test_nothing_unreadable_is_dropped_silently() -> None:
         exfo(2).replace("F002", "F002 rot"),
         exfo(2).replace("12.05.2026", "31.02.2026"),
         second,
+        exfo(2).replace("(1310 nm", "(--- nm"),
     ):
         assert read([page, exfo(1)]).note == NO_FIBERS
     for page in (fluke("Leitung oben"), fluke("VT Faser 2").replace("12/05/2026", "40/05/2026")):
@@ -106,6 +107,7 @@ def test_nothing_unreadable_is_dropped_silently() -> None:
 
 def test_missing_fibers_are_named() -> None:
     assert read([exfo(1), exfo(3)]).note == "Im Protokoll fehlen Fasern: 2."
+    assert read([exfo(2), exfo(3)]).note == "Im Protokoll fehlen Fasern: 1."
     assert read([exfo(1), exfo(20)]).note.endswith("10, 11 ….")
 
 
@@ -304,6 +306,10 @@ def test_gap_keeps_its_place(net: Tests) -> None:
     net.post(run, pdf(pages), assignment={"fibers": "1001-1002, 1004-1005"})
     (row,) = net.send("get", f"/strecken/{run}")["tests"]
     assert [entry["no"] for entry in row["readings"]["fibers"]] == [1, 1, 2, 3]
+    # Fehlt die erste, bleiben die Paare trotzdem zusammen
+    net.post(run, pdf(pages[1:]), assignment={"fibers": "1002, 1004-1005"})
+    row = net.send("get", f"/strecken/{run}")["tests"][0]
+    assert [entry["no"] for entry in row["readings"]["fibers"]] == [1, 2, 3]
 
 
 @pytest.mark.db

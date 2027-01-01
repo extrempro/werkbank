@@ -37,7 +37,9 @@ export function useReport(run: Run, onRead: (report: Report | null) => void) {
         setReading(report ? { state: "gelesen", report } : { state: "unlesbar" });
         if (report) {
           const fibers = report.fibers.map((entry) => entry.fiber).sort((a, b) => a - b);
-          const fit = fibers.filter((fiber) => fiber - (fibers[0] ?? 0) < run.count * 2);
+          const lowest = fibers[0] ?? 1;
+          const base = lowest - ((lowest - 1) % 2);
+          const fit = fibers.filter((fiber) => fiber - base < run.count * 2);
           setMapping({ ...START, fibers: numbersText(fit) });
           onRead(report);
         }

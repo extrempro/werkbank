@@ -100,6 +100,8 @@ def _exfo(pages: list[str]) -> Iterator[Trace]:
             r"^OTDR-Bericht \((\d{3,4}) nm[^\n]*?\)\)?[ \t]*([^\n]*)$", page, re.MULTILINE
         )
         if not head:
+            if "Faserkennung:" in page or re.search(r"^OTDR-Bericht", page, re.MULTILINE):
+                raise UnclearError
             continue
         if "Faserkennung:" in page:
             if last:
@@ -294,6 +296,11 @@ def _values(trace: Trace) -> bool:
     )
 
 
+def pair_start(fiber: int) -> int:
+    """Erste Faser des Paars: 1 und 2 gehören zusammen, 3 und 4, …"""
+    return fiber - (fiber - 1) % 2
+
+
 def _result(own: list[Trace], kept: list[Trace], waves: set[int]) -> bool | None:
     """Bestanden nur, wenn jede Messung bestanden und vollständig ist. Widersprechen sich frühere
     und spätere, bleibt es offen: Ob nachgebessert oder nur andersherum gemessen wurde, steht
@@ -336,7 +343,7 @@ def _merge(traces: list[Trace]) -> tuple[list[int], list[Fiber], str]:
             )
         )
     notes = [BOTH_SIDES] if len({trace.side for trace in traces}) > 1 else []
-    missing = sorted(set(range(fibers[0].fiber, fibers[-1].fiber)) - by_fiber.keys())
+    missing = sorted(set(range(pair_start(fibers[0].fiber), fibers[-1].fiber)) - by_fiber.keys())
     if missing:
         many = ", ".join(str(number) for number in missing[:10])
         notes.append(f"Im Protokoll fehlen Fasern: {many}{' …' if len(missing) > 10 else ''}.")

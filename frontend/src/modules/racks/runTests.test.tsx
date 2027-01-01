@@ -306,10 +306,14 @@ describe("Messwerte aus dem Protokoll", () => {
   });
 
   it("lädt auf Wunsch ohne Messwerte hoch", async () => {
-    const calls = serve(200, () => report(4));
+    const fibers = [values(1, { passed: false }), values(2, { passed: null })];
+    const calls = serve(200, () => report(0, { fibers }));
     show([]);
     const dialog = await choose();
-    fireEvent.click(await dialog.findByRole("button", { name: "Ohne Messwerte hochladen" }));
+    // Was für einzelne Fasern gewählt war, gilt nicht für die ganze Leitung
+    fireEvent.click(await dialog.findByRole("radio", { name: /Bestanden/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Ohne Messwerte hochladen" }));
+    expect(dialog.getByRole("radio", { name: /Bestanden/ })).not.toBeChecked();
     expect(dialog.getByLabelText(/^Gemessen am/)).toHaveValue("2026-05-04");
     expect(dialog.queryByRole("table")).toBeNull();
     fireEvent.click(dialog.getByRole("radio", { name: /Bestanden/ }));
@@ -406,6 +410,9 @@ describe("Auswertung der Messwerte", () => {
     const found = { ...report(0), fibers: [13, 14, 15].map((fiber) => values(fiber)) };
     const mapped = assign(found, run, { fibers: "13-15", first: "3", perNumber: 2 });
     expect("readings" in mapped && mapped.readings.fibers.map(({ no }) => no)).toEqual([3, 3, 4]);
+    const second = { ...report(0), fibers: [2, 3, 4].map((fiber) => values(fiber)) };
+    const paired = assign(second, run, { fibers: "2-4", first: "1", perNumber: 2 });
+    expect("readings" in paired && paired.readings.fibers.map(({ no }) => no)).toEqual([1, 2, 2]);
     // Eine fehlende Faser behält ihren Platz
     const gap = { ...report(0), fibers: [1, 2, 4, 5].map((fiber) => values(fiber)) };
     const around = assign(gap, run, { fibers: "1-2, 4-5", first: "1", perNumber: 2 });

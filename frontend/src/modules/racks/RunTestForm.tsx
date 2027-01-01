@@ -154,7 +154,7 @@ export function RunTestForm({
               onClear={() => choose(null)}
             />
           </div>
-          <ReportStatus reading={reading} run={run} onRetry={() => read(file)} />
+          <ReportStatus reading={reading} run={run} onRetry={() => choose(file)} />
         </>
       )}
       <Field
@@ -185,8 +185,15 @@ export function RunTestForm({
           mapping={mapping}
           readings={readings}
           problems={state.problems}
-          onChange={setMapping}
-          onSkip={skip}
+          onChange={(changed) => {
+            // Die Wahl galt für andere Fasern
+            setResult(null);
+            setMapping(changed);
+          }}
+          onSkip={() => {
+            setResult(null);
+            skip();
+          }}
         />
       )}
       {readings && (

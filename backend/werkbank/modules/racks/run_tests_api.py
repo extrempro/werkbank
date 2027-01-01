@@ -33,7 +33,7 @@ from werkbank.modules.projects.evidence import (
 from werkbank.modules.racks.common import DbId, Reader, audit, invalid, request_ip
 from werkbank.modules.racks.models import RackRun, RackRunTest
 from werkbank.modules.racks.poe import PORTS_TEXT, parse_ports, ports_text
-from werkbank.modules.racks.report import Report
+from werkbank.modules.racks.report import Report, pair_start
 from werkbank.modules.racks.report_read import ReportBusyError, read_pdf
 from werkbank.modules.racks.run_tests import FiberReading, FiberValues, Readings, tests_dir
 from werkbank.modules.racks.runs import own_run
@@ -148,9 +148,11 @@ def _readings(run: RackRun, report: Report | None, wanted: Assignment) -> Readin
         chosen = []
     if not chosen or not found.keys() >= set(chosen):
         raise invalid(f"Trag Fasern aus dem Protokoll ein, es hat {ports_text(found)}.")
+    # Ein Paar beginnt bei einer ungeraden Faser, auch wenn gerade sie fehlt
+    start = pair_start(chosen[0]) if wanted.per_number == 2 else chosen[0]
 
     def no_of(fiber: int) -> int:
-        return wanted.first + (fiber - chosen[0]) // wanted.per_number
+        return wanted.first + (fiber - start) // wanted.per_number
 
     if no_of(chosen[-1]) > run.count:
         raise invalid(f"{run.name} hat nur {run.count} Nummern, das sind zu viele Fasern.")
