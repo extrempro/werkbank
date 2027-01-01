@@ -125,7 +125,7 @@ test("Abteilungen: Farbe und Kürzel einstellen und überall wiederfinden", asyn
   );
   const area_id = areas[0]?.id ?? null;
   await postOwned(page, "/api/netz/vlans", {
-    number: 3100 + at,
+    number: 3150 + at,
     name: `VLAN ${tag}`,
     note: "",
     site_id: null,
