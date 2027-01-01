@@ -62,6 +62,7 @@ backend/werkbank/core/webpush.py
 backend/werkbank/backup/**
 
 # Uploads und Dateiauslieferung
+backend/werkbank/core/uploads.py
 backend/werkbank/modules/tickets/uploads*.py
 backend/werkbank/modules/tickets/files.py
 backend/werkbank/modules/tickets/inbound.py
@@ -73,6 +74,8 @@ backend/werkbank/modules/software/evidence_api.py
 backend/werkbank/modules/budget/imports.py
 backend/werkbank/modules/budget/xlsx_read.py
 backend/werkbank/modules/inventory/locations.py
+backend/werkbank/modules/racks/run_tests_api.py
+backend/werkbank/modules/racks/report_read*.py
 backend/werkbank/core/avatar.py
 backend/werkbank/core/branding.py
 backend/werkbank/core/xlsx.py
