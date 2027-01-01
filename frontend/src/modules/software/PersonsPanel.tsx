@@ -415,7 +415,7 @@ export function PersonsPanel({
           )}
           {limited.length > 0 && (
             <div
-              className="table-wrap card-wrap table-sticky"
+              className="table-wrap card-wrap table-sticky table-dept"
               tabIndex={0}
               role="region"
               aria-label="Personen des Kontingents"
@@ -514,7 +514,7 @@ export function PersonsPanel({
                           {!byDepartment && (
                             <td data-label="Abteilung">
                               {person.department_ref ? (
-                                <DeptTag department={person.department_ref} small />
+                                <DeptTag department={person.department_ref} />
                               ) : (
                                 "–"
                               )}

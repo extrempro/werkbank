@@ -343,7 +343,7 @@ export function CasesPage() {
       )}
       {limited.length > 0 && (
         <div
-          className="table-wrap card-wrap table-sticky"
+          className="table-wrap card-wrap table-sticky table-dept"
           role="region"
           aria-label="Liste der Vorgänge"
           tabIndex={0}
@@ -424,7 +424,7 @@ export function CasesPage() {
                       </th>
                       {!byDepartment && (
                         <td data-label="Abteilung">
-                          <DeptTag department={item.department_ref} none="ohne Abteilung" small />
+                          <DeptTag department={item.department_ref} none="ohne Abteilung" />
                         </td>
                       )}
                       <td data-label="Vorgang">

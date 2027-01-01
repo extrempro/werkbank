@@ -120,7 +120,7 @@ export function AdoptDialog({
       {preview && lines.length > 0 && (
         <section className="adopt-part" aria-labelledby="adopt-lines">
           <h3 id="adopt-lines">Das ändert sich im Plan</h3>
-          <div className="table-wrap card-wrap">
+          <div className="table-wrap card-wrap table-dept">
             <table className="table-cards fg-table" aria-label="Änderungen am Plan">
               <thead>
                 <tr>

@@ -413,6 +413,7 @@ def test_position_can_stay_for_now(db: Session) -> None:
     body = post(client, row, "position/keep", position_id=first.id).json()
     assert parts(body) == {"stelle": False}
     assert [item["kept"] for item in body["positions"]] == [True, False]
+    assert {item["department_ref"]["name"] for item in body["positions"]} == {"AT-Abteilung"}
     body = post(client, row, "position/keep", position_id=second.id).json()
     assert body["state"] == "abgeschlossen"
     sync(db, entra)

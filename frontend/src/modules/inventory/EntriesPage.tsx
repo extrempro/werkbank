@@ -289,7 +289,7 @@ export function StaffEntriesPage({ roles }: { roles: readonly string[] }) {
             </div>
           </div>
           <div
-            className="table-wrap card-wrap table-sticky"
+            className="table-wrap card-wrap table-sticky table-dept"
             role="region"
             aria-label="Liste der Eintritte"
             tabIndex={0}
@@ -393,7 +393,7 @@ function EntryRow({ row, onOpen }: { row: EntrySummary; onOpen: () => void }) {
       </td>
       <td data-label="Abteilung">
         {row.position ? (
-          <DeptTag department={row.position.department_ref} none="ohne Abteilung" small />
+          <DeptTag department={row.position.department_ref} none="ohne Abteilung" />
         ) : (
           "–"
         )}
