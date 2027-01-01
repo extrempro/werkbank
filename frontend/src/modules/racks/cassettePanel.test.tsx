@@ -87,7 +87,7 @@ beforeEach(() => {
       const key = `${init?.method ?? "GET"} ${input}`;
       sent.push({ key, body: init?.body ? JSON.parse(init.body as string) : null });
       return Promise.resolve(
-        new Response(JSON.stringify(answers[key] ?? { count: 1, hint: "" }), {
+        new Response(JSON.stringify(answers[key] ?? { count: 1, hint: "", fibers: [] }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         }),
@@ -266,6 +266,7 @@ describe("Seite eines Kassettenrahmens", () => {
       expect(bodyOf("POST /api/racks/kabel")).toEqual({
         port_id: 12,
         other_id: 22,
+        fiber: "",
         label: null,
         cassette_id: 102,
       }),
@@ -317,6 +318,7 @@ describe("Verbinden mit Kassette", () => {
       expect(bodyOf("POST /api/racks/kabel")).toEqual({
         port_id: 12,
         other_id: 22,
+        fiber: "",
         label: null,
         cassette_id: 104,
       }),
@@ -329,7 +331,12 @@ describe("Verbinden mit Kassette", () => {
     expect(screen.getByText(/ohne Kassette/)).toHaveTextContent("Passend und frei: 2");
     click("Verbinden");
     await waitFor(() =>
-      expect(bodyOf("POST /api/racks/kabel")).toEqual({ port_id: 12, other_id: 22, label: null }),
+      expect(bodyOf("POST /api/racks/kabel")).toEqual({
+        port_id: 12,
+        other_id: 22,
+        label: null,
+        fiber: "",
+      }),
     );
   });
 

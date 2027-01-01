@@ -62,6 +62,7 @@ const cable = (name: string) => ({
   name,
   no: null,
   kind: "lwl",
+  fiber: "",
   cassette: null,
 });
 const stops = [
@@ -70,7 +71,7 @@ const stops = [
   stop(3, "PF-2", {
     room: closet,
     label: "Reserve",
-    via: { type: "strecke", id: 9, name: "S1", no: 4, kind: "lwl", cassette: null },
+    via: { type: "strecke", id: 9, name: "S1", no: 4, fiber: "", kind: "lwl", cassette: null },
   }),
 ];
 const way: Way = {
@@ -85,6 +86,7 @@ const way: Way = {
   cable: {
     id: 1,
     label: "L-001",
+    fiber: "",
     other: "PF-1, Anschluss 2",
     can_edit: true,
     can_rename: true,
@@ -139,6 +141,11 @@ const run: Run = {
   kind_text: "LWL",
   count: 12,
   used: 1,
+  fiber: "",
+  tests: 0,
+  tested: 0,
+  faults: 0,
+  tested_on: null,
   a: { device_id: 20, device: "PF-1", place: "Rack A1, HE 5", room, plug: "LC" },
   b: { device_id: 30, device: "PF-2", place: "Rack B1, HE 5", room: closet, plug: "" },
   areas: [1, 2],
@@ -205,7 +212,13 @@ interface Call {
 
 function serve(more: Record<string, unknown>): Call[] {
   const calls: Call[] = [];
-  const answers: Record<string, unknown> = { "GET /api/racks/geraete/30": own, ...more };
+  const answers: Record<string, unknown> = {
+    "GET /api/racks/geraete/30": own,
+    "GET /api/racks/anschluesse/3/poe?other=71": { hint: "", fibers: [] },
+    "GET /api/racks/anschluesse/3/poe?other=72": { hint: "", fibers: [] },
+    "GET /api/racks/anschluesse/5/poe?other=72": { hint: "", fibers: [] },
+    ...more,
+  };
   vi.stubGlobal(
     "fetch",
     vi.fn((input: string, init?: RequestInit) => {
@@ -336,7 +349,12 @@ describe("Weg eines Anschlusses", () => {
     expect(within(dialog).queryByLabelText(/Bezeichnung/)).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Verbinden" }));
     await waitFor(() =>
-      expect(sent(calls, "POST")?.body).toEqual({ port_id: 3, other_id: 72, label: null }),
+      expect(sent(calls, "POST")?.body).toEqual({
+        port_id: 3,
+        other_id: 72,
+        label: null,
+        fiber: "",
+      }),
     );
     await waitFor(() =>
       expect(changed).toHaveBeenCalledWith("Das Kabel LWL-0008 ist eingetragen."),
@@ -379,8 +397,8 @@ describe("Weg eines Anschlusses", () => {
     fireEvent.click(screen.getByRole("button", { name: "Verbinden und schließen" }));
     await waitFor(() => expect(changed).toHaveBeenCalledWith("2 Kabel sind eingetragen."));
     expect(calls.filter((call) => call.method === "POST").map((call) => call.body)).toEqual([
-      { port_id: 3, other_id: 71, label: null },
-      { port_id: 5, other_id: 72, label: null },
+      { port_id: 3, other_id: 71, label: null, fiber: "" },
+      { port_id: 5, other_id: 72, label: null, fiber: "" },
     ]);
   });
 
@@ -412,7 +430,7 @@ describe("Weg eines Anschlusses", () => {
     fireEvent.change(field, { target: { value: typed } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Verbinden" }));
     await waitFor(() =>
-      expect(sent(calls, "POST")?.body).toEqual({ port_id: 3, other_id: 71, label }),
+      expect(sent(calls, "POST")?.body).toEqual({ port_id: 3, other_id: 71, label, fiber: "" }),
     );
   });
 
@@ -430,7 +448,7 @@ describe("Weg eines Anschlusses", () => {
     expect(within(dialog).getByLabelText(/Bezeichnung/)).toHaveValue("");
     fireEvent.click(within(dialog).getByRole("button", { name: "Verbinden" }));
     await waitFor(() => expect(changed).toHaveBeenCalledWith("Das Kabel ist eingetragen."));
-    expect(sent(calls, "POST")?.body).toEqual({ port_id: 3, other_id: 71, label: "" });
+    expect(sent(calls, "POST")?.body).toEqual({ port_id: 3, other_id: 71, label: "", fiber: "" });
   });
 
   it("sagt am Weg und beim Verbinden, wenn PoE nicht passt, sperrt aber nichts", async () => {
@@ -445,8 +463,8 @@ describe("Weg eines Anschlusses", () => {
       },
       "GET /api/racks/anschluesse/3/freie": free,
       "GET /api/racks/geraete/40": target,
-      "GET /api/racks/anschluesse/3/poe?other=71": { hint: "Hinweis für SFP 1" },
-      "GET /api/racks/anschluesse/3/poe?other=72": { hint: "" },
+      "GET /api/racks/anschluesse/3/poe?other=71": { hint: "Hinweis für SFP 1", fibers: [] },
+      "GET /api/racks/anschluesse/3/poe?other=72": { hint: "", fibers: [] },
     });
     show();
     expect(await screen.findByText(`${hint} ${POE_WAY_OUT}`)).toBeInTheDocument();
@@ -526,6 +544,7 @@ describe("Verbindungen und Kabelliste", () => {
     label,
     cassette: null,
     kind: "lwl",
+    fiber: "",
     kind_text: "LWL",
     room_id: 5,
     other_room_id: null,
@@ -567,8 +586,14 @@ describe("Verbindungen und Kabelliste", () => {
     via,
     ...more,
   });
-  const plug = (id: number, name: string) => ({ type: "kabel" as const, id, name, no: null });
-  const fixed = (no: number) => ({ type: "strecke" as const, id: 9, name: "S1", no });
+  const plug = (id: number, name: string) => ({
+    type: "kabel" as const,
+    id,
+    name,
+    no: null,
+    fiber: "",
+  });
+  const fixed = (no: number) => ({ type: "strecke" as const, id: 9, name: "S1", no, fiber: "" });
   const connection = (stations: ConnectionStop[], more: Partial<Connection> = {}): Connection => ({
     id: stations[0]?.port_id ?? 0,
     kind: "lwl",
@@ -747,11 +772,11 @@ describe("Verbindungen und Kabelliste", () => {
     expect(window.location.search).toBe("?weg=1");
     const sheet = await screen.findByRole("dialog", { name: "Verbindung SW-1 nach SW-9" });
     expect(await within(sheet).findByRole("link", { name: /^PF-2/ })).toBeVisible();
-    fireEvent.click(within(sheet).getByRole("button", { name: "Bezeichnung ändern: L-001" }));
-    const form = await screen.findByRole("dialog", { name: "Kabel bezeichnen" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Kabel bearbeiten: L-001" }));
+    const form = await screen.findByRole("dialog", { name: "Kabel bearbeiten" });
     fireEvent.change(within(form).getByLabelText(/Bezeichnung/), { target: { value: "L-009" } });
     fireEvent.click(within(form).getByRole("button", { name: "Speichern" }));
-    await waitFor(() => expect(sent(calls, "PUT")?.body).toEqual({ label: "L-009" }));
+    await waitFor(() => expect(sent(calls, "PUT")?.body).toEqual({ label: "L-009", fiber: "" }));
     cleanup();
     await open("/bestand/racks/kabel?weg=77");
     expect(screen.getByText("Diese Verbindung gibt es nicht mehr.")).toBeVisible();
@@ -865,18 +890,18 @@ describe("Verbindungen und Kabelliste", () => {
       "href",
       "/bestand/racks/geraete/10?anschluss=1",
     );
-    expect(within(sheet).getByRole("button", { name: "Bezeichnung ändern" })).toBeVisible();
+    expect(within(sheet).getByRole("button", { name: "Kabel bearbeiten" })).toBeVisible();
   });
 
   it("bietet ohne Rechte nichts zum Ändern an und nennt ein fehlendes Kabel", async () => {
     serve({ ...answers, "GET /api/racks/anschluesse/5": { ...way, port_id: 5 } });
     await open("/bestand/racks/kabel?reiter=liste&auswahl=2");
     const sheet = await screen.findByRole("dialog", { name: /^Patchkabel SRV-1/ });
-    expect(within(sheet).queryByRole("button", { name: "Bezeichnung ändern" })).toBeNull();
+    expect(within(sheet).queryByRole("button", { name: "Kabel bearbeiten" })).toBeNull();
     cleanup();
     await open("/bestand/racks/kabel?weg=5");
     const whole = await screen.findByRole("dialog", { name: "Verbindung SRV-1 nach Dose 1.07" });
-    expect(within(whole).queryByRole("button", { name: /^Bezeichnung ändern/ })).toBeNull();
+    expect(within(whole).queryByRole("button", { name: /^Kabel bearbeiten/ })).toBeNull();
     cleanup();
     await open("/bestand/racks/kabel?reiter=liste&auswahl=77");
     expect(screen.getByText("Dieses Kabel gibt es nicht mehr.")).toBeVisible();
@@ -941,6 +966,7 @@ describe("Feste Leitungen", () => {
     await waitFor(() =>
       expect(sent(calls, "POST")?.body).toEqual({
         name: "S2",
+        fiber: "",
         a_port_id: 2,
         b_port_id: 11,
         count: 2,
@@ -952,6 +978,7 @@ describe("Feste Leitungen", () => {
   it("zeigt je Nummer, was auf beiden Seiten steckt", async () => {
     const detail: RunDetail = {
       run,
+      tests: [],
       lines: [
         {
           no: 1,
@@ -969,10 +996,12 @@ describe("Feste Leitungen", () => {
   });
 
   it("bietet ohne Rechte nichts zum Ändern an", async () => {
-    serve({ "GET /api/racks/strecken/9": { run: { ...run, can_edit: false }, lines: [] } });
+    serve({
+      "GET /api/racks/strecken/9": { run: { ...run, can_edit: false }, lines: [], tests: [] },
+    });
     render(<RunPage id={9} />);
     await screen.findByRole("heading", { name: "S1" });
     expect(screen.queryByRole("button", { name: "Löschen" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Umbenennen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bearbeiten" })).toBeNull();
   });
 });

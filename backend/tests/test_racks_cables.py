@@ -123,7 +123,11 @@ def test_way_through_two_rooms(net: Net) -> None:
         assert sorted(rooms) == ["Server", "Server", "Verteiler", "Verteiler"]
     # Am Gerät steht, was vorn steckt und hinten aufgelegt ist
     seen = net.port(net.pf[0], "3")
-    assert seen["connected"] == "SW-1, SFP 1" and seen["run"] == {"id": run, "name": "S1", "no": 3}
+    assert seen["connected"] == "SW-1, SFP 1" and seen["run"] == {
+        "id": run,
+        "name": "S1",
+        "no": 3,
+    }
     assert net.port(net.pf[0], "13")["run"] is None
     # Trennen und wieder frei
     net.send("delete", f"/kabel/{first}")
@@ -353,9 +357,9 @@ def test_connections(net: Net) -> None:
     assert whole["open_ends"] == [] and whole["id"] == min(left, right, *sfp)
     assert [stop["via"] for stop in whole["stops"]] == [
         None,
-        {"type": "kabel", "id": second, "name": "L-001", "no": None},
-        {"type": "strecke", "id": run, "name": "S1", "no": 3},
-        {"type": "kabel", "id": first, "name": "L-002", "no": None},
+        {"type": "kabel", "id": second, "name": "L-001", "no": None, "fiber": ""},
+        {"type": "strecke", "id": run, "name": "S1", "no": 3, "fiber": ""},
+        {"type": "kabel", "id": first, "name": "L-002", "no": None, "fiber": ""},
     ]
     # Kupfer ist immer RJ45; bei LWL steht die Steckerform am Gerät, hier nur am ersten Patchfeld
     assert [stop["plug"] for stop in whole["stops"]] == ["", "LC", "", ""]
@@ -366,7 +370,8 @@ def test_connections(net: Net) -> None:
     direct = found["SW-1 1 > SRV-1 NIC 1"]["id"]
     body = {"ids": [direct, whole["id"], direct, 2_000_000_000]}
     sheet = sheet_rows(net.send("post", "/kabel/verbindungen/export", body))
-    assert [row[2] for row in sheet] == ["Von: Gerät", "SW-1", "SW-1"]
+    assert [row[3] for row in sheet[:1]] == ["Von: Gerät"]
+    assert [row[2] for row in sheet[1:]] == ["SW-1", "SW-1"]
     assert {"K-001", "RJ45"} <= set(sheet[1]) and server
     assert {"PF-1 3, PF-2 3", "L-001, L-002", "S1 Nr. 3", "SW-2"} <= set(sheet[2])
     assert len(sheet_rows(net.send("post", "/kabel/verbindungen/export", {"ids": None}))) == 3

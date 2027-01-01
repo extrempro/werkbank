@@ -1,6 +1,7 @@
 import { Link } from "../../components/Link";
 import { devicePath, runPath, type WayStop } from "./api";
 import { cableText } from "./cassettes";
+import { fiberText } from "./fiber";
 import { portTitle, roomLabel } from "./parts";
 import { poeText } from "./poe";
 
@@ -33,11 +34,12 @@ export function Via({ stop }: { stop: WayStop }) {
           <>
             Feste Leitung <Link to={runPath(via.id)}>{via.name}</Link>,{" "}
             {RUN_WORDS[via.kind] ?? "Nr."} {via.no}
+            {via.fiber && ` · ${fiberText(via.fiber)}`}
           </>
         ) : via.type === "leitung" ? (
           "Leitung in den Raum"
         ) : (
-          cableText(via.name, via.cassette)
+          [cableText(via.name, via.cassette), fiberText(via.fiber)].filter(Boolean).join(" · ")
         )}
       </span>
     </span>

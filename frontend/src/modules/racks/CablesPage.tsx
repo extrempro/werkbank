@@ -171,7 +171,7 @@ export function CablesPage() {
   );
 
   return (
-    <div className="page page-wide">
+    <div className="page page-wide cables-page">
       <header className="page-head project-head">
         <div>
           <p className="module-label">IT-Bestand · Racks &amp; Kabel</p>

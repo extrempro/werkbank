@@ -9,6 +9,7 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
+    ARRAY,
     Boolean,
     CheckConstraint,
     ColumnElement,
@@ -429,14 +430,20 @@ class RackPortGroup(Base):
     plug: Mapped[str] = mapped_column(String(10), default="", server_default="")
 
 
+FIBER_KNOWN = "fiber IN ('', 'os2', 'os1', 'om5', 'om4', 'om3', 'om2', 'om1')"
+
+
 class RackCable(Base):
     """Ein gestecktes Kabel. Seine beiden Enden sind die Anschlüsse mit dieser `cable_id`."""
 
     __tablename__ = "rack_cables"
+    __table_args__ = (CheckConstraint(FIBER_KNOWN, name="fiber_known"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     # Was auf dem Kabel steht, z. B. „L-001“
     label: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    # Fasertyp bei LWL (fiber.py); leer: nicht angegeben oder aus einer Kassette
+    fiber: Mapped[str] = mapped_column(String(4), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     created_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
     created_by_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -488,6 +495,7 @@ class RackRun(Base):
     __tablename__ = "rack_runs"
     __table_args__ = (
         CheckConstraint("a_device_id <> b_device_id", name="two_devices"),
+        CheckConstraint(FIBER_KNOWN, name="fiber_known"),
         Index("uq_rack_runs_name", sql_text("lower(name)"), unique=True),
     )
 
@@ -495,6 +503,8 @@ class RackRun(Base):
     name: Mapped[str] = mapped_column(String(40))
     # Art der Anschlüsse an beiden Enden
     kind: Mapped[str] = mapped_column(String(30))
+    # Fasertyp bei LWL (fiber.py); leer: nicht angegeben
+    fiber: Mapped[str] = mapped_column(String(4), default="", server_default="")
     # Anzahl der Faserpaare oder Verlegekabel
     count: Mapped[int] = mapped_column(Integer)
     a_device_id: Mapped[int] = mapped_column(
@@ -509,6 +519,31 @@ class RackRun(Base):
     )
     updated_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
     updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+
+class RackRunTest(Base):
+    """Prüfprotokoll einer festen Leitung: eine Messung mit ihrem Bericht als Datei"""
+
+    __tablename__ = "rack_run_tests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("rack_runs.id", ondelete="CASCADE"), index=True)
+    measured_on: Mapped[date] = mapped_column(Date)
+    # Firma oder Person, freier Text
+    measured_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    passed: Mapped[bool] = mapped_column(Boolean)
+    # Leer: gilt für die ganze Leitung
+    numbers: Mapped[list[int]] = mapped_column(ARRAY(Integer), default=list, server_default="{}")
+    note: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    filename: Mapped[str] = mapped_column(String(200))
+    key: Mapped[str] = mapped_column(String(32))
+    size: Mapped[int] = mapped_column(Integer)
+    content_type: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_by: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
 

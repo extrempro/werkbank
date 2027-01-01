@@ -8,6 +8,7 @@ import { PersonName } from "../../components/PersonName";
 import { devicePath, fetchWay, type Cable, type Way, type WayStop } from "./api";
 import { CableForm } from "./CableForms";
 import { seatName } from "./cassettes";
+import { fiberHint, fiberText } from "./fiber";
 import { portTitle } from "./parts";
 import { POE_WAY_OUT } from "./poe";
 import { SupplyWays } from "./SupplyWays";
@@ -60,6 +61,7 @@ export function CableSheet({
 
   // Beim Blättern gilt das alte Ergebnis nicht mehr
   const way = loaded?.port_id === port ? loaded : null;
+  const mixed = fiberHint(way?.stops.map(({ via }) => via?.fiber ?? "") ?? []);
   const failed = failure?.port === port ? failure.text : null;
   const routes = way?.supply?.routes ?? [];
   const ends = `${portTitle(a.device, a.port)} nach ${portTitle(b.device, b.port)}`;
@@ -82,7 +84,7 @@ export function CableSheet({
                 aria-haspopup="dialog"
                 onClick={() => setLabelling(true)}
               >
-                Bezeichnung ändern
+                Kabel bearbeiten
               </button>
             )}
           </>
@@ -90,7 +92,9 @@ export function CableSheet({
       >
         <div className="detail-body">
           <header>
-            <p className="module-label">Patchkabel · {cable.kind_text}</p>
+            <p className="module-label">
+              Patchkabel · {[cable.kind_text, fiberText(cable.fiber)].filter(Boolean).join(" ")}
+            </p>
             <h2 ref={heading} tabIndex={-1} className="dns-wrap">
               {cable.label || "Ohne Bezeichnung"}
             </h2>
@@ -125,6 +129,7 @@ export function CableSheet({
                 {way.poe_hint} {POE_WAY_OUT}
               </p>
             )}
+            {mixed && <p className="hint-box hint-warn way-hint">{mixed}</p>}
             {(way?.cut || way?.supply?.cut) && (
               <p className="small">Der Weg ist noch länger, gezeigt ist nur ein Teil.</p>
             )}
@@ -146,10 +151,11 @@ export function CableSheet({
       {labelling && (
         <CableForm
           cable={cable}
+          kind={cable.kind}
           onCancel={() => setLabelling(false)}
           onSaved={() => {
             setLabelling(false);
-            onChanged("Die Bezeichnung ist gespeichert.");
+            onChanged("Das Kabel ist gespeichert.");
           }}
         />
       )}

@@ -1111,6 +1111,91 @@ test("VLANs an Anschlüssen: für mehrere eintragen, hervorheben, vom VLAN zum S
   }
 });
 
+test("Feste Leitung: Prüfprotokoll hochladen und löschen, Fasertyp einzeln und gesammelt", async ({
+  page,
+}, testInfo) => {
+  const tag = `pp-${tagOf(testInfo)}`;
+  await loginAs(page, ALL, "Rita Rack");
+  await cleanUp(page, tag);
+  const { devices } = await twoRooms(page, tag, [
+    `Server ${tag}`,
+    `Etage ${tag}`,
+  ]);
+  const ends: number[] = [];
+  for (const device of [devices.feld0, devices.feld1]) {
+    await page.request.put(`/api/racks/geraete/${device}/anschluesse`, {
+      headers,
+      data: { groups: [{ kind: "lwl", count: 12 }] },
+    });
+    const { ports } = (await (
+      await page.request.get(`/api/racks/geraete/${device}`)
+    ).json()) as { ports: { ports: Named[] }[] };
+    ends.push(ports[0].ports[0].id);
+  }
+  await post(page, "/api/racks/strecken", {
+    name: `S ${tag}`,
+    a_port_id: ends[0],
+    b_port_id: ends[1],
+    count: 12,
+  });
+  const list = `/bestand/racks/kabel?reiter=fest&q=${encodeURIComponent(tag)}`;
+  await page.goto(list);
+  await page.getByRole("link", { name: `S ${tag}`, exact: true }).click();
+  await page.getByRole("button", { name: "Prüfprotokoll hochladen" }).click();
+  const upload = page.getByRole("dialog", { name: /^Prüfprotokoll zu/ });
+  await upload.locator('input[type="file"]').setInputFiles({
+    name: "messung.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF"),
+  });
+  await upload.getByLabel(/^Gemessen am/).fill("2026-05-04");
+  await upload.getByText("Mit Mängeln", { exact: true }).click();
+  await upload.getByText("Einzelne Nummern", { exact: true }).click();
+  await upload.getByLabel(/^Nummern/).fill("1-2");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await upload.getByRole("button", { name: "Hochladen", exact: true }).click();
+  await expect(
+    page.getByText("Das Prüfprotokoll ist hochgeladen."),
+  ).toBeVisible();
+  const report = page.getByRole("link", { name: /^Ansehen.*Nr\. 1-2/ });
+  const file = await page.request.get(
+    (await report.getAttribute("href")) ?? "",
+  );
+  expect(file.headers()["content-type"]).toBe("application/pdf");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await page.getByRole("button", { name: /^Löschen: Prüfprotokoll/ }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Löschen" })
+    .click();
+  await expect(
+    page.getByText("Zu dieser Leitung gibt es noch kein Prüfprotokoll."),
+  ).toBeVisible();
+
+  // Fasertyp an der Leitung, danach gesammelt ein anderer
+  await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "Feste Leitung bearbeiten" });
+  await edit.getByLabel(/^Fasertyp/).selectOption("os2");
+  await expectNoA11yViolations(page);
+  await edit.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByText(/LWL Singlemode OS2/)).toBeVisible();
+  await page.goto(list);
+  await page.getByRole("button", { name: "Angezeigte wählen" }).click();
+  await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
+  const bulk = page.getByRole("dialog", {
+    name: "1 feste Leitung bearbeiten",
+  });
+  await bulk.getByLabel(/^Fasertyp/).selectOption("om4");
+  await expect(bulk.getByText(/Singlemode OS2/).last()).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await bulk.getByRole("button", { name: "1 feste Leitung ändern" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("Multimode OM4").first()).toBeVisible();
+});
+
 test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", async ({
   page,
 }, testInfo) => {
@@ -1392,7 +1477,7 @@ test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", a
     name: `Verbindung switch0-${tag} nach switch1-${tag}`,
   });
   await expect(
-    whole.getByRole("button", { name: /^Bezeichnung ändern/ }),
+    whole.getByRole("button", { name: /^Kabel bearbeiten/ }),
   ).toHaveCount(2);
   await expect(
     whole.getByRole("link", { name: new RegExp(`^feld1-${tag}`) }),
@@ -1420,13 +1505,11 @@ test("Kabel und feste Leitungen: zwei Räume verbinden, Weg ansehen, trennen", a
   ).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
-  await sheet.getByRole("button", { name: "Bezeichnung ändern" }).click();
-  const naming = page.getByRole("dialog", { name: "Kabel bezeichnen" });
+  await sheet.getByRole("button", { name: "Kabel bearbeiten" }).click();
+  const naming = page.getByRole("dialog", { name: "Kabel bearbeiten" });
   await naming.getByLabel(/^Bezeichnung/).fill(`K ${tag}`);
   await naming.getByRole("button", { name: "Speichern" }).click();
-  await expect(
-    page.getByText("Die Bezeichnung ist gespeichert."),
-  ).toBeVisible();
+  await expect(page.getByText("Das Kabel ist gespeichert.")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText(`K ${tag}`, { exact: true })).toBeVisible();

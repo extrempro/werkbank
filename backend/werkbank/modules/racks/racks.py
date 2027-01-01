@@ -82,7 +82,7 @@ from werkbank.modules.racks.places import (
 )
 from werkbank.modules.racks.plans import LOCATION_ROLES, FloorOut, TreeOut, floor_out, tree_out
 from werkbank.modules.racks.room_lines import lines_leaving
-from werkbank.modules.racks.runs import RunOut, list_of
+from werkbank.modules.racks.runs import RunOut, list_of, run_ids_in
 from werkbank.modules.racks.stack_view import StackRef, stack_refs
 
 router = APIRouter(prefix="/api/racks")
@@ -391,7 +391,7 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
         can_order=1 < len(rows) <= ORDER_MAX and _may_order(labels.access, rows),
         runs=[
             run
-            for run in list_of(db, user)
+            for run in list_of(db, user, run_ids_in(db, room_id))
             if room_id in {end.room.id for end in (run.a, run.b) if end.room}
         ],
     )

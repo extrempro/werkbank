@@ -1,6 +1,7 @@
 import type { OwnArea } from "../network/ownArea";
 import type { Ref } from "../network/subnetsApi";
 import type { Connection, ConnectionStop, Run, TechRoom } from "./api";
+import { fibersOf, fibersText } from "./fiber";
 import { portTitle, roomLabel, roomPlace } from "./parts";
 
 export type GroupBy = "geraet" | "raum" | "keine";
@@ -117,6 +118,7 @@ export function groupViews(
 export function connectionTexts(connection: Connection, rooms: readonly TechRoom[]) {
   return [
     connection.kind_text,
+    fibersText(fibersOf(connection)),
     ...connection.stops.flatMap((stop) => {
       const room = roomOf(rooms, stop.room_id);
       return [

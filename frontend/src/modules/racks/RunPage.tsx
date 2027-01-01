@@ -9,6 +9,7 @@ import { leaveMessage } from "../../components/nextMessage";
 import { PersonName } from "../../components/PersonName";
 import { RACK_RUNS_PATH } from "../../navigation";
 import { navigate } from "../../router";
+import { formatDay } from "../inventory/api";
 import {
   anyRoomPath,
   deleteRun,
@@ -17,10 +18,13 @@ import {
   type RunDetail,
   type RunEnd,
   type RunPort,
+  type RunTest,
 } from "./api";
-import { RunNameForm } from "./CableForms";
+import { RunEditForm } from "./CableForms";
+import { fiberText } from "./fiber";
 import { RunPlug } from "./kindIcons";
 import { portTitle, roomLabel, roomPlace } from "./parts";
+import { ResultPill, RunTests, testedText, testOf } from "./RunTests";
 
 function EndFact({ label, end, kind }: { label: string; end: RunEnd; kind: string }) {
   return (
@@ -56,12 +60,23 @@ function PortCell({ port, device }: { port: RunPort | null; device: RunEnd }) {
   );
 }
 
+/** Das jüngste Prüfprotokoll zu einer Nummer */
+function Tested({ test }: { test: RunTest | undefined }) {
+  return test ? (
+    <span className="run-tested">
+      {formatDay(test.measured_on)} <ResultPill passed={test.passed} />
+    </span>
+  ) : (
+    <span className="budget-muted">ohne Prüfprotokoll</span>
+  );
+}
+
 /** IT-Bestand › Racks › Kabel › eine feste Leitung: beide Enden und jede Nummer. */
 export function RunPage({ id }: { id: number }) {
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [failed, setFailed] = useState<"fehlt" | "fehler" | null>(null);
   const [round, setRound] = useState(0);
-  const [renaming, setRenaming] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [ask, confirmDialog] = useConfirm();
 
@@ -102,12 +117,12 @@ export function RunPage({ id }: { id: number }) {
     );
   }
 
-  const { run, lines } = detail;
+  const { run, lines, tests } = detail;
   const remove = () =>
     ask(
       {
         title: `Feste Leitung ${run.name} löschen?`,
-        text: "Wege über diese feste Leitung enden danach am Patchfeld. Kabel vorn an den Patchfeldern bleiben stecken.",
+        text: `Wege über diese feste Leitung enden danach am Patchfeld. Kabel vorn an den Patchfeldern bleiben stecken.${run.tests > 0 ? ` Ihre Prüfprotokolle (${run.tests}) werden mit gelöscht.` : ""}`,
         action: "Löschen",
         danger: true,
       },
@@ -134,7 +149,8 @@ export function RunPage({ id }: { id: number }) {
           <p className="module-label">IT-Bestand · Feste Leitung</p>
           <h1 className="dns-wrap">{run.name}</h1>
           <p className="page-sub">
-            {run.kind_text}, {run.used} von {run.count} belegt
+            {[run.kind_text, fiberText(run.fiber)].filter(Boolean).join(" ")}, {run.used} von{" "}
+            {run.count} belegt, {testedText(run)}
           </p>
         </div>
         {run.can_edit && (
@@ -142,9 +158,9 @@ export function RunPage({ id }: { id: number }) {
             <button
               type="button"
               className="button button-secondary"
-              onClick={() => setRenaming(true)}
+              onClick={() => setEditing(true)}
             >
-              Umbenennen
+              Bearbeiten
             </button>
             <button
               type="button"
@@ -168,6 +184,15 @@ export function RunPage({ id }: { id: number }) {
           </div>
         )}
       </dl>
+      <RunTests
+        run={run}
+        tests={tests}
+        onMessage={setMessage}
+        onChanged={(text) => {
+          setMessage({ kind: "status", text });
+          setRound((current) => current + 1);
+        }}
+      />
       <h2>Belegung</h2>
       <div
         className="table-wrap card-wrap table-sticky table-adapt"
@@ -182,6 +207,7 @@ export function RunPage({ id }: { id: number }) {
               <th scope="col">Nr.</th>
               <th scope="col">{run.a.device}</th>
               <th scope="col">{run.b.device}</th>
+              {tests.length > 0 && <th scope="col">Geprüft</th>}
             </tr>
           </thead>
           <tbody>
@@ -194,18 +220,23 @@ export function RunPage({ id }: { id: number }) {
                 <td data-label={run.b.device}>
                   <PortCell port={line.b} device={run.b} />
                 </td>
+                {tests.length > 0 && (
+                  <td data-label="Geprüft">
+                    <Tested test={testOf(tests, line.no)} />
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {renaming && (
-        <RunNameForm
+      {editing && (
+        <RunEditForm
           run={run}
-          onCancel={() => setRenaming(false)}
+          onCancel={() => setEditing(false)}
           onSaved={() => {
-            setRenaming(false);
-            setMessage({ kind: "status", text: "Die feste Leitung ist umbenannt." });
+            setEditing(false);
+            setMessage({ kind: "status", text: "Die feste Leitung ist gespeichert." });
             setRound((current) => current + 1);
           }}
         />

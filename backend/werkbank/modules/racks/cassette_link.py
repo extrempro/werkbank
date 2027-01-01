@@ -64,6 +64,11 @@ class FrameOut(BaseModel):
     cassettes: list[CassetteOut]
 
 
+def fiber_in(cable: str) -> str:
+    """Der Schlüssel eines LWL-Kabels fängt mit dem Fasertyp an: „om4-lc-lc“"""
+    return cable.split("-")[0] if CASSETTE_CABLES[cable][0] == "lwl" else ""
+
+
 def length_text(length: int) -> str:
     return f"{length / 100:.1f} m".replace(".", ",")
 
@@ -101,6 +106,16 @@ def refs_of(db: Session, cable_ids: Collection[int]) -> dict[int, CassetteRef]:
         for row, name in rows
         if row.cable_id is not None
     }
+
+
+def fibers_of(db: Session, cable_ids: Collection[int]) -> dict[int, str]:
+    """Je Kabel aus einer Kassette ihr Fasertyp, leer bei Kupfer; lose Kabel fehlen."""
+    rows = db.execute(
+        select(RackCassette.cable_id, RackCassette.cable).where(
+            RackCassette.cable_id.in_(cable_ids)
+        )
+    ).all()
+    return {cable_id: fiber_in(cable) for cable_id, cable in rows if cable_id is not None}
 
 
 def frame_areas(db: Session, cable_ids: Collection[int]) -> dict[int, int | None]:

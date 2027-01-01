@@ -35,6 +35,7 @@ import {
 import { EditDialog, useSave } from "./DeviceForms";
 import { portTitle, TextField } from "./parts";
 import { POE_WAY_OUT } from "./poe";
+import { fiberHint, fiberOfCassette } from "./fiber";
 import { usePoeHint } from "./usePoeHint";
 
 interface FormProps {
@@ -470,7 +471,8 @@ export function PlugForm({
   const goals = second?.from === a ? freeEnds(second.devices) : [];
   const from = starts.find(({ port }) => String(port.id) === a);
   const to = goals.find(({ port }) => String(port.id) === b);
-  const power = usePoeHint(from ? from.port.id : null, to ? to.port.id : null);
+  const check = usePoeHint(from ? from.port.id : null, to ? to.port.id : null);
+  const mixed = fiberHint([...check.fibers, fiberOfCassette(cassette)]);
   const hint = from && to ? reachHint(cassette, seat, [from.device, to.device]) : "";
   const problems: Problem[] = !from
     ? [{ id: "kassette-ende-a", label: "Ein Ende", text: "Wähl den ersten Anschluss." }]
@@ -552,9 +554,14 @@ export function PlugForm({
               {hint}
             </p>
           )}
-          {power && (
+          {mixed && (
             <p className="hint-box hint-warn field-wide" role="status">
-              {power} {POE_WAY_OUT}
+              {mixed}
+            </p>
+          )}
+          {check.hint && (
+            <p className="hint-box hint-warn field-wide" role="status">
+              {check.hint} {POE_WAY_OUT}
             </p>
           )}
         </>

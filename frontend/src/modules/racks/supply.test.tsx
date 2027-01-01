@@ -30,7 +30,7 @@ const stop = (id: number, device: string, port: string, plugged = false): WaySto
   place: "Rack A1, HE 5",
   room,
   via: plugged
-    ? { type: "kabel", id, name: `K-${id}`, no: null, kind: "strom", cassette: null }
+    ? { type: "kabel", id, name: `K-${id}`, no: null, fiber: "", kind: "strom", cassette: null }
     : null,
   access_point: null,
 });
