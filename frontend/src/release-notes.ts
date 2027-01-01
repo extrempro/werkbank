@@ -40,7 +40,7 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "0.494.0",
+    version: "0.493.0",
     date: "2027-01-01",
     summary: "Flure haben im Grundriss eine eigene Farbe, und Räume lassen sich freier zeichnen.",
     sections: [
@@ -52,12 +52,12 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.494.0-flur-vorher.webp",
+            file: "0.493.0-flur-vorher.webp",
             label: "Vorher",
             alt: "Grundriss mit einem Serverraum, fünf Büros und einem Gang in T-Form: Der Gang ist blau wie die Büros.",
           },
           {
-            file: "0.494.0-flur-nachher.webp",
+            file: "0.493.0-flur-nachher.webp",
             label: "Nachher",
             alt: "Derselbe Grundriss: Der Flur ist gelbbraun mit gestricheltem Rand, und die Legende nennt ihn.",
           },
@@ -73,7 +73,7 @@ export const RELEASES: readonly Release[] = [
         ],
         images: [
           {
-            file: "0.494.0-anbauen.webp",
+            file: "0.493.0-anbauen.webp",
             alt: "Räume bearbeiten: An den Flur wird unten ein Rechteck angebaut, es rastet an den Wänden der Büros ein.",
           },
         ],
