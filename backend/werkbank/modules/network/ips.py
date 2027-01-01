@@ -33,6 +33,7 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.budget.models import BudgetContract
+from werkbank.modules.network.behind import BehindOut, behind_public, device_cells
 from werkbank.modules.network.device_links import (
     LINK_FIELD,
     DeviceRef,
@@ -58,7 +59,7 @@ from werkbank.modules.network.models import (
     NetZone,
 )
 from werkbank.modules.network.responsible import Ref
-from werkbank.modules.network.service import fqdn_of, plain_text
+from werkbank.modules.network.service import address_from_reverse, fqdn_of, plain_text
 from werkbank.modules.network.sites import SiteRef, check_site, site_refs
 
 router = APIRouter(prefix="/api/netz")
@@ -209,7 +210,7 @@ def dns_view(db: Session, *, all_zones: bool = False) -> DnsView:
             target = value if "." in value else f"{value}.{zone.name}"
             cnames.append((name, target))
         elif record.type == "PTR":
-            address_text = _address_from_reverse(name)
+            address_text = address_from_reverse(name)
             if address_text is not None:
                 target = value if "." in value else f"{value}.{zone.name}"
                 view.ptr.setdefault(address_text, []).append(target)
@@ -223,25 +224,6 @@ def dns_view(db: Session, *, all_zones: bool = False) -> DnsView:
     for values in (*view.names.values(), *view.via_cname.values(), *view.ptr.values()):
         values.sort()
     return view
-
-
-def _address_from_reverse(name: str) -> str | None:
-    """Adresse aus einem vollständigen Reverse-Namen (nur ganze Adressen)."""
-    try:
-        if name.endswith(".in-addr.arpa"):
-            parts = name.removesuffix(".in-addr.arpa").split(".")
-            if len(parts) != 4:
-                return None
-            return str(ipaddress.IPv4Address(".".join(reversed(parts))))
-        if name.endswith(".ip6.arpa"):
-            nibbles = name.removesuffix(".ip6.arpa").split(".")
-            if len(nibbles) != 32 or any(len(nibble) != 1 for nibble in nibbles):
-                return None
-            hexa = "".join(reversed(nibbles))
-            return str(ipaddress.IPv6Address(int(hexa, 16)))
-    except ValueError:
-        return None
-    return None
 
 
 # --- Firewall aus dem FortiGate-Abruf (nur Anzeige) ------------------------------------------
@@ -438,6 +420,8 @@ class AddressOut(BaseModel):
     # Rack-Gerät; None ohne Recht „Racks & Kabel“, dann sagt `device_hidden`, dass es eins gibt
     device: DeviceRef | None
     device_hidden: bool
+    # Gerät dahinter, auch über das Ziel im eigenen Netz
+    behind: BehindOut
     dns: DnsOut
     firewall: FirewallOut
     software: SoftwareRef | None
@@ -623,6 +607,7 @@ def _address_out(
     oids: dict[uuid.UUID, str],
     firewall: FirewallView,
     details: bool,
+    behind: BehindOut,
     software: SoftwareView | None = None,
     device: DeviceRef | None = None,
 ) -> AddressOut:
@@ -640,6 +625,7 @@ def _address_out(
         note=item.note,
         device=device,
         device_hidden=item.rack_device_id is not None and device is None,
+        behind=behind,
         dns=_dns_out(item.address, view),
         firewall=_firewall_out(item.address, firewall, details),
         software=SoftwareRef(
@@ -678,6 +664,7 @@ def overview(db: Session, user: CurrentUser) -> IpsOut:
     )
     soft = software_view(db, user, {item.software_id for item in items if item.software_id})
     devices = device_refs(db, user, items)
+    behind = behind_public(db, user, items)
     addresses = [
         _address_out(
             item,
@@ -686,6 +673,7 @@ def overview(db: Session, user: CurrentUser) -> IpsOut:
             oids,
             firewall,
             details,
+            behind[item.id],
             soft,
             devices.get(item.id),
         )
@@ -1362,6 +1350,9 @@ def export_addresses(request: Request, body: ExportIn, user: Reader, db: DbDep) 
             "Zweck",
             "Dienst",
             "Ziel intern",
+            "Gerät",
+            "Geräteart",
+            "Ort",
             "Software",
             "DNS",
             "Reverse",
@@ -1379,6 +1370,7 @@ def export_addresses(request: Request, body: ExportIn, user: Reader, db: DbDep) 
                 PURPOSE_TEXT.get(item.purpose, item.purpose),
                 item.service or None,
                 item.target or None,
+                *device_cells(item.behind),
                 item.software.name if item.software else None,
                 ", ".join(item.dns.names + item.dns.via_cname) or None,
                 ", ".join(item.dns.ptr) or None,

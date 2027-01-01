@@ -8,6 +8,13 @@ export interface MenuAction {
   run: () => void;
 }
 
+/** Datei vom Server laden statt etwas auszuführen */
+export interface MenuDownload {
+  label: string;
+  icon: IconName;
+  download: string;
+}
+
 /**
  * Seltene Aktionen hinter dem Symbol „mehr“ (design.md, „Buttons und Aktionen“). Die Hauptaktion
  * steht immer als eigener Knopf daneben. Tastatur wie im Kontomenü: Pfeiltasten, Pos1/Ende, Esc
@@ -18,7 +25,7 @@ export function MenuButton({
   actions,
 }: {
   label?: string;
-  actions: readonly MenuAction[];
+  actions: readonly (MenuAction | MenuDownload)[];
 }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -86,22 +93,36 @@ export function MenuButton({
           className="account-menu menu-button-list"
           onKeyDown={onKeyDown}
         >
-          {actions.map((action) => (
-            <button
-              key={action.label}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                // Erst den Fokus zurück an den Knopf: Dorthin kehrt er nach einem Fenster zurück
-                close();
-                action.run();
-              }}
-            >
-              <Icon name={action.icon} />
-              {action.label}
-            </button>
-          ))}
+          {actions.map((action) =>
+            "download" in action ? (
+              <a
+                key={action.label}
+                role="menuitem"
+                tabIndex={-1}
+                href={action.download}
+                download
+                onClick={close}
+              >
+                <Icon name={action.icon} />
+                {action.label}
+              </a>
+            ) : (
+              <button
+                key={action.label}
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                onClick={() => {
+                  // Erst den Fokus zurück an den Knopf: Dorthin kehrt er nach einem Fenster zurück
+                  close();
+                  action.run();
+                }}
+              >
+                <Icon name={action.icon} />
+                {action.label}
+              </button>
+            ),
+          )}
         </div>
       )}
     </div>

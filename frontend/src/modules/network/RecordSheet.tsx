@@ -1,3 +1,6 @@
+import { DeviceCard } from "./BehindDevice";
+import type { Behind, BehindDevice } from "./behindApi";
+import { RecordTypeTag } from "./RecordType";
 import type { ReactNode } from "react";
 import { formatDateTime } from "../../api";
 import { CopyButton } from "../../components/CopyButton";
@@ -365,6 +368,7 @@ export function RecordSheet({
   onClose,
   onEdit,
   onDelete,
+  onLink,
 }: {
   zone: Zone;
   record: DnsRecord;
@@ -379,6 +383,8 @@ export function RecordSheet({
   onClose: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  /** Vorgeschlagenes Gerät verknüpfen */
+  onLink: (behind: Behind, device: BehindDevice) => void;
 }) {
   const kind = mailKind(record);
   const at = list.findIndex((entry) => entry.id === record.id);
@@ -417,8 +423,7 @@ export function RecordSheet({
       <div className="detail-body ap-sheet record-sheet" key={record.id}>
         <header>
           <div className="record-marks">
-            <span className="record-type">{record.type}</span>
-            {kind && <span className="record-type record-type-mail">{kind}</span>}
+            <RecordTypeTag record={record} />
             <span className={RECORD_STATUS_PILL[record.status]}>
               {RECORD_STATUS_LABELS[record.status]}
             </span>
@@ -441,6 +446,12 @@ export function RecordSheet({
             <Content zone={zone} record={record} all={all} onOpen={onOpen} />
           )}
         </section>
+        {record.behind && (
+          <section>
+            <h3>Gerät dahinter</h3>
+            <DeviceCard behind={record.behind} start={record.fqdn} onLink={onLink} />
+          </section>
+        )}
         {record.note && (
           <section>
             <h3>Notiz</h3>

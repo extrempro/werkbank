@@ -12,6 +12,7 @@ import {
   zoneValues,
 } from "./checkRows";
 import { LongLines } from "./LongValue";
+import { RecordTypeTag } from "./RecordType";
 import { isLong } from "./valueDiff";
 
 /** Kurze Werte einer Seite; markiert ist, was auf der anderen fehlt */
@@ -121,7 +122,13 @@ export function CheckTableRow({
           <code>{row.fqdn}</code>
         </button>
         <span className="dns-type">
-          {row.type}
+          <RecordTypeTag
+            record={{
+              type: row.type,
+              fqdn: row.fqdn,
+              value: row.expected[0] ?? row.public[0] ?? "",
+            }}
+          />
           {open && row.new && <span className="pill pill-todo">neu</span>}
         </span>
       </th>

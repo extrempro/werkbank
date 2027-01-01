@@ -1,3 +1,4 @@
+import type { Behind } from "./behindApi";
 import { deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
 import type { BulkDone, BulkPreview } from "../../components/Bulk";
 import { NETZ_DNS_PATH } from "../../navigation";
@@ -61,6 +62,8 @@ export interface DnsRecord {
   updated_at: string;
   updated_by: string;
   updated_by_oid: string | null;
+  /** Gerät hinter dem Eintrag; null, wenn er auf keine bekannte Adresse zeigt */
+  behind: Behind | null;
 }
 
 export interface ZoneDetail {
