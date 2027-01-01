@@ -1191,7 +1191,7 @@ test("Feste Leitung: Prüfprotokoll hochladen und löschen, Fasertyp einzeln und
   await expect(bulk.getByText(/Singlemode OS2/).last()).toBeVisible();
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
-  await bulk.getByRole("button", { name: /^1 ändern$/ }).click();
+  await bulk.getByRole("button", { name: "1 feste Leitung ändern" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("Multimode OM4").first()).toBeVisible();
 });
