@@ -41597,6 +41597,19 @@ td .device-mark[data-vorschlag] {
   font-weight: 700;
 }
 
+/* Ein breites Kürzel macht die Kachel breiter, statt über den Rand zu laufen */
+.head-top .dept-sign {
+  width: auto;
+  min-width: 44px;
+  padding-inline: var(--abstand-2);
+}
+
+@media (max-width: 760px) {
+  .head-top .dept-sign {
+    min-width: 36px;
+  }
+}
+
 .dept-table td,
 .dept-table th {
   vertical-align: middle;
