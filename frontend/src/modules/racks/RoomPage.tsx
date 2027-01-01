@@ -200,7 +200,7 @@ function RackHead({ rack, onEdit }: { rack: Rack; onEdit: () => void }) {
         {rack.area && <span>Bereich {rack.area.name}</span>}
         {rack.responsible && (
           <span>
-            <Responsible value={rack.responsible} links />
+            <Responsible value={rack.responsible} links small />
           </span>
         )}
         {rack.note && <span title={rack.note}>{rack.note}</span>}

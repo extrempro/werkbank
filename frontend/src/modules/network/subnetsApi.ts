@@ -23,9 +23,15 @@ export interface ParentRef {
   name: string;
 }
 
+/** Abteilung mit Farbe und Kürzel für ihre Marke (components/DeptTag.tsx) */
+export interface DepartmentRef extends Ref {
+  color?: string;
+  short?: string;
+}
+
 export interface SubnetResponsible {
   /** Zuständige Abteilung; null nur bei älteren Einträgen, an denen noch eine Stelle steht */
-  department: Ref | null;
+  department: DepartmentRef | null;
   /** Ältere Einträge: Nummer und Bezeichnung der Stelle */
   position: string;
   /** Person auf der Stelle; leer, wenn unbesetzt */
@@ -407,7 +413,7 @@ export interface NetArea {
   name: string;
   note: string;
   /** Vorauswahl unter „Zuständig“ für neue Einträge */
-  department: Ref | null;
+  department: DepartmentRef | null;
   subnets: number;
   parents: number;
   vlans: number;

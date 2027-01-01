@@ -44,6 +44,7 @@ from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.uploads import receive_file
 from werkbank.modules.inventory.api import _audit, single_line
+from werkbank.modules.inventory.departments import lock_departments, new_department
 from werkbank.modules.inventory.duplicates import (
     create_reviews,
     duplicate_numbers,
@@ -1107,6 +1108,7 @@ def apply(
         departments_created=0,
         departments_renamed=0,
     )
+    lock_departments(db)
     departments = _departments(db)
     # Kostenstellen: umbenennen, merken, anlegen
     for target in plan.targets.values():
@@ -1136,9 +1138,7 @@ def apply(
             alias.department_id = target.department_id
             alias.created_by = user.display_name[:200]
         elif target.action == DEPT_CREATE:
-            dept = InventoryDepartment(name=target.name)
-            db.add(dept)
-            db.flush()
+            dept = new_department(db, target.name)
             target.department_id = dept.id
             done.departments_created += 1
             _forget_alias(db, target.key)

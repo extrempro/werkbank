@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
 import { ComboField, type ComboItem } from "../../components/ComboField";
@@ -445,7 +446,7 @@ export function NetAreasPage({
                       {entry.note && <div className="cell-sub">{entry.note}</div>}
                     </th>
                     <td data-label="Zuständige Abteilung">
-                      {entry.department?.name ?? <span className="budget-muted">keine</span>}
+                      <DeptTag department={entry.department} none="keine" />
                     </td>
                     <td data-label="Darin">
                       {netze(entry.subnets)}, {vlans(entry.vlans)}

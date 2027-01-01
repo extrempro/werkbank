@@ -1,6 +1,6 @@
 import { deleteJson, getJson, postJson, putJson } from "../../api";
 import { NETZ_SUBNETS_PATH } from "../../navigation";
-import type { ParentRef, Placement, Ref, Subnet } from "./subnetsApi";
+import type { ParentRef, Placement, DepartmentRef, Ref, Subnet } from "./subnetsApi";
 
 const BASE = "/api/netz/uebergeordnet";
 
@@ -15,7 +15,7 @@ export interface ParentNet {
   note: string;
   area: Ref | null;
   site: Ref | null;
-  department: Ref | null;
+  department: DepartmentRef | null;
   /** Netze darin, über alle Stufen */
   nets: number;
   /** Prozent der Adressen, die in Netzen liegen */

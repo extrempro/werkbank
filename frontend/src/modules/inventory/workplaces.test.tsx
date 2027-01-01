@@ -80,6 +80,7 @@ const gap: WorkplaceSummary = {
   purpose: null,
   department_id: null,
   department: null,
+  department_ref: null,
   room_id: null,
   place: "1.12 · Gebäude A, 1. OG",
   room: "1.12",
@@ -117,6 +118,7 @@ const pool: WorkplaceSummary = {
   pool: true,
   purpose: "Desk-Sharing",
   department: "Einkauf",
+  department_ref: { id: 2, name: "Einkauf", color: "blau", short: "EK" },
   positions: [],
   kit: null,
   kit_id: null,
@@ -234,7 +236,7 @@ describe("Arbeitsplätze: Liste", () => {
     // Am freien Platz fehlt auch etwas, aber niemandem
     expect(rowOf("AP-002")).toHaveTextContent("frei");
     expect(rowOf("AP-002")).not.toHaveAttribute("data-klaeren");
-    expect(rowOf("AP-003")).toHaveTextContent("Pool EinkaufDesk-Sharing");
+    expect(rowOf("AP-003")).toHaveTextContent("Pool EKEinkaufDesk-Sharing");
     expect(rowOf("AP-003")).toHaveTextContent("ohne Vorlage");
     expect(screen.getByRole("button", { name: /^Frei/ })).toHaveTextContent("1");
   });

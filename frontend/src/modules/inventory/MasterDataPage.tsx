@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { Field } from "../../components/Field";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { ConfirmButton } from "../../components/ConfirmDialog";
@@ -135,28 +136,39 @@ function EntryRow({
   units,
   renameHint,
   color,
+  short,
   onRename,
   onDelete,
 }: {
   name: string;
   /** Einträge mit Farbe: Marke statt Name, beim Bearbeiten mit Farbwahl */
   color?: string;
+  /** Abteilungen: Kürzel auf der Marke */
+  short?: string;
   used: number;
   canEdit: boolean;
   extra?: string;
   /** Folgen des Umbenennens, steht beim Bearbeiten unter dem Feld */
   renameHint?: string;
   units?: [string, string];
-  onRename: (next: string, color: PaletteColor) => Promise<unknown>;
+  onRename: (next: string, color: PaletteColor, short: string) => Promise<unknown>;
   onDelete: () => Promise<unknown>;
 }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(name);
   const [chosen, setChosen] = useState(paletteColor(color));
+  const [letters, setLetters] = useState(short ?? "");
   const [error, setError] = useState<string | null>(null);
   const inputId = useId();
   // Mit Farbe lässt sich auch nur sie ändern, dann gibt es zum Namen nichts zu sagen
   const hint = color === undefined || value.trim() !== name ? renameHint : undefined;
+
+  const mark = (shown: string, shownColor: string, shownShort: string) =>
+    short === undefined ? (
+      <RoleTag role={{ name: shown, color: shownColor }} />
+    ) : (
+      <DeptTag department={{ name: shown, color: shownColor, short: shownShort }} />
+    );
 
   const rename = (event: FormEvent) => {
     event.preventDefault();
@@ -164,7 +176,12 @@ function EntryRow({
       setError("Bitte trag einen Namen ein.");
       return;
     }
-    onRename(value.trim(), chosen).then(
+    if (short !== undefined && !letters.trim()) {
+      setError("Bitte trag ein Kürzel ein.");
+      return;
+    }
+    setError(null);
+    onRename(value.trim(), chosen, letters.trim()).then(
       () => setEditing(false),
       (problem: unknown) => setError(errorText(problem, "Konnte nicht gespeichert werden.")),
     );
@@ -191,6 +208,20 @@ function EntryRow({
               />
             )}
           </Field>
+          {short !== undefined && (
+            <Field label="Kürzel" className="dept-short">
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  value={letters}
+                  maxLength={3}
+                  autoComplete="off"
+                  onChange={(event) => setLetters(event.target.value.toUpperCase())}
+                />
+              )}
+            </Field>
+          )}
           {color !== undefined && (
             <ColorChoice
               legend="Farbe"
@@ -201,7 +232,7 @@ function EntryRow({
           )}
           {color !== undefined && (
             <p className="role-preview">
-              So sieht sie aus: <RoleTag role={{ name: value.trim() || name, color: chosen }} />
+              So sieht sie aus: {mark(value.trim() || name, chosen, letters.trim())}
             </p>
           )}
           <button type="submit" className="button button-primary">
@@ -214,6 +245,7 @@ function EntryRow({
               setEditing(false);
               setValue(name);
               setChosen(paletteColor(color));
+              setLetters(short ?? "");
               setError(null);
             }}
           >
@@ -222,7 +254,7 @@ function EntryRow({
         </form>
       ) : (
         <span className="master-name">
-          {color === undefined ? <strong>{name}</strong> : <RoleTag role={{ name, color }} />}
+          {color === undefined ? <strong>{name}</strong> : mark(name, color, short ?? "")}
           <span className="small">
             {[extra, usedText(used, ...(units ?? ["Gerät", "Geräte"]))].filter(Boolean).join(" · ")}
           </span>
@@ -235,6 +267,7 @@ function EntryRow({
             className="button button-secondary button-dense"
             onClick={() => {
               setChosen(paletteColor(color));
+              setLetters(short ?? "");
               setEditing(true);
             }}
           >
@@ -746,7 +779,8 @@ export function MasterDataPage({ roles }: { roles: readonly string[] }) {
               <div className="detail-body">
                 <p className="small">
                   Die Abteilung wählst du bei der Stelle, als verantwortliche Abteilung auch beim
-                  Pool-Arbeitsplatz.
+                  Pool-Arbeitsplatz. Farbe und Kürzel schlägt die Werkbank vor, mit „Bearbeiten“
+                  änderst du beides.
                 </p>
                 {canEdit && (
                   <AddForm
@@ -764,7 +798,11 @@ export function MasterDataPage({ roles }: { roles: readonly string[] }) {
                       used={entry.used}
                       units={["Verwendung", "Verwendungen"]}
                       canEdit={canEdit}
-                      onRename={(name) => apply(updateEntry("departments", entry.id, { name }))}
+                      color={entry.color}
+                      short={entry.short}
+                      onRename={(name, color, short) =>
+                        apply(updateEntry("departments", entry.id, { name, color, short }))
+                      }
                       onDelete={() => apply(deleteEntry("departments", entry.id))}
                     />
                   ))}

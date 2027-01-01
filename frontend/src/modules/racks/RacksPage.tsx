@@ -14,7 +14,7 @@ import { exportRacks, fetchRacks, roomPath, type ListedRack, type RacksData } fr
 import type { Chosen } from "../network/ownArea";
 import { BulkBar } from "./BulkBar";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
-import { Responsible, responsibleGroup } from "../network/Responsible";
+import { Responsible, responsibleGroup, responsibleHead } from "../network/Responsible";
 import { RackForm } from "./RackForm";
 import { RackFilterBar, RackViews } from "./RackFilterBar";
 import { useRackFilter, type PageView, type RackFilter } from "./rackFilter";
@@ -87,6 +87,7 @@ const groupsWith = (
     key: "zustaendig",
     label: "nach Abteilung",
     of: (rack) => responsibleGroup(rack.responsible),
+    head: (rack) => responsibleHead(rack.responsible),
   },
   { key: "keine", label: "nicht gruppieren" },
 ];
@@ -163,6 +164,12 @@ function RackTable({
       }
       target={(rack) => ({ to: roomPath(rack.room.id, { rack: rack.id }) })}
       columns={[
+        {
+          label: "Zuständig",
+          noCard: true,
+          notBy: "zustaendig",
+          cell: (rack) => <Responsible value={rack.responsible} />,
+        },
         { label: "Standort", wide: true, notBy: ["raum", "standort"], cell: (rack) => tag(rack) },
         {
           label: "Raum",
@@ -226,11 +233,6 @@ function RackTable({
               </>
             );
           },
-        },
-        {
-          label: "Zuständig",
-          noCard: true,
-          cell: (rack) => <Responsible value={rack.responsible} />,
         },
         ...(data.areas.length > 0
           ? [

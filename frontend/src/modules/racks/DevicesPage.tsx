@@ -28,6 +28,7 @@ import {
   lacksDepartment,
   Responsible,
   responsibleGroup,
+  responsibleHead,
   responsibleWords,
 } from "../network/Responsible";
 import { roomLabel, roomName, roomPlace } from "./parts";
@@ -137,6 +138,7 @@ const GROUPS: GroupDef<Device, Group>[] = [
     key: "zustaendig",
     label: "nach Abteilung",
     of: (device) => responsibleGroup(device.responsible),
+    head: (device) => responsibleHead(device.responsible),
   },
 ];
 
@@ -445,6 +447,11 @@ export function DevicesPage() {
             test: (device, value) => String(device.role?.id) === value,
           }}
           columns={[
+            {
+              label: "Zuständig",
+              notBy: "zustaendig",
+              cell: (device) => <Responsible value={device.responsible} />,
+            },
             ...(data.roles.length > 0
               ? [
                   {
@@ -512,7 +519,7 @@ export function DevicesPage() {
                   <span className="budget-muted">{device.active ? "–" : "entfällt"}</span>
                 ),
             },
-            { label: "Zuständig", cell: (device) => <Responsible value={device.responsible} /> },
+
             ...(data.areas.length > 0
               ? [
                   {

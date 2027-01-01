@@ -51,6 +51,7 @@ function position(id: number, name: string, department: string): PositionSummary
     name,
     department_id: department ? id : null,
     department,
+    department_ref: department ? { id, name: department, color: "rot", short: "EK" } : null,
     person: null,
     workplaces: 0,
     hardware: 0,
@@ -107,6 +108,11 @@ describe("Stellen: Liste", () => {
       "table-sticky",
     );
     expect(screen.getByText("2 Stellen")).toBeTruthy();
+    // Die Abteilung hat eine eigene Spalte gleich hinter der Stelle
+    const cells = () =>
+      within(screen.getByRole("link", { name: "Anna" }).closest("tr")!).getAllByRole("cell");
+    expect(cells()[0]?.querySelector(".dept-tag")).toHaveClass("bereich-rot");
+    expect(cells()[0]).toHaveTextContent("EKEinkauf");
 
     fireEvent.click(screen.getByRole("button", { name: /^Besetzt durch/ }));
     await waitFor(() =>
@@ -117,6 +123,10 @@ describe("Stellen: Liste", () => {
     expect(calls.some((call) => call.url.includes("group=abteilung"))).toBe(true);
     const head = screen.getByRole("button", { name: /Einkauf/ });
     expect(head.textContent).toContain("1 Stelle");
+    // Nach Abteilung gruppiert steht sie nur im Kopf der Gruppe
+    expect(head.querySelector(".dept-tag")).toHaveClass("bereich-rot");
+    expect(cells()).toHaveLength(3);
+    expect(screen.queryByRole("columnheader", { name: "Abteilung" })).toBeNull();
     fireEvent.click(head);
     expect(screen.queryByRole("link", { name: "Anna" })).toBeNull();
   });
@@ -185,6 +195,7 @@ describe("Arbeitsplätze: Liste", () => {
       purpose: null,
       department_id: null,
       department: null,
+      department_ref: null,
       room_id: null,
       place: null,
       positions: [],

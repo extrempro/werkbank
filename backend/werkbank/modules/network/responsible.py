@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.bulk import MAX_DB_ID
+from werkbank.modules.inventory.departments import DepartmentRef
 from werkbank.modules.inventory.models import InventoryDepartment, InventoryPosition
 from werkbank.modules.inventory.personnel_list import KEEP
 
@@ -24,7 +25,7 @@ class Ref(BaseModel):
 
 class ResponsibleOut(BaseModel):
     # Zuständige Abteilung; None nur bei älteren Einträgen, an denen noch eine Stelle steht
-    department: Ref | None
+    department: DepartmentRef | None
     # Ältere Einträge: Nummer und Bezeichnung der Stelle und die Person darauf (leer: unbesetzt)
     position: str = ""
     name: str = ""
@@ -121,13 +122,13 @@ def responsible_text(db: Session, row: Assigned) -> str:
 
 def responsible_out(
     row: Assigned,
-    departments: dict[int, str],
+    departments: dict[int, DepartmentRef],
     positions: dict[int, InventoryPosition],
     inventory: bool,
 ) -> ResponsibleOut | None:
     if row.department_id is not None:
-        name = departments.get(row.department_id)
-        return ResponsibleOut(department=Ref(id=row.department_id, name=name)) if name else None
+        department = departments.get(row.department_id)
+        return ResponsibleOut(department=department) if department else None
     position = positions.get(row.position_id or 0)
     if position is None:
         return None

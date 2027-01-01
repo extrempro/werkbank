@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { useEffect, useState } from "react";
 import { ApiError, errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
@@ -312,7 +313,9 @@ export function VlanPage({ id }: { id: number }) {
         </div>
         <div>
           <dt>Zuständig</dt>
-          <dd>{vlan.department?.name ?? "–"}</dd>
+          <dd>
+            <DeptTag department={vlan.department} />
+          </dd>
         </div>
         {vlan.updated_by && (
           <div>

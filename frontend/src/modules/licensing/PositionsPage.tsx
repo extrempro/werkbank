@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
 import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
@@ -192,6 +193,7 @@ export function PositionsPage() {
     ),
   );
   const visible = ordered.slice(0, limit);
+  const byDepartment = sortGroup.group === "abteilung";
   const buckets: { key: string; rows: Position[] }[] = [];
   if (sortGroup.group === "keine") {
     buckets.push({ key: "", rows: visible });
@@ -471,7 +473,16 @@ export function PositionsPage() {
                         {bucket.key && (
                           <GroupHead
                             colSpan={canEdit ? 5 : 4}
-                            title={bucket.key}
+                            title={
+                              byDepartment ? (
+                                <DeptTag
+                                  department={bucket.rows[0]?.department_ref}
+                                  none={bucket.key}
+                                />
+                              ) : (
+                                bucket.key
+                              )
+                            }
                             meta={`${bucket.rows.length} ${bucket.rows.length === 1 ? "Stelle" : "Stellen"}`}
                             open={groupsOpen.isOpen(bucket.key)}
                             onToggle={() => groupsOpen.toggle(bucket.key)}
@@ -513,9 +524,15 @@ export function PositionsPage() {
                                   </span>
                                 </th>
                                 <td data-label="Abteilung · Gruppe">
-                                  {row.department_name || "–"}
-                                  {row.group_label && (
-                                    <span className="fg-sub">{row.group_label}</span>
+                                  {byDepartment ? (
+                                    row.group_label || "–"
+                                  ) : (
+                                    <>
+                                      <DeptTag department={row.department_ref} none="keine" />
+                                      {row.group_label && (
+                                        <span className="fg-sub">{row.group_label}</span>
+                                      )}
+                                    </>
                                   )}
                                 </td>
                                 <td data-label="Person">

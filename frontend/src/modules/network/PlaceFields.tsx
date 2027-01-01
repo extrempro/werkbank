@@ -2,7 +2,7 @@ import { ListChoice } from "../../components/ListChoice";
 import { problemFor, type Problem } from "../../components/Field";
 import { areaOptions, departmentNote, proposedArea, withDepartment, type OwnArea } from "./ownArea";
 import { DepartmentField } from "./Responsible";
-import type { Placement, Ref, SubnetResponsible } from "./subnetsApi";
+import type { DepartmentRef, Placement, Ref, SubnetResponsible } from "./subnetsApi";
 
 /** Netz, übergeordnetes Netz oder VLAN, soweit es um die Zuordnung geht */
 interface Placed {
@@ -58,7 +58,7 @@ export const placeIn = (place: PlaceState, area: string, options: PlaceOptions):
   withDepartment({ ...place, area }, choicesOf(options));
 
 /** VLANs und übergeordnete Netze tragen nur eine Abteilung, keine Stelle wie manche älteren Netze. */
-export const onlyDepartment = (department: Ref | null): SubnetResponsible | null =>
+export const onlyDepartment = (department: DepartmentRef | null): SubnetResponsible | null =>
   department && { department, position: "", name: "", oid: null, link: null };
 
 /** Fehlt einem älteren Eintrag die Abteilung, ist die des Bereichs gewählt. */

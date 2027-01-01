@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { useEffect, useEffectEvent, useState } from "react";
 import { ApiError, errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
@@ -304,7 +305,9 @@ export function ParentPage({ id }: { id: number }) {
         </div>
         <div>
           <dt>Zuständig</dt>
-          <dd>{parent.department?.name ?? "–"}</dd>
+          <dd>
+            <DeptTag department={parent.department} />
+          </dd>
         </div>
         {parent.updated_by && (
           <div>

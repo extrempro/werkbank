@@ -2549,7 +2549,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Der Bereich regelt, wer pflegt. Lesen dürfen alle mit dem passenden Recht, ändern nur, wem der Bereich freigegeben ist.",
-                  "Die zuständige Abteilung ist nur eine Angabe: Sie sagt, wen man fragt, und gibt keine Rechte.",
+                  "Die zuständige Abteilung ist nur eine Angabe: Sie sagt, wen man fragt, und gibt keine Rechte. Du erkennst sie überall an ihrer Farbe und ihrem Kürzel, in Listen gleich hinter dem Namen.",
                   "Die Werkbank beschreibt, sie steuert nicht. An Switches, Firewalls und DNS-Servern ändert sie nichts.",
                 ],
               },
@@ -3600,7 +3600,7 @@ export const AREAS: readonly Area[] = [
                   "Hardware-Arten: zum Beispiel Notebook, PC, Monitor. Bei jeder Art legst du fest, ob sie einen Datenträger hat und wie lange sie genutzt wird (Nutzungsdauer in Jahren, für den Erneuerungsbedarf in der Statistik).",
                   "Hersteller und Modelle: je Hersteller beliebig viele Modelle.",
                   "Gründe fürs Ausmustern: zum Beispiel defekt, veraltet, verloren oder gestohlen, Garantietausch.",
-                  "Abteilungen: Auswahl bei der Stelle und als verantwortliche Abteilung beim Pool-Arbeitsplatz.",
+                  "Abteilungen: Auswahl bei der Stelle, als verantwortliche Abteilung beim Pool-Arbeitsplatz und als zuständige Abteilung bei Netzen, VLANs, Racks und Rack-Geräten. Jede hat eine Farbe und ein Kürzel aus höchstens drei Zeichen; daran erkennst du sie in allen Listen. Die Werkbank schlägt beides vor, mit „Bearbeiten“ änderst du es. Ein Kürzel gibt es nur einmal.",
                   "Zwecke für Pool-Arbeitsplätze: Auswahl beim Pool-Arbeitsplatz, zum Beispiel Desk-Sharing, Gast oder Schulung.",
                   "Rollen für Rack-Geräte: welche Aufgabe ein Gerät im Rack hat, zum Beispiel Core-Switch, Access-Switch oder Backup-Server. Jede hat eine Farbe, die du mit „Bearbeiten“ änderst. Du wählst die Rolle am Rack-Gerät. Bereiche legen unter „Rack-Modelle“ selbst Rollen an.",
                   "Ausstattung Arbeitsplatz: Vorlagen mit Zeilen, zum Beispiel „1 Rechner (Notebook oder PC)“ und „2 Monitore“.",

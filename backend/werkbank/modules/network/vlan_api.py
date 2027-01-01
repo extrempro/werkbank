@@ -23,6 +23,7 @@ from werkbank.core.people import oid_of, user_oids
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
+from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.network.areas import NetAccess, OwnAreaRef, access_of
 from werkbank.modules.network.device_links import lock_devices, may_read_racks
 from werkbank.modules.network.ips import (
@@ -97,7 +98,7 @@ class VlanOut(BaseModel):
     # None: überall
     site: Ref | None
     area: Ref | None
-    department: Ref | None
+    department: DepartmentRef | None
     nets: list[NetRef]
     can_edit: bool
     # Das VLAN steht an Netzen in Bereichen, die die Person nicht pflegt
@@ -138,7 +139,7 @@ class VlansOut(BaseModel):
     # Bereiche, in die die Person VLANs legen darf
     own_areas: list[OwnAreaRef]
     sites: list[SiteRef]
-    departments: list[Ref]
+    departments: list[DepartmentRef]
     # Darf die Person ein VLAN ohne Bereich anlegen?
     without_area: bool
     can_create: bool
@@ -160,7 +161,7 @@ def _nets(db: Session, ids: Iterable[int] | None = None) -> dict[int, list[NetSu
 def _outs(
     db: Session, user: CurrentUser, access: NetAccess, rows: list[NetVlan], sites: dict[int, str]
 ) -> list[VlanOut]:
-    departments = department_names(db)
+    departments = department_refs(db)
     ports = port_vlans.ports_with(db, [row.id for row in rows])
     foreign = port_vlans.foreign_devices(
         db, user, {port.device_id for found in ports.values() for port in found}
@@ -180,7 +181,7 @@ def _outs(
             note=row.note,
             site=ref(sites, row.site_id),
             area=ref(access.areas, row.area_id),
-            department=ref(departments, row.department_id),
+            department=departments.get(row.department_id or 0),
             nets=[
                 NetRef(
                     id=net.id,
@@ -220,7 +221,7 @@ def list_vlans(user: Reader, db: DbDep) -> VlansOut:
         areas=_refs(access.areas),
         own_areas=access.own_areas(),
         sites=site_refs(db),
-        departments=_refs(department_names(db)),
+        departments=list(department_refs(db).values()),
         without_area=access.may_place(None),
         can_create=access.any,
         can_manage=access.admin,

@@ -675,8 +675,18 @@ def test_department_of_an_area(db: Session, client: TestClient) -> None:
         return next(item for item in data["areas"] if item["id"] == a)["department"]
 
     data = send(client, "put", path, {**body, "department_id": ids[0]})
-    assert shown(data) == {"id": ids[0], "name": "IPAM-A"}
-    assert {"id": ids[1], "name": "IPAM-B"} in data["departments"]
+    assert shown(data) == {
+        "id": ids[0],
+        "name": "IPAM-A",
+        "color": "blau",
+        "short": "IA",
+    }
+    assert {
+        "id": ids[1],
+        "name": "IPAM-B",
+        "color": "blau",
+        "short": "IB",
+    } in data["departments"]
     # Vorhandene Netze ändern sich nicht mit, und der Server ergänzt nichts von sich aus
     new = {"cidr": "10.6.1.0/24", "name": "Neu", "area_id": a}
     send(client, "post", "/netze", new, 422)
@@ -685,7 +695,12 @@ def test_department_of_an_area(db: Session, client: TestClient) -> None:
     assert rows[before]["responsible"] is None
     assert rows[fresh]["responsible"]["department"]["id"] == ids[1]
     # Eine vor dem Update geöffnete Seite nimmt sie nicht heraus, eine neue schon
-    assert shown(send(client, "put", path, body)) == {"id": ids[0], "name": "IPAM-A"}
+    assert shown(send(client, "put", path, body)) == {
+        "id": ids[0],
+        "name": "IPAM-A",
+        "color": "blau",
+        "short": "IA",
+    }
     assert shown(send(client, "put", path, {**body, "department_id": None})) is None
     send(client, "put", path, {**body, "department_id": 2_000_000_000}, 422)
     send(client, "put", path, {**body, "department_id": 0}, 422)
@@ -732,14 +747,19 @@ def test_inventory_links(db: Session, client: TestClient) -> None:
     row = send(client, "get", "/netze")["subnets"][0]
     assert row["site"]["name"] == "IPAM-Standort, IPAM-Stadt"
     assert row["responsible"] == {
-        "department": {"id": first.id, "name": "IPAM-Abteilung"},
+        "department": {
+            "id": first.id,
+            "name": "IPAM-Abteilung",
+            "color": "blau",
+            "short": "IA",
+        },
         "position": "",
         "name": "",
         "oid": None,
         "link": None,
     }
     choices = send(client, "get", "/netze")["departments"]
-    assert {"id": first.id, "name": "IPAM-Abteilung"} in choices
+    assert first.id in [entry["id"] for entry in choices]
     # Gerät: wählen und sehen nur mit Recht im IT-Bestand
     add = f"/netze/{subnet}/adressen"
     host = {"address": "10.0.0.10", "name": "pc", "hardware_id": device.id}
