@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.474.0] – 2027-01-01
+
+### Neu
+
+- **Prüfprotokolle an festen Leitungen** (`rack_run_tests`, `racks/run_tests.py`, `run_tests_api.py`, Migration 0219): PDF, PNG oder JPG bis 20 MB mit Datum, „Gemessen von“, Ergebnis und Notiz, für die ganze Leitung oder einzelne Nummern. Je Nummer zählt die jüngste Messung. Ablage in `RACK_DOCUMENTS_DIR` (Vorgabe im Volume der Belege).
+- **Fasertyp** an festen LWL-Leitungen und LWL-Patchkabeln (`fiber`, OS1, OS2, OM1 bis OM5, freiwillig): Warnung, wenn sich auf einem Weg Singlemode und Multimode treffen; Filter in allen drei Reitern, Spalte in Excel und CSV. Bei Kassetten gilt deren Kabel.
+- **„Feste Leitungen“:** Stand der Prüfung, Filter „Prüfprotokoll“, Sortierung „Geprüft“ und „Bearbeiten“ für mehrere (Fasertyp).
+
+### Geändert
+
+- „Bezeichnung ändern“ am Kabel heißt „Kabel bearbeiten“, „Umbenennen“ an der festen Leitung „Bearbeiten“.
+
 ## [0.473.0] – 2027-01-01
 
 ### Neu
