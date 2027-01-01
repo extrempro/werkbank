@@ -536,6 +536,10 @@ class RackRunTest(Base):
     passed: Mapped[bool] = mapped_column(Boolean)
     # Leer: gilt für die ganze Leitung
     numbers: Mapped[list[int]] = mapped_column(ARRAY(Integer), default=list, server_default="{}")
+    # Nicht bestanden und hier Nummern: nur diese haben Mängel. Leer: alle, für die es gilt
+    faults: Mapped[list[int]] = mapped_column(ARRAY(Integer), default=list, server_default="{}")
+    # Aus dem PDF gelesene Messwerte je Faser (run_tests.Readings); leer: von Hand eingetragen
+    readings: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     note: Mapped[str] = mapped_column(String(500), default="", server_default="")
     filename: Mapped[str] = mapped_column(String(200))
     key: Mapped[str] = mapped_column(String(32))

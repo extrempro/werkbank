@@ -61,7 +61,7 @@ async def _slot(user_id: uuid.UUID, size: int) -> AsyncIterator[None]:
             del _running[user_id], _reserved[user_id]
 
 
-def _still_allowed(request: Request, db: Session, user: CurrentUser) -> None:
+def still_allowed(request: Request, db: Session, user: CurrentUser) -> None:
     """Abgemeldet oder eine Rolle verloren, während die Datei unterwegs war?"""
     fresh = get_current_user(request, get_app_settings(request), db)
     if fresh.user_id != user.user_id or not set(user.roles) <= set(fresh.roles):
@@ -128,7 +128,7 @@ async def receive_file[R, T](
         return limit
 
     def after(data: bytes) -> T:
-        _still_allowed(request, db, user)
+        still_allowed(request, db, user)
         return save(load(), data)
 
     limit = await run_in_threadpool(before)

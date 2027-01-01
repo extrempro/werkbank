@@ -17,7 +17,7 @@ Standard = Literal["", "af", "at", "bt"]
 NAMES = {"": "PoE", "af": "PoE (af)", "at": "PoE+ (at)", "bt": "PoE++ (bt)"}
 # Je weiter hinten, desto mehr Leistung
 ORDER = ("af", "at", "bt")
-PART = re.compile(r"([0-9]{1,2})(?:\s*(?:-|bis)\s*([0-9]{1,2}))?")
+PART = re.compile(r"([0-9]{1,4})(?:\s*(?:-|bis)\s*([0-9]{1,4}))?")
 # Reicht auch, wenn abwechselnd Paare gewählt sind: „1-2, 4-5, …“ bis 96 wird 216 Zeichen lang
 PORTS_TEXT = 300
 

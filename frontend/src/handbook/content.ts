@@ -5466,13 +5466,20 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Unter „Kabel“, Reiter „Feste Leitungen“, auf den Namen der Leitung klicken.",
                   "„Prüfprotokoll hochladen“ wählen und die Datei hineinziehen: PDF, PNG oder JPG, bis 20 MB.",
-                  "Datum der Messung und Ergebnis angeben, dazu, ob es für die ganze Leitung oder nur für einzelne Nummern gilt.",
+                  "Aus vielen PDFs liest die Werkbank Datum, Messfirma und Messwerte selbst und füllt die Maske aus. Prüf die Angaben, gespeichert wird erst mit „Hochladen“.",
+                  "Unter „Zuordnung“ steht, welche Fasern zu welchen Nummern gehören. Vorgabe: zwei Fasern je Nummer, ab Nummer 1. Fehlt eine Faser, bleibt ihr Platz frei.",
+                  "Lässt sich die Datei nicht lesen, gibst du Datum und Ergebnis selbst an, dazu, ob es für die ganze Leitung oder nur für einzelne Nummern gilt.",
                 ],
               },
               {
                 kind: "list",
                 items: [
                   "Hochladen kann, wer mindestens eins der beiden Patchfelder pflegt. Ansehen können alle mit dem Recht „Racks & Kabel“.",
+                  "Messwerte liest die Werkbank aus PDFs von EXFO, Fluke und AFL. Bei Yokogawa und HP übernimmt sie nur das Datum, aus Bildern nichts.",
+                  "Über „bestanden“ entscheidet das Messgerät. Lässt es sich bei einer Faser nicht eindeutig lesen, fragt dich die Werkbank danach.",
+                  "„Auffällig“ heißt: Die Faser dämpft viel stärker oder hat eine andere Länge als die übrigen im selben Protokoll. Das ist ein Hinweis zum Nachsehen, kein Mangel.",
+                  "„Messwerte je Faser“ am Protokoll zeigt zuerst nur, was auffällt oder durchgefallen ist, mit „Alle“ jede Faser.",
+                  "Passen die gelesenen Werte nicht, wähl „Ohne Messwerte hochladen“. War nur die Zuordnung falsch, lösch das Protokoll und lade es noch einmal hoch.",
                   "Ältere Protokolle bleiben stehen. Je Nummer zählt die jüngste Messung.",
                   "„Nicht ganz geprüft“ zeigt Leitungen, bei denen für mindestens eine Nummer ein Protokoll fehlt, „Mit Mängeln“ die mit offenen Fehlern.",
                   "Löschst du die Leitung, gehen ihre Protokolle mit.",

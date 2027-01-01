@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.476.0] – 2027-01-01
+
+### Neu
+
+- **Messwerte aus Prüfprotokollen** (`racks/report.py`, `report_read.py`, `report_read_child.py`, Migration 0220: `faults` und `readings` an `rack_run_tests`): PDFs von EXFO, Fluke und AFL mit Länge, Dämpfung und Ergebnis je Faser, von Yokogawa und HP nur das Datum. Vorschau über `POST /api/racks/strecken/{id}/protokolle/lesen`, gespeichert wird erst beim Hochladen.
+- **Zuordnung** der Fasern zu den Nummern der Leitung, Ergebnis je Nummer, Hinweis „auffällig“ gegenüber den übrigen Fasern.
+- Neues Paket `pypdfium2` (Text aus PDFs).
+
 ## [0.475.0] – 2027-01-01
 
 ### Neu

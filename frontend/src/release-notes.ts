@@ -40,6 +40,34 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.476.0",
+    date: "2027-01-01",
+    summary: "Prüfprotokolle von LWL-Leitungen liest die Werkbank jetzt selbst aus.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Lädst du ein Prüfprotokoll als PDF hoch, füllt die Werkbank Datum, Messfirma, Ergebnis und Messwerte aus. Du prüfst die Angaben und speicherst mit „Hochladen“.",
+          "Gelesen werden Protokolle von EXFO, Fluke und AFL, bei Yokogawa und HP nur das Datum. Alles andere trägst du wie bisher selbst ein.",
+          "An der Leitung stehen Länge und Dämpfung je Nummer, unter „Messwerte je Faser“ jede Faser. Ist nur eine durchgefallen, hat auch nur ihre Nummer Mängel.",
+          "„Auffällig“ zeigt Fasern, die viel stärker dämpfen oder eine andere Länge haben als die übrigen.",
+        ],
+        images: [
+          {
+            file: "0.476.0-protokoll-lesen.webp",
+            label: "Hochladen",
+            alt: "Fenster zum Hochladen: Aus dem Protokoll sind 24 Fasern gelesen, Datum und Messfirma sind ausgefüllt, darunter die Zuordnung zu den Nummern 1 bis 12 und die Messwerte mit einer auffälligen Faser.",
+          },
+          {
+            file: "0.476.0-messwerte.webp",
+            label: "An der Leitung",
+            alt: "Prüfprotokoll an einer festen Leitung: 24 Fasern bestanden, eine davon auffällig, mit Länge und Dämpfung bei 1310 und 1550 Nanometern.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.475.0",
     date: "2027-01-01",
     summary:

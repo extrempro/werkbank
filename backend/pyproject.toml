@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "werkbank"
-version = "0.475.0"
+version = "0.476.0"
 description = "Werkbank - Open-Source-Plattform für IT-Abteilungen"
 license = "MIT"
 requires-python = ">=3.14"
@@ -23,6 +23,8 @@ dependencies = [
     "pycrdt>=0.14.13",
     # PDF-Dateien aus der Dokumentation (Apache-2.0, ein Paket ohne weitere Bibliotheken)
     "typst>=0.15.2",
+    # Text aus PDF-Prüfprotokollen (Apache-2.0/BSD-3-Clause, ein Paket mit PDFium, ohne weitere)
+    "pypdfium2>=5.16.0",
 ]
 
 [project.optional-dependencies]
@@ -59,7 +61,7 @@ strict = true
 packages = ["werkbank", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["msal", "msal.*"]
+module = ["msal", "msal.*", "pypdfium2"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

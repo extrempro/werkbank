@@ -1174,6 +1174,35 @@ test("Feste Leitung: Prüfprotokoll hochladen und löschen, Fasertyp einzeln und
     page.getByText("Zu dieser Leitung gibt es noch kein Prüfprotokoll."),
   ).toBeVisible();
 
+  // Ein lesbares Protokoll füllt die Maske aus; gespeichert wird erst beim Hochladen
+  await page.getByRole("button", { name: "Prüfprotokoll hochladen" }).click();
+  await upload
+    .locator('input[type="file"]')
+    .setInputFiles("tests/fixtures/pruefprotokoll.pdf");
+  await expect(upload.getByText("EXFO: 24 Fasern gelesen.")).toBeVisible();
+  await expect(upload.getByLabel(/^Gemessen am/)).toHaveValue("2026-05-12");
+  await expect(
+    upload.getByText("24 Fasern gehören zu Nr. 1-12."),
+  ).toBeVisible();
+  await expect(upload.getByText("24 bestanden, 1 auffällig")).toBeVisible();
+  await expect(upload.getByRole("row")).toHaveCount(2);
+  await upload.getByRole("button", { name: "Alle (24)" }).click();
+  await expect(upload.getByRole("row")).toHaveCount(25);
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await upload.getByRole("button", { name: "Hochladen", exact: true }).click();
+  await expect(upload).toBeHidden();
+  await expect(
+    page.getByText("EXFO, 24 Fasern: 24 bestanden, 1 auffällig"),
+  ).toBeVisible();
+  await expect(page.getByText("142 m, höchstens 0,98 dB")).toBeVisible();
+  await page.getByText("Messwerte je Faser", { exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Nur auffällige (1)" }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+
   // Fasertyp an der Leitung, danach gesammelt ein anderer
   await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Feste Leitung bearbeiten" });

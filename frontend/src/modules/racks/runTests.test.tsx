@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Connection, Run, RunTest } from "./api";
+import type { Connection, FiberValues, Report, Run, RunTest } from "./api";
 import { FiberField } from "./FiberField";
 import {
   artLook,
@@ -12,12 +12,23 @@ import {
   isMixed,
   lookOf,
 } from "./fiber";
+import {
+  assign,
+  chosenResult,
+  countText,
+  listOf,
+  oddOf,
+  passedFor,
+  worstText,
+  wrongFiber,
+} from "./readings";
 import { RunTests, testedText, testOf } from "./RunTests";
 
 const run = {
   id: 9,
   name: "S1",
   kind: "lwl",
+  fiber: "",
   count: 12,
   tests: 0,
   tested: 0,
@@ -31,6 +42,8 @@ const test = (id: number, more: Partial<RunTest> = {}): RunTest => ({
   measured_by: "Messfirma Beispiel",
   passed: true,
   numbers: [],
+  faults: [],
+  readings: null,
   note: "",
   filename: "messung.pdf",
   created_at: "2026-05-05T08:00:00Z",
@@ -45,7 +58,8 @@ interface Call {
   body: BodyInit | null | undefined;
   headers: Headers;
 }
-function serve(status = 200) {
+/** `report`: was `/lesen` antwortet, ohne Angabe „nicht lesbar“; eine Funktion darf auch scheitern */
+function serve(status = 200, report: () => Report | null | Error = () => null) {
   const calls: Call[] = [];
   vi.stubGlobal(
     "fetch",
@@ -56,6 +70,16 @@ function serve(status = 200) {
         body: init?.body,
         headers: new Headers(init?.headers),
       });
+      if (path.endsWith("/lesen")) {
+        const found = report();
+        const failed = found instanceof Error;
+        return Promise.resolve(
+          new Response(JSON.stringify(failed ? { detail: found.message } : found), {
+            status: failed ? 503 : 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      }
       return Promise.resolve(
         new Response(JSON.stringify(status === 200 ? { id: 1 } : { detail: "Geht nicht." }), {
           status,
@@ -101,6 +125,7 @@ describe("Prüfprotokolle", () => {
     fireEvent.change(within(dialog).getByLabelText(/PDF, PNG oder JPG/), {
       target: { files: [file] },
     });
+    expect(await within(dialog).findByText(/Aus dieser Datei liest die Werkbank/)).toBeVisible();
     fireEvent.change(within(dialog).getByLabelText(/^Gemessen am/), {
       target: { value: "2026-05-04" },
     });
@@ -114,13 +139,14 @@ describe("Prüfprotokolle", () => {
     await waitFor(() =>
       expect(onChanged).toHaveBeenCalledWith("Das Prüfprotokoll ist hochgeladen."),
     );
-    expect(calls[0]).toMatchObject({
+    expect(calls[0]?.path).toBe("/api/racks/strecken/9/protokolle/lesen");
+    expect(calls[1]).toMatchObject({
       path: "/api/racks/strecken/9/protokolle",
       method: "POST",
       body: file,
     });
     expect(
-      JSON.parse(decodeURIComponent(calls[0]?.headers.get("X-Protokoll") ?? "")) as unknown,
+      JSON.parse(decodeURIComponent(calls[1]?.headers.get("X-Protokoll") ?? "")) as unknown,
     ).toEqual({
       measured_on: "2026-05-04",
       measured_by: "",
@@ -187,6 +213,255 @@ describe("Prüfprotokolle", () => {
     expect(testedText({ ...some, tested: 12 })).toMatch(/^geprüft am /);
     const list = [test(5, { numbers: [2] }), test(4)];
     expect([testOf(list, 2)?.id, testOf(list, 3)?.id]).toEqual([5, 4]);
+  });
+});
+
+const values = (fiber: number, more: Partial<FiberValues> = {}): FiberValues => ({
+  fiber,
+  length: 120,
+  loss: [0.3, 0.25],
+  passed: true,
+  hint: "",
+  ...more,
+});
+const report = (count: number, more: Partial<Report> = {}): Report => ({
+  device: "Messgerät",
+  measured_on: "2026-05-04",
+  measured_by: "Messfirma Beispiel",
+  waves: [1310, 1550],
+  fibers: Array.from({ length: count }, (_, at) => values(at + 1)),
+  note: "",
+  ...more,
+});
+/** Fenster öffnen und eine Datei wählen */
+async function choose(name = "messung.pdf") {
+  fireEvent.click(screen.getByRole("button", { name: "Prüfprotokoll hochladen" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  const file = new File(["%PDF"], name);
+  fireEvent.change(dialog.getByLabelText(/PDF, PNG oder JPG/), { target: { files: [file] } });
+  return dialog;
+}
+const sent = (call: Call | undefined) =>
+  JSON.parse(decodeURIComponent(call?.headers.get("X-Protokoll") ?? "")) as unknown;
+
+describe("Messwerte aus dem Protokoll", () => {
+  it("füllt aus, was gelesen ist, und schickt nur die Zuordnung", async () => {
+    const fibers = [...report(23).fibers, values(24, { loss: [1.9, 0.3] })];
+    const calls = serve(200, () => report(0, { fibers }));
+    const { onChanged } = show([], { fiber: "om4" });
+    const dialog = await choose();
+    expect(await dialog.findByText("Messgerät: 24 Fasern gelesen.")).toBeVisible();
+    expect(dialog.getByText(/das ist Singlemode\. S1 ist als OM4 eingetragen/)).toBeVisible();
+    expect(dialog.getByLabelText(/^Gemessen am/)).toHaveValue("2026-05-04");
+    expect(dialog.getByLabelText(/^Gemessen von/)).toHaveValue("Messfirma Beispiel");
+    expect(dialog.getByText("24 Fasern gehören zu Nr. 1-12.")).toBeVisible();
+    expect(dialog.queryByRole("radio", { name: /Bestanden/ })).toBeNull();
+    // Zuerst nur die auffällige Faser, dann alle
+    expect(dialog.getAllByRole("row")).toHaveLength(2);
+    expect(dialog.getByText("Dämpfung viel höher als bei den übrigen")).toBeVisible();
+    fireEvent.click(dialog.getByRole("button", { name: "Alle (24)" }));
+    expect(dialog.getAllByRole("row")).toHaveLength(25);
+    fireEvent.change(dialog.getByLabelText(/^Ab Nummer/), { target: { value: "2" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Hochladen" }));
+    expect(dialog.getAllByText(/S1 hat die Nummern 1 bis 12/)[0]).toBeVisible();
+    fireEvent.change(dialog.getByLabelText(/^Fasern im Protokoll/), { target: { value: "1-30" } });
+    expect(dialog.getByText("Diese Angaben passen noch nicht zusammen.")).toBeVisible();
+    fireEvent.click(dialog.getByRole("button", { name: "Hochladen" }));
+    expect(dialog.getAllByText(/es hat 1-24\./)[0]).toBeVisible();
+    fireEvent.change(dialog.getByLabelText(/^Fasern im Protokoll/), { target: { value: "1-4" } });
+    fireEvent.change(dialog.getByLabelText(/^Fasern je Nummer/), { target: { value: "1" } });
+    expect(dialog.getByText("4 Fasern gehören zu Nr. 2-5.")).toBeVisible();
+    fireEvent.click(dialog.getByRole("button", { name: "Hochladen" }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(calls).toHaveLength(2);
+    expect(sent(calls[1])).toEqual({
+      measured_on: "2026-05-04",
+      measured_by: "Messfirma Beispiel",
+      passed: true,
+      numbers: "",
+      note: "",
+      assignment: { fibers: "1-4", first: 2, per_number: 1 },
+    });
+  });
+
+  it("fragt nach dem Ergebnis, wenn das Protokoll keins nennt", async () => {
+    const fibers = [1, 2].map((fiber) => values(fiber, { passed: null }));
+    const calls = serve(200, () => report(0, { fibers, measured_by: "" }));
+    show([]);
+    const dialog = await choose();
+    expect(await dialog.findByText(/lässt sich aus diesem Protokoll nicht lesen/)).toBeVisible();
+    fireEvent.click(dialog.getByRole("button", { name: "Hochladen" }));
+    expect(dialog.getAllByText(/Wähl das Ergebnis der Messung/)[0]).toBeVisible();
+    expect(calls).toHaveLength(1);
+    fireEvent.click(dialog.getByRole("radio", { name: /Mit Mängeln/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Hochladen" }));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(sent(calls[1])).toMatchObject({ passed: false });
+  });
+
+  it("fragt auch nach, wenn schon eine Faser durchgefallen ist", async () => {
+    const fibers = [values(1, { passed: false }), values(2), values(3, { passed: null })];
+    const calls = serve(200, () => report(0, { fibers }));
+    show([]);
+    const dialog = await choose();
+    expect(await dialog.findByText(/Bei einigen Fasern lässt sich nicht eindeutig/)).toBeVisible();
+    expect(dialog.getByRole("group", { name: /^Ergebnis der übrigen Fasern/ })).toBeVisible();
+    fireEvent.click(dialog.getByRole("button", { name: "Hochladen" }));
+    expect(dialog.getAllByText(/Wähl das Ergebnis der Messung/)[0]).toBeVisible();
+    fireEvent.click(dialog.getByRole("radio", { name: /Bestanden/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Hochladen" }));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(sent(calls[1])).toMatchObject({ passed: true });
+  });
+
+  it("lädt auf Wunsch ohne Messwerte hoch", async () => {
+    const fibers = [values(1, { passed: false }), values(2, { passed: null })];
+    const calls = serve(200, () => report(0, { fibers }));
+    show([]);
+    const dialog = await choose();
+    // Was für einzelne Fasern gewählt war, gilt nicht für die ganze Leitung
+    fireEvent.click(await dialog.findByRole("radio", { name: /Bestanden/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Ohne Messwerte hochladen" }));
+    expect(dialog.getByRole("radio", { name: /Bestanden/ })).not.toBeChecked();
+    expect(dialog.getByLabelText(/^Gemessen am/)).toHaveValue("2026-05-04");
+    expect(dialog.queryByRole("table")).toBeNull();
+    fireEvent.click(dialog.getByRole("radio", { name: /Bestanden/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Hochladen" }));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(sent(calls[1])).not.toHaveProperty("assignment");
+  });
+
+  it("nimmt Gelesenes mit der Datei wieder weg, Eigenes bleibt", async () => {
+    serve(200, () => report(0, { note: "Mehrere Kabel." }));
+    show([]);
+    const dialog = await choose();
+    expect(await dialog.findByText(/Gelesen ist nur das Datum\. Mehrere Kabel\./)).toBeVisible();
+    fireEvent.change(dialog.getByLabelText(/^Gemessen von/), { target: { value: "Ina Beispiel" } });
+    fireEvent.click(dialog.getByRole("button", { name: /entfernen/i }));
+    expect(dialog.getByLabelText(/^Gemessen am/)).toHaveValue("");
+    expect(dialog.getByLabelText(/^Gemessen von/)).toHaveValue("Ina Beispiel");
+  });
+
+  it("liest nach einem Fehler noch einmal und schickt Bilder gar nicht erst zum Lesen", async () => {
+    const answers: (Report | Error)[] = [new Error("Gerade besetzt."), report(2)];
+    const calls = serve(200, () => answers.shift() ?? null);
+    show([]);
+    const dialog = await choose();
+    expect(await dialog.findByText(/Gerade besetzt\./)).toBeVisible();
+    fireEvent.click(dialog.getByRole("button", { name: "Noch einmal lesen" }));
+    expect(await dialog.findByText("Messgerät: 2 Fasern gelesen.")).toBeVisible();
+    cleanup();
+    show([]);
+    const again = await choose("messung.png");
+    expect(again.getByText(/Aus dieser Datei liest die Werkbank keine Werte/)).toBeVisible();
+    expect(calls).toHaveLength(2);
+  });
+
+  it("zeigt die Messwerte am Protokoll; beim Bearbeiten stehen Nummern und Ergebnis fest", async () => {
+    const fibers = [values(1), values(2, { passed: false, hint: "Bruch bei 40 m" })];
+    const readings = {
+      device: "Messgerät",
+      waves: [1310, 1550],
+      fibers: fibers.map((entry) => ({ ...entry, no: entry.fiber })),
+    };
+    show([test(4, { passed: false, numbers: [1, 2], faults: [2], readings })]);
+    expect(
+      screen.getByText("Messgerät, 2 Fasern: 1 bestanden, 1 durchgefallen"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Bruch bei 40 m")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Bearbeiten/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.queryByRole("radio")).toBeNull();
+    expect(dialog.getByRole("heading", { name: "Messwerte" })).toBeVisible();
+  });
+
+  it("zeigt sehr viele Fasern in Schritten", async () => {
+    serve(200, () => report(250));
+    show([], { count: 96 });
+    const dialog = await choose();
+    expect(
+      await dialog.findByText(/Das Protokoll hat 250 Fasern, S1 nur 96 Nummern/),
+    ).toBeVisible();
+    fireEvent.change(dialog.getByLabelText(/^Fasern im Protokoll/), {
+      target: { value: "101-250" },
+    });
+    expect(dialog.getByText("150 Fasern gehören zu Nr. 1-75.")).toBeVisible();
+  });
+});
+
+describe("Auswertung der Messwerte", () => {
+  it("vergleicht erst ab vier Fasern", () => {
+    const three = [values(1), values(2), values(3, { length: 300 })];
+    expect(oddOf(three).size).toBe(0);
+    const five = [...three, values(4), values(5, { loss: [null, 0.5] })];
+    expect([...oddOf(five)]).toEqual([[3, "Länge weicht ab, üblich sind 120 m"]]);
+    expect(countText(five)).toBe("5 bestanden, 1 auffällig");
+    expect(countText([values(1, { passed: null })])).toBe("");
+  });
+
+  it("nennt den größten Wert und verträgt fehlende", () => {
+    expect(worstText([values(1), values(2, { loss: [null, 0.42] })])).toBe(
+      "120 m, höchstens 0,42 dB",
+    );
+    expect(worstText([values(1, { loss: [null, null] })])).toBe("120 m");
+    expect(worstText([values(1, { length: null, loss: [null, null] })])).toBe("");
+  });
+
+  it("liest nur Fasern, die es im Protokoll gibt", () => {
+    expect(listOf("13-15, 14", [13, 14, 15])).toEqual([13, 14, 15]);
+    expect(["", "12-13", "15-13", "a", "13,"].map((text) => listOf(text, [13, 14, 15]))).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+    const found = { ...report(0), fibers: [13, 14, 15].map((fiber) => values(fiber)) };
+    const mapped = assign(found, run, { fibers: "13-15", first: "3", perNumber: 2 });
+    expect("readings" in mapped && mapped.readings.fibers.map(({ no }) => no)).toEqual([3, 3, 4]);
+    const second = { ...report(0), fibers: [2, 3, 4].map((fiber) => values(fiber)) };
+    const paired = assign(second, run, { fibers: "2-4", first: "1", perNumber: 2 });
+    expect("readings" in paired && paired.readings.fibers.map(({ no }) => no)).toEqual([1, 2, 2]);
+    // Eine fehlende Faser behält ihren Platz
+    const gap = { ...report(0), fibers: [1, 2, 4, 5].map((fiber) => values(fiber)) };
+    const around = assign(gap, run, { fibers: "1-2, 4-5", first: "1", perNumber: 2 });
+    expect("readings" in around && around.readings.fibers.map(({ no }) => no)).toEqual([
+      1, 1, 2, 3,
+    ]);
+    expect(assign(found, run, { fibers: "13", first: "0", perNumber: 2 })).toEqual({
+      wrong: "nummer",
+    });
+  });
+
+  it("zählt je Nummer nur deren Mängel", () => {
+    const some = test(1, { passed: false, faults: [2] });
+    expect([passedFor(some, 1), passedFor(some, 2)]).toEqual([true, false]);
+    expect(passedFor(test(1, { passed: false }), 1)).toBe(false);
+  });
+
+  it("merkt sich die Wahl für Fasern ohne eindeutiges Ergebnis", () => {
+    const fibers = [
+      { ...values(1, { passed: false }), no: 1 },
+      { ...values(2, { passed: null }), no: 2 },
+    ];
+    const readings = { device: "Messgerät", waves: [1310], fibers };
+    const saved = (faults: number[]) => test(1, { passed: false, faults, readings });
+    expect([chosenResult(saved([1])), chosenResult(saved([1, 2]))]).toEqual([true, false]);
+  });
+
+  it("vergleicht die Wellenlänge mit dem Fasertyp", () => {
+    const check = (waves: number[], fiber: string) =>
+      wrongFiber(report(1, { waves }), { ...run, fiber });
+    expect([check([850, 1300], "om4"), check([1310], "os2"), check([], "os2")]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect([check([850], "os2"), check([1310], "om3"), check([1310], "")]).toEqual([
+      true,
+      true,
+      false,
+    ]);
   });
 });
 

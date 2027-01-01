@@ -57,7 +57,7 @@ export function numbersValid(text: string, count: number): boolean {
   return (
     text.trim() === "" ||
     text.split(",").every((part) => {
-      const found = /^\s*(\d{1,2})(?:\s*(?:-|bis)\s*(\d{1,2}))?\s*$/.exec(part);
+      const found = /^\s*(\d{1,3})(?:\s*(?:-|bis)\s*(\d{1,3}))?\s*$/.exec(part);
       const from = Number(found?.[1]);
       const to = Number(found?.[2] ?? found?.[1]);
       return found !== null && from >= 1 && from <= to && to <= count;

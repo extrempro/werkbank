@@ -834,6 +834,43 @@ export interface RunDetail {
 }
 
 /** Prüfprotokoll einer festen Leitung */
+/** Aus einem Prüfprotokoll gelesene Werte einer Faser */
+export interface FiberValues {
+  fiber: number;
+  /** Meter; null: nicht messbar */
+  length: number | null;
+  /** Dämpfung in dB je Wellenlänge; null: nicht gemessen */
+  loss: (number | null)[];
+  /** null: steht im Protokoll nicht eindeutig */
+  passed: boolean | null;
+  /** Befund des Messgeräts, z. B. die Fehlerstelle */
+  hint: string;
+}
+
+export interface FiberReading extends FiberValues {
+  /** Nummer der festen Leitung */
+  no: number;
+}
+
+/** Messwerte, den Nummern der festen Leitung zugeordnet */
+export interface Readings {
+  device: string;
+  /** Wellenlängen in nm */
+  waves: number[];
+  fibers: FiberReading[];
+}
+
+/** Was der Server in einem Protokoll gelesen hat, noch nicht gespeichert */
+export interface Report {
+  device: string;
+  measured_on: string | null;
+  measured_by: string;
+  waves: number[];
+  /** leer: Messwerte sind nicht lesbar */
+  fibers: FiberValues[];
+  note: string;
+}
+
 export interface RunTest {
   id: number;
   measured_on: string;
@@ -841,6 +878,10 @@ export interface RunTest {
   passed: boolean;
   /** leer: gilt für die ganze Leitung */
   numbers: number[];
+  /** Nummern mit Mängeln; leer bei „mit Mängeln“: alle, für die es gilt */
+  faults: number[];
+  /** null: von Hand eingetragen */
+  readings: Readings | null;
   note: string;
   filename: string;
   created_at: string;
@@ -855,6 +896,8 @@ export interface RunTestInput {
   /** z. B. „1-4, 7“; leer: die ganze Leitung */
   numbers: string;
   note: string;
+  /** Nur beim Hochladen: Messwerte aus dem PDF übernehmen */
+  assignment?: { fibers: string; first: number; per_number: 1 | 2 };
 }
 
 export interface RunInput {
@@ -1448,6 +1491,9 @@ export const createRun = (input: RunInput): Saved => postJson(RUNS, input);
 export const updateRun = (id: number, name: string, fiber: string): Saved =>
   putJson(`${RUNS}/${id}`, { name, fiber });
 const testsUrl = (run: number) => `${RUNS}/${run}/protokolle`;
+/** Liest das Protokoll, ohne es zu speichern; null: nicht lesbar */
+export const readRunTest = (run: number, file: File) =>
+  rawPost<Report | null>(`${testsUrl(run)}/lesen`, file, {});
 export const uploadRunTest = (run: number, file: File, input: RunTestInput): Saved =>
   rawPost(testsUrl(run), file, { "X-Protokoll": encodeURIComponent(JSON.stringify(input)) });
 export const updateRunTest = (run: number, id: number, input: RunTestInput): Saved =>
