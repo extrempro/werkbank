@@ -101,7 +101,9 @@ export function AddressSheet({
             </span>
             <div className="sheet-card-name">
               <div className="sheet-card-title">
-                <h2 ref={heading} tabIndex={-1} className="mono dns-wrap">{address}</h2>
+                <h2 ref={heading} tabIndex={-1} className="mono dns-wrap">
+                  {address}
+                </h2>
                 <CopyButton value={address} label="Adresse kopieren" />
               </div>
               <p className="dns-wrap">
