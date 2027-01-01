@@ -8,6 +8,7 @@ import { devicePath, fetchWay, type Cable, type Connection, type Way } from "./a
 import { CableForm } from "./CableForms";
 import { targetOf } from "./connections";
 import { CableIcon } from "./kindIcons";
+import { fiberHint, fibersOf, fibersText } from "./fiber";
 import { portTitle } from "./parts";
 import { POE_WAY_OUT } from "./poe";
 import { Stations } from "./WayStations";
@@ -62,6 +63,8 @@ export function ConnectionSheet({
 
   // Beim Blättern gilt das alte Ergebnis nicht mehr
   const way = loaded?.port_id === port ? loaded : null;
+  const fibers = fibersOf(connection);
+  const mixed = fiberHint(fibers);
   const failed = failure?.port === port ? failure.text : null;
   const target = targetOf({ connection, from, to, stops });
   const title =
@@ -86,7 +89,9 @@ export function ConnectionSheet({
       >
         <div className="detail-body">
           <header>
-            <p className="module-label">Verbindung · {connection.kind_text}</p>
+            <p className="module-label">
+              Verbindung · {[connection.kind_text, fibersText(fibers)].filter(Boolean).join(" ")}
+            </p>
             <h2 ref={heading} tabIndex={-1} className="dns-wrap">
               {title}
             </h2>
@@ -96,6 +101,7 @@ export function ConnectionSheet({
               Der Weg endet an {portTitle(stop.device, stop.port)}. Dahinter ist nichts eingetragen.
             </p>
           ))}
+          {mixed && <p className="hint-box hint-warn">{mixed}</p>}
           <section className="way-panel">
             <h3>Ganzer Weg</h3>
             {failed && <p role="alert">{failed}</p>}
@@ -137,10 +143,10 @@ export function ConnectionSheet({
                         type="button"
                         className="button button-secondary"
                         aria-haspopup="dialog"
-                        aria-label={`Bezeichnung ändern: ${cable.label || `${cable.a.device} bis ${cable.b.device}`}`}
+                        aria-label={`Kabel bearbeiten: ${cable.label || `${cable.a.device} bis ${cable.b.device}`}`}
                         onClick={() => setLabelling(cable)}
                       >
-                        Bezeichnung ändern
+                        Kabel bearbeiten
                       </button>
                     )}
                   </li>
@@ -156,10 +162,11 @@ export function ConnectionSheet({
       {labelling && (
         <CableForm
           cable={labelling}
+          kind={labelling.kind}
           onCancel={() => setLabelling(null)}
           onSaved={() => {
             setLabelling(null);
-            onChanged("Die Bezeichnung ist gespeichert.");
+            onChanged("Das Kabel ist gespeichert.");
           }}
         />
       )}

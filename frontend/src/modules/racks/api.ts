@@ -12,6 +12,7 @@ import {
 } from "../../navigation";
 import type { Floor, Locations, PlanRotation } from "../inventory/api";
 import type { OwnArea } from "../network/ownArea";
+import { rawPost } from "../projects/api";
 import type { ChoiceItem, NetHistory, Ref, SubnetResponsible } from "../network/subnetsApi";
 
 const BASE = "/api/racks";
@@ -523,6 +524,8 @@ export interface WayVia {
   name: string;
   no: number | null;
   kind: string;
+  /** Fasertyp bei LWL, z. B. „os2“ (fiber.ts); leer: nicht angegeben */
+  fiber: string;
   /** Nur bei Kabeln, die aus einer Kassette kommen */
   cassette: CassetteRef | null;
 }
@@ -556,6 +559,7 @@ export interface Way {
   cable: {
     id: number;
     label: string;
+    fiber: string;
     other: string;
     can_edit: boolean;
     /** Aus einer Kassette: nur, wer auch den Rahmen pflegt */
@@ -724,6 +728,8 @@ export interface Cable {
   id: number;
   label: string;
   kind: string;
+  /** Fasertyp bei LWL, aus einer Kassette deren Typ; leer: nicht angegeben */
+  fiber: string;
   kind_text: string;
   room_id: number | null;
   /** Raum des anderen Endes, wenn es woanders ist */
@@ -752,7 +758,7 @@ export interface ConnectionStop extends CableEnd {
   /** Access Point, der hinten aufgelegt ist; leer: keiner */
   access_point: string;
   /** Verbindung von der Station davor; bei der ersten null */
-  via: Pick<WayVia, "type" | "id" | "name" | "no"> | null;
+  via: Pick<WayVia, "type" | "id" | "name" | "no" | "fiber"> | null;
 }
 
 /** Von einem Ende bis zum anderen, durch Patchfelder und feste Leitungen hindurch */
@@ -789,6 +795,16 @@ export interface Run {
   count: number;
   /** Nummern, an denen auf mindestens einer Seite ein Kabel steckt */
   used: number;
+  /** Fasertyp bei LWL; leer: nicht angegeben */
+  fiber: string;
+  /** Zahl der Prüfprotokolle */
+  tests: number;
+  /** Nummern, für die es ein Prüfprotokoll gibt */
+  tested: number;
+  /** Nummern, deren jüngstes Prüfprotokoll Mängel nennt */
+  faults: number;
+  /** Datum der jüngsten Messung */
+  tested_on: string | null;
   a: RunEnd;
   b: RunEnd;
   /** Bereiche der beiden Patchfelder */
@@ -810,10 +826,37 @@ export interface RunPort {
 export interface RunDetail {
   run: Run;
   lines: { no: number; a: RunPort | null; b: RunPort | null }[];
+  /** neueste zuerst */
+  tests: RunTest[];
+}
+
+/** Prüfprotokoll einer festen Leitung */
+export interface RunTest {
+  id: number;
+  measured_on: string;
+  measured_by: string;
+  passed: boolean;
+  /** leer: gilt für die ganze Leitung */
+  numbers: number[];
+  note: string;
+  filename: string;
+  created_at: string;
+  created_by: string;
+  created_by_oid: string | null;
+}
+
+export interface RunTestInput {
+  measured_on: string;
+  measured_by: string;
+  passed: boolean;
+  /** z. B. „1-4, 7“; leer: die ganze Leitung */
+  numbers: string;
+  note: string;
 }
 
 export interface RunInput {
   name: string;
+  fiber: string;
   a_port_id: number;
   b_port_id: number;
   count: number;
@@ -1336,7 +1379,7 @@ export const fetchFreePorts = (port: number) =>
   getJson<FreePorts>(`${BASE}/anschluesse/${port}/freie`);
 /** Hinweis, wenn PoE beim Verbinden nicht passt; leer: alles in Ordnung */
 export const checkPoe = (port: number, other: number) =>
-  getJson<{ hint: string }>(`${BASE}/anschluesse/${port}/poe?other=${other}`);
+  getJson<{ hint: string; fibers: string[] }>(`${BASE}/anschluesse/${port}/poe?other=${other}`);
 /** `label` null: Der Server vergibt die nächste Nummer; leer: ohne Bezeichnung */
 export const connectPorts = (
   port: number,
@@ -1344,18 +1387,21 @@ export const connectPorts = (
   label: string | null,
   /** Kabel aus dieser Kassette, dann mit ihrer Nummer; null: loses Patchkabel */
   cassette: number | null = null,
+  fiber = "",
 ) =>
   postJson<{ id: number; label: string }>(`${BASE}/kabel`, {
     port_id: port,
     other_id: other,
     label,
+    fiber,
     ...(cassette !== null && { cassette_id: cassette }),
   });
 export const fetchCableNumbers = () => getJson<CableNumbers>(`${BASE}/kabelnummern`);
 export const saveCableNumbers = (ranges: CableNumberInput[]) =>
   putJson<CableNumbers>(`${BASE}/kabelnummern`, { ranges });
-export const renameCable = (id: number, label: string): Saved =>
-  putJson(`${BASE}/kabel/${id}`, { label });
+/** `fiber` null: bleibt, wie er ist */
+export const updateCable = (id: number, label: string, fiber: string | null): Saved =>
+  putJson(`${BASE}/kabel/${id}`, { label, fiber });
 export const fetchCables = () => getJson<Cables>(`${BASE}/kabel`);
 export const exportCables = (ids: number[] | null) =>
   downloadFile(`${BASE}/kabel/export`, { ids }, "patchkabel.xlsx");
@@ -1394,14 +1440,27 @@ export const fetchRuns = () => getJson<{ runs: Run[]; can_create: boolean }>(RUN
 export const fetchRun = (id: number) => getJson<RunDetail>(`${RUNS}/${id}`);
 export const fetchPanels = () => getJson<Panel[]>(`${RUNS}/patchfelder`);
 export const createRun = (input: RunInput): Saved => postJson(RUNS, input);
-export const renameRun = (id: number, name: string): Saved => putJson(`${RUNS}/${id}`, { name });
+export const updateRun = (id: number, name: string, fiber: string): Saved =>
+  putJson(`${RUNS}/${id}`, { name, fiber });
+const testsUrl = (run: number) => `${RUNS}/${run}/protokolle`;
+export const uploadRunTest = (run: number, file: File, input: RunTestInput): Saved =>
+  rawPost(testsUrl(run), file, { "X-Protokoll": encodeURIComponent(JSON.stringify(input)) });
+export const updateRunTest = (run: number, id: number, input: RunTestInput): Saved =>
+  putJson(`${testsUrl(run)}/${id}`, input);
+export const deleteRunTest = (run: number, id: number): Deleted =>
+  deleteJson(`${testsUrl(run)}/${id}`);
+/** `view`: im Browser ansehen statt herunterladen */
+export const runTestUrl = (run: number, id: number, view = false) =>
+  `${testsUrl(run)}/${id}/datei${view ? "?view=true" : ""}`;
 export const deleteRun = (id: number): Deleted => deleteJson(`${RUNS}/${id}`);
 export const exportRuns = (ids: number[] | null) =>
   downloadFile(`${RUNS}/export`, { ids }, "feste-leitungen.xlsx");
 
 export interface RunBulk {
   ids: number[];
-  action: "loeschen";
+  action: "loeschen" | "faser";
+  /** nur bei „faser“ */
+  fiber?: string;
 }
 
 export const previewRunBulk = (body: RunBulk) =>

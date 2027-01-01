@@ -130,6 +130,7 @@ function CassetteBubble({
       {
         id: cassette.cable_id,
         label,
+        fiber: "",
         other: there.title,
         can_edit: true,
         can_rename: false,

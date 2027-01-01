@@ -8,6 +8,7 @@ import { devicePath, fetchWay, type Way, type WayStop } from "./api";
 import { accessPointPath } from "./accessPoints";
 import { askDisconnect, askRemoveLine } from "./askDisconnect";
 import { CableForm, ConnectForm } from "./CableForms";
+import { fiberHint } from "./fiber";
 import { portTitle } from "./parts";
 import { SupplyWays } from "./SupplyWays";
 import { Stations } from "./WayStations";
@@ -89,6 +90,7 @@ export function WayPanel({
 
   const { cable, stops } = way;
   const routes = way.supply?.routes ?? [];
+  const mixed = fiberHint(stops.map(({ via }) => via?.fiber ?? ""));
   const first = stops[0];
   const last = stops.at(-1);
   const start = stops.find((stop) => stop.port_id === way.port_id);
@@ -127,7 +129,7 @@ export function WayPanel({
               className="button button-secondary"
               onClick={() => setOpen("kabel")}
             >
-              Kabel bezeichnen
+              Kabel bearbeiten
             </button>
           )}
           {cable?.can_edit && (
@@ -218,6 +220,7 @@ export function WayPanel({
           {way.poe_hint} {POE_WAY_OUT}
         </p>
       )}
+      {mixed && <p className="hint-box hint-warn way-hint">{mixed}</p>}
       {way.cut && <p className="small">Der Weg ist noch länger, gezeigt ist nur ein Teil.</p>}
       {ends.map((stop) => (
         <p key={stop.port_id} className="hint-box way-open">
@@ -243,10 +246,11 @@ export function WayPanel({
       {open === "kabel" && cable && (
         <CableForm
           cable={cable}
+          kind={way.kind}
           onCancel={() => setOpen(null)}
           onSaved={() => {
             setOpen(null);
-            onChanged("Die Bezeichnung ist gespeichert.");
+            onChanged("Das Kabel ist gespeichert.");
           }}
         />
       )}

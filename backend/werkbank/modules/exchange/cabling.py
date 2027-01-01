@@ -35,6 +35,7 @@ from werkbank.modules.network.vlans import same_place
 from werkbank.modules.racks import cables, devices, room_lines, runs
 from werkbank.modules.racks.cables import PortRef, by_cable, port_refs
 from werkbank.modules.racks.common import NETZ_ROLES
+from werkbank.modules.racks.fiber import FIBERS, Fiber, fiber_text
 from werkbank.modules.racks.models import (
     PORTS_MAX,
     SIDES,
@@ -663,6 +664,14 @@ def _same_ends(item: Item, ends: Ends) -> bool:
     return new in (old, old[::-1])
 
 
+FIBER = "Fasertyp"
+FIBER_HELP = f"Nur bei LWL: {', '.join(FIBERS.values())}"
+
+
+def _fiber_key(text: str) -> Fiber:
+    return cast("Fiber", key_for(text, FIBERS)) if text else ""
+
+
 class Cables(RackTable):
     key = "kabel"
     title = "Kabel"
@@ -675,25 +684,24 @@ class Cables(RackTable):
         ),
         Column("Nach Anschluss", "", required=True),
         Column("Bezeichnung", "Was auf dem Kabel steht"),
+        Column(FIBER, FIBER_HELP),
     )
 
     def load(self, ctx: Context, ids: Collection[int] | None) -> dict[int, Values]:
         where = RackPort.cable_id.is_not(None) if ids is None else RackPort.cable_id.in_(ids)
         found = by_cable(port_refs(ctx.db, where))
-        labels = {
-            row.id: row.label
-            for row in ctx.db.scalars(_where(select(RackCable), RackCable.id, ids))
-        }
+        rows = {row.id: row for row in ctx.db.scalars(_where(select(RackCable), RackCable.id, ids))}
         return {
             cable_id: {
                 "Von Gerät": refs[0].device,
                 "Von Anschluss": refs[0].name,
                 "Nach Gerät": refs[1].device,
                 "Nach Anschluss": refs[1].name,
-                "Bezeichnung": labels.get(cable_id, ""),
+                "Bezeichnung": rows[cable_id].label,
+                FIBER: fiber_text(rows[cable_id].fiber),
             }
             for cable_id, refs in found.items()
-            if len(refs) == 2
+            if len(refs) == 2 and cable_id in rows
         }
 
     def in_scope(self, ctx: Context, scope: Scope) -> set[int] | None:
@@ -715,6 +723,8 @@ class Cables(RackTable):
         )
 
     def clean(self, ctx: Context, column: str, text: str) -> str:
+        if column == FIBER:
+            return choice(text, FIBERS, column) if text else ""
         return line(
             text, 40 if column in ("Bezeichnung", "Von Anschluss", "Nach Anschluss") else 80, column
         )
@@ -731,7 +741,8 @@ class Cables(RackTable):
         values = merged(item)
         label = values.get("Bezeichnung", "")
         if item.id is not None:
-            body = cables.CableIn(label=label)
+            fiber = _fiber_key(item.values[FIBER]) if FIBER in item.values else None
+            body = cables.CableIn(label=label, fiber=fiber)
             return cables.set_label(ctx.request, item.id, body, ctx.user, ctx.db, unique=False)[
                 "id"
             ]
@@ -740,6 +751,7 @@ class Cables(RackTable):
             for device, port in (CABLE_ENDS.a, CABLE_ENDS.b)
         ]
         connect = cables.ConnectIn(port_id=ends[0], other_id=ends[1], label=label)
+        connect.fiber = _fiber_key(values.get(FIBER, ""))
         return cables.plug_in(ctx.request, connect, ctx.user, ctx.db, unique=False).id
 
 
@@ -835,6 +847,7 @@ class Runs(RackTable):
         Column("Nach Patchfeld", "", required=True),
         Column("Nach Anschluss", "der erste", required=True),
         Column("Anzahl", "Wie viele Anschlüsse nacheinander", required=True),
+        Column(FIBER, FIBER_HELP),
     )
 
     def load(self, ctx: Context, ids: Collection[int] | None) -> dict[int, Values]:
@@ -853,6 +866,7 @@ class Runs(RackTable):
                 "Nach Patchfeld": b.device,
                 "Nach Anschluss": b.name,
                 "Anzahl": str(run.count),
+                FIBER: fiber_text(run.fiber),
             }
         return out
 
@@ -873,6 +887,8 @@ class Runs(RackTable):
         return values[RUN]
 
     def clean(self, ctx: Context, column: str, text: str) -> str:
+        if column == FIBER:
+            return choice(text, FIBERS, column) if text else ""
         if column == "Anzahl":
             return number(text, 1, PORTS_MAX, column)
         return line(text, 80 if column.endswith("Patchfeld") else 40, column)
@@ -884,20 +900,22 @@ class Runs(RackTable):
         count = item.values.pop("Anzahl", item.before["Anzahl"])
         if not _same_ends(item, RUN_ENDS) or count != item.before["Anzahl"]:
             raise RowError(
-                "Bei einer vorhandenen festen Leitung ändert der Import nur den Namen. Zum "
-                "Umlegen lösch sie zuerst."
+                "Bei einer vorhandenen festen Leitung ändert der Import nur Namen und "
+                "Fasertyp. Zum Umlegen lösch sie zuerst."
             )
 
     def save_one(self, ctx: Context, item: Item) -> int:
         values = merged(item)
         if item.id is not None:
-            name = runs.RunName(name=values[RUN])
-            return runs.rename_run(ctx.request, item.id, name, ctx.user, ctx.db)["id"]
+            fiber = _fiber_key(item.values[FIBER]) if FIBER in item.values else None
+            edit = runs.RunEdit(name=values[RUN], fiber=fiber)
+            return runs.update_run(ctx.request, item.id, edit, ctx.user, ctx.db)["id"]
         a, b = (
             find_port(ctx, values[device], values[port]).id
             for device, port in (RUN_ENDS.a, RUN_ENDS.b)
         )
         body = runs.RunIn(name=values[RUN], a_port_id=a, b_port_id=b, count=int(values["Anzahl"]))
+        body.fiber = _fiber_key(values.get(FIBER, ""))
         return runs.create_run(ctx.request, body, ctx.user, ctx.db)["id"]
 
 

@@ -41,6 +41,7 @@ from werkbank.modules.racks.connections import (
     end_of,
     read_net,
 )
+from werkbank.modules.racks.fiber import fiber_text, fibers_text
 from werkbank.modules.racks.models import RackCable
 from werkbank.modules.racks.ports import kind_text
 
@@ -67,6 +68,8 @@ class CableRow(BaseModel):
     id: int
     label: str
     kind: str
+    # Fasertyp bei LWL; leer: nicht angegeben
+    fiber: str
     kind_text: str
     # Raum des Endes im Rack; bei einem Gerät ohne Rack kann das andere woanders sein
     room_id: int | None
@@ -140,6 +143,7 @@ def _rows(db: Session, access: NetAccess, net: Net, cables: list[RackCable]) -> 
                 id=cable.id,
                 label=cable.label,
                 kind=a.kind,
+                fiber=net.cable_fibers.get(cable.id, ""),
                 kind_text=kind_text(a.kind),
                 room_id=(home := b if a.loose else a).room_id,
                 other_room_id=far
@@ -199,6 +203,7 @@ END_HEAD = ("Gerät", "Anschluss", "Stecker", "Platz")
 HEAD = (
     "Bezeichnung",
     "Art",
+    "Fasertyp",
     "Standort",
     "Raum",
     *(f"{side}: {part}" for side in ("Von", "Nach") for part in END_HEAD),
@@ -234,6 +239,7 @@ def export_cables(request: Request, body: ExportIn, user: Reader, db: DbDep) -> 
         line: list[Cell] = [
             row.label or None,
             row.kind_text,
+            fiber_text(row.fiber) or None,
             room.site if room else None,
             room.name if room else None,
         ]
@@ -254,6 +260,7 @@ def export_cables(request: Request, body: ExportIn, user: Reader, db: DbDep) -> 
 
 CONNECTION_HEAD = (
     "Art",
+    "Fasertyp",
     "Standort",
     *(
         f"{side}: {part}"
@@ -287,6 +294,7 @@ def _connection_cells(row: ConnectionOut, rooms: dict[int, RoomRef]) -> list[Cel
     links = [stop.via for stop in row.stops if stop.via]
     return [
         row.kind_text,
+        fibers_text(link.fiber for link in links) or None,
         room.site if room else None,
         *_stop_cells(first, rooms),
         *_stop_cells(last, rooms),

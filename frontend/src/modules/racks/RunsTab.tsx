@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { SelectionBar, useBulkRun, type useSelection } from "../../components/Bulk";
+import { BulkDialog } from "../../components/BulkDialog";
 import { useConfirm } from "../../components/ConfirmDialog";
 import type { FeedbackMessage } from "../../components/Feedback";
 import { Icon } from "../../components/Icon";
@@ -21,11 +22,14 @@ import {
 import { usedLines } from "./connections";
 import { KindBar, kindPick } from "./KindBar";
 import { CableIcon, roomIcon, RunPlug } from "./kindIcons";
+import { FiberField } from "./FiberField";
+import { fiberPick, fiberText } from "./fiber";
+import { ResultPill, testedText } from "./RunTests";
 import { placePicks } from "./placePicks";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { roomLabel, roomPlace } from "./parts";
 
-type Sort = "name" | "belegung" | "eingetragen";
+type Sort = "name" | "belegung" | "geprueft" | "eingetragen";
 type Group = "keine" | "art" | "raeume";
 
 const leitungen = (count: number) => (count === 1 ? "1 feste Leitung" : `${count} feste Leitungen`);
@@ -44,6 +48,13 @@ const SORTS: SortDef<Run, Sort>[] = [
     up: "leerste zuerst",
     down: "vollste zuerst",
     compare: (left, right) => left.used / left.count - right.used / right.count,
+  },
+  {
+    key: "geprueft",
+    label: "Geprüft",
+    up: "älteste zuerst",
+    down: "neueste zuerst",
+    compare: (left, right) => (left.tested_on ?? "").localeCompare(right.tested_on ?? ""),
   },
   {
     key: "eingetragen",
@@ -88,22 +99,38 @@ function RunBulkBar({
 }) {
   const [ask, confirmDialog] = useConfirm();
   const { ids } = selection;
-  const bulk = useBulkRun<RunBulk>({
+  const [editing, setEditing] = useState(false);
+  /** null: noch nichts gewählt */
+  const [fiber, setFiber] = useState<string | null>(null);
+  const close = () => {
+    setEditing(false);
+    setFiber(null);
+  };
+  const actions = {
     preview: previewRunBulk,
     apply: applyRunBulk,
     noun: leitungen,
     onMessage,
     onDone: () => {
       selection.clear();
+      close();
       onDone();
     },
     onExport: () => onExport(ids),
-    failText: "Die festen Leitungen ließen sich nicht löschen.",
-    ask,
-  });
+    failText: "Die festen Leitungen ließen sich nicht ändern.",
+  };
+  const bulk = useBulkRun<RunBulk>({ ...actions, ask });
   return (
     <>
       <SelectionBar selection={selection} total={total} noun={["feste Leitung", "feste Leitungen"]}>
+        <button
+          type="button"
+          className="button button-secondary"
+          aria-haspopup="dialog"
+          onClick={() => setEditing(true)}
+        >
+          Bearbeiten
+        </button>
         <button type="button" className="button button-secondary" onClick={() => onExport(ids)}>
           Auswahl exportieren
         </button>
@@ -126,6 +153,19 @@ function RunBulkBar({
           Löschen
         </button>
       </SelectionBar>
+      {editing && selection.count > 0 && (
+        <BulkDialog<RunBulk>
+          {...actions}
+          title={`${leitungen(selection.count)} bearbeiten`}
+          dirty={fiber !== null}
+          body={fiber === null ? null : { ids, action: "faser", fiber }}
+          action="{n} ändern"
+          verb="geändert"
+          onClose={close}
+        >
+          <FiberField value={fiber} onChange={setFiber} />
+        </BulkDialog>
+      )}
       {confirmDialog}
     </>
   );
@@ -211,13 +251,18 @@ function RunCard({
         </h4>
         <span className="run-kind">
           <CableIcon kind={run.kind} />
-          {run.kind_text}, {run.count} {LINES.get(run.kind) ?? "Nummern"}
+          {[run.kind_text, fiberText(run.fiber)].filter(Boolean).join(" ")}, {run.count}{" "}
+          {LINES.get(run.kind) ?? "Nummern"}
         </span>
         {[...sites].map((id) => (
           <SiteTag key={id} site={siteById(data.sites, id)} small />
         ))}
         <span className="run-free">
           <strong>{run.count - run.used} frei</strong>, {run.used} von {run.count} belegt
+          <span className="run-checked">
+            {testedText(run)}
+            {run.faults > 0 && <ResultPill passed={false} />}
+          </span>
         </span>
       </header>
       <div className="run-span" data-art={run.kind}>
@@ -235,6 +280,7 @@ function RunCard({
 export const runTexts = (run: Run) => [
   run.name,
   run.kind_text,
+  fiberText(run.fiber),
   ...[run.a, run.b].flatMap((end) => [
     end.device,
     end.place,
@@ -286,6 +332,8 @@ export function RunsTab({
       filters={[
         { value: "alle", label: "Alle", test: () => true },
         { value: "frei", label: "Noch frei", test: (run) => run.used < run.count },
+        { value: "ungeprueft", label: "Ohne Prüfprotokoll", test: (run) => run.tested < run.count },
+        { value: "maengel", label: "Mit Mängeln", test: (run) => run.faults > 0, ifAny: true },
       ]}
       picks={[
         kindPick<Run>(),
@@ -295,6 +343,7 @@ export function RunsTab({
           (run) => [run.a.room, run.b.room],
           (run) => run.areas,
         ),
+        fiberPick<Run>(runs, (run) => (run.kind === "lwl" ? [run.fiber] : [])),
       ]}
       chips={<KindBar kinds={runs.map((row) => row.kind)} />}
       sorts={SORTS}

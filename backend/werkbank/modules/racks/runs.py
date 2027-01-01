@@ -9,7 +9,8 @@ Kennung der Liste beim Import heißen weiter so.
 """
 
 from collections.abc import Collection
-from datetime import datetime
+from dataclasses import asdict
+from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -27,6 +28,7 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.network.service import plain_text
+from werkbank.modules.racks import run_tests
 from werkbank.modules.racks.cables import PATCH, PortRef, cable_ends, port_refs
 from werkbank.modules.racks.common import (
     CABLES,
@@ -47,6 +49,7 @@ from werkbank.modules.racks.common import (
     rack_access,
     request_ip,
 )
+from werkbank.modules.racks.fiber import LWL, Fiber, check_fiber, fiber_text
 from werkbank.modules.racks.models import (
     PORTS_MAX,
     Rack,
@@ -84,7 +87,14 @@ class RunOut(BaseModel):
     name: str
     kind: str
     kind_text: str
+    # Fasertyp bei LWL; leer: nicht angegeben
+    fiber: str
     count: int
+    # Zahl der Prüfprotokolle, Nummern mit Protokoll und Nummern, deren jüngstes Mängel nennt
+    tests: int
+    tested: int
+    faults: int
+    tested_on: date | None
     # Nummern, an denen auf mindestens einer Seite ein Kabel steckt
     used: int
     a: RunEnd
@@ -160,6 +170,7 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
         ).all()
     }
     plugs = _plugs(db, [run.id for run in runs])
+    tested = run_tests.tested_of(db, runs)
     oids = user_oids(db, [run.updated_by_id for run in runs])
 
     def end(run_id: int, device_id: int) -> RunEnd:
@@ -178,6 +189,8 @@ def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) 
             name=run.name,
             kind=run.kind,
             kind_text=kind_text(run.kind),
+            fiber=run.fiber,
+            **asdict(tested[run.id]),
             count=run.count,
             used=used.get(run.id, 0),
             a=end(run.id, run.a_device_id),
@@ -217,6 +230,8 @@ class RunLine(BaseModel):
 class RunDetailOut(BaseModel):
     run: RunOut
     lines: list[RunLine]
+    # Neueste zuerst
+    tests: list[run_tests.RunTestOut]
 
 
 # Vor „/{run_id}“, sonst hielte FastAPI das Wort für eine Kennung
@@ -293,6 +308,7 @@ def read_run(run_id: DbId, user: Reader, db: DbDep) -> RunDetailOut:
             )
             for no in range(1, run.count + 1)
         ],
+        tests=run_tests.tests_of(db, run_id),
     )
 
 
@@ -311,7 +327,14 @@ class RunName(BaseModel):
         return text
 
 
+class RunEdit(RunName):
+    # null: bleibt, wie er ist
+    fiber: Fiber | None = None
+
+
 class RunIn(RunName):
+    # Nur bei LWL
+    fiber: Fiber = ""
     # Erster Anschluss auf jeder Seite; weiter geht es der Reihe nach
     a_port_id: DbId
     b_port_id: DbId
@@ -428,9 +451,11 @@ def create_run(request: Request, body: RunIn, user: Reader, db: DbDep) -> dict[s
             f"Die Arten passen nicht zusammen: {kind_text(a_ports[0].kind)} und "
             f"{kind_text(b_ports[0].kind)}."
         )
+    check_fiber(a_ports[0].kind, body.fiber)
     run = RackRun(
         name=body.name,
         kind=a_ports[0].kind,
+        fiber=body.fiber,
         count=body.count,
         a_device_id=a_device.id,
         b_device_id=b_device.id,
@@ -458,7 +483,7 @@ def _devices(db: Session, run: RackRun) -> tuple[RackDevice, RackDevice]:
     )
 
 
-def _own_run(
+def own_run(
     db: Session, user: CurrentUser, run_id: int
 ) -> tuple[RackRun, tuple[RackDevice, RackDevice]]:
     def checked(row: RackRun | None) -> tuple[RackRun, tuple[RackDevice, RackDevice]]:
@@ -475,10 +500,15 @@ def _own_run(
 
 
 @router.put("/{run_id}")
-def rename_run(
-    request: Request, run_id: DbId, body: RunName, user: Reader, db: DbDep
+def update_run(
+    request: Request, run_id: DbId, body: RunEdit, user: Reader, db: DbDep
 ) -> dict[str, int]:
-    run, devices = _own_run(db, user, run_id)
+    """Ändert Namen und Fasertyp"""
+    run, devices = own_run(db, user, run_id)
+    if body.fiber is not None and body.fiber != run.fiber:
+        before = _set_fiber(db, user, run, devices, body.fiber)
+        now = fiber_text(run.fiber)
+        _audit(db, request, user, "geaendert", run, devices, fasertyp=now, fasertyp_vorher=before)
     before = run.name
     if before != body.name:
         run.name = body.name
@@ -487,8 +517,26 @@ def rename_run(
         _flush(db)
         _log_run(db, user, run, devices, before, run.name)
         _audit(db, request, user, "geaendert", run, devices, vorher=before)
-        db.commit()
+    db.commit()
     return {"id": run.id}
+
+
+def _set_fiber(
+    db: Session,
+    user: CurrentUser,
+    run: RackRun,
+    devices: tuple[RackDevice, RackDevice],
+    fiber: str,
+) -> str:
+    """Setzt den Fasertyp, mit Verlauf an beiden Patchfeldern; liefert den alten als Text"""
+    check_fiber(run.kind, fiber)
+    before, run.fiber = fiber_text(run.fiber), fiber
+    run.updated_by = user.display_name[:200]
+    run.updated_by_id = user.user_id
+    key = f"Fasertyp von {run.name}"
+    for device in devices:
+        log(db, user, device, {key: before}, {key: fiber_text(fiber)}, CABLES)
+    return before
 
 
 def _remove(db: Session, user: CurrentUser, run: RackRun) -> None:
@@ -499,36 +547,50 @@ def _remove(db: Session, user: CurrentUser, run: RackRun) -> None:
 
 
 @router.delete("/{run_id}")
-def delete_run(request: Request, run_id: DbId, user: Reader, db: DbDep) -> dict[str, bool]:
-    run, devices = _own_run(db, user, run_id)
+def delete_run(
+    request: Request, run_id: DbId, user: Reader, db: DbDep, settings: SettingsDep
+) -> dict[str, bool]:
+    run, devices = own_run(db, user, run_id)
     _audit(db, request, user, "geloescht", run, devices)
+    files = run_tests.file_keys(db, [run.id])
     _remove(db, user, run)
     db.commit()
+    run_tests.remove_files(settings, files)
     return {"deleted": True}
 
 
-# --- Mehrere löschen --------------------------------------------------------------------------
+# --- Mehrere ändern --------------------------------------------------------------------------
 
 
 class RunBulk(BaseModel):
     ids: list[DbId] = Field(min_length=1, max_length=MAX_IDS)
-    action: Literal["loeschen"]
+    action: Literal["loeschen", "faser"]
+    # Nur bei „faser“
+    fiber: Fiber = ""
 
 
 def _plan(db: Session, user: CurrentUser, body: RunBulk) -> tuple[Plan, list[RunOut]]:
     maintainer(db, user)
     runs = list_of(db, user, set(body.ids))
-    plan = Plan(delete=True)
+    plan = Plan(delete=body.action == "loeschen")
     known = {run.id for run in runs}
     for item_id in dict.fromkeys(body.ids):
         if item_id not in known:
             plan.add_blocked(item_id, "gibt es nicht mehr")
     for run in runs:
-        if run.can_edit:
+        if not run.can_edit:
+            plan.add_blocked(run.id, FOREIGN)
+        elif body.action == "faser":
+            if run.kind.lower() != LWL:
+                plan.add_blocked(run.id, "ist kein LWL")
+            elif run.fiber == body.fiber:
+                plan.same.append(run.id)
+            else:
+                before, after = fiber_text(run.fiber), fiber_text(body.fiber)
+                plan.add_change(run.id, run.name, before or "ohne", after or "ohne")
+        else:
             ends = f"{run.a.device} und {run.b.device}, {run.used} von {run.count} belegt"
             plan.add_change(run.id, run.name, ends, "gelöscht")
-        else:
-            plan.add_blocked(run.id, FOREIGN)
     return plan, runs
 
 
@@ -536,8 +598,11 @@ def _plan(db: Session, user: CurrentUser, body: RunBulk) -> tuple[Plan, list[Run
 def run_bulk_preview(body: RunBulk, user: Reader, db: DbDep) -> BulkPreview:
     plan, _ = _plan(db, user, body)
     preview = plan.preview(len(set(body.ids)))
-    if plan.change:
-        preview.warning = "Wege über diese festen Leitungen enden danach am Patchfeld."
+    if plan.change and body.action == "loeschen":
+        preview.warning = (
+            "Wege über diese festen Leitungen enden danach am Patchfeld. "
+            "Ihre Prüfprotokolle werden mit gelöscht."
+        )
     return preview
 
 
@@ -565,6 +630,10 @@ def _apply_runs(
     # Rechte je Eintrag jetzt prüfen, auch wenn die Aktion erst später im Hintergrund läuft
     plan, runs = _plan(db, user, body)
     chosen = set(plan.change)
+    if body.action == "faser":
+        _apply_fiber(db, user, body, ip, [run.id for run in runs if run.id in chosen])
+        return plan.result()
+    files = run_tests.file_keys(db, chosen)
     lines = []
     for run in runs:
         if run.id in chosen:
@@ -575,7 +644,27 @@ def _apply_runs(
         action = "rack_strecke.mehrfach_loeschen"
         audit(db, user, ip, action, "rack_strecke", "mehrere", details)
     db.commit()
+    run_tests.remove_files(settings, files)
     return plan.result()
+
+
+def _apply_fiber(
+    db: Session, user: CurrentUser, body: RunBulk, ip: str | None, ids: list[int]
+) -> None:
+    names = []
+    for run_id in ids:
+        run = db.get_one(RackRun, run_id, populate_existing=True)
+        _set_fiber(db, user, run, _devices(db, run), body.fiber)
+        names.append(f"{run.id}: {run.name}")
+    for start in range(0, max(len(names), 1), 200):
+        details = {
+            "fasertyp": fiber_text(body.fiber),
+            "anzahl": len(names),
+            "liste": names[start : start + 200],
+        }
+        action = "rack_strecke.mehrfach_geaendert"
+        audit(db, user, ip, action, "rack_strecke", "mehrere", details)
+    db.commit()
 
 
 # --- Excel ------------------------------------------------------------------------------------
@@ -593,13 +682,23 @@ def export_runs(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Re
         [
             "Feste Leitung",
             "Art",
+            "Fasertyp",
             "Anzahl",
             "Belegt",
             *(f"{side}: {part}" for side in ("Von", "Nach") for part in END_COLUMNS),
+            "Zuletzt geprüft am",
+            "Nummern geprüft",
+            "Nummern mit Mängeln",
         ]
     ]
     for run in runs:
-        row: list[Cell] = [run.name, run.kind_text, run.count, run.used]
+        row: list[Cell] = [
+            run.name,
+            run.kind_text,
+            fiber_text(run.fiber) or None,
+            run.count,
+            run.used,
+        ]
         for end in (run.a, run.b):
             row += [
                 end.room.site if end.room else None,
@@ -608,6 +707,7 @@ def export_runs(request: Request, body: ExportIn, user: Reader, db: DbDep) -> Re
                 end.place,
                 end.plug or None,
             ]
+        row += [run.tested_on, run.tested, run.faults]
         rows.append(row)
     ip = request_ip(request)
     audit(

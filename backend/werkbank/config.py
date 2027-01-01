@@ -145,6 +145,8 @@ class Settings(BaseSettings):
     project_document_max_mb: int = 20
     # Ablage der Nachweise zur Software im IT-Bestand (Unterordner im selben Volume)
     software_documents_dir: Path = Path("/data/belege/software")
+    # Ablage der Prüfprotokolle fester Leitungen (Unterordner im selben Volume)
+    rack_documents_dir: Path = Path("/data/belege/racks")
     # Höchstgröße eines Grundrisses im IT-Bestand in Megabyte (Bild in der Datenbank)
     inventory_plan_max_mb: int = 10
 

@@ -23,6 +23,8 @@ import {
   type View,
   type ViewGroup,
 } from "./connections";
+import { FIBER_PARAM, fiberPick, fibersOf } from "./fiber";
+import { FiberTag } from "./FiberTag";
 import { textMatch } from "./GroupedList";
 import { hasKind, KIND_PARAM, KindBar } from "./KindBar";
 import { CableIcon, deviceIcon, roomIcon, shortKind, PlugTag } from "./kindIcons";
@@ -57,6 +59,7 @@ function useFilter(
     site: useSearchParam(SITE_PARAM).slice(0, 40),
     area: useSearchParam(AREA_PARAM).slice(0, 40),
     kind: useSearchParam(KIND_PARAM).slice(0, 40),
+    fiber: useSearchParam(FIBER_PARAM).slice(0, 40),
   };
   const { rooms, connections } = data;
   const [site, area] = placePicks<Connection>(
@@ -65,12 +68,14 @@ function useFilter(
     (row) => row.stops.map((stop) => roomOf(rooms, stop.room_id)),
     (row) => row.areas,
   );
+  const fiber = fiberPick(connections, fibersOf);
   const found = textMatch(text);
   const hits = connections.filter(
     (row) =>
       found(connectionTexts(row, rooms)) &&
       (!values.site || site?.test(row, values.site)) &&
-      (!values.area || area?.test(row, values.area)),
+      (!values.area || area?.test(row, values.area)) &&
+      (!values.fiber || fiber.test(row, values.fiber)),
   );
   const byStatus = hits.filter((row) => shown === "alle" || isOpen(row));
   const narrowed =
@@ -84,6 +89,7 @@ function useFilter(
     rows: byStatus.filter((row) => hasKind(row.kind, values.kind)),
     sites: site?.options ?? [],
     areas: area?.options ?? [],
+    fibers: fiber.options,
     narrowed,
     reset:
       narrowed || sortGroup.changed
@@ -94,6 +100,7 @@ function useFilter(
               [SITE_PARAM]: "",
               [AREA_PARAM]: "",
               [KIND_PARAM]: "",
+              [FIBER_PARAM]: "",
             });
             sortGroup.reset();
           }
@@ -225,6 +232,7 @@ function Row({
           )}
           <span>{portTitle("", from.port)}</span>
           <PlugTag plug={from.plug} kind={view.connection.kind} />
+          <FiberTag fibers={fibersOf(view.connection)} />
           <span className="cable-line" data-art={view.connection.kind} aria-hidden="true" />
         </span>
         <ConnectionPath view={view} />
@@ -319,9 +327,7 @@ export function ConnectionsTab({
         onReset={filter.reset}
         extra={<SortGroupFields state={sortGroup} />}
         chips={<KindBar kinds={filter.kinds} />}
-        moreActive={
-          [filter.values.site, filter.values.area, filter.values.kind].filter(Boolean).length
-        }
+        moreActive={Object.values(filter.values).filter(Boolean).length}
         more={
           <>
             {(filter.sites.length > 0 || filter.values.site !== "") && (
@@ -338,6 +344,14 @@ export function ConnectionsTab({
                 value={filter.values.area}
                 options={filter.areas}
                 onChange={(value) => replaceParams({ [AREA_PARAM]: value })}
+              />
+            )}
+            {(filter.fibers.length > 0 || filter.values.fiber !== "") && (
+              <PickField
+                label="Fasertyp"
+                value={filter.values.fiber}
+                options={filter.fibers}
+                onChange={(value) => replaceParams({ [FIBER_PARAM]: value })}
               />
             )}
           </>

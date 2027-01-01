@@ -20,6 +20,7 @@ import { PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
 import { KindBar, kindPick } from "./KindBar";
 import { CableIcon, deviceIcon, PlugTag, shortKind } from "./kindIcons";
 import { placePicks } from "./placePicks";
+import { fiberPick, fiberText } from "./fiber";
 import { GroupedList, type GroupDef, type SortDef } from "./GroupedList";
 import { portTitle, roomLabel, roomPlace } from "./parts";
 
@@ -75,6 +76,7 @@ export function cableTexts(cable: Cable, rooms: readonly TechRoom[]) {
   return [
     cable.label,
     cable.kind_text,
+    fiberText(cable.fiber),
     cable.cassette && seatName(cable.cassette),
     ...[cable, ...onward].flatMap(({ room_id: id }) => {
       const room = roomOf(rooms, id);
@@ -160,7 +162,7 @@ function CableCard({
       <span className="cable-card-head">
         <CableIcon kind={cable.kind} />
         <strong className="dns-wrap">{cable.name}</strong>
-        <span className="small">{shortKind(cable.kind_text)}</span>
+        <span className="small">{fiberText(cable.fiber) || shortKind(cable.kind_text)}</span>
         {home && <SiteTag site={siteById(data.sites, home.site_id)} small />}
       </span>
       <span className="cable-card-ends" data-art={cable.kind}>
@@ -274,6 +276,7 @@ export function CablesTab({
             (row) => roomIds(row).map((id) => roomOf(rooms, id)),
             (row) => row.areas,
           ),
+          fiberPick<Row>(rows, (row) => (row.kind === "lwl" ? [row.fiber] : [])),
         ]}
         chips={<KindBar kinds={rows.map((row) => row.kind)} />}
         sorts={SORTS}
@@ -283,7 +286,9 @@ export function CablesTab({
         lead={(row) => <CableIcon kind={row.kind} />}
         sub={(row) => (
           <div className="cell-sub">
-            {[row.kind_text, row.cassette && seatName(row.cassette)].filter(Boolean).join(", ")}
+            {[row.kind_text, fiberText(row.fiber), row.cassette && seatName(row.cassette)]
+              .filter(Boolean)
+              .join(", ")}
           </div>
         )}
         target={(row) => ({ open: () => select(row.id), current: row.id === selected })}

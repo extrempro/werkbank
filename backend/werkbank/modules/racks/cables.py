@@ -41,6 +41,7 @@ from werkbank.modules.racks.common import (
     rack_access,
     request_ip,
 )
+from werkbank.modules.racks.fiber import Fiber, check_fiber, fiber_text
 from werkbank.modules.racks.models import (
     KINDS,
     Rack,
@@ -257,6 +258,8 @@ class ViaOut(BaseModel):
     name: str
     no: int | None
     kind: str
+    # Fasertyp bei LWL; leer: nicht angegeben
+    fiber: str = ""
     # Nur bei Kabeln, die aus einer Kassette kommen
     cassette: CassetteRef | None = None
 
@@ -289,6 +292,7 @@ class StopOut(BaseModel):
 class CableOut(BaseModel):
     id: int
     label: str
+    fiber: str
     # Anderes Ende, z. B. „SW-1, Anschluss 5“
     other: str
     can_edit: bool
@@ -369,6 +373,7 @@ def _next(db: Session, ref: PortRef, front: bool) -> tuple[PortRef, ViaOut, bool
             return None
         found = port_refs(db, RackPort.cable_id == cable.id, RackPort.id != ref.id)
         via = ViaOut(type="kabel", id=cable.id, name=cable.label, no=None, kind=ref.kind)
+        via.fiber = cable.fiber
     else:
         run = db.get(RackRun, ref.run_id) if ref.run_id is not None else None
         if run is None:
@@ -377,6 +382,7 @@ def _next(db: Session, ref: PortRef, front: bool) -> tuple[PortRef, ViaOut, bool
             db, RackPort.run_id == run.id, RackPort.run_no == ref.run_no, RackPort.id != ref.id
         )
         via = ViaOut(type="strecke", id=run.id, name=run.name, no=ref.run_no, kind=ref.kind)
+        via.fiber = run.fiber
     return (found[0], via, not front) if found else None
 
 
@@ -397,11 +403,13 @@ def _walk(db: Session, start: PortRef, front: bool, seen: Collection[int] = froz
 
 
 def _name_cassettes(db: Session, stops: list[tuple[PortRef, ViaOut]]) -> None:
-    """Trägt an den Kabeln des Wegs ein, aus welcher Kassette sie kommen."""
+    """Trägt an den Kabeln des Wegs ein, aus welcher Kassette sie kommen; deren Fasertyp gilt."""
     cables = [via for _, via in stops if via.type == "kabel"]
     refs = cassette_link.refs_of(db, {via.id for via in cables})
+    fibers = cassette_link.fibers_of(db, refs)
     for via in cables:
         via.cassette = refs.get(via.id)
+        via.fiber = fibers.get(via.id, via.fiber)
 
 
 def _stop(ref: PortRef, via: ViaOut | None, rooms: dict[int, RoomRef]) -> StopOut:
@@ -524,6 +532,7 @@ def read_way(port_id: DbId, user: Reader, db: DbDep) -> WayOut:
         cable=CableOut(
             id=cable.id,
             label=cable.label,
+            fiber=cassette_link.fibers_of(db, [cable.id]).get(cable.id, cable.fiber),
             other=other.title if other else "",
             can_edit=can_edit,
             can_rename=can_edit
@@ -830,19 +839,27 @@ def free_devices(
 
 class PoeCheckOut(BaseModel):
     hint: str
+    # Fasertypen, die hinter den beiden Anschlüssen schon auf dem Weg liegen
+    fibers: list[str]
 
 
 @router.get("/anschluesse/{port_id}/poe")
 def check_poe(port_id: DbId, other: DbId, user: Reader, db: DbDep) -> PoeCheckOut:
     """Passt PoE, wenn man die beiden Anschlüsse verbindet? Geprüft an den Enden des Wegs, der so
-    entsteht, auch hinter Patchfeldern."""
+    entsteht, auch hinter Patchfeldern. Dazu die Fasertypen auf diesem Weg."""
     halves: list[list[PortRef]] = []
+    passed: list[tuple[PortRef, ViaOut]] = []
     for start in (_port(db, port_id), _port(db, other)):
         walk = _walk(db, start, front=False)
         if walk.cut or walk.ring or port_id == other:
-            return PoeCheckOut(hint="")
+            return PoeCheckOut(hint="", fibers=[])
         halves.append([start, *(ref for ref, _ in walk.stops)])
-    return PoeCheckOut(hint=_poe_hint([*reversed(halves[0]), *halves[1]]))
+        passed += walk.stops
+    _name_cassettes(db, passed)
+    return PoeCheckOut(
+        hint=_poe_hint([*reversed(halves[0]), *halves[1]]),
+        fibers=sorted({via.fiber for _, via in passed if via.fiber}),
+    )
 
 
 def _clean_label(value: str) -> str:
@@ -851,6 +868,8 @@ def _clean_label(value: str) -> str:
 
 class CableIn(BaseModel):
     label: str = Field(default="", max_length=40)
+    # null: bleibt, wie er ist
+    fiber: Fiber | None = None
 
     @field_validator("label")
     @classmethod
@@ -865,6 +884,8 @@ class ConnectIn(BaseModel):
     label: str | None = Field(default=None, max_length=40)
     # Kabel aus dieser Kassette, mit ihrer Nummer; null: loses Patchkabel
     cassette_id: DbId | None = None
+    # Nur bei LWL; aus einer Kassette gilt deren Typ
+    fiber: Fiber = ""
 
     @field_validator("label")
     @classmethod
@@ -931,6 +952,7 @@ def plug_in(
         raise invalid("Ein Kabel braucht zwei verschiedene Anschlüsse.")
     if problem := join_problem(db, start, other):
         raise conflict(problem)
+    check_fiber(start.kind, body.fiber)
     cassette: RackCassette | None
     across = start.room_id != other.room_id
     if body.cassette_id is not None:
@@ -953,6 +975,7 @@ def plug_in(
         if unique:
             cable_numbers.check_number(db, label)
     cable = lay_cable(db, user, start, other, label)
+    cable.fiber = body.fiber if cassette is None else ""
     log_ends(db, user, [([start, other], None, cable.label)])
     if cassette is not None:
         cassette.cable_id = cable.id
@@ -1042,8 +1065,10 @@ def set_label(
     *,
     unique: bool = True,
 ) -> dict[str, int]:
-    """Ändert die Bezeichnung; `unique` wie bei `plug_in`"""
+    """Ändert Bezeichnung und Fasertyp; `unique` wie bei `plug_in`"""
     cable, ends = _own_cable(db, user, cable_id)
+    if body.fiber is not None and body.fiber != cable.fiber:
+        _set_fiber(db, request, user, cable, ends, body.fiber)
     before = cable.label
     if before != body.label:
         frames = cassette_link.frame_areas(db, [cable.id])
@@ -1063,8 +1088,28 @@ def set_label(
             cassette_link.rename(db, user, cable.id, body.label)
         log_ends(db, user, [(ends, before, body.label)])
         audit_cable(db, request, user, "geaendert", cable, ends, vorher=before)
-        db.commit()
+    db.commit()
     return {"id": cable.id}
+
+
+def _set_fiber(
+    db: Session,
+    request: Request,
+    user: CurrentUser,
+    cable: RackCable,
+    ends: list[PortRef],
+    fiber: str,
+) -> None:
+    check_fiber(ends[0].kind if ends else "", fiber)
+    if cassette_link.fibers_of(db, [cable.id]):
+        raise conflict("Der Fasertyp steht an der Kassette, aus der dieses Kabel kommt.")
+    before, cable.fiber = cable.fiber, fiber
+    names = {ref.device_id: f"Fasertyp des Kabels an {ref.name}" for ref in ends}
+    for device in db.scalars(select(RackDevice).where(RackDevice.id.in_(names))):
+        key = names[device.id]
+        log(db, user, device, {key: fiber_text(before)}, {key: fiber_text(fiber)}, CABLES)
+    more = {"fasertyp": fiber_text(fiber), "fasertyp_vorher": fiber_text(before)}
+    audit_cable(db, request, user, "geaendert", cable, ends, **more)
 
 
 @router.delete("/kabel/{cable_id}")

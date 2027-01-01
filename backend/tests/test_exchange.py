@@ -883,3 +883,25 @@ def test_department_is_required(ex: Exchange) -> None:
     ex.apply(text, area_id=a, department_id=department.id)
     found = {name: number for name, number in ex.db.execute(select(Rack.name, Rack.department_id))}
     assert found == {"ALT": None, "NEU": department.id}
+
+
+def test_fiber_columns(ex: Exchange) -> None:
+    """Fasertyp an Kabeln und festen Leitungen: lesen, ändern, leeren; bei Kupfer ein Fehler."""
+    ex.login(ALL)
+    ex.apply(*EVERYTHING)
+    run = "Feste Leitung;Von Patchfeld;Von Anschluss;Nach Patchfeld;Nach Anschluss;Anzahl;Fasertyp"
+    cable = "Von Gerät;Von Anschluss;Nach Gerät;Nach Anschluss;Bezeichnung;Fasertyp"
+    ends = "S-1;PF-1;1;PF-2;1;12"
+    glass = "SW-1;SFP 1;SW-2;SFP 1;L-1"
+    result = ex.apply(f"{run}\n{ends};singlemode os2\n", f"{cable}\n{glass};Multimode OM4\n")
+    assert [row["status"] for row in result["rows"]] == ["geaendert"] * 2
+    assert ex.lines("strecken")[1].endswith("Singlemode OS2")
+    assert any(line.endswith("Multimode OM4") for line in ex.lines("kabel"))
+    # Ohne die Spalte bleibt der Typ, ein leeres Feld nimmt ihn weg
+    assert ex.preview(RUNS)["files"][0]["unchanged"] == 1
+    wrong = ex.preview(f"{cable}\nSW-1;25;SW-2;1;;Glas\n")["rows"]
+    assert [row["status"] for row in wrong] == ["fehler"]
+    copper = ex.preview(f"{cable}\nSW-1;25;SW-2;1;;Multimode OM4\n")["rows"]
+    assert copper[0]["status"] == "fehler"
+    ex.apply(f"{run}\n{ends};\n")
+    assert not ex.lines("strecken")[1].endswith("OS2")

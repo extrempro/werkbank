@@ -15,8 +15,9 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from werkbank.modules.racks.cables import MAX_STOPS, PATCH, PortRef, has_line, port_refs
+from werkbank.modules.racks.cassette_link import fiber_in
 from werkbank.modules.racks.common import area_ids
-from werkbank.modules.racks.models import KINDS, RackCable, RackPort, RackRun
+from werkbank.modules.racks.models import KINDS, RackCable, RackCassette, RackPort, RackRun
 from werkbank.modules.racks.ports import kind_text, plug_name
 from werkbank.modules.racks.supply import POWER
 
@@ -48,6 +49,8 @@ class LinkOut(BaseModel):
     id: int
     name: str
     no: int | None
+    # Fasertyp bei LWL; leer: nicht angegeben
+    fiber: str = ""
 
 
 class ConnectionStop(CableEnd):
@@ -81,6 +84,9 @@ class Net:
     cables: dict[int, list[PortRef]] = field(default_factory=dict)
     runs: dict[tuple[int, int], list[PortRef]] = field(default_factory=dict)
     names: dict[int, str] = field(default_factory=dict)
+    # Fasertyp je fester Leitung und je Kabel
+    run_fibers: dict[int, str] = field(default_factory=dict)
+    cable_fibers: dict[int, str] = field(default_factory=dict)
 
     def beyond(self, start: PortRef) -> tuple[PortRef, list[str]] | None:
         """Ab der Rückseite von `start` bis zum letzten Anschluss des Wegs, dazu die Namen der
@@ -109,16 +115,32 @@ class Net:
             cable = ref.cable_id or 0
             ends = self.cables.get(cable, [])
             link = LinkOut(type="kabel", id=cable, name="", no=None)
+            link.fiber = self.cable_fibers.get(cable, "")
         else:
             run, no = ref.run_id or 0, ref.run_no or 0
             ends = self.runs.get((run, no), [])
             link = LinkOut(type="strecke", id=run, name=self.names.get(run, ""), no=no)
+            link.fiber = self.run_fibers.get(run, "")
         far = next((end for end in ends if end.id != ref.id), None)
         return (far, link, not front) if far else None
 
 
+def cable_fibers(db: Session) -> dict[int, str]:
+    """Fasertyp je Kabel; bei einem aus einer Kassette gilt deren Typ. Ohne Angabe fehlt es."""
+    own = select(RackCable.id, RackCable.fiber).where(RackCable.fiber != "")
+    boxed = select(RackCassette.cable_id, RackCassette.cable).where(
+        RackCassette.cable_id.is_not(None)
+    )
+    found = {cable_id: fiber for cable_id, fiber in db.execute(own)}
+    found |= {cable_id or 0: fiber_in(cable) for cable_id, cable in db.execute(boxed)}
+    return found
+
+
 def read_net(db: Session) -> Net:
-    net = Net(names={run_id: name for run_id, name in db.execute(select(RackRun.id, RackRun.name))})
+    net = Net()
+    for run_id, name, fiber in db.execute(select(RackRun.id, RackRun.name, RackRun.fiber)):
+        net.names[run_id], net.run_fibers[run_id] = name, fiber
+    net.cable_fibers = cable_fibers(db)
     linked = or_(
         RackPort.cable_id.is_not(None),
         RackPort.run_id.is_not(None),

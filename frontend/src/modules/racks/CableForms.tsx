@@ -12,8 +12,8 @@ import {
   fetchFreePorts,
   fetchPanels,
   PORTS_MAX,
-  renameCable,
-  renameRun,
+  updateCable,
+  updateRun,
   type Cassette,
   type DeviceDetail,
   type FreePorts,
@@ -26,6 +26,8 @@ import {
 import { CassetteChoice } from "./CassetteChoice";
 import { numberIn, suggested, type Seat } from "./cassettes";
 import { EditDialog, useSave } from "./DeviceForms";
+import { fiberHint, fiberOfCassette } from "./fiber";
+import { FiberField } from "./FiberField";
 import { firstFree, freeRuns, lineOf, type PanelPort } from "./layout";
 import { countOf, portTitle, seatText, TextField } from "./parts";
 import { POE_WAY_OUT } from "./poe";
@@ -111,6 +113,8 @@ interface Connected {
   device: string;
   /** Freie Anschlüsse dort nach dem eben belegten */
   after: number[];
+  /** Gewählter Fasertyp: Meist sind es lauter gleiche Kabel */
+  fiber: string;
   text: string;
   note: string;
 }
@@ -139,10 +143,11 @@ function ConnectOne({
   const [chosenPort, setOther] = useState<string | null>(null);
   /** null: Die Werkbank vergibt die Nummer */
   const [label, setLabel] = useState<string | null>(null);
+  const [fiber, setFiber] = useState(last?.fiber ?? "");
   /** Kassette, null: loses Patchkabel; nicht gesetzt: der Vorschlag gilt */
   const [picked, setPicked] = useState<Cassette | null>();
   const state = useSave(() => undefined);
-  const dirty = useDirty([device, chosenPort, label, picked?.id]);
+  const dirty = useDirty([device, chosenPort, label, fiber, picked?.id]);
   const { port_id: portId } = port;
   useEffect(() => {
     let active = true;
@@ -163,7 +168,7 @@ function ConnectOne({
       (entry) => String(chosen.id) === last?.device && last.after.includes(entry.id),
     ) ?? chosen?.ports[0];
   const other = chosenPort ?? String(proposed?.id ?? "");
-  const power = usePoeHint(portId, other ? Number(other) : null);
+  const check = usePoeHint(portId, other ? Number(other) : null);
   const [target, setTarget] = useState<{ id: string; detail: DeviceDetail | null } | null>(null);
   useEffect(() => {
     if (!device) {
@@ -194,6 +199,7 @@ function ConnectOne({
     setPicked(undefined);
     setOther(null);
   };
+  const mixed = fiberHint([...check.fibers, cassette ? fiberOfCassette(cassette) : fiber]);
   const problems: Problem[] = !chosen
     ? [{ id: "kabel-geraet", label: "Gerät", text: "Wähl das Gerät am anderen Ende." }]
     : !other
@@ -205,22 +211,25 @@ function ConnectOne({
   const following = other ? next(Number(other)) : undefined;
   const submit = (more: boolean) =>
     state.save(problems, () =>
-      connectPorts(portId, Number(other), sent, cassette?.id ?? null).then(({ label: name }) => {
-        const cable = `Kabel${name ? ` ${name}` : ""}${cassette ? ` aus Kassette ${cassette.slot}` : ""}`;
-        const ports = chosen?.ports ?? [];
-        const at = ports.findIndex((entry) => String(entry.id) === other);
-        onSaved(
-          {
-            from: portId,
-            to: Number(other),
-            device,
-            after: ports.slice(at + 1).map((entry) => entry.id),
-            text: `Das ${cable} ist eingetragen.`,
-            note: `${cable} ist eingetragen: ${portTitle(port.device, port.port)} an ${portTitle(chosen?.name ?? "", ports[at]?.name ?? "")}. Weiter mit dem nächsten freien Anschluss.`,
-          },
-          more ? following : undefined,
-        );
-      }),
+      connectPorts(portId, Number(other), sent, cassette?.id ?? null, fiber).then(
+        ({ label: name }) => {
+          const cable = `Kabel${name ? ` ${name}` : ""}${cassette ? ` aus Kassette ${cassette.slot}` : ""}`;
+          const ports = chosen?.ports ?? [];
+          const at = ports.findIndex((entry) => String(entry.id) === other);
+          onSaved(
+            {
+              from: portId,
+              to: Number(other),
+              device,
+              after: ports.slice(at + 1).map((entry) => entry.id),
+              fiber,
+              text: `Das ${cable} ist eingetragen.`,
+              note: `${cable} ist eingetragen: ${portTitle(port.device, port.port)} an ${portTitle(chosen?.name ?? "", ports[at]?.name ?? "")}. Weiter mit dem nächsten freien Anschluss.`,
+            },
+            more ? following : undefined,
+          );
+        },
+      ),
     );
   const change = () => {
     flushSync(() => setLabel(number));
@@ -326,9 +335,9 @@ function ConnectOne({
               onChange={setOther}
             />
           )}
-          {power && (
+          {check.hint && (
             <p className="hint-box hint-warn field-wide" role="status">
-              {power} {POE_WAY_OUT}
+              {check.hint} {POE_WAY_OUT}
             </p>
           )}
           {chosen && other && frames.length > 0 && (
@@ -339,6 +348,12 @@ function ConnectOne({
               value={cassette}
               onChange={setPicked}
             />
+          )}
+          {kind === "lwl" && !cassette && <FiberField value={fiber} onChange={setFiber} />}
+          {mixed && (
+            <p className="hint-box hint-warn field-wide" role="status">
+              {mixed}
+            </p>
           )}
           {cassette ? (
             <p className="field-wide">
@@ -381,27 +396,34 @@ function ConnectOne({
   );
 }
 
-/** Bezeichnung eines Kabels ändern. */
+/** Bezeichnung und bei LWL den Fasertyp eines Kabels ändern. */
 export function CableForm({
   cable,
+  kind,
   onSaved,
   onCancel,
 }: {
-  cable: Pick<NonNullable<Way["cable"]>, "id" | "label" | "cassette">;
+  cable: Pick<NonNullable<Way["cable"]>, "id" | "label" | "fiber" | "cassette">;
+  kind: string;
   onSaved: () => void;
   onCancel: () => void;
 }) {
   const [label, setLabel] = useState(cable.label);
+  const [fiber, setFiber] = useState(cable.fiber);
   const state = useSave(onSaved);
-  const dirty = useDirty([label]);
+  const dirty = useDirty([label, fiber]);
+  // Bei einer Kassette steht der Fasertyp an ihr
+  const hasFiber = kind === "lwl" && !cable.cassette;
   return (
     <EditDialog
-      title="Kabel bezeichnen"
+      title="Kabel bearbeiten"
       narrow
       dirty={dirty}
       state={state}
       action="Speichern"
-      onSubmit={() => state.save([], () => renameCable(cable.id, label.trim()))}
+      onSubmit={() =>
+        state.save([], () => updateCable(cable.id, label.trim(), hasFiber ? fiber : null))
+      }
       onCancel={onCancel}
     >
       <TextField
@@ -412,6 +434,7 @@ export function CableForm({
         value={label}
         onChange={setLabel}
       />
+      {hasFiber && <FiberField value={fiber} onChange={setFiber} />}
     </EditDialog>
   );
 }
@@ -534,10 +557,11 @@ export function RunForm({
   const [failed, setFailed] = useState<string | null>(null);
   const [name, setName] = useState(suggestion);
   const [count, setCount] = useState<string | null>(null);
+  const [fiber, setFiber] = useState("");
   const a = useEnd("von");
   const b = useEnd("nach");
   const state = useSave(onSaved);
-  const dirty = useDirty([name, a.panel, b.panel, count]);
+  const dirty = useDirty([name, a.panel, b.panel, count, fiber]);
   useEffect(() => {
     let active = true;
     fetchPanels().then(
@@ -554,6 +578,7 @@ export function RunForm({
   const amount = count ?? (most > 0 ? String(most) : "");
   const total = countOf(amount, PORTS_MAX);
   const kinds = [a.chain[0]?.kind, b.chain[0]?.kind];
+  const isLwl = kinds[0] === "lwl" && kinds[1] === "lwl";
   const mismatch = kinds[0] && kinds[1] && kinds[0] !== kinds[1];
   const problems: Problem[] = [
     ...(name.trim() ? [] : [NAME_PROBLEM]),
@@ -608,6 +633,7 @@ export function RunForm({
         state.save(problems, () =>
           createRun({
             name: name.trim(),
+            fiber: isLwl ? fiber : "",
             a_port_id: Number(a.start),
             b_port_id: Number(b.start),
             count: total ?? 0,
@@ -665,6 +691,7 @@ export function RunForm({
               problems={state.problems}
             />
           )}
+          {isLwl && <FiberField value={fiber} onChange={setFiber} />}
           {spans[0] && spans[1] && !mismatch && (
             <p className="hint-box field-wide" role="status">
               {spans[0]} führt der Reihe nach zu {spans[1]}.
@@ -676,8 +703,8 @@ export function RunForm({
   );
 }
 
-/** Name einer festen Leitung ändern. */
-export function RunNameForm({
+/** Name und bei LWL den Fasertyp einer festen Leitung ändern. */
+export function RunEditForm({
   run,
   onSaved,
   onCancel,
@@ -687,17 +714,18 @@ export function RunNameForm({
   onCancel: () => void;
 }) {
   const [name, setName] = useState(run.name);
+  const [fiber, setFiber] = useState(run.fiber);
   const state = useSave(onSaved);
-  const dirty = useDirty([name]);
+  const dirty = useDirty([name, fiber]);
   return (
     <EditDialog
-      title="Feste Leitung umbenennen"
+      title="Feste Leitung bearbeiten"
       narrow
       dirty={dirty}
       state={state}
       action="Speichern"
       onSubmit={() =>
-        state.save(name.trim() ? [] : [NAME_PROBLEM], () => renameRun(run.id, name.trim()))
+        state.save(name.trim() ? [] : [NAME_PROBLEM], () => updateRun(run.id, name.trim(), fiber))
       }
       onCancel={onCancel}
     >
@@ -711,6 +739,7 @@ export function RunNameForm({
         onChange={setName}
         problems={state.problems}
       />
+      {run.kind === "lwl" && <FiberField value={fiber} onChange={setFiber} />}
     </EditDialog>
   );
 }

@@ -102,6 +102,7 @@ const used: Way = {
   cable: {
     id: 9,
     label: "CU-0001",
+    fiber: "",
     other: "srv-1, NIC 1",
     can_edit: true,
     can_rename: true,
