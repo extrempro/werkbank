@@ -40,6 +40,39 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.487.0",
+    date: "2027-01-01",
+    summary: "Die Details einer IP-Adresse zeigen jetzt den ganzen Weg vom Namen bis zum Gerät.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Öffentliche IPs: Öffnest du eine Adresse, siehst du als Weg gezeichnet, welche Namen auf sie zeigen, was die Firewall damit macht und welches Gerät dahinter steht.",
+          "Adressen in einem Netz haben dieselben Details, mit dem Weg bis zum Gerät.",
+          "Mit „Vorige“ und „Nächste“ blätterst du durch die Liste, ohne die Details zu schließen. „Bearbeiten“ und „Adresse freigeben“ stehen immer unten.",
+          "Jeder Block zeigt oben die nächste freie Adresse zum Kopieren, dazu Provider, letzte Änderung und die Notiz. Am Handy steht ein Teil davon hinter „Mehr“.",
+        ],
+        images: [
+          {
+            file: "0.487.0-blatt-vorher.webp",
+            label: "Vorher",
+            alt: "Details einer öffentlichen Adresse: eine lange Liste mit Zweck, Dienst, Ziel, Namen, Firewall und Notiz untereinander, die Knöpfe mittendrin.",
+          },
+          {
+            file: "0.487.0-blatt-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Adresse: oben eine Karte mit Zuständigen und Block, darunter der Weg von den Namen über Adresse und Firewall bis zum Ziel, mit Symbolen und Linie verbunden.",
+          },
+          {
+            file: "0.487.0-block.webp",
+            label: "Block",
+            alt: "Kopf eines Blocks: Belegung als Balken, nächste freie Adresse mit Knopf zum Kopieren, darunter Zuständige, Provider, letzte Änderung und Notiz.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.483.0",
     date: "2027-01-01",
     summary:
