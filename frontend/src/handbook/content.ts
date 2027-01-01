@@ -3061,11 +3061,15 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Hardware“ steht zu jedem Gerät, bei wem es ist, wo es steht und bis wann die Garantie läuft. PCs und Notebooks heißen nach ihrem Hostnamen, das Modell steht darunter. Ist kein Hostname eingetragen, steht dort die Bezeichnung, wie bei allen anderen Geräten. Ein Symbol zeigt die Art. Die Suche findet Geräte über Bezeichnung, Person, Stelle, Arbeitsplatz, Raum, Seriennummer, Inventurnummer, Hostname, Art und Modell. Neben der Suche filterst du nach Garantie und Art. Es werden zuerst 50 Geräte gezeigt, darunter kommst du mit „Weitere anzeigen“ zu den nächsten; die Suche durchsucht immer den ganzen Bestand.",
+                text: "Unter „Hardware“ steht zu jedem Gerät, bei wem es ist, wo es steht und bis wann die Garantie läuft. PCs und Notebooks heißen nach ihrem Hostnamen, das Modell steht darunter. Ist kein Hostname eingetragen, steht dort die Bezeichnung, wie bei allen anderen Geräten. Ein Symbol zeigt die Art. Die Suche findet Geräte über Bezeichnung, Person, Stelle, Arbeitsplatz, Raum, Seriennummer, Inventurnummer, Hostname, Art und Modell. Neben der Suche filterst du nach Abteilung, Garantie, Art und Standort. Es werden zuerst 50 Geräte gezeigt, darunter kommst du mit „Weitere anzeigen“ zu den nächsten; die Suche durchsucht immer den ganzen Bestand.",
               },
               {
                 kind: "text",
                 text: "Über der Liste wählst du, welche Geräte du siehst, mit der Anzahl daneben: „Im Bestand“, „In Benutzung“, „Frei“, „Verliehen“, „Ausgemustert“ oder „Alle“. „Frei“ sind nur Geräte, die du wirklich vergeben kannst: niemandem zugeordnet, nicht verliehen, nicht für eine Ausgabe reserviert, in keinem Rack und ohne offenen Punkt.",
+              },
+              {
+                kind: "text",
+                text: "Gleich hinter dem Gerät steht die Abteilung, die es nutzt. Du trägst sie nicht am Gerät ein: Sie kommt von der Stelle oder vom Arbeitsplatz, bei verliehenen Geräten von der Stelle der Person und bei Geräten im Rack von der zuständigen Abteilung. Teilen sich mehrere Abteilungen einen Arbeitsplatz, stehen alle da. Freie Geräte zeigen einen Strich. „Ohne Abteilung“ heißt: Das Gerät ist vergeben, aber an der Stelle, am Pool-Arbeitsplatz oder im Rack fehlt die Abteilung. Geräte, die nur einen Raum haben, etwa ein Drucker im Flur, haben keine Abteilung.",
               },
               {
                 kind: "text",
@@ -3081,7 +3085,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "„Excel-Export“ im Menü „…“ über der Liste lädt alle Geräte, die zu Suche und Filter passen, in der Reihenfolge der Liste; „Auswahl exportieren“ nur die angehakten. Unter „Sortieren“ und „Gruppieren“ neben der Suche ordnest du die Liste, zum Beispiel nach Art oder Standort gruppiert. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift, und die Spaltenbreiten ziehst du am Rand der Überschrift. Deine Wahl steht in der Adresse und bleibt an deinem Konto gemerkt.",
+                text: "„Excel-Export“ im Menü „…“ über der Liste lädt alle Geräte, die zu Suche und Filter passen, in der Reihenfolge der Liste; „Auswahl exportieren“ nur die angehakten. Unter „Sortieren“ und „Gruppieren“ neben der Suche ordnest du die Liste, zum Beispiel nach Abteilung, Art oder Standort gruppiert. Am PC sortiert auch ein Klick auf eine Spaltenüberschrift, und die Spaltenbreiten ziehst du am Rand der Überschrift. Deine Wahl steht in der Adresse und bleibt an deinem Konto gemerkt.",
               },
               {
                 kind: "hint",

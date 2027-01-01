@@ -72,6 +72,9 @@ class Usage:
     room_id: int | None = None
     loan: LoanBrief | None = None
     todo: list[HardwareTodo] = field(default_factory=list)
+    # Abteilungen, die das Gerät nutzen (am geteilten Arbeitsplatz mehrere), IDs der Stammdaten.
+    # Ausgemusterte behalten hier die ihrer früheren Zuordnung, für die Statistik
+    departments: frozenset[int] = frozenset()
 
 
 class TodoGroup(BaseModel):
@@ -109,15 +112,36 @@ class _Seats:
     positions: dict[int, list[int]]
     room_of_workplace: dict[int, int | None]
     room_of_position: dict[int, int]
+    # Stelle → Abteilung, Person (Entra) → Abteilungen ihrer Stellen, Pool → Abteilung
+    department_of_position: dict[int, int]
+    departments_of_person: dict[str, set[int]]
+    department_of_pool: dict[int, int]
 
 
 def _seats(db: Session) -> _Seats:
-    people = {
-        row.id: person
-        for row in db.scalars(select(InventoryPosition))
-        if (person := _person(row)) is not None
-    }
-    rooms = dict(db.execute(select(InventoryWorkplace.id, InventoryWorkplace.room_id)).all())
+    people: dict[int, PersonRef] = {}
+    department_of_position: dict[int, int] = {}
+    departments_of_person: dict[str, set[int]] = {}
+    for row in db.scalars(select(InventoryPosition)):
+        if (person := _person(row)) is not None:
+            people[row.id] = person
+        if row.department_id is not None:
+            department_of_position[row.id] = row.department_id
+            if row.person_oid:
+                departments_of_person.setdefault(row.person_oid, set()).add(row.department_id)
+    rooms: dict[int, int | None] = {}
+    department_of_pool: dict[int, int] = {}
+    for workplace_id, room_id, pool, department_id in db.execute(
+        select(
+            InventoryWorkplace.id,
+            InventoryWorkplace.room_id,
+            InventoryWorkplace.pool,
+            InventoryWorkplace.department_id,
+        )
+    ):
+        rooms[workplace_id] = room_id
+        if pool and department_id is not None:
+            department_of_pool[workplace_id] = department_id
     positions: dict[int, list[int]] = {}
     room_of_position: dict[int, int] = {}
     for workplace_id, position_id in db.execute(
@@ -130,7 +154,15 @@ def _seats(db: Session) -> _Seats:
         room = rooms.get(workplace_id)
         if room is not None:
             room_of_position.setdefault(position_id, room)
-    return _Seats(people, positions, rooms, room_of_position)
+    return _Seats(
+        people,
+        positions,
+        rooms,
+        room_of_position,
+        department_of_position,
+        departments_of_person,
+        department_of_pool,
+    )
 
 
 def holder_positions(db: Session, row: InventoryHardware) -> list[PositionRef]:
@@ -200,20 +232,50 @@ def _cases(db: Session) -> dict[int, list[HardwareTodo]]:
     return found
 
 
-def _in_racks(db: Session) -> set[int]:
+def _in_racks(db: Session) -> dict[int, tuple[int | None, int | None]]:
+    """Geräte im Rack mit zuständiger Abteilung und, an älteren Einträgen, Stelle."""
     # Erst hier geladen: Die Racks greifen selbst auf den IT-Bestand zu
     from werkbank.modules.racks.models import RackDevice
 
     return {
-        row
-        for row in db.scalars(
-            select(RackDevice.hardware_id).where(
+        hardware_id: (department_id, position_id)
+        for hardware_id, department_id, position_id in db.execute(
+            select(RackDevice.hardware_id, RackDevice.department_id, RackDevice.position_id).where(
                 RackDevice.hardware_id.is_not(None),
                 or_(RackDevice.rack_id.is_not(None), RackDevice.room_id.is_not(None)),
             )
         )
-        if row is not None
+        if hardware_id is not None
     }
+
+
+def _departments(
+    row: InventoryHardware,
+    seats: _Seats,
+    loan: LoanBrief | None,
+    rack: tuple[int | None, int | None] | None,
+) -> frozenset[int]:
+    """Abteilungen eines Geräts, allein aus vorhandenen Zuordnungen.
+
+    Verliehen: über die Stelle der ausleihenden Person, nicht über ihre Abteilung in Entra; die
+    kann anders heißen als in den Stammdaten. Im Rack: die zuständige Abteilung. Der Raum sagt
+    nichts über die Abteilung.
+    """
+    if loan is not None and loan.starts_on is None:
+        return frozenset(seats.departments_of_person.get(loan.person.oid or "", ()))
+    if row.position_id is not None:
+        found = {seats.department_of_position.get(row.position_id)}
+    elif row.workplace_id is not None:
+        found = {
+            seats.department_of_position.get(entry)
+            for entry in seats.positions.get(row.workplace_id, [])
+        } | {seats.department_of_pool.get(row.workplace_id)}
+    elif rack is not None:
+        department_id, position_id = rack
+        found = {department_id or seats.department_of_position.get(position_id or 0)}
+    else:
+        return frozenset()
+    return frozenset(entry for entry in found if entry is not None)
 
 
 def usages(db: Session, rows: list[InventoryHardware]) -> dict[int, Usage]:
@@ -252,11 +314,12 @@ def usages(db: Session, rows: list[InventoryHardware]) -> dict[int, Usage]:
 
     found: dict[int, Usage] = {}
     for row in rows:
+        loan = loans.get(row.id)
+        departments = _departments(row, seats, loan, racks.get(row.id))
         if row.status == "ausgemustert":
-            found[row.id] = Usage(use="ausgemustert", room_id=row.room_id)
+            found[row.id] = Usage(use="ausgemustert", room_id=row.room_id, departments=departments)
             continue
         todo = list(cases.get(row.id, []))
-        loan = loans.get(row.id)
         if loan is not None and loan.overdue:
             todo.insert(0, HardwareTodo(reason="ueberfaellig", since=loan.due_on, loan_id=loan.id))
         room = row.room_id
@@ -265,7 +328,12 @@ def usages(db: Session, rows: list[InventoryHardware]) -> dict[int, Usage]:
         elif room is None and row.position_id is not None:
             room = seats.room_of_position.get(row.position_id)
         found[row.id] = Usage(
-            use=use_of(row, todo), people=people_of(row), room_id=room, loan=loan, todo=todo
+            use=use_of(row, todo),
+            people=people_of(row),
+            room_id=room,
+            loan=loan,
+            todo=todo,
+            departments=departments,
         )
     return found
 

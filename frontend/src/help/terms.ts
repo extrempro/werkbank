@@ -1364,6 +1364,11 @@ export const HELP = {
     text: "Wer wann was an Einstellungen, Rollen, Zuständigkeit oder Status geändert hat, ohne Texte. Einträge bleiben drei Jahre.",
     topic: ["tickets", "betrieb"],
   },
+  "bestand.geraet-abteilung": {
+    term: "Abteilung eines Geräts",
+    text: "Ergibt sich aus der Stelle, dem Arbeitsplatz oder der Person, die es ausleiht. Bei Geräten im Rack ist es die zuständige Abteilung.",
+    topic: ["it-bestand", "hardware"],
+  },
   "bestand.erneuerung": {
     term: "Erneuerung fällig",
     text: "Geräte, die älter sind als die Nutzungsdauer ihrer Art. Die Nutzungsdauer legst du in den Stammdaten bei den Hardware-Arten fest.",
