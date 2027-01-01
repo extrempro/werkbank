@@ -674,19 +674,73 @@ def test_long_cost_centers_with_the_same_start(editor: TestClient, db: Session) 
 def test_shortened_department_from_an_earlier_import(editor: TestClient, db: Session) -> None:
     """Früher gekürzt angelegt, ohne dass die Werkbank sich die Kostenstelle gemerkt hat."""
     north, south = f"{LONG} Nord", f"{LONG} Süd"
-    db.add(InventoryDepartment(name=LONG[:80]))
+    old = InventoryDepartment(name=LONG[:80])
+    db.add(old)
     db.commit()
-    # Kommen zwei in Frage, rät die Werkbank nicht
-    assert {status for status, _ in _centers(editor, _long_body(north, south)).values()} == {"neu"}
-    assert _centers(editor, _long_body(north)) == {north: ("passt", LONG[:80])}
-    result = editor.post(f"{BASE}/apply", json=_long_body(north), headers=HEADERS)
-    assert result.status_code == 200 and result.json()["departments_created"] == 0
+
+    def suggested(*names: str) -> dict[str, Any]:
+        response = editor.post(f"{BASE}/cost-centers", json=_long_body(*names), headers=HEADERS)
+        return {c["cost_center"]: c["suggestion"] for c in response.json()["cost_centers"]}
+
+    # Kommen zwei in Frage, rät die Werkbank nicht; sonst schlägt sie vor und entscheidet nicht
+    assert suggested(north, south) == {north: None, south: None}
+    assert suggested(north, LONG[:80])[north] is None
+    found = suggested(north)[north]
+    assert (found["action"], found["department_id"], found["total"]) == ("entspricht", old.id, 0)
+    assert _centers(editor, _long_body(north)) == {north: ("neu", "")}
+    choice = {"cost_center": north, "action": "entspricht", "department_id": old.id}
+    body = _long_body(north, departments=[choice])
+    assert editor.post(f"{BASE}/apply", json=body, headers=HEADERS).status_code == 200
     # Jetzt ist sie gemerkt, eine zweite bekommt ihre eigene Abteilung
+    assert suggested(south) == {south: None}
     body = _long_body(north, south)
     assert _centers(editor, body) == {north: ("gemerkt", LONG[:80]), south: ("neu", "")}
     result = editor.post(f"{BASE}/apply", json=body, headers=HEADERS)
     assert result.status_code == 200 and result.json()["departments_created"] == 1
     assert len(_names(db)) == 2
+
+
+@pytest.mark.db
+def test_remembered_cost_center_wins_over_the_shortened_name(
+    editor: TestClient, db: Session
+) -> None:
+    north = f"{LONG} Nord"
+    other = InventoryDepartment(name="Technik")
+    db.add_all([InventoryDepartment(name=LONG[:80]), other])
+    db.commit()
+    choice = {"cost_center": north, "action": "entspricht", "department_id": other.id}
+    body = _long_body(north, departments=[choice])
+    assert editor.post(f"{BASE}/apply", json=body, headers=HEADERS).status_code == 200
+    for _ in range(2):
+        assert _centers(editor, _long_body(north)) == {north: ("gemerkt", "Technik")}
+        result = editor.post(f"{BASE}/apply", json=_long_body(north), headers=HEADERS)
+        assert result.status_code == 200 and result.json()["departments_created"] == 0
+
+
+@pytest.mark.db
+def test_cost_centers_longer_than_the_remembered_key(editor: TestClient, db: Session) -> None:
+    # Umlaute zählen im Vergleich doppelt
+    first, second = f"{'ä' * 120} Nord", f"{'ä' * 120} Süd"
+    for created in (2, 0, 0):
+        result = editor.post(f"{BASE}/apply", json=_long_body(first, second), headers=HEADERS)
+        assert result.status_code == 200, result.text
+        assert result.json()["departments_created"] == created
+    found = _centers(editor, _long_body(second, first))
+    assert {status for status, _ in found.values()} == {"gemerkt"}
+    assert found[first][1] != found[second][1]
+
+
+@pytest.mark.db
+def test_rename_next_to_a_department_written_differently(editor: TestClient, db: Session) -> None:
+    north, south = f"{LONG} Nord", f"{LONG} Süd"
+    twin = InventoryDepartment(name=LONG[:80].replace(",", "-"))
+    db.add_all([InventoryDepartment(name=LONG[:80]), twin])
+    db.commit()
+    choice = {"cost_center": north, "action": "umbenennen", "department_id": twin.id}
+    body = _long_body(north, south, departments=[choice])
+    result = editor.post(f"{BASE}/apply", json=body, headers=HEADERS)
+    assert result.status_code == 200, result.text
+    assert len(set(_names(db))) == 3
 
 
 @pytest.mark.db

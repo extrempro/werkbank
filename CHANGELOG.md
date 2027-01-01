@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- **Abgleich mit der Personalliste:** Kostenstellen mit mehr als 80 Zeichen brechen das Übernehmen nicht mehr ab, weder bei gleichem Anfang noch beim nächsten Abgleich. Gekürzte Namen werden gezählt („… (2)“) und die Zuordnung gemerkt.
+
 ## [0.479.0] – 2027-01-01
 
 ### Geändert
