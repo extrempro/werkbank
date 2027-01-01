@@ -124,6 +124,25 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.488.0",
+    date: "2027-01-01",
+    summary: "Seiten der Dokumentation können jetzt auf eine Abteilung verweisen.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Über „/“ und „Verweis“ kannst du jetzt auch eine Abteilung einfügen. Du findest sie über den Namen oder das Kürzel.",
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Abteilungen: Verweisen Doku-Seiten auf eine Abteilung, stehen sie dort im letzten Reiter und als Zeile im Überblick. Du siehst nur Seiten, die du lesen darfst.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.487.0",
     date: "2027-01-01",
     summary: "Die Details einer IP-Adresse zeigen jetzt den ganzen Weg vom Namen bis zum Gerät.",
