@@ -10,7 +10,7 @@ import { MONITORING_FORTIGATE_OBJECTS_PATH } from "../../navigation";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { devicePath } from "../racks/api";
 import { AddressSheet, type SheetActions } from "./AddressSheet";
-import { DeviceStop, HereStop, NamesStop, WayStop, type OnLink } from "./AddressWay";
+import { DeviceStop, DeviceText, HereStop, NamesStop, WayStop, type OnLink } from "./AddressWay";
 import type {
   FreeUse,
   FwUse,
@@ -83,6 +83,9 @@ function FirewallStop({
             )}
             {use.detail && <span className="mono dns-wrap">{use.detail}</span>}
           </div>
+          {use.kind === "interface" && device?.name === use.device && (
+            <DeviceText device={device} />
+          )}
         </div>
       ))}
       {data.firewall_at && (
@@ -293,7 +296,7 @@ export function PublicSheet({
           onLink={onLink}
         />
       ) : (
-        <p>Diese Adresse ist frei. Weder DNS noch Firewall nutzen sie.</p>
+        <p>Zu dieser Adresse ist hier nichts eingetragen.</p>
       )}
       {item && <Software item={item} />}
       {item && <DokuBacklinks kind="ip" id={item.id} />}

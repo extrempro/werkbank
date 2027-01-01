@@ -483,6 +483,68 @@ describe("IpsPage", () => {
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({ source: "rack", id: 51 });
   });
 
+  it("nennt am Ziel ohne Gerät, unter welchem Namen es eingetragen ist", async () => {
+    const way = [
+      { label: "Server, 10.0.20.0/24", text: "10.0.20.15", link: "/bestand/netz/netze/2" },
+    ];
+    const found = behind({ address: "10.0.20.15", entry: "Druckdienst", way });
+    const gone = behind({ address: "10.0.20.16", state: "frei", way });
+    stub({
+      "GET /api/netz/ips": {
+        ...data,
+        addresses: [
+          { ...web, target: "10.0.20.15", behind: found },
+          { ...data.addresses[1], target: "10.0.20.16", behind: gone },
+        ],
+      },
+    });
+    render(<IpsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "203.0.113.10" }));
+    expect(screen.getByText("kein Gerät verknüpft · eingetragen als „Druckdienst“")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Nächste" }));
+    expect(screen.getByText("Adresse nicht eingetragen")).toBeVisible();
+  });
+
+  it("zeigt die Firewall mit Art und Ort, wenn die Adresse ihr selbst gehört", async () => {
+    const wan = { kind: "interface" as const, device: rackServer.name, name: "wan1", detail: "" };
+    stub({
+      "GET /api/netz/ips": {
+        ...data,
+        addresses: [
+          {
+            ...web,
+            target: "",
+            behind: behind({
+              address: web.address,
+              state: "geraet",
+              device: { ...rackServer, management: true },
+            }),
+            firewall: { uses: [wan], count: 1 },
+          },
+        ],
+      },
+    });
+    render(<IpsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "203.0.113.10" }));
+    const way = screen.getByRole("region", { name: "Weg nach innen" });
+    expect(within(way).getAllByRole("link", { name: rackServer.name })).toHaveLength(1);
+    expect(within(way).getByText(new RegExp(rackServer.place))).toBeVisible();
+    expect(within(way).getByText(/Verwaltungsadresse/)).toBeVisible();
+  });
+
+  it("glaubt der Adresszeile nicht: nur Adressen, Eingetragenes zeigt den Eintrag", async () => {
+    window.history.replaceState(null, "", "/?auswahl=frei-203.0.113.10");
+    stub({ "GET /api/netz/ips": { ...data, can_edit: false } });
+    const { unmount } = render(<IpsPage />);
+    const sheet = await screen.findByRole("dialog", { name: "Adresse 203.0.113.10" });
+    expect(within(sheet).getByText("web.example.com")).toBeVisible();
+    unmount();
+    window.history.replaceState(null, "", "/?auswahl=frei-Bitte%20anrufen");
+    render(<IpsPage />);
+    expect(await screen.findByRole("button", { name: "203.0.113.10" })).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("zeigt zuerst die neuesten Einträge im Verlauf, den Rest auf Knopfdruck", async () => {
     stub({
       "GET /api/netz/ips": data,

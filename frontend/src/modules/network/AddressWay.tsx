@@ -18,7 +18,7 @@ const NAMES_MAX = 4;
 export const signOf = (device: BehindDevice): IconName =>
   device.source === "rack" ? deviceIcon(device.kind) : kindSign(device.kind);
 
-const joined = (...parts: (string | false)[]) => parts.filter(Boolean).join(" · ");
+const joined = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" · ");
 
 export function WayStop({
   icon,
@@ -132,7 +132,7 @@ export function HereStop({
   );
 }
 
-function DeviceText({ device, lead = "" }: { device: BehindDevice; lead?: string }) {
+export function DeviceText({ device, lead = "" }: { device: BehindDevice; lead?: string }) {
   const port = device.port && `Anschluss ${device.port}`;
   const management = device.management && "Verwaltungsadresse";
   return (
@@ -205,6 +205,15 @@ export function DeviceStop({
     );
   }
   const hidden = state === "verdeckt";
+  const missing = {
+    frei: "Adresse nicht eingetragen",
+    fremd: "liegt in keinem unserer Netze",
+    // Nur am internen Ziel: sonst ist es der Name, der schon im Kopf des Blatts steht
+    ohne: joined(
+      "kein Gerät verknüpft",
+      net && behind.entry && `eingetragen als „${behind.entry}“`,
+    ),
+  };
   return (
     <WayStop icon="geraet" label={label} open={!target && !hidden}>
       {place}
@@ -213,7 +222,9 @@ export function DeviceStop({
           <span className="small budget-muted">Gerät verknüpft, sichtbar mit Leserecht</span>
         )
       ) : (
-        <span className="small budget-muted">kein Gerät verknüpft</span>
+        <span className="small budget-muted">
+          {state === "frei" || state === "fremd" ? missing[state] : missing.ohne}
+        </span>
       )}
       {children}
     </WayStop>

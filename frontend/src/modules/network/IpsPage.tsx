@@ -352,8 +352,12 @@ export function IpsPage() {
   const review = useReviewSelection(external, (row) => `extern:${row.key}`);
 
   const selectedBlock = data?.blocks.find((block) => selected === `block-${block.id}`) ?? null;
-  const selectedItem = all.find((item) => selected === `ip-${item.id}`) ?? null;
-  const freeAddress = selected.startsWith("frei-") ? selected.slice(5) : null;
+  const freeAddress = /^frei-([0-9a-f:.]+)$/i.exec(selected)?.[1] ?? null;
+  // Ein alter Link auf eine freie Adresse, die inzwischen eingetragen ist, zeigt Lesenden den Eintrag
+  const selectedItem =
+    all.find(
+      (item) => selected === `ip-${item.id}` || (!canEdit && item.address === freeAddress),
+    ) ?? null;
   const freeUse =
     freeAddress === null
       ? undefined
