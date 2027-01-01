@@ -284,7 +284,9 @@ test("Übergeordnete Netze: anlegen, freie Stelle füllen, zuklappen und lösche
 
   // Vom Netz über den Weg zurück; löschen lässt die Netze stehen
   await page.getByRole("link", { name: `${prefix}0.0/16 Gebäude A` }).click();
-  await page.getByRole("button", { name: "Löschen" }).click();
+  await page.getByRole("button", { name: "Weitere Aktionen" }).click();
+  await expectNoA11yViolations(page);
+  await page.getByRole("menuitem", { name: "Löschen" }).click();
   const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("Nur die Gliederung verschwindet.");
   await expectNoA11yViolations(page);
@@ -363,7 +365,7 @@ test("VLANs: anlegen, am Netz wählen, mehrere ändern und löschen", async ({
   await expect(
     page.getByRole("link", { name: `${prefix}0.0/24` }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "VLAN bearbeiten" }).click();
+  await page.getByRole("button", { name: "Bearbeiten" }).click();
   const edit = page.getByRole("dialog", { name: `VLAN ${first} bearbeiten` });
   await edit.getByLabel(/^Notiz/).fill("Nur für Telefone");
   await edit.getByRole("button", { name: "Änderungen speichern" }).click();

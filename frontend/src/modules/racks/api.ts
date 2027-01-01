@@ -831,6 +831,8 @@ export interface RunDetail {
   lines: { no: number; a: RunPort | null; b: RunPort | null }[];
   /** neueste zuerst */
   tests: RunTest[];
+  /** Standorte der beiden Enden; einer, wenn es derselbe ist */
+  sites: SiteOption[];
 }
 
 /** Prüfprotokoll einer festen Leitung */

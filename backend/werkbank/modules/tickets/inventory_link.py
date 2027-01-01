@@ -11,8 +11,8 @@ from pydantic import BaseModel
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
+from werkbank.modules.inventory.departments import DepartmentRef, department_refs
 from werkbank.modules.inventory.models import (
-    InventoryDepartment,
     InventoryEntry,
     InventoryEntryEvent,
     InventoryHardware,
@@ -51,6 +51,8 @@ class LinkedPosition(BaseModel):
     number: str
     name: str
     department: str
+    # Farbe und Kürzel dazu
+    department_ref: DepartmentRef | None
     workplaces: list[LinkedWorkplace]
     devices: list[LinkedDevice]
 
@@ -84,7 +86,7 @@ def positions_for(db: Session, mail: str) -> list[InventoryPosition]:
 def reporter_inventory(db: Session, mail: str) -> ReporterInventory:
     """Stellen, Arbeitsplätze, Geräte und offene Verleihe zur Mailadresse des Melders."""
     kinds = dict(db.execute(select(InventoryKind.id, InventoryKind.name)).all())
-    departments = dict(db.execute(select(InventoryDepartment.id, InventoryDepartment.name)).all())
+    departments = department_refs(db)
     positions: list[LinkedPosition] = []
     own = [(pos, None) for pos in positions_for(db, mail)]
     # Übergabezeit: Die neue Person hat an der Stelle nur ihre eigenen Geräte
@@ -122,12 +124,14 @@ def reporter_inventory(db: Session, mail: str) -> ReporterInventory:
             .order_by(InventoryHardware.label)
             .limit(DEVICES_MAX)
         ).all()
+        department = departments.get(pos.department_id or 0)
         positions.append(
             LinkedPosition(
                 id=pos.id,
                 number=pos.number,
                 name=pos.name,
-                department=departments.get(pos.department_id or 0, ""),
+                department=department.name if department else "",
+                department_ref=department,
                 workplaces=[
                     LinkedWorkplace(id=w.id, number=w.number, room=room or "") for w, room in places
                 ],

@@ -6,7 +6,9 @@ import { BulkDialog } from "../../components/BulkDialog";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { FilterBar, PHONE_QUERY, useMediaQuery } from "../../components/FilterBar";
+import { HeadCard } from "../../components/HeadCard";
 import { InfoTip } from "../../components/InfoTip";
+import { MenuButton } from "../../components/MenuButton";
 import { FixedChoice } from "../../components/ListChoice";
 import { Loading } from "../../components/Loading";
 import { rowLink } from "../../components/rowLink";
@@ -437,27 +439,32 @@ export function SubnetPage({ id }: { id: number }) {
       <BackLink toOrigin to={NETZ_SUBNETS_PATH}>
         IP-Adressen
       </BackLink>
-      <header className="page-head project-head">
-        <div>
-          <p className="module-label">IT-Bestand · Netz</p>
-          <h1 className="mono dns-wrap">{subnet.cidr}</h1>
-          <p className="page-sub dns-wrap">{subnet.name}</p>
-        </div>
-        {canEdit && (
-          <div className="actions">
-            <button type="button" className="button button-secondary" onClick={() => open("netz")}>
-              Netz bearbeiten
-            </button>
-            <button type="button" className="button button-secondary" onClick={() => open("liste")}>
-              Liste einfügen
-            </button>
-            <button type="button" className="button button-primary" onClick={() => open("neu")}>
-              Adresse vergeben
-            </button>
-          </div>
-        )}
-      </header>
-      <SubnetHead detail={detail} />
+      <HeadCard
+        icon="netzwerk"
+        title={<h1 className="mono dns-wrap">{subnet.cidr}</h1>}
+        sub={subnet.name}
+        actions={
+          canEdit && (
+            <>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => open("netz")}
+              >
+                Netz bearbeiten
+              </button>
+              <button type="button" className="button button-primary" onClick={() => open("neu")}>
+                Adresse vergeben
+              </button>
+              <MenuButton
+                actions={[{ label: "Liste einfügen", icon: "import", run: () => open("liste") }]}
+              />
+            </>
+          )
+        }
+      >
+        <SubnetHead detail={detail} />
+      </HeadCard>
       {detail.seen.length > 0 && (
         <section className="hint-box hint-warn" aria-labelledby="net-hinweise">
           <h2 id="net-hinweise" className="net-hint-title">

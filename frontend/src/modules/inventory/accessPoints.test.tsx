@@ -284,7 +284,12 @@ describe("Access Points auf dem Grundriss", () => {
       }),
     );
     render(<Harness />);
-    fireEvent.click(await screen.findByRole("button", { name: "In die Mitte setzen" }));
+    await screen.findByRole("button", { name: "In die Mitte setzen" });
+    // Beim Öffnen geht der Fokus erst kurz nach dem Anzeigen auf die Überschrift; vorher nicht klicken
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Access Points einzeichnen" })).toHaveFocus(),
+    );
+    click("In die Mitte setzen");
     expect(screen.getByText("Wähl einen deiner Bereiche.")).toBeTruthy();
     expect(screen.getByLabelText(/^Bereich/)).toHaveFocus();
     expect(sent("POST ")).toBeUndefined();

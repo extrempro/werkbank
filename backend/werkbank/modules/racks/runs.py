@@ -28,6 +28,7 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.network.service import plain_text
+from werkbank.modules.network.sites import SiteRef, site_refs
 from werkbank.modules.racks import run_tests
 from werkbank.modules.racks.cables import PATCH, PortRef, cable_ends, port_refs
 from werkbank.modules.racks.common import (
@@ -243,6 +244,8 @@ class RunDetailOut(BaseModel):
     lines: list[RunLine]
     # Neueste zuerst
     tests: list[run_tests.RunTestOut]
+    # Standorte der beiden Enden mit Farbe; einer, wenn es derselbe ist
+    sites: list[SiteRef]
 
 
 # Vor „/{run_id}“, sonst hielte FastAPI das Wort für eine Kennung
@@ -309,6 +312,7 @@ def read_run(run_id: DbId, user: Reader, db: DbDep) -> RunDetailOut:
             label=ref.label,
             connected=other.title if other else "",
         )
+    site_ids = {end.room.site_id for end in (run.a, run.b) if end.room}
     return RunDetailOut(
         run=run,
         lines=[
@@ -320,6 +324,7 @@ def read_run(run_id: DbId, user: Reader, db: DbDep) -> RunDetailOut:
             for no in range(1, run.count + 1)
         ],
         tests=run_tests.tests_of(db, run_id),
+        sites=[site for site in site_refs(db) if site.id in site_ids],
     )
 
 

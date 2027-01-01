@@ -3973,7 +3973,7 @@ export const AREAS: readonly Area[] = [
                   "In der Liste steht an jedem Netz die nächste freie Adresse, daneben „Vergeben“. Oder du öffnest das Netz und wählst „Adresse vergeben“. In kleinen Netzen (bis 256 Adressen) tippst du auch direkt auf eine freie Kachel.",
                   "Trag den Namen ein und auf Wunsch den Zweck, z. B. „Verwaltung“ oder „Backup“.",
                   "Unter „Rack-Gerät“ ordnest du sie einem Gerät im Rack zu, auf Wunsch mit Anschluss. Dafür brauchst du „Racks & Kabel“. Ein Gerät aus der Hardware verknüpfst du, wenn du den IT-Bestand lesen darfst.",
-                  "„Vergeben und nächste eintragen“ lässt das Fenster offen. Viele auf einmal nimmt „Liste einfügen“ mit Adresse, Name und Notiz.",
+                  "„Vergeben und nächste eintragen“ lässt das Fenster offen. Viele auf einmal nimmt „Liste einfügen“ (hinter „…“) mit Adresse, Name und Notiz.",
                 ],
               },
               { kind: "heading", text: "Suchen, ändern und freigeben" },
@@ -4123,7 +4123,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Unter der Nummer des Anschlusses steht sein VLAN untagged in der Farbe des VLANs. „+3“ heißt: drei weitere tagged. Ein VLAN hat an jedem Switch dieselbe Farbe; ändern kannst du sie am VLAN mit „VLAN bearbeiten“.",
+                  "Unter der Nummer des Anschlusses steht sein VLAN untagged in der Farbe des VLANs. „+3“ heißt: drei weitere tagged. Ein VLAN hat an jedem Switch dieselbe Farbe; ändern kannst du sie am VLAN mit „Bearbeiten“.",
                   "Klick über den Anschlüssen auf ein VLAN, dann siehst du nur, wo es ankommt: „U“ steht für untagged, „T“ für tagged. Ein zweiter Klick zeigt wieder alles. Die Seite des VLANs nennt alle Switches mit ihren Anschlüssen.",
                   "„VLANs an diesem Switch“ zeigt dasselbe als Liste mit Suche: je Anschluss samt dem, was dort steckt, je VLAN oder gleiche Anschlüsse zusammen.",
                   "Ist der Switch anders eingestellt als eingetragen, steht das ganz oben auf seiner Seite. „Klären“ öffnet die Entscheidung gleich dort.",

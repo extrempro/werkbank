@@ -1,3 +1,4 @@
+import type { DepartmentRef } from "./api";
 import { getJson, postJson } from "../../api";
 import type { Return } from "./issuesApi";
 
@@ -62,6 +63,7 @@ export interface ExitPosition {
   number: string;
   name: string;
   department: string;
+  department_ref: DepartmentRef | null;
   license_id: number | null;
   kept: boolean;
 }

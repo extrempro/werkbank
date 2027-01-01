@@ -8,7 +8,8 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { Loading } from "../../components/Loading";
 import { leaveMessage, usePageMessage } from "../../components/nextMessage";
-import { PersonName } from "../../components/PersonName";
+import { HeadCard, HeadFacts } from "../../components/HeadCard";
+import { MenuButton } from "../../components/MenuButton";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
 import { NETZ_SUBNETS_PATH } from "../../navigation";
@@ -264,66 +265,34 @@ export function ParentPage({ id }: { id: number }) {
       <BackLink toOrigin to={NETZ_SUBNETS_PATH}>
         IP-Adressen
       </BackLink>
-      <header className="page-head project-head">
-        <div>
-          <p className="module-label">IT-Bestand · Netz</p>
-          <h1 className="mono dns-wrap">{parent.cidr}</h1>
-          <p className="page-sub dns-wrap">
-            {parent.name} · Übergeordnetes Netz <InfoTip term="netz.uebergeordnet" />
-          </p>
-        </div>
-        {parent.can_edit && (
-          <div className="actions">
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => replaceParams({ auswahl: "bearbeiten" })}
-            >
-              Bearbeiten
-            </button>
-            <button
-              type="button"
-              className="button button-secondary button-danger"
-              onClick={remove}
-            >
-              Löschen
-            </button>
-          </div>
-        )}
-      </header>
+      <HeadCard
+        icon="stapel"
+        title={<h1 className="mono dns-wrap">{parent.cidr}</h1>}
+        sub={`${parent.name} · Übergeordnetes Netz`}
+        actions={
+          parent.can_edit && (
+            <>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => replaceParams({ auswahl: "bearbeiten" })}
+              >
+                Bearbeiten
+              </button>
+              <MenuButton actions={[{ label: "Löschen", icon: "loeschen", run: remove }]} />
+            </>
+          )
+        }
+      >
+        <HeadFacts
+          sites={detail.site_ref ? [detail.site_ref] : []}
+          owner={<DeptTag department={parent.department} />}
+          area={parent.area}
+          changed={parent}
+          note={parent.note}
+        />
+      </HeadCard>
       <ParentPath within={parent.within} />
-      <dl className="facts facts-dense">
-        <div>
-          <dt>Standort</dt>
-          <dd>{parent.site?.name ?? "–"}</dd>
-        </div>
-        <div>
-          <dt>
-            Bereich <InfoTip term="netz.bereich" />
-          </dt>
-          <dd>{parent.area?.name ?? "–"}</dd>
-        </div>
-        <div>
-          <dt>Zuständig</dt>
-          <dd>
-            <DeptTag department={parent.department} />
-          </dd>
-        </div>
-        {parent.updated_by && (
-          <div>
-            <dt>Zuletzt geändert</dt>
-            <dd>
-              <PersonName name={parent.updated_by} oid={parent.updated_by_oid} />
-            </dd>
-          </div>
-        )}
-        {parent.note && (
-          <div>
-            <dt>Notiz</dt>
-            <dd className="net-note">{parent.note}</dd>
-          </div>
-        )}
-      </dl>
       <section className="panel net-split" aria-labelledby="net-aufteilung">
         <h2 id="net-aufteilung">
           {shareText(parent.share)}, {detail.free === 0 ? "nichts" : sizeText(detail.free)} frei
@@ -331,7 +300,9 @@ export function ParentPage({ id }: { id: number }) {
         {parts.length <= BAR_MAX && <Bar parts={parts} />}
       </section>
       <div className="net-inside">
-        <h2>Was darin liegt</h2>
+        <h2>
+          Was darin liegt <InfoTip term="netz.uebergeordnet" />
+        </h2>
         <p role="status" className="small budget-muted">
           {inside === 0
             ? "Hier liegt noch kein Netz."

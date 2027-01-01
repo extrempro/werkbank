@@ -3,10 +3,11 @@ import { ApiError, errorText } from "../../api";
 import { BackLink } from "../../components/BackLink";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { HeadCard, HeadFacts, HeadFigure, HeadFigures } from "../../components/HeadCard";
 import { Link } from "../../components/Link";
 import { Loading } from "../../components/Loading";
 import { leaveMessage } from "../../components/nextMessage";
-import { PersonName } from "../../components/PersonName";
+import { MenuButton } from "../../components/MenuButton";
 import { RACK_RUNS_PATH } from "../../navigation";
 import { navigate } from "../../router";
 import { formatDay } from "../inventory/api";
@@ -21,28 +22,39 @@ import {
   type RunTest,
 } from "./api";
 import { RunEditForm } from "./CableForms";
-import { fiberText } from "./fiber";
-import { RunPlug } from "./kindIcons";
+import { fiberText, lookOf } from "./fiber";
+import { cableIcon, RunPlug } from "./kindIcons";
 import { portTitle, roomLabel, roomPlace } from "./parts";
 import { oddOf, passedFor, worstText } from "./readings";
 import { ResultPill } from "./ResultPill";
 import { RunTests, testedText, testOf } from "./RunTests";
 
-function EndFact({ label, end, kind }: { label: string; end: RunEnd; kind: string }) {
+/** Ein Ende; den Standort nennt es nur, wenn die Leitung zwei verbindet, sonst steht er unten */
+function EndFact({
+  label,
+  end,
+  kind,
+  between,
+}: {
+  label: string;
+  end: RunEnd;
+  kind: string;
+  between: boolean;
+}) {
+  const { room } = end;
   return (
-    <div>
-      <dt>{label}</dt>
-      <dd>
+    <HeadFigure label={label}>
+      <span>
         <Link to={devicePath(end.device_id)}>{end.device}</Link>, {end.place}
-        {end.room && (
-          <div className="cell-sub">
-            <Link to={anyRoomPath(end.room, { device: end.device_id })}>{roomLabel(end.room)}</Link>
-            , {roomPlace(end.room)}
-          </div>
-        )}
-        <RunPlug end={end} kind={kind} />
-      </dd>
-    </div>
+      </span>
+      {room && (
+        <span>
+          <Link to={anyRoomPath(room, { device: end.device_id })}>{roomLabel(room)}</Link>,{" "}
+          {between ? roomPlace(room) : `${room.section} › ${room.floor}`}
+        </span>
+      )}
+      <RunPlug end={end} kind={kind} />
+    </HeadFigure>
   );
 }
 
@@ -140,7 +152,7 @@ export function RunPage({ id }: { id: number }) {
     );
   }
 
-  const { run, lines, tests } = detail;
+  const { run, lines, tests, sites } = detail;
   const remove = () =>
     ask(
       {
@@ -167,46 +179,43 @@ export function RunPage({ id }: { id: number }) {
       <BackLink toOrigin to={RACK_RUNS_PATH}>
         Feste Leitungen
       </BackLink>
-      <header className="page-head project-head">
-        <div>
-          <p className="module-label">IT-Bestand · Feste Leitung</p>
-          <h1 className="dns-wrap">{run.name}</h1>
-          <p className="page-sub">
-            {[run.kind_text, fiberText(run.fiber)].filter(Boolean).join(" ")}, {run.used} von{" "}
-            {run.count} belegt, {testedText(run)}
-          </p>
+      <HeadCard
+        icon={cableIcon(run.kind)}
+        title={<h1 className="dns-wrap">{run.name}</h1>}
+        sub="Feste Leitung"
+        actions={
+          run.can_edit && (
+            <>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => setEditing(true)}
+              >
+                Bearbeiten
+              </button>
+              <MenuButton actions={[{ label: "Löschen", icon: "loeschen", run: remove }]} />
+            </>
+          )
+        }
+      >
+        <div className="head-run">
+          <HeadFigures>
+            <EndFact label="Von" end={run.a} kind={run.kind} between={sites.length > 1} />
+            <div className="run-line" {...lookOf(run.kind, run.fiber)}>
+              <dt>{[run.kind_text, fiberText(run.fiber)].filter(Boolean).join(" ")}</dt>
+              <dd>
+                {run.used} von {run.count} belegt
+              </dd>
+            </div>
+            <EndFact label="Nach" end={run.b} kind={run.kind} between={sites.length > 1} />
+          </HeadFigures>
         </div>
-        {run.can_edit && (
-          <div className="actions">
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => setEditing(true)}
-            >
-              Bearbeiten
-            </button>
-            <button
-              type="button"
-              className="button button-secondary button-danger"
-              onClick={remove}
-            >
-              Löschen
-            </button>
-          </div>
-        )}
-      </header>
-      <dl className="facts facts-dense">
-        <EndFact label="Von" end={run.a} kind={run.kind} />
-        <EndFact label="Nach" end={run.b} kind={run.kind} />
-        {run.updated_by && (
-          <div>
-            <dt>Zuletzt geändert</dt>
-            <dd>
-              <PersonName name={run.updated_by} oid={run.updated_by_oid} />
-            </dd>
-          </div>
-        )}
-      </dl>
+        <HeadFacts
+          sites={sites}
+          facts={[{ label: "Messung", value: testedText(run) }]}
+          changed={run}
+        />
+      </HeadCard>
       <RunTests
         run={run}
         tests={tests}

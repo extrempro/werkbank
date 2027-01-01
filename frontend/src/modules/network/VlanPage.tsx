@@ -8,7 +8,8 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { Loading } from "../../components/Loading";
 import { leaveMessage } from "../../components/nextMessage";
-import { PersonName } from "../../components/PersonName";
+import { HeadCard, HeadFacts } from "../../components/HeadCard";
+import { MenuButton } from "../../components/MenuButton";
 import { rowLink } from "../../components/rowLink";
 import { NETZ_VLANS_PATH } from "../../navigation";
 import { navigate, setLeaveGuard, useSearchParam } from "../../router";
@@ -269,69 +270,41 @@ export function VlanPage({ id }: { id: number }) {
       <BackLink toOrigin to={NETZ_VLANS_PATH}>
         VLANs
       </BackLink>
-      <header className="page-head project-head">
-        <div>
-          <p className="module-label">IT-Bestand · Netz</p>
+      <HeadCard
+        title={
           <h1 className="dns-wrap vlan-tag" data-herkunft={`VLAN ${vlanText(vlan)}`}>
             <VlanMark vlan={vlan} />
           </h1>
-        </div>
-        {canEdit && (
-          <div className="actions">
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => replaceParams({ auswahl: "bearbeiten" })}
-            >
-              VLAN bearbeiten
-            </button>
-            {!keepReason(vlan) && (
+        }
+        sub="VLAN"
+        actions={
+          canEdit && (
+            <>
               <button
                 type="button"
-                className="button button-secondary button-danger"
-                onClick={remove}
+                className="button button-secondary"
+                onClick={() => replaceParams({ auswahl: "bearbeiten" })}
               >
-                VLAN löschen
+                Bearbeiten
               </button>
-            )}
-          </div>
-        )}
-      </header>
+              {!keepReason(vlan) && (
+                <MenuButton actions={[{ label: "VLAN löschen", icon: "loeschen", run: remove }]} />
+              )}
+            </>
+          )
+        }
+      >
+        <HeadFacts
+          sites={vlan.site_ref ? [vlan.site_ref] : []}
+          siteInfo="netz.vlan"
+          noSite="überall"
+          owner={<DeptTag department={vlan.department} />}
+          area={vlan.area}
+          changed={vlan}
+          note={vlan.note}
+        />
+      </HeadCard>
       {canEdit && keepReason(vlan) && <p className="small">{keepReason(vlan)}</p>}
-      <dl className="facts facts-dense">
-        <div>
-          <dt>
-            Standort <InfoTip term="netz.vlan" />
-          </dt>
-          <dd>{vlan.site?.name ?? "überall"}</dd>
-        </div>
-        <div>
-          <dt>
-            Bereich <InfoTip term="netz.bereich" />
-          </dt>
-          <dd>{vlan.area?.name ?? "–"}</dd>
-        </div>
-        <div>
-          <dt>Zuständig</dt>
-          <dd>
-            <DeptTag department={vlan.department} />
-          </dd>
-        </div>
-        {vlan.updated_by && (
-          <div>
-            <dt>Zuletzt geändert</dt>
-            <dd>
-              <PersonName name={vlan.updated_by} oid={vlan.updated_by_oid} />
-            </dd>
-          </div>
-        )}
-        {vlan.note && (
-          <div>
-            <dt>Notiz</dt>
-            <dd className="net-note">{vlan.note}</dd>
-          </div>
-        )}
-      </dl>
       <h2>Netze</h2>
       <VlanNets vlan={vlan} />
       <h2>

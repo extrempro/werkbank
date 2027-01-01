@@ -67,6 +67,8 @@ export interface VlanDevice {
 }
 
 export interface VlanDetail extends Vlan {
+  /** Standort mit Farbe; null: überall */
+  site_ref: SiteOption | null;
   devices: VlanDevice[];
   /** Hier läuft es über Anschlüsse, die alle VLANs weitergeben */
   through: VlanDevice[];

@@ -90,7 +90,10 @@ def test_upload_read_change_delete(net: Tests) -> None:
     later = net.post(run, PNG, measured_on="2026-06-01", passed=False, numbers="2-3, 7")
     net.post(run, measured_on="2025-01-01", passed=False)
     assert net.state(run) == (3, 12, 3, "2026-06-01")
-    tests = net.send("get", f"/strecken/{run}")["tests"]
+    detail = net.send("get", f"/strecken/{run}")
+    tests = detail["tests"]
+    # Beide Enden am selben Standort: einmal genannt
+    assert [site["id"] for site in detail["sites"]] == [detail["run"]["a"]["room"]["site_id"]]
     assert [t["measured_on"] for t in tests] == ["2026-06-01", "2026-05-04", "2025-01-01"]
     assert tests[0]["numbers"] == [2, 3, 7] and tests[1]["measured_by"] == "Messfirma"
     assert tests[1]["filename"] == "Messung Übergabe.pdf"

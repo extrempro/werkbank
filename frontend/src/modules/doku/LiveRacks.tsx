@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { useState } from "react";
 import { CopyButton } from "../../components/CopyButton";
 import { Link } from "../../components/Link";
@@ -82,7 +83,15 @@ export function LiveDevice({ device }: { device: LiveDeviceData }) {
       {device.maintenance_until && (
         <Fact name="Wartung bis">{day.format(localDate(device.maintenance_until))}</Fact>
       )}
-      {device.responsible && <Fact name="Zuständig">{device.responsible}</Fact>}
+      {device.responsible && (
+        <Fact name="Zuständig">
+          {device.department ? (
+            <DeptTag department={device.department} small />
+          ) : (
+            device.responsible
+          )}
+        </Fact>
+      )}
     </dl>
   );
 }

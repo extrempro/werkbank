@@ -14,11 +14,11 @@ import { DayHistory } from "../../components/DayHistory";
 import { Icon } from "../../components/Icon";
 import { MenuButton, type MenuAction } from "../../components/MenuButton";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
-import { SiteTag } from "../../components/SiteTag";
 import { TodoPanel, type TodoItem } from "../../components/TodoPanel";
 import { AllOf, DEVICE_REASONS, KindSign, UsePill } from "./devices";
 import { HolderDialog } from "./HolderDialog";
 import { listPath } from "./paged";
+import { HeadCard, HeadFacts, HeadFigure, HeadFigures } from "../../components/HeadCard";
 import { Link } from "../../components/Link";
 import { INVENTORY_HARDWARE_PATH, RACK_ROLES } from "../../navigation";
 import { devicePath, fetchRackOfHardware } from "../racks/api";
@@ -580,12 +580,6 @@ function DevicePanel({ device }: { device: Hardware }) {
             {formatDate(device.created_at)}
           </dd>
         </div>
-        {device.note && (
-          <div>
-            <dt>Notiz</dt>
-            <dd>{device.note}</dd>
-          </div>
-        )}
       </dl>
     </section>
   );
@@ -652,53 +646,41 @@ function DeviceFacts({ device }: { device: Hardware }) {
   ];
   const where = device.room ? `${device.room}, ${device.floor}` : device.where;
   return (
-    <dl className="asset-facts">
-      <div>
-        <dt>
-          Stand <InfoTip term="bestand.geraet-stand" />
-        </dt>
-        <dd>
+    <>
+      <HeadFigures>
+        <HeadFigure label="Stand" info="bestand.geraet-stand">
           <UsePill use={device.use} />
-        </dd>
-      </div>
-      <div>
-        <dt>
-          Inventurnummer <InfoTip term="bestand.inventurnummer" />
-        </dt>
-        <dd className="mono">
-          {device.inventory_no ?? "keine"}
+        </HeadFigure>
+        <HeadFigure label="Inventurnummer" info="bestand.inventurnummer">
+          <span className="mono">{device.inventory_no ?? "keine"}</span>
           {device.inventory_no && (
             <CopyButton value={device.inventory_no} label="Inventurnummer kopieren" />
           )}
-        </dd>
-      </div>
-      {numbers
-        .filter(([, value]) => value)
-        .map(([name, value, label]) => (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd className="mono">
-              {value}
+        </HeadFigure>
+        {numbers
+          .filter(([, value]) => value)
+          .map(([name, value, label]) => (
+            <HeadFigure key={name} label={name}>
+              <span className="mono">{value}</span>
               <CopyButton value={value} label={label} />
-            </dd>
-          </div>
-        ))}
-      {device.where && (
-        <div>
-          <dt>Standort</dt>
-          <dd>
-            {device.location ? (
-              <Link to={locationPath(device.location.floor_id, device.location.room_id)}>
-                {where}
-              </Link>
-            ) : (
-              where
-            )}
-            {device.site_ref && <SiteTag site={device.site_ref} small />}
-          </dd>
-        </div>
-      )}
-    </dl>
+            </HeadFigure>
+          ))}
+      </HeadFigures>
+      <HeadFacts
+        sites={device.site_ref ? [device.site_ref] : []}
+        at={
+          where &&
+          (device.location ? (
+            <Link to={locationPath(device.location.floor_id, device.location.room_id)}>
+              {where}
+            </Link>
+          ) : (
+            where
+          ))
+        }
+        note={device.note}
+      />
+    </>
   );
 }
 
@@ -975,20 +957,18 @@ export function HardwareDetailPage({
       {!failed && !device && <Loading page />}
       {device && (
         <>
-          <header className="page-head asset-head">
-            <KindSign kind={device.kind} large />
-            <div className="asset-title">
-              <p className="module-label">IT-Bestand · {device.kind}</p>
-              <h1>{device.label}</h1>
-              <p className="page-sub">{deviceSub(device) || "Ohne Modell"}</p>
-              {RACK_ROLES.some((role) => roles.includes(role)) && (
-                <RackLink hardwareId={device.id} />
-              )}
-            </div>
-            {canEdit && master && <DeviceActions device={device} onMode={setMode} />}
-          </header>
+          <HeadCard
+            sign={<KindSign kind={device.kind} large />}
+            title={<h1>{device.label}</h1>}
+            sub={`${device.kind} · ${deviceSub(device) || "ohne Modell"}`}
+            more={
+              RACK_ROLES.some((role) => roles.includes(role)) && <RackLink hardwareId={device.id} />
+            }
+            actions={canEdit && master && <DeviceActions device={device} onMode={setMode} />}
+          >
+            <DeviceFacts device={device} />
+          </HeadCard>
           <Feedback message={message} onClose={() => setMessage(null)} />
-          <DeviceFacts device={device} />
           <TodoPanel items={todoItems(device)} />
           <nav className="project-tabs" aria-label="Bereiche des Geräts">
             {HARDWARE_TABS.map((entry) => (
@@ -1063,7 +1043,7 @@ function DeviceActions({ device, onMode }: { device: Hardware; onMode: (mode: Mo
     actions.push({ label: "Ausmustern", icon: "loeschen", run: () => onMode("ausmustern") });
   }
   return (
-    <div className="project-actions">
+    <>
       <button
         type="button"
         className="button button-secondary"
@@ -1072,6 +1052,6 @@ function DeviceActions({ device, onMode }: { device: Hardware; onMode: (mode: Mo
         Bearbeiten
       </button>
       <MenuButton actions={actions} />
-    </div>
+    </>
   );
 }

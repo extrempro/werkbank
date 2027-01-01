@@ -52,7 +52,15 @@ const exit: Exit = {
   closed_by: "",
   can_decide: true,
   positions: [
-    { id: 4, number: "ST-004", name: "Einkauf", department: "", license_id: null, kept: false },
+    {
+      id: 4,
+      number: "ST-004",
+      name: "Einkauf",
+      department: "Technik",
+      department_ref: { id: 1, name: "Technik", color: "rot", short: "TE" },
+      license_id: null,
+      kept: false,
+    },
   ],
   returns: [],
   packages: [],
