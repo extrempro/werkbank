@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- **Paketlisten:** `starlette`, `anyio` und `@tiptap/core` stehen jetzt als direkte Abhängigkeiten in `backend/pyproject.toml` und `frontend/package.json`, weil der Code sie direkt nutzt. Installiert werden dieselben Versionen wie bisher.
+
 ## [0.481.0] – 2027-01-01
 
 ### Neu
