@@ -1,5 +1,6 @@
 """Racks & Kabel: Prüfprotokolle an festen Leitungen und der Fasertyp an Leitungen und Kabeln."""
 
+import base64
 import json
 import os
 from collections.abc import Iterator
@@ -89,12 +90,19 @@ def test_upload_read_change_delete(net: Tests) -> None:
     tests = net.send("get", f"/strecken/{run}")["tests"]
     assert [t["measured_on"] for t in tests] == ["2026-06-01", "2026-05-04", "2025-01-01"]
     assert tests[0]["numbers"] == [2, 3, 7] and tests[1]["measured_by"] == "Messfirma"
+    assert tests[1]["filename"] == "Messung Übergabe.pdf"
     assert tests[0]["filename"].endswith(".png") and tests[0]["created_by_oid"]
     path = f"/strecken/{run}/protokolle/{later}"
     body = {"measured_on": "2026-06-01", "passed": True, "numbers": "2"}
     net.send("put", path, body)
     assert net.state(run) == (3, 12, 0, "2026-06-01")
     net.send("put", path, {**body, "numbers": "13"}, 422)
+    # Im Audit-Log steht, was vorher galt; ohne Änderung kein Eintrag
+    net.send("put", path, body)
+    net.db.rollback()
+    query = select(AuditLog.details).where(AuditLog.action == "rack_protokoll.geaendert")
+    entry = net.db.scalars(query.order_by(AuditLog.id.desc())).first()
+    assert entry and entry["vorher"]["bestanden"] is False and entry["bestanden"] is True
     # Excel nennt den Stand
     rows = sheet_rows(net.send("post", "/strecken/export", {"ids": [run]}))
     assert "Zuletzt geprüft am" in rows[0] and rows[1][-2:] == ["12", "0"]
@@ -128,6 +136,12 @@ def test_file_headers(net: Tests) -> None:
         assert seen.headers["x-content-type-options"] == "nosniff"
         assert "no-store" in seen.headers["cache-control"]
         assert net.client.get(url).headers["content-disposition"].startswith("attachment")
+    # Fehlt die Datei, steht auch nichts im Audit-Log
+    for path in net.folder.rglob("*.bin"):
+        path.unlink()
+    before = len(net.actions("rack_protokoll."))
+    assert net.client.get(url).status_code == 404
+    assert len(net.actions("rack_protokoll.")) == before
 
 
 def test_what_is_refused(net: Tests, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -249,6 +263,7 @@ def test_fiber_of_runs(net: Tests) -> None:
     late = {"a_port_id": net.pid(net.pf[0], "20"), "b_port_id": net.pid(net.pf[1], "20")}
     plain = net.run("S3", 1, **late)
     body = {"ids": [run, wire, plain], "action": "faser", "fiber": "om4"}
+    net.send("post", "/strecken/bulk/preview", {"ids": [run], "action": "faser"}, 422)
     preview = net.send("post", "/strecken/bulk/preview", body)
     assert preview["affected"] == 1 and preview["warning"] == ""
     result = net.send("post", "/strecken/bulk/apply", body)
@@ -302,6 +317,15 @@ def test_fiber_of_a_cassette(net: Tests) -> None:
     assert net.send("get", "/kabel")["cables"][0]["fiber"] == "om4"
     label = way["cable"]["label"]
     net.send("put", f"/kabel/{way['cable']['id']}", {"label": label, "fiber": "os2"}, 409)
+    # Die CSV-Datei nennt den Typ der Kassette; unverändert stört er beim Umbenennen nicht
+    head = "Von Gerät;Von Anschluss;Nach Gerät;Nach Anschluss;Bezeichnung;Fasertyp"
+    text = f"{head}\nSW-1;SFP 1;PF-1;3;Neu;Multimode OM4\n"
+    files = [{"name": "k.csv", "data": base64.b64encode(text.encode()).decode()}]
+    rows = net.send("post", "/api/austausch/import/preview", {"files": files})["rows"]
+    assert [change["field"] for change in rows[0]["changes"]] == ["Bezeichnung"]
+    body = {"files": files, "rows": {rows[0]["key"]: rows[0]["digest"]}}
+    net.send("post", "/api/austausch/import/apply", body)
+    assert net.way(sfp)["cable"]["label"] == "Neu"
     net.db.rollback()
     assert net.db.scalars(select(RackCable.fiber)).all() == [""]
 

@@ -11,11 +11,11 @@ Kennung der Liste beim Import heißen weiter so.
 from collections.abc import Collection
 from dataclasses import asdict
 from datetime import date, datetime
-from typing import Literal
+from typing import Literal, Self
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, select, update
+from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
@@ -141,6 +141,17 @@ def _plugs(db: Session, run_ids: Collection[int]) -> dict[tuple[int, int], str]:
 
 def _mine(access: NetAccess, devices: Collection[RackDevice]) -> bool:
     return any(access.may_edit(device.area_id) for device in devices)
+
+
+def run_ids_in(db: Session, room_id: int) -> set[int]:
+    """Feste Leitungen, die in diesem Raum enden"""
+    here = (
+        select(RackDevice.id)
+        .outerjoin(Rack, Rack.id == RackDevice.rack_id)
+        .where(func.coalesce(Rack.room_id, RackDevice.room_id) == room_id)
+    )
+    ends = or_(RackRun.a_device_id.in_(here), RackRun.b_device_id.in_(here))
+    return set(db.scalars(select(RackRun.id).where(ends)))
 
 
 def list_of(db: Session, user: CurrentUser, ids: Collection[int] | None = None) -> list[RunOut]:
@@ -565,8 +576,14 @@ def delete_run(
 class RunBulk(BaseModel):
     ids: list[DbId] = Field(min_length=1, max_length=MAX_IDS)
     action: Literal["loeschen", "faser"]
-    # Nur bei „faser“
-    fiber: Fiber = ""
+    # Pflicht bei „faser“; leer nimmt den Typ weg
+    fiber: Fiber | None = None
+
+    @model_validator(mode="after")
+    def needs_fiber(self) -> Self:
+        if self.action == "faser" and self.fiber is None:
+            raise ValueError("Der Fasertyp fehlt.")
+        return self
 
 
 def _plan(db: Session, user: CurrentUser, body: RunBulk) -> tuple[Plan, list[RunOut]]:
@@ -583,10 +600,10 @@ def _plan(db: Session, user: CurrentUser, body: RunBulk) -> tuple[Plan, list[Run
         elif body.action == "faser":
             if run.kind.lower() != LWL:
                 plan.add_blocked(run.id, "ist kein LWL")
-            elif run.fiber == body.fiber:
+            elif run.fiber == (body.fiber or ""):
                 plan.same.append(run.id)
             else:
-                before, after = fiber_text(run.fiber), fiber_text(body.fiber)
+                before, after = fiber_text(run.fiber), fiber_text(body.fiber or "")
                 plan.add_change(run.id, run.name, before or "ohne", after or "ohne")
         else:
             ends = f"{run.a.device} und {run.b.device}, {run.used} von {run.count} belegt"
@@ -631,7 +648,7 @@ def _apply_runs(
     plan, runs = _plan(db, user, body)
     chosen = set(plan.change)
     if body.action == "faser":
-        _apply_fiber(db, user, body, ip, [run.id for run in runs if run.id in chosen])
+        _apply_fiber(db, user, body.fiber or "", ip, [run.id for run in runs if run.id in chosen])
         return plan.result()
     files = run_tests.file_keys(db, chosen)
     lines = []
@@ -649,16 +666,16 @@ def _apply_runs(
 
 
 def _apply_fiber(
-    db: Session, user: CurrentUser, body: RunBulk, ip: str | None, ids: list[int]
+    db: Session, user: CurrentUser, fiber: str, ip: str | None, ids: list[int]
 ) -> None:
     names = []
     for run_id in ids:
         run = db.get_one(RackRun, run_id, populate_existing=True)
-        _set_fiber(db, user, run, _devices(db, run), body.fiber)
+        _set_fiber(db, user, run, _devices(db, run), fiber)
         names.append(f"{run.id}: {run.name}")
     for start in range(0, max(len(names), 1), 200):
         details = {
-            "fasertyp": fiber_text(body.fiber),
+            "fasertyp": fiber_text(fiber),
             "anzahl": len(names),
             "liste": names[start : start + 200],
         }

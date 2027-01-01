@@ -40,6 +40,36 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.474.0",
+    date: "2027-01-01",
+    summary:
+      "An feste Leitungen kannst du jetzt Prüfprotokolle hängen, und bei LWL steht, ob es Singlemode oder Multimode ist.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Prüfprotokolle: Öffne unter „Kabel“, Reiter „Feste Leitungen“, eine Leitung und lade den Messbericht als PDF oder Bild hoch, für die ganze Leitung oder einzelne Nummern.",
+          "Die Liste der festen Leitungen zeigt, wann zuletzt geprüft wurde. „Nicht ganz geprüft“ und „Mit Mängeln“ filtern danach.",
+          "LWL-Patchkabel und feste LWL-Leitungen haben jetzt einen Fasertyp, zum Beispiel Singlemode OS2 oder Multimode OM4. Treffen sich beide auf einem Weg, bekommst du einen Hinweis.",
+          "Den Fasertyp mehrerer fester Leitungen änderst du auf einmal: auswählen, dann „Bearbeiten“.",
+          "Am Kabel heißt „Bezeichnung ändern“ jetzt „Kabel bearbeiten“.",
+        ],
+        images: [
+          {
+            file: "0.474.0-pruefprotokolle.webp",
+            label: "Prüfprotokolle",
+            alt: "Seite einer festen Leitung mit zwei Prüfprotokollen: Datum, Ergebnis „bestanden“ oder „mit Mängeln“, betroffene Nummern und Knöpfe zum Ansehen und Herunterladen.",
+          },
+          {
+            file: "0.474.0-fasertyp.webp",
+            label: "Feste Leitungen",
+            alt: "Reiter „Feste Leitungen“: eine Leitung mit Fasertyp Singlemode OS2, darunter das Datum der letzten Prüfung und die Nummern 1 bis 12.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.473.0",
     date: "2027-01-01",
     summary:

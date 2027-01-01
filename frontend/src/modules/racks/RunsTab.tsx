@@ -332,7 +332,7 @@ export function RunsTab({
       filters={[
         { value: "alle", label: "Alle", test: () => true },
         { value: "frei", label: "Noch frei", test: (run) => run.used < run.count },
-        { value: "ungeprueft", label: "Ohne Prüfprotokoll", test: (run) => run.tested < run.count },
+        { value: "ungeprueft", label: "Nicht ganz geprüft", test: (run) => run.tested < run.count },
         { value: "maengel", label: "Mit Mängeln", test: (run) => run.faults > 0, ifAny: true },
       ]}
       picks={[

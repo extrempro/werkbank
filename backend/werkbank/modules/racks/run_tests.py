@@ -10,7 +10,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import Row, select
 from sqlalchemy.orm import Session
 
 from werkbank.config import Settings
@@ -49,20 +49,26 @@ def tests_dir(settings: Settings) -> Path:
     return settings.rack_documents_dir / "pruefprotokolle"
 
 
+# Am selben Tag zählt das zuletzt hochgeladene
+NEWEST = (RackRunTest.measured_on.desc(), RackRunTest.id.desc())
+
+
 def _rows(db: Session, run_ids: Collection[int]) -> list[RackRunTest]:
     """Neueste Messung zuerst, am selben Tag die zuletzt hochgeladene"""
     return list(
-        db.scalars(
-            select(RackRunTest)
-            .where(RackRunTest.run_id.in_(run_ids))
-            .order_by(RackRunTest.measured_on.desc(), RackRunTest.id.desc())
-        )
+        db.scalars(select(RackRunTest).where(RackRunTest.run_id.in_(run_ids)).order_by(*NEWEST))
     )
 
 
 def tested_of(db: Session, runs: Collection[RackRun]) -> dict[int, Tested]:
-    by_run: dict[int, list[RackRunTest]] = {}
-    for row in _rows(db, [run.id for run in runs]):
+    # Nur die nötigen Spalten: Die Liste zeigt alle festen Leitungen auf einmal
+    query = (
+        select(RackRunTest.run_id, RackRunTest.measured_on, RackRunTest.passed, RackRunTest.numbers)
+        .where(RackRunTest.run_id.in_([run.id for run in runs]))
+        .order_by(*NEWEST)
+    )
+    by_run: dict[int, list[Row[int, date, bool, list[int]]]] = {}
+    for row in db.execute(query):
         by_run.setdefault(row.run_id, []).append(row)
     out = {}
     for run in runs:

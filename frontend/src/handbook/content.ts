@@ -5415,8 +5415,8 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "„Verbindungen“: je Zeile ein ganzer Weg, vom Anschluss bis zum Ziel, mit allen Patchfeldern dazwischen. Dünn gezeichnet ist ein Patchkabel, dick eine feste Leitung. Ein Klick zeigt alle Stationen.",
                   "„Ziel offen“ zeigt Wege, die an einem Patchfeld enden, hinter dem nichts eingetragen ist.",
-                  "„Feste Leitungen“: je Leitung beide Räume und jede Nummer. Gefüllte sind belegt, ein Klick darauf zeigt die Verbindung.",
-                  "„Kabelliste“: jedes Patchkabel für sich. Hier findest du ein Kabel nach dem, was darauf steht, und änderst nach einem Klick die Bezeichnung. Getrennt und umgesteckt wird am Gerät.",
+                  "„Feste Leitungen“: je Leitung beide Räume und jede Nummer. Gefüllte sind belegt, ein Klick darauf zeigt die Verbindung. Darunter steht, wann die Leitung zuletzt geprüft wurde.",
+                  "„Kabelliste“: jedes Patchkabel für sich. Hier findest du ein Kabel nach dem, was darauf steht, und änderst nach einem Klick die Bezeichnung und bei LWL den Fasertyp. Getrennt und umgesteckt wird am Gerät.",
                 ],
               },
               {
@@ -5426,6 +5426,38 @@ export const AREAS: readonly Area[] = [
                   "Such nach Gerät, Anschluss, Raum oder dem, was auf dem Kabel steht. Eine Bezeichnung findet auch die Suche ganz oben.",
                   "„Filter einklappen“ rechts neben den Reitern blendet Suche und Filter aus und macht mehr Platz für die Liste. Die Werkbank merkt sich das an deinem Konto.",
                   "„Excel-Export“ lädt alles oder nur die Treffer herunter.",
+                ],
+              },
+              { kind: "heading", text: "Singlemode oder Multimode" },
+              {
+                kind: "text",
+                text: "An festen LWL-Leitungen und LWL-Patchkabeln kannst du den Fasertyp angeben, zum Beispiel Singlemode OS2 oder Multimode OM4. Er steht meist auf dem Mantel.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Treffen sich auf einem Weg Singlemode und Multimode, warnt dich die Werkbank, auch schon beim Verbinden. Speichern kannst du trotzdem.",
+                  "Viele Leitungen auf einmal: im Reiter „Feste Leitungen“ auswählen, dann „Bearbeiten“.",
+                  "Kommt das Kabel aus einer Kassette, gilt der Typ der Kassette.",
+                  "Der Filter „Fasertyp“ zeigt auch, wo noch nichts angegeben ist oder etwas nicht zusammenpasst.",
+                ],
+              },
+              { kind: "heading", text: "Prüfprotokoll hochladen" },
+              {
+                kind: "steps",
+                items: [
+                  "Unter „Kabel“, Reiter „Feste Leitungen“, auf den Namen der Leitung klicken.",
+                  "„Prüfprotokoll hochladen“ wählen und die Datei hineinziehen: PDF, PNG oder JPG, bis 20 MB.",
+                  "Datum der Messung und Ergebnis angeben, dazu, ob es für die ganze Leitung oder nur für einzelne Nummern gilt.",
+                ],
+              },
+              {
+                kind: "list",
+                items: [
+                  "Hochladen kann, wer mindestens eins der beiden Patchfelder pflegt. Ansehen können alle mit dem Recht „Racks & Kabel“.",
+                  "Ältere Protokolle bleiben stehen. Je Nummer zählt die jüngste Messung.",
+                  "„Nicht ganz geprüft“ zeigt Leitungen, bei denen für mindestens eine Nummer ein Protokoll fehlt, „Mit Mängeln“ die mit offenen Fehlern.",
+                  "Löschst du die Leitung, gehen ihre Protokolle mit.",
                 ],
               },
               { kind: "heading", text: "Alle Kabel eines Raums ansehen" },

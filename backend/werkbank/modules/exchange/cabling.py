@@ -32,7 +32,7 @@ from werkbank.modules.exchange.tables import (
 )
 from werkbank.modules.network.models import VLAN_MAX, NetVlan
 from werkbank.modules.network.vlans import same_place
-from werkbank.modules.racks import cables, devices, room_lines, runs
+from werkbank.modules.racks import cables, cassette_link, devices, room_lines, runs
 from werkbank.modules.racks.cables import PortRef, by_cable, port_refs
 from werkbank.modules.racks.common import NETZ_ROLES
 from werkbank.modules.racks.fiber import FIBERS, Fiber, fiber_text
@@ -691,6 +691,8 @@ class Cables(RackTable):
         where = RackPort.cable_id.is_not(None) if ids is None else RackPort.cable_id.in_(ids)
         found = by_cable(port_refs(ctx.db, where))
         rows = {row.id: row for row in ctx.db.scalars(_where(select(RackCable), RackCable.id, ids))}
+        # Bei einem Kabel aus einer Kassette steht der Typ an ihr
+        boxed = cassette_link.fibers_of(ctx.db, rows)
         return {
             cable_id: {
                 "Von Gerät": refs[0].device,
@@ -698,7 +700,7 @@ class Cables(RackTable):
                 "Nach Gerät": refs[1].device,
                 "Nach Anschluss": refs[1].name,
                 "Bezeichnung": rows[cable_id].label,
-                FIBER: fiber_text(rows[cable_id].fiber),
+                FIBER: fiber_text(boxed.get(cable_id, rows[cable_id].fiber)),
             }
             for cable_id, refs in found.items()
             if len(refs) == 2 and cable_id in rows
@@ -741,7 +743,9 @@ class Cables(RackTable):
         values = merged(item)
         label = values.get("Bezeichnung", "")
         if item.id is not None:
-            fiber = _fiber_key(item.values[FIBER]) if FIBER in item.values else None
+            text = item.values.get(FIBER)
+            same = text is None or text == (item.before or {}).get(FIBER)
+            fiber = None if text is None or same else _fiber_key(text)
             body = cables.CableIn(label=label, fiber=fiber)
             return cables.set_label(ctx.request, item.id, body, ctx.user, ctx.db, unique=False)[
                 "id"

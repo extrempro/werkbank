@@ -7,11 +7,10 @@ Ansehen darf, wer „Racks & Kabel“ lesen darf; pflegen, wer eins der beiden P
 
 import json
 from datetime import UTC, date, datetime, timedelta
-from typing import Annotated
-from urllib.parse import unquote
+from typing import Annotated, Any
+from urllib.parse import quote, unquote
 
-from fastapi import APIRouter, HTTPException, Query, Request, status
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -87,16 +86,24 @@ def _fill(row: RackRunTest, run: RackRun, body: TestIn) -> None:
     row.note = body.note
 
 
-def _audit(
-    db: Session, request: Request, user: CurrentUser, action: str, run: RackRun, row: RackRunTest
-) -> None:
-    details = {
-        "strecke": run.name,
-        "protokoll": row.id,
+def _facts(row: RackRunTest) -> dict[str, Any]:
+    return {
         "gemessen_am": row.measured_on.isoformat(),
         "bestanden": row.passed,
         "nummern": ports_text(row.numbers) or "alle",
     }
+
+
+def _audit(
+    db: Session,
+    request: Request,
+    user: CurrentUser,
+    action: str,
+    run: RackRun,
+    row: RackRunTest,
+    **more: Any,
+) -> None:
+    details = {"strecke": run.name, "protokoll": row.id, **_facts(row), **more}
     ip = request_ip(request)
     audit(db, user, ip, f"rack_protokoll.{action}", "rack_strecke", run.id, details)
 
@@ -119,7 +126,8 @@ async def upload_test(
         body = TestIn.model_validate(json.loads(unquote(raw)))
     except (ValueError, ValidationError) as error:
         raise invalid("Die Angaben zum Prüfprotokoll sind unvollständig.") from error
-    filename = unquote(request.headers.get("x-dateiname", ""))[:400]
+    # Noch kodiert: `clean_name` löst es auf
+    filename = request.headers.get("x-dateiname", "")[:1200]
 
     def load() -> RackRun:
         run, _ = own_run(db, user, run_id)
@@ -168,9 +176,15 @@ def update_test(
 ) -> dict[str, int]:
     run, _ = own_run(db, user, run_id)
     row = _test(db, run.id, test_id)
+    before, texts = _facts(row), {"gemessen_von": row.measured_by, "notiz": row.note}
     _fill(row, run, body)
-    _audit(db, request, user, "geaendert", run, row)
-    db.commit()
+    # Namen und Notizen gehören nicht ins Audit-Log: nur, dass sie sich geändert haben
+    now = {"gemessen_von": row.measured_by, "notiz": row.note}
+    changed = [key for key, text in now.items() if text != texts[key]]
+    if before != _facts(row) or changed:
+        more = {"vorher": before, "texte_geaendert": changed}
+        _audit(db, request, user, "geaendert", run, row, **more)
+        db.commit()
     return {"id": row.id}
 
 
@@ -197,13 +211,23 @@ def read_file(
     db: DbDep,
     settings: SettingsDep,
     view: Annotated[bool, Query()] = False,
-) -> FileResponse:
+) -> Response:
     """Herunterladen; mit `view` im Browser ansehen"""
     row = _test(db, run_id, test_id)
     path = evidence_path(tests_dir(settings), row.key)
-    if path is None or not path.is_file():
+    try:
+        # Vor dem Audit gelesen: Löscht sie jemand gerade, ist sie nicht „angesehen“
+        data = path.read_bytes() if path else None
+    except FileNotFoundError:
+        data = None
+    if data is None:
         raise HTTPException(status_code=404, detail="Die Datei fehlt auf dem Server.")
-    headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"}
+    shown = "inline" if view else "attachment"
+    headers = {
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+        "Content-Disposition": f"{shown}; filename*=utf-8''{quote(row.filename, safe='')}",
+    }
     if view:
         # PDF ohne Sandbox, sonst zeigt der Browser seine PDF-Ansicht nicht
         headers["Content-Security-Policy"] = (
@@ -214,12 +238,5 @@ def read_file(
     run = db.get_one(RackRun, run_id)
     _audit(db, request, user, "angesehen" if view else "geladen", run, row)
     db.commit()
-    return FileResponse(
-        path,
-        media_type=row.content_type
-        if view or row.content_type == PDF
-        else "application/octet-stream",
-        filename=row.filename,
-        content_disposition_type="inline" if view else "attachment",
-        headers=headers,
-    )
+    kind = row.content_type if view or row.content_type == PDF else "application/octet-stream"
+    return Response(data, media_type=kind, headers=headers)
