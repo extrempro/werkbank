@@ -23,6 +23,7 @@ from werkbank.modules.inventory.models import (
     InventoryPosition,
 )
 from werkbank.modules.licensing.entra import Member, get_directory
+from werkbank.modules.licensing.importer import normalize
 from werkbank.modules.licensing.models import LicNameLink
 
 BASE = "/api/inventory/staff-import"
@@ -606,3 +607,113 @@ def test_missing_person_is_noticed_despite_the_successor(editor: TestClient, db:
         db.rollback()
         db.execute(delete(InventoryEntry))
         db.commit()
+
+
+LONG = (
+    "Technischer Dienst für Gebäude, Anlagen, Werkstätten und Außenflächen der Beispiel-Abteilung"
+)
+
+
+def _long_body(*names: str, departments: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Liste mit je einer freien Stelle je Kostenstelle."""
+    return {
+        "sheets": [
+            {
+                "name": "Personalliste",
+                "roles": ["cost_center", "given_name", "name_prefix", "surname", "staff_group"],
+                "headers": [str(title) for title in HEADER],
+                "rows": [[name, "", "", "", "Unbesetzt"] for name in names],
+            }
+        ],
+        "departments": departments or [],
+    }
+
+
+def _centers(client: TestClient, body: dict[str, Any]) -> dict[str, tuple[str, str]]:
+    response = client.post(f"{BASE}/cost-centers", json=body, headers=HEADERS)
+    assert response.status_code == 200, response.text
+    return {
+        item["cost_center"]: (item["status"], item["department_name"])
+        for item in response.json()["cost_centers"]
+    }
+
+
+def _names(db: Session) -> list[str]:
+    db.expire_all()
+    return list(db.scalars(select(InventoryDepartment.name).order_by(InventoryDepartment.id)))
+
+
+@pytest.mark.db
+def test_long_cost_centers_with_the_same_start(editor: TestClient, db: Session) -> None:
+    north, south = f"{LONG} Nord", f"{LONG} Süd"
+    # Eine dritte heißt genau wie der gekürzte Name und steht erst danach in der Liste
+    body = _long_body(north, south, LONG[:80])
+    response = editor.post(f"{BASE}/preview", json=body, headers=HEADERS)
+    assert response.status_code == 200, response.text
+    result = editor.post(f"{BASE}/apply", json=body, headers=HEADERS)
+    assert result.status_code == 200, result.text
+    assert result.json()["departments_created"] == 3
+    names = _names(db)
+    assert len(set(names)) == 3 and all(len(name) <= 80 for name in names)
+    assert names[2] == LONG[:80]
+    assert names[0].endswith(" (2)") and names[1].endswith(" (3)")
+
+    # Beim nächsten Mal findet jede ihre Abteilung wieder, auch in anderer Reihenfolge
+    again = _long_body(south, LONG[:80], north)
+    assert _centers(editor, again) == {
+        north: ("gemerkt", names[0]),
+        south: ("gemerkt", names[1]),
+        LONG[:80]: ("passt", names[2]),
+    }
+    result = editor.post(f"{BASE}/apply", json=again, headers=HEADERS)
+    assert result.status_code == 200 and result.json()["departments_created"] == 0
+    assert _names(db) == names
+
+
+@pytest.mark.db
+def test_shortened_department_from_an_earlier_import(editor: TestClient, db: Session) -> None:
+    """Früher gekürzt angelegt, ohne dass die Werkbank sich die Kostenstelle gemerkt hat."""
+    north, south = f"{LONG} Nord", f"{LONG} Süd"
+    db.add(InventoryDepartment(name=LONG[:80]))
+    db.commit()
+    # Kommen zwei in Frage, rät die Werkbank nicht
+    assert {status for status, _ in _centers(editor, _long_body(north, south)).values()} == {"neu"}
+    assert _centers(editor, _long_body(north)) == {north: ("passt", LONG[:80])}
+    result = editor.post(f"{BASE}/apply", json=_long_body(north), headers=HEADERS)
+    assert result.status_code == 200 and result.json()["departments_created"] == 0
+    # Jetzt ist sie gemerkt, eine zweite bekommt ihre eigene Abteilung
+    body = _long_body(north, south)
+    assert _centers(editor, body) == {north: ("gemerkt", LONG[:80]), south: ("neu", "")}
+    result = editor.post(f"{BASE}/apply", json=body, headers=HEADERS)
+    assert result.status_code == 200 and result.json()["departments_created"] == 1
+    assert len(_names(db)) == 2
+
+
+@pytest.mark.db
+def test_rename_to_a_long_cost_center(editor: TestClient, db: Session) -> None:
+    north, south = f"{LONG} Nord", f"{LONG} Süd"
+    old = InventoryDepartment(name="Technik alt")
+    db.add_all([old, InventoryDepartment(name=LONG[:80])])
+    db.flush()
+    db.add(
+        InventoryDepartmentAlias(
+            key=normalize(south),
+            list_name=south,
+            department_id=db.scalars(
+                select(InventoryDepartment.id).where(InventoryDepartment.name == LONG[:80])
+            ).one(),
+        )
+    )
+    db.commit()
+    choice = {"cost_center": north, "action": "umbenennen", "department_id": old.id}
+    body = _long_body(north, south, departments=[choice])
+    result = editor.post(f"{BASE}/apply", json=body, headers=HEADERS)
+    assert result.status_code == 200, result.text
+    assert result.json()["departments_renamed"] == 1
+    renamed = _names(db)[0]
+    assert renamed.endswith(" (2)") and len(renamed) <= 80
+    # Gemerkt; noch einmal umbenannt bleibt der Name, statt weiterzuzählen
+    assert _centers(editor, body)[north] == ("gemerkt", renamed)
+    result = editor.post(f"{BASE}/apply", json=body, headers=HEADERS)
+    assert result.status_code == 200 and result.json()["departments_renamed"] == 0
+    assert _names(db)[0] == renamed

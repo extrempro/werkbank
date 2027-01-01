@@ -308,11 +308,38 @@ def _cost_centers(rows: list[ImportRow]) -> dict[str, tuple[str, int]]:
     return found
 
 
-def _known(db: Session) -> tuple[dict[str, int], dict[str, int]]:
+def _known(
+    db: Session, centers: dict[str, tuple[str, int]]
+) -> tuple[dict[str, int], dict[str, int]]:
     """Abteilungen nach normalisiertem Namen und gemerkte Kostenstellen → Abteilung."""
     by_name = {normalize(row.name): row.id for row in db.scalars(select(InventoryDepartment))}
     aliases = {row.key: row.department_id for row in db.scalars(select(InventoryDepartmentAlias))}
+    # Früher gekürzt angelegt, ohne es zu merken: nur, wenn eindeutig ist, wem sie gehört
+    shortened: dict[str, list[str]] = defaultdict(list)
+    for key, (name, _) in centers.items():
+        if len(name) > DEPARTMENT_MAX:
+            shortened[normalize(name[:DEPARTMENT_MAX])].append(key)
+    for short, keys in shortened.items():
+        taken = short in centers or any(
+            key.startswith(short) and dept_id == by_name.get(short)
+            for key, dept_id in aliases.items()
+        )
+        if short in by_name and len(keys) == 1 and not taken:
+            by_name.setdefault(keys[0], by_name[short])
     return by_name, aliases
+
+
+def _department_name(name: str, taken: set[str]) -> str:
+    """Name der Abteilung zur Kostenstelle; gekürzt und, wenn es ihn dann schon gibt, gezählt."""
+    if len(name) <= DEPARTMENT_MAX:
+        return name
+    short, number = name[:DEPARTMENT_MAX].rstrip(), 1
+    while normalize(short) in taken:
+        number += 1
+        suffix = f" ({number})"
+        short = name[: DEPARTMENT_MAX - len(suffix)].rstrip() + suffix
+    taken.add(normalize(short))
+    return short
 
 
 @router.post("/cost-centers")
@@ -321,13 +348,13 @@ def cost_centers(body: PlanIn, user: Editor, db: DbDep, directory: DirectoryDep)
     rows = _rows(body)
     index, people_error = _index(db, directory)
     departments = _departments(db)
-    by_name, aliases = _known(db)
+    centers = _cost_centers(rows)
+    by_name, aliases = _known(db, centers)
     positions = list(db.scalars(select(InventoryPosition)))
     by_oid: dict[str, list[InventoryPosition]] = defaultdict(list)
     for position in positions:
         if position.person_oid:
             by_oid[position.person_oid.lower()].append(position)
-    list_keys = set(_cost_centers(rows))
     # Wo sitzen die eindeutig gefundenen Personen je Kostenstelle heute?
     where: dict[str, Counter[int]] = defaultdict(Counter)
     found: Counter[str] = Counter()
@@ -343,7 +370,7 @@ def cost_centers(body: PlanIn, user: Editor, db: DbDep, directory: DirectoryDep)
             if position.department_id is not None:
                 where[key][position.department_id] += 1
     result: list[CostCenterOut] = []
-    for key, (name, count) in sorted(_cost_centers(rows).items(), key=lambda item: item[1][0]):
+    for key, (name, count) in sorted(centers.items(), key=lambda item: item[1][0]):
         if key in by_name:
             dept = departments[by_name[key]]
             result.append(
@@ -378,7 +405,7 @@ def cost_centers(body: PlanIn, user: Editor, db: DbDep, directory: DirectoryDep)
             if seat is not None and hits >= RENAME_MIN and hits / total >= RENAME_SHARE:
                 # Steht der alte Name selbst noch in der Liste, wäre Umbenennen falsch
                 action: Literal["umbenennen", "entspricht"] = (
-                    DEPT_MAP if normalize(seat.name) in list_keys else DEPT_RENAME
+                    DEPT_MAP if normalize(seat.name) in centers else DEPT_RENAME
                 )
                 suggestion = SuggestionOut(
                     action=action,
@@ -460,12 +487,14 @@ class Plan:
 
 def _targets(db: Session, body: PlanIn, rows: list[ImportRow]) -> dict[str, Target]:
     departments = _departments(db)
-    by_name, aliases = _known(db)
+    centers = _cost_centers(rows)
+    by_name, aliases = _known(db, centers)
     choices = {normalize(item.cost_center): item for item in body.departments}
     renamed: set[int] = set()
     targets: dict[str, Target] = {}
-    list_keys = _cost_centers(rows)
-    for key, (name, _) in list_keys.items():
+    # Vergebene Namen: auch die der Liste, sonst nähme ein gekürzter einen davon weg
+    names = {normalize(dept.name) for dept in departments.values()} | set(centers)
+    for key, (name, _) in centers.items():
         choice = choices.get(key)
         if choice is None and key in by_name:
             dept = departments[by_name[key]]
@@ -481,7 +510,8 @@ def _targets(db: Session, body: PlanIn, rows: list[ImportRow]) -> dict[str, Targ
                 dept = departments[by_name[key]]
                 targets[key] = Target(key, name, CC_MATCH, dept.id, dept.name)
             else:
-                targets[key] = Target(key, name, DEPT_CREATE, None, name[:DEPARTMENT_MAX])
+                new_name = _department_name(name, names)
+                targets[key] = Target(key, name, DEPT_CREATE, None, new_name)
             continue
         chosen = departments.get(choice.department_id or 0)
         if chosen is None:
@@ -501,7 +531,10 @@ def _targets(db: Session, body: PlanIn, rows: list[ImportRow]) -> dict[str, Targ
                     detail=f"Eine Abteilung „{name}“ gibt es schon. Wähle „Entspricht“.",
                 )
             renamed.add(chosen.id)
-            targets[key] = Target(key, name, DEPT_RENAME, chosen.id, name[:DEPARTMENT_MAX])
+            # Der eigene Name ist nicht vergeben, sonst zählte er bei jedem Abgleich weiter
+            new_name = _department_name(name, names - {normalize(chosen.name)})
+            names.add(normalize(new_name))
+            targets[key] = Target(key, name, DEPT_RENAME, chosen.id, new_name)
         else:
             targets[key] = Target(key, name, DEPT_MAP, chosen.id, chosen.name)
     # Umbenannte Abteilungen heißen danach anders: Namen der übrigen Ziele nachziehen
@@ -1127,21 +1160,16 @@ def apply(
                 dept.name = target.name
                 done.departments_renamed += 1
             _forget_alias(db, target.key)
-        elif target.action == DEPT_MAP and target.department_id is not None:
-            alias = db.scalar(
-                select(InventoryDepartmentAlias).where(InventoryDepartmentAlias.key == target.key)
-            )
-            if alias is None:
-                alias = InventoryDepartmentAlias(key=target.key[:200])
-                db.add(alias)
-            alias.list_name = target.list_name[:200]
-            alias.department_id = target.department_id
-            alias.created_by = user.display_name[:200]
+        elif target.action == DEPT_MAP:
+            _remember_alias(db, user, target)
         elif target.action == DEPT_CREATE:
             dept = new_department(db, target.name)
             target.department_id = dept.id
             done.departments_created += 1
             _forget_alias(db, target.key)
+        # Die Abteilung heißt kürzer als die Kostenstelle: ohne Merken fände sie niemand wieder
+        if len(target.list_name) > DEPARTMENT_MAX and target.action != DEPT_MAP:
+            _remember_alias(db, user, target)
     db.flush()
     listed = set(plan.covered)
     for item in plan.rows:
@@ -1282,6 +1310,21 @@ def _extras(
             )
             done.marked += 1
     db.flush()
+
+
+def _remember_alias(db: Session, user: CurrentUser, target: Target) -> None:
+    if target.department_id is None:
+        return
+    db.flush()
+    alias = db.scalar(
+        select(InventoryDepartmentAlias).where(InventoryDepartmentAlias.key == target.key[:200])
+    )
+    if alias is None:
+        alias = InventoryDepartmentAlias(key=target.key[:200])
+        db.add(alias)
+    alias.list_name = target.list_name[:200]
+    alias.department_id = target.department_id
+    alias.created_by = user.display_name[:200]
 
 
 def _forget_alias(db: Session, key: str) -> None:
