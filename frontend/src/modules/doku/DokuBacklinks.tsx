@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
 import { formatDateTime } from "../../api";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { fetchBacklinks, pagePath, type Backlink, type RefKind } from "./api";
+import { pagePath, type Backlink, type RefKind } from "./api";
+import { useBacklinks } from "./useBacklinks";
 
 /**
  * „In der Dokumentation“ an einem Objekt: Seiten, die darauf verweisen. Nur für Personen, die
@@ -10,28 +10,12 @@ import { fetchBacklinks, pagePath, type Backlink, type RefKind } from "./api";
  * Ohne Zugang zur Dokumentation erscheint nichts.
  */
 export function DokuBacklinks({ kind, id }: { kind: RefKind; id: string | number }) {
-  const [pages, setPages] = useState<Backlink[] | null>(null);
-  const [hidden, setHidden] = useState(false);
-  const key = String(id);
-  useEffect(() => {
-    let active = true;
-    fetchBacklinks(kind, key).then(
-      (found) => {
-        if (active) {
-          // Nur eine Liste ist eine Antwort; alles andere wie „kein Zugang“ behandeln
-          setPages(Array.isArray(found) ? found : null);
-          setHidden(!Array.isArray(found));
-        }
-      },
-      () => active && setHidden(true),
-    );
-    return () => {
-      active = false;
-    };
-  }, [kind, key]);
-  if (hidden || pages === null) {
-    return null;
-  }
+  const pages = useBacklinks(kind, String(id));
+  return pages && <BacklinkPanel kind={kind} pages={pages} />;
+}
+
+/** Der Kasten allein, wo die Seite die Verweise schon geladen hat */
+export function BacklinkPanel({ kind, pages }: { kind: RefKind; pages: readonly Backlink[] }) {
   return (
     <section
       className="panel doku-side-panel doku-backlinks"

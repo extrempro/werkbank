@@ -13,6 +13,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Verträge:** Blatt statt Ansicht neben der Liste, Laufzeit als Linie mit dem letzten Tag zum Kündigen. Die Kacheln über der Liste entfallen; Soll und Ist stehen bei der Trefferzahl, der Rest an den Filtern.
 - **Jahresplanung:** Rechenweg je Budgetposten; abweichend planen im Fenster. **Konten:** Plan, Ist und Hochrechnung als Balken.
 
+## [0.488.0] – 2027-01-01
+
+### Neu
+
+- **Abteilungen in der Dokumentation:** neue Verweisart „Abteilung“ (`doku/refs.py`, Leserecht wie im übrigen IT-Bestand), zu finden über Name oder Kürzel. Die Seite der Abteilung zeigt im letzten Reiter und im Überblick, welche Doku-Seiten auf sie verweisen, nur solche, die man lesen darf. Ohne Migration.
+
 ## [0.487.0] – 2027-01-01
 
 ### Geändert
