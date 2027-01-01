@@ -97,6 +97,8 @@ export interface HardwareSummary {
     starts_on: string | null;
   } | null;
   todo: DeviceTodo[];
+  /** Abteilungen, die es nutzen, nach Name: über Stelle, Arbeitsplatz, Verleih oder Rack */
+  departments?: DepartmentRef[];
 }
 
 export type WarrantyStatus = "ok" | "nicht_gefunden" | "mehrdeutig" | "fehler";
@@ -362,6 +364,8 @@ export interface HardwareList {
   todo: { total: number; groups: HardwareTodoGroup[] };
   /** Standorte, an denen Geräte sind */
   sites: SiteOption[];
+  /** Abteilungen, die Geräte nutzen */
+  departments?: DepartmentRef[];
 }
 
 export function fetchHardwareList(
@@ -373,8 +377,8 @@ export function fetchHardwareList(
   view?: ListView,
   warranty: WarrantyFilter = "",
   reason = "",
-  /** Standort (0: ohne) und abgelaufene Nutzungsdauer */
-  place: { site?: number | null; renewal?: boolean } = {},
+  /** Standort und Abteilung (0: ohne) und abgelaufene Nutzungsdauer */
+  place: { site?: number | null; renewal?: boolean; department?: number | null } = {},
 ): Promise<HardwareList> {
   const params = pageQuery(state, query, offset, limit, view);
   return getJson(
@@ -382,7 +386,9 @@ export function fetchHardwareList(
       warranty ? `&warranty=${warranty}` : ""
     }${reason ? `&reason=${encodeURIComponent(reason)}` : ""}${
       place.site == null ? "" : `&site=${place.site}`
-    }${place.renewal ? "&renewal=true" : ""}`,
+    }${place.renewal ? "&renewal=true" : ""}${
+      place.department == null ? "" : `&department=${place.department}`
+    }`,
   );
 }
 
@@ -421,6 +427,7 @@ export function exportHardware(
         reason?: string;
         site?: number | null;
         renewal?: boolean;
+        department?: number | null;
       },
 ): Promise<void> {
   return downloadFile(`${BASE}/hardware/export`, filter, "hardware.xlsx");

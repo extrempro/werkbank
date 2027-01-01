@@ -38553,6 +38553,20 @@ a.vlan-tag .vlan-number:last-child {
   }
 }
 
+/* Hardware: Wird es eng, weicht „Garantie bis“ (Filter und Seite des Geräts nennen sie weiter);
+   die Abteilung behält ihre Spalte gleich hinter dem Gerät */
+@container (min-width: 761px) {
+  .table-hardware td[data-label="Abteilung"] {
+    overflow-wrap: break-word;
+  }
+}
+
+@container (min-width: 761px) and (max-width: 1000px) {
+  .table-hardware .col-warranty {
+    display: none;
+  }
+}
+
 .site-bar {
   display: flex;
   flex-wrap: wrap;

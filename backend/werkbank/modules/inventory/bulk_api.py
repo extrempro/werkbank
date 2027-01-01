@@ -101,6 +101,8 @@ class HardwareExportIn(BaseModel):
     # Standort, 0 = ohne
     site: int | None = Field(default=None, ge=0, le=2_000_000_000)
     renewal: bool = False
+    # Abteilung, 0 = ohne
+    department: int | None = Field(default=None, ge=0, le=2_000_000_000)
     # Reihenfolge wie in der Liste
     sort: str = Field(default="", max_length=60, pattern=r"^([a-z_]+-(auf|ab))?$")
     group: str = Field(default="", max_length=40, pattern=r"^[a-z_]*$")
@@ -350,6 +352,7 @@ def export_hardware(body: HardwareExportIn, user: Reader, db: DbDep) -> Response
             body.reason,
             body.site,
             body.renewal,
+            body.department,
         )
     summaries, _groups = arranged_hardware(summaries, body.sort, body.group)
     rows = {
@@ -374,6 +377,7 @@ def export_hardware(body: HardwareExportIn, user: Reader, db: DbDep) -> Response
             "Standort",
             "Zugeordnet zu",
             "Bei wem",
+            "Abteilung",
             "Verliehen bis",
             "Angeschafft am",
             "Garantie bis",
@@ -401,6 +405,7 @@ def export_hardware(body: HardwareExportIn, user: Reader, db: DbDep) -> Response
                 entry.lent.person.name
                 if entry.lent
                 else ", ".join(person.name for person in entry.people) or None,
+                ", ".join(ref.name for ref in entry.departments) or None,
                 entry.lent.due_on if entry.lent else None,
                 row.purchased_on,
                 entry.warranty_end,

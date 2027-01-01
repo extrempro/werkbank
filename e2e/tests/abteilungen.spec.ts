@@ -37,6 +37,20 @@ async function clear(page: Page, tag: string, name: string) {
   for (const row of vlans.filter((entry) => entry.name.includes(tag))) {
     await page.request.delete(`/api/netz/vlans/${row.id}`, { headers });
   }
+  // Hardware lässt sich nicht löschen: von der Stelle nehmen, damit die Stelle gehen kann
+  const hardware = await get<{
+    items: { id: number; holder: string | null }[];
+  }>(page, `/api/inventory/hardware?state=alle&q=${tag}`);
+  for (const row of hardware.items.filter((entry) => entry.holder)) {
+    const { position_id } = await get<{ position_id: number | null }>(
+      page,
+      `/api/inventory/hardware/${row.id}`,
+    );
+    await page.request.put(`/api/inventory/hardware/${row.id}/holder`, {
+      headers,
+      data: { before_position_id: position_id },
+    });
+  }
   const { items } = await get<{ items: { id: number }[] }>(
     page,
     `/api/inventory/positions?q=${tag}&hidden=true`,
@@ -129,6 +143,20 @@ test("Abteilungen: Farbe und Kürzel einstellen und überall wiederfinden", asyn
       data: { name: `Montage ${tag}`, department_id },
     })
   ).json()) as { id: number };
+  // Gerät an der Stelle: Die Abteilung kommt von dort
+  const { kinds } = await get<{ kinds: { id: number; name: string }[] }>(
+    page,
+    "/api/inventory/master-data",
+  );
+  const created = await page.request.post("/api/inventory/hardware", {
+    headers,
+    data: {
+      kind_id: kinds.find((kind) => kind.name === "Monitor")!.id,
+      name: `Monitor ${tag}`,
+      position_id: position.id,
+    },
+  });
+  expect(created.status()).toBe(201);
   await ownRoom(page, tag);
   const { models } = await get<{ models: { id: number; name: string }[] }>(
     page,
@@ -147,6 +175,7 @@ test("Abteilungen: Farbe und Kürzel einstellen und überall wiederfinden", asyn
     [`/bestand/netz/vlans`, "zustaendig"],
     [`/bestand/racks/geraete`, "zustaendig"],
     [`/bestand/stellen`, "abteilung"],
+    [`/bestand/hardware`, "abteilung"],
   ]) {
     await page.goto(path);
     const search = page.getByLabel(/^(Suchen|Stellen durchsuchen)$/);
