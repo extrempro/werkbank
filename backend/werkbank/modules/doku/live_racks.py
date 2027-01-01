@@ -94,6 +94,10 @@ def live_device(rights: Rights, attrs: dict[str, Any]) -> LiveOut:
             "firmware_on": detail.firmware_on if detail.active else None,
             "maintenance_until": device.maintenance_until if detail.active else None,
             "responsible": _responsible(device.responsible),
+            # Farbe und Kürzel, nur bei einer Abteilung
+            "department": device.responsible.department.model_dump()
+            if device.responsible and device.responsible.department
+            else None,
         },
         total=1,
         href=f"/bestand/racks/geraete/{device_id}",

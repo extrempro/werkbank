@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { formatDateTime } from "../../api";
 import { DetailSheet, type SheetPaging } from "../../components/DetailSheet";
@@ -280,8 +281,12 @@ export function LicensingOverviewPage() {
                     {data.departments.map((row) => (
                       <tr key={row.department || "konten"}>
                         <th scope="row">
-                          {row.department || (
-                            <Link to={LICENSING_ACCOUNTS_PATH}>Konten ohne Stelle</Link>
+                          {row.department_ref ? (
+                            <DeptTag department={row.department_ref} />
+                          ) : (
+                            row.department || (
+                              <Link to={LICENSING_ACCOUNTS_PATH}>Konten ohne Stelle</Link>
+                            )
                           )}
                         </th>
                         {columns.map((pack) => (

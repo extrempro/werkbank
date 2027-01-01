@@ -269,8 +269,12 @@ describe("Übersicht", () => {
       },
     ],
     departments: [
-      { department: "Fachgruppe A", counts: { 1: 3 } },
-      { department: "", counts: { 2: 1 } },
+      {
+        department: "Fachgruppe A",
+        department_ref: { id: 1, name: "Fachgruppe A", color: "rot", short: "FA" },
+        counts: { 1: 3 },
+      },
+      { department: "", department_ref: null, counts: { 2: 1 } },
     ],
     positions: 4,
     filled: 3,
@@ -614,6 +618,7 @@ describe("Abgleich", () => {
       number: "ST-001",
       title: "Sachbearbeitung",
       department: "Fachgruppe A",
+      department_ref: { id: 1, name: "Fachgruppe A", color: "rot", short: "FA" },
     },
     fixes: [{ action: "paket_tauschen", label: "Plan an Entra anpassen", after: "E3 limited" }],
   };
@@ -863,6 +868,7 @@ describe("Vorgänge", () => {
     position_id: 7,
     number: "ST-007",
     department: "Technik",
+    department_ref: { id: 2, name: "Technik", color: "violett", short: "TK" },
     title: "Technik",
     staff_group: "",
     person_oid: null,
@@ -946,6 +952,24 @@ describe("Vorgänge", () => {
     // Das Blatt springt zum nächsten offenen Vorgang, die Auswahl steht in der Adresse
     await waitFor(() => expect(window.location.search).toBe("?auswahl=2"));
     expect(await screen.findByText("2 von 3")).toBeTruthy();
+  });
+
+  it("gruppiert nach Abteilung, auch ohne Abteilung mit eigenem Kopf", async () => {
+    const none = { ...base, id: 4, title: "Empfang", department: "", department_ref: null };
+    stubFetch({
+      "GET /api/licensing/cases": { cases: [base, none], open_counts: { person: 2 } },
+    });
+    render(<CasesPage />);
+    const region = await screen.findByRole("region", { name: "Liste der Vorgänge" });
+    expect(within(region).getByRole("columnheader", { name: /Abteilung/ })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "abteilung" } });
+    const heads = within(region).getAllByRole("button", { expanded: true });
+    expect(heads.map((head) => head.textContent)).toEqual([
+      expect.stringContaining("ohne Abteilung"),
+      expect.stringContaining("Technik"),
+    ]);
+    // Die Abteilung steht dann nur im Kopf
+    expect(within(region).queryByRole("columnheader", { name: /Abteilung/ })).toBeNull();
   });
 
   it("erledigt mehrere Vorgänge nach Vorschau", async () => {

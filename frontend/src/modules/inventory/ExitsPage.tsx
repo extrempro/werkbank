@@ -1,3 +1,4 @@
+import { DeptTag } from "../../components/DeptTag";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { ColumnResetButton, useColumnResize } from "../../components/ColumnResize";
@@ -462,7 +463,7 @@ function PositionBody({ part, data, roles, busy, run }: BodyProps) {
           >
             {label(item)}
           </Link>
-          {item.department && <span className="fg-sub">{item.department}</span>}
+          {item.department_ref && <DeptTag department={item.department_ref} small />}
           {item.kept && <span className="fg-sub">Bleibt vorerst besetzt.</span>}
           {editable && (
             <div className="actions">

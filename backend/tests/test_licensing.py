@@ -422,6 +422,7 @@ def test_positions(manager: tuple[TestClient, FakeDirectory], db: Session) -> No
     )
     row = next(r for r in overview["departments"] if r["department"] == "Abt Fachgruppe A")
     assert row["counts"] == {str(e3["id"]): 2}
+    assert row["department_ref"]["name"] == "Abt Fachgruppe A"
     split = sums["Microsoft 365 E3"]["planned_split"]
     assert split == {
         "positions": 2,
