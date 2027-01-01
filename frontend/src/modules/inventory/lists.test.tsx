@@ -175,6 +175,7 @@ describe("Stellen: Liste", () => {
         liste: "",
         reason: "",
         hidden: false,
+        department: null,
         q: "",
         sort: "",
         group: "",

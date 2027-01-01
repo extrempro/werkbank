@@ -1,11 +1,11 @@
-import { AREA_PARAM, SITE_PARAM, usePick } from "../../components/PickFilter";
+import { AREA_PARAM, DEPT_PARAM, SITE_PARAM, usePick } from "../../components/PickFilter";
 import { countedSites } from "../../components/SiteTag";
 import { useKept, viewParam } from "../../router";
 import { replaceParams } from "../monitoring/fortigate/params";
 import { lacksDepartment, responsibleWords } from "../network/Responsible";
 import type { ListedRack, RacksData, TechRoom } from "./api";
 import { textMatch } from "./GroupedList";
-import { placePicks } from "./placePicks";
+import { deptPick, placePicks } from "./placePicks";
 import { slotHits } from "./rackSpace";
 import { matchesRoom } from "./roomList";
 
@@ -109,6 +109,7 @@ export function useRackFilter(data: RacksData | null, view: PageView) {
   const [kept, setStatus] = useKept("anzeigen", viewParam(STATUS, "alle"));
   const [site, setSite] = usePick(SITE_PARAM);
   const [area, setArea] = usePick(AREA_PARAM);
+  const [department, setDepartment] = usePick(DEPT_PARAM);
   const [space, setSpace] = usePick(SPACE_PARAM);
   const need = neededUnits(space);
 
@@ -120,14 +121,21 @@ export function useRackFilter(data: RacksData | null, view: PageView) {
   const status = def?.value ?? "alle";
   const used = new Set(racks.map((rack) => rack.room.id));
   const picks = data
-    ? placePicks<ListedRack>(
-        data,
-        racks,
-        (rack) => [rack.room],
-        (rack) => [rack.area?.id],
-      )
+    ? [
+        ...placePicks<ListedRack>(
+          data,
+          racks,
+          (rack) => [rack.room],
+          (rack) => [rack.area?.id],
+        ),
+        deptPick<ListedRack>(data.departments),
+      ]
     : [];
-  const values: Record<string, string> = { [SITE_PARAM]: site, [AREA_PARAM]: area };
+  const values: Record<string, string> = {
+    [SITE_PARAM]: site,
+    [AREA_PARAM]: area,
+    [DEPT_PARAM]: department,
+  };
   const placed = (rack: ListedRack) =>
     picks.every((pick) => !values[pick.param] || pick.test(rack, values[pick.param] ?? ""));
 
@@ -142,6 +150,7 @@ export function useRackFilter(data: RacksData | null, view: PageView) {
       ? withHits.has(room.id)
       : need === 0 &&
         area === "" &&
+        department === "" &&
         (site === "" || String(room.site_id) === site) &&
         emptyRoomFits(room, status) &&
         matchesRoom(room, search, true),
@@ -181,6 +190,9 @@ export function useRackFilter(data: RacksData | null, view: PageView) {
     area,
     setArea,
     areas: picks.find(({ param }) => param === AREA_PARAM)?.options ?? [],
+    department,
+    setDepartment,
+    departments: picks.find(({ param }) => param === DEPT_PARAM)?.options ?? [],
     need,
     space,
     setSpace,
@@ -189,15 +201,21 @@ export function useRackFilter(data: RacksData | null, view: PageView) {
       .filter((units) => units > 0 && units < Infinity)
       .sort((left, right) => left - right),
     /** Ändert sich mit jedem Filter: Lange Listen beginnen dann wieder beim ersten Schritt */
-    key: `${search.trim()}|${status}|${site}|${area}|${space}`,
+    key: `${search.trim()}|${status}|${site}|${area}|${department}|${space}`,
     near,
     hits,
     rooms,
-    filtered: search.trim() !== "" || status !== "alle" || site !== "" || area !== "" || need > 0,
+    filtered:
+      search.trim() !== "" ||
+      status !== "alle" ||
+      site !== "" ||
+      area !== "" ||
+      department !== "" ||
+      need > 0,
     reset: () => {
       setSearch("");
       setStatus("alle");
-      replaceParams({ [SITE_PARAM]: "", [AREA_PARAM]: "", [SPACE_PARAM]: "" });
+      replaceParams({ [SITE_PARAM]: "", [AREA_PARAM]: "", [DEPT_PARAM]: "", [SPACE_PARAM]: "" });
     },
   };
 }

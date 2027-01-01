@@ -261,7 +261,7 @@ describe("ZonesPage", () => {
     stub({ "GET /api/netz/zones": owned });
     render(<ZonesPage />);
     expect(await screen.findByRole("columnheader", { name: "Zuständig" })).toBeVisible();
-    const row = screen.getByRole("row", { name: /example\.com/ });
+    const row = screen.getByRole("link", { name: "example.com" }).closest("tr")!;
     expect(within(row).getByText("Abteilung A")).toBeVisible();
     fireEvent.change(screen.getByLabelText("Gruppieren"), { target: { value: "zustaendig" } });
     expect(screen.queryByRole("columnheader", { name: "Zuständig" })).toBeNull();
@@ -274,6 +274,18 @@ describe("ZonesPage", () => {
     fireEvent.change(screen.getByLabelText("Suchen"), { target: { value: "abteilung b" } });
     expect(screen.getByRole("link", { name: "example.org" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "example.com" })).toBeNull();
+  });
+
+  it("zeigt über die Adresse nur die Zonen einer Abteilung", async () => {
+    window.history.replaceState(null, "", "/bestand/netz/dns?abteilung=3");
+    stub({ "GET /api/netz/zones": owned });
+    render(<ZonesPage />);
+    expect(await screen.findByRole("link", { name: "example.com" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "example.org" })).toBeNull();
+    expect(screen.getByText("1 von 3 Zonen")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Filter aufheben" }));
+    expect(screen.getByRole("link", { name: "example.org" })).toBeVisible();
+    expect(window.location.search).not.toContain("abteilung");
   });
 
   it("findet Zonen ohne Abteilung und ordnet mehrere nach der Vorschau zu", async () => {

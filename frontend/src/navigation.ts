@@ -165,6 +165,7 @@ export const ENTRIES_PATH = "/bestand/eintritte";
 export const ENTRY_TEMPLATES_PATH = "/bestand/eintrittsvorlagen";
 export const ENTRY_MAILS_PATH = "/bestand/eintrittsmails";
 export const INVENTORY_WORKPLACES_PATH = "/bestand/arbeitsplaetze";
+export const INVENTORY_DEPARTMENTS_PATH = "/bestand/abteilungen";
 export const INVENTORY_LOANS_PATH = "/bestand/verleih";
 export const INVENTORY_ISSUES_PATH = "/bestand/ausgaben";
 export const INVENTORY_RETURNS_PATH = "/bestand/rueckgaben";
@@ -366,6 +367,7 @@ function inventoryGroups(roles: readonly string[], personItems: NavItem[]): NavG
       items: [
         { path: INVENTORY_POSITIONS_PATH, label: "Stellen", icon: "stellen" },
         { path: INVENTORY_WORKPLACES_PATH, label: "Arbeitsplätze", icon: "arbeitsplatz" },
+        { path: INVENTORY_DEPARTMENTS_PATH, label: "Abteilungen", icon: "benutzer" },
       ],
     },
   ];

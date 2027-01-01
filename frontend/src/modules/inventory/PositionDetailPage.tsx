@@ -1,3 +1,4 @@
+import { departmentPath } from "./departmentsApi";
 import { DeptTag } from "../../components/DeptTag";
 import { useEffect, useState, type ReactNode } from "react";
 import { errorText } from "../../api";
@@ -151,7 +152,15 @@ function PositionFacts({ position, tickets }: { position: Position; tickets: Rea
         {tickets && <HeadFigure label="Tickets">{tickets}</HeadFigure>}
       </HeadFigures>
       <HeadFacts
-        department={<DeptTag department={position.department_ref} none="keine" />}
+        department={
+          position.department_ref ? (
+            <Link className="dept-link" to={departmentPath(position.department_ref.id)}>
+              <DeptTag department={position.department_ref} />
+            </Link>
+          ) : (
+            <DeptTag department={null} none="keine" />
+          )
+        }
         facts={[
           position.staff_group !== "" && {
             label: "Beschäftigungsgruppe",
