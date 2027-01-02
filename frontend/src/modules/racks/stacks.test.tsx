@@ -429,6 +429,69 @@ describe("Stack in Rack und Liste", () => {
     expect(screen.getByText(/2 von 3 hier, davon 1 von 2 passt/)).toBeTruthy();
   });
 
+  it("hält auch die Firewalls eines Clusters zusammen", async () => {
+    const node = (id: number, number: number): Device => ({
+      ...device(id, null),
+      name: `sw-${id}`,
+      kind: "firewall",
+      kind_text: "Firewall",
+      // Gleiche Nummer wie der Stack: beide bleiben getrennt
+      cluster: { id: 9, name: "sw-5 / sw-7", number, count: 2 },
+    });
+    const only = [node(5, 1), device(6, null), node(7, 2)];
+    serve({ "GET /api/racks/geraete": listOf(only) });
+    const { unmount } = render(<DevicesPage />);
+    const head = await screen.findByRole("button", { name: /^sw-5 \/ sw-7/ });
+    expect(head.textContent).toContain("Cluster · 2 Firewalls · Rack A1");
+    expect(head.textContent).not.toContain("Master");
+    expect(listed()).toEqual(["sw-5", "sw-7", "sw-6"]);
+    expect(screen.getAllByText(/Knoten im Cluster:/)).toHaveLength(2);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "sw-7" } });
+    fireEvent.click(await screen.findByRole("button", { name: /^Ganzen Cluster zeigen/ }));
+    expect(listed()).toEqual(["sw-5", "sw-7"]);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
+    fireEvent.click(screen.getByLabelText("Cluster zusammen zeigen"));
+    expect(screen.getByText(/Cluster sw-5 \/ sw-7, Knoten 2 von 2/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Cluster zusammen zeigen"));
+    fireEvent.click(screen.getByRole("button", { name: /Im Cluster/ }));
+    expect(listed()).toEqual(["sw-5", "sw-7"]);
+    unmount();
+
+    window.history.replaceState(null, "", "/");
+    serve({
+      "GET /api/racks/geraete": listOf([...only, device(1, refOf(1)), device(2, refOf(2))]),
+    });
+    render(<DevicesPage />);
+    expect(await screen.findByLabelText("Stacks und Cluster zusammen zeigen")).toBeTruthy();
+    expect(listed()).toEqual(["sw-1", "sw-2", "sw-5", "sw-7", "sw-6"]);
+    fireEvent.change(screen.getByLabelText(/Gruppieren/), { target: { value: "stack" } });
+    expect(screen.getByRole("button", { name: /Ohne Stack und Cluster/ })).toBeTruthy();
+  });
+
+  it("nennt am Gerät die Knoten und wo die gemeinsamen Adressen stehen", async () => {
+    serve({
+      "GET /api/racks/geraete/2": {
+        ...detailOf(null),
+        stackable: false,
+        cluster: {
+          name: "fw-a / fw-b",
+          nodes: [
+            { device_id: 1, name: "fw-a" },
+            { device_id: 2, name: "fw-b" },
+          ],
+        },
+      },
+    });
+    render(<DevicePage id={2} />);
+    const own = await screen.findByRole("link", { name: "fw-b" });
+    expect(own.getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "fw-a" }).getAttribute("href")).toContain("/1");
+    fireEvent.click(screen.getByRole("tab", { name: "Geräteinfos" }));
+    expect(
+      screen.getByText(/Die gemeinsamen Adressen des Clusters fw-a \/ fw-b stehen/).textContent,
+    ).toMatch(/stehen an fw-a\.$/);
+  });
+
   it("merkt sich, wenn Stacks nicht zusammenstehen sollen", async () => {
     const rows = [device(1, refOf(2)), device(2, null), device(3, refOf(1, true))];
     serve({ "GET /api/racks/geraete": listOf(rows) });

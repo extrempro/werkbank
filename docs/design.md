@@ -115,7 +115,7 @@ Die Liste soll so weit oben beginnen wie möglich. Reihenfolge von oben:
 - **Schmale Listen neben einem Detail** (M365-Empfehlungen, Rückmeldungen): „Sortieren“ und „Gruppieren“ stehen in der Filterleiste über der Liste, Gruppen als Zwischenüberschrift mit Zahl (`tree-title`), ohne Spaltenköpfe.
 - **Ausnahmen ohne Sortieren und Gruppieren**: Änderungsverläufe, die als Zeitleiste nach Tag oder Abruf gegliedert sind (NetBird- und FortiGate-Änderungen); Abläufe in Schritten (Import der Lizenzliste, Budget-Import mit seinen Vorgängen, Gerätezuordnung); die Rechte-Matrix (Berechtigungen) und „Was ist neu“. Sie bleiben in fester Reihenfolge und bieten Filter und Suche.
 
-- **Zusammengehörige Zeilen als Block** (Stacks in der Liste der Rack-Geräte, seit 0.388.0, `modules/racks/bundles.ts` und `StackHead.tsx`): Der Block steht an der Stelle seines ersten Eintrags, hat einen Kopf mit Name, Zahl und dem Wichtigsten, eine Schiene links und eine Linie unten, am Handy einen Rahmen um die Karten. Die Farbe ist neutral, damit sie nicht wie eine Rollenfarbe wirkt. Weil der Block die Sortierung bricht, lässt er sich abschalten. Lässt eine Suche Mitglieder weg, sagt der Kopf es und bietet den ganzen Block an.
+- **Zusammengehörige Zeilen als Block** (Stacks und seit 0.496 HA-Cluster in der Liste der Infrastruktur, seit 0.388.0, `modules/racks/bundles.ts` und `StackHead.tsx`): Der Block steht an der Stelle seines ersten Eintrags, hat einen Kopf mit Name, Zahl und dem Wichtigsten, eine Schiene links und eine Linie unten, am Handy einen Rahmen um die Karten. Die Farbe ist neutral, damit sie nicht wie eine Rollenfarbe wirkt. Weil der Block die Sortierung bricht, lässt er sich abschalten. Lässt eine Suche Mitglieder weg, sagt der Kopf es und bietet den ganzen Block an.
 
 ### Lange Listen
 
@@ -256,7 +256,7 @@ Welches Gerät hinter einer Adresse oder einem DNS-Eintrag steht, zeigt überall
 
 - Ohne Gerät steht da, warum: „kein Gerät“, „Adresse nicht eingetragen“, „nicht bei uns“ oder „verknüpft, nicht sichtbar“ (fehlendes Leserecht).
 - Ein Gerät mit genau demselben Namen ist nur ein Vorschlag: gestrichelte Kachel, Fragezeichen hinter dem Namen und „Verknüpfen“. Nie von selbst verknüpfen.
-- **Genutzte Adressen übernehmen** (`modules/network/UsedAddresses.tsx`, seit 0.492): ein Kasten am Netz und über allen Netzen, dahinter ein breites Fenster. Die Adressen stehen nach Sicherheit in Gruppen (sicher, vermutet, mehrere, keins), jede mit ihrem Grund. Nur „sicher“ ist vorausgewählt. Die Knopfleiste nennt Anzahl und Geräte, bevor etwas eingetragen wird. Derselbe Aufbau eignet sich überall, wo die Werkbank Vorschläge verschieden sicher kennt.
+- **Genutzte Adressen übernehmen** (`modules/network/UsedAddresses.tsx`, seit 0.492): ein Kasten am Netz und über allen Netzen, dahinter ein breites Fenster. Die Adressen stehen nach Sicherheit in Gruppen (sicher, vermutet, mehrere, keins), jede mit ihrem Grund. Nur „sicher“ ist vorausgewählt. Die Knopfleiste nennt Anzahl und Geräte, bevor etwas eingetragen wird. Gehört ein Gerät zu einem Stack oder Cluster, steht überall dessen Name vorn, darunter „gemeinsame Adresse“ oder der Knoten (`deviceTitle`, `groupText` in `behindApi.ts`). Derselbe Aufbau eignet sich überall, wo die Werkbank Vorschläge verschieden sicher kennt.
 
 ### DNS-Typen
 

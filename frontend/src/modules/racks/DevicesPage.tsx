@@ -22,6 +22,7 @@ import {
   roomPath,
   type Device,
   type DevicesData,
+  type StackRef,
 } from "./api";
 import { activityText } from "./activity";
 import { BulkBar } from "./BulkBar";
@@ -40,6 +41,10 @@ import { RoleTag } from "./RoleTag";
 import { placeText, whereText } from "./placeText";
 import { portCount } from "./portVlans";
 import { fetchVlanUplinks, type DefaultVlanMark } from "./vlanCheckApi";
+
+/** Stack oder HA-Cluster; die Nummern beider überschneiden sich, darum beim Cluster mit Minus */
+const bundleOf = ({ stack, cluster }: Device): StackRef | null =>
+  stack ?? (cluster ? { ...cluster, id: -cluster.id, master: false, kind: "cluster" } : null);
 
 const hasPoe = (device: Device) => device.poe_gives + device.poe_needs > 0;
 /** „liefert PoE an 24 Anschlüssen“ */
@@ -118,7 +123,11 @@ const GROUPS: GroupDef<Device, Group>[] = [
     of: (device) => device.role?.name ?? "Ohne Rolle",
     head: ({ role }) => role && <RoleTag role={role} />,
   },
-  { key: "stack", label: "nach Stack", of: (device) => device.stack?.name ?? "Ohne Stack" },
+  {
+    key: "stack",
+    label: "nach Stack oder Cluster",
+    of: (device) => bundleOf(device)?.name ?? "Ohne Stack und Cluster",
+  },
   {
     key: "raum",
     label: "nach Raum",
@@ -154,13 +163,13 @@ const searchRoom = (device: Device) => {
     : [];
 };
 
-/** „Master sw-1 · verteilt auf Rack A1 und A2“ */
+/** „Master sw-1 · verteilt auf Rack A1 und A2“, beim Cluster ohne Master */
 function stackFacts(members: readonly Device[]): string {
   const master = members.find((device) => device.stack?.master);
   const racks = [...new Set(members.flatMap(({ place }) => (place ? [place.rack] : [])))];
   const last = racks.at(-1);
   return [
-    master ? `Master ${master.name}` : "kein Master",
+    master ? `Master ${master.name}` : members.some(({ stack }) => stack) && "kein Master",
     racks.length > 1
       ? `verteilt auf Rack ${racks.slice(0, -1).join(", ")} und ${last}`
       : last && `Rack ${last}`,
@@ -307,6 +316,8 @@ export function DevicesPage() {
               device.role?.name,
               hasPoe(device) ? "PoE" : null,
               device.stack && `stack ${device.stack.name}`,
+              // Ohne den Namen: Er nennt alle Knoten, die Suche nach einem fände sonst jeden
+              device.cluster && "cluster",
               device.place && `rack ${device.place.rack}`,
               ...searchRoom(device),
               device.area?.name,
@@ -343,6 +354,12 @@ export function DevicesPage() {
                 value: "stack",
                 label: "Im Stack",
                 test: (device) => device.stack !== null,
+                ifAny: true,
+              },
+              {
+                value: "cluster",
+                label: "Im Cluster",
+                test: (device) => Boolean(device.cluster),
                 ifAny: true,
               },
               {
@@ -444,6 +461,15 @@ export function DevicesPage() {
                     </span>
                   </div>
                 )}
+                {device.cluster && !inStack && (
+                  <div className="stack-tag">
+                    <Icon name="stapel" small />
+                    <span>
+                      Cluster {device.cluster.name}, Knoten {device.cluster.number} von{" "}
+                      {device.cluster.count}
+                    </span>
+                  </div>
+                )}
                 {hasPoe(device) && (
                   <div className="cell-sub port-power">
                     <Icon name="blitz" small filled={device.poe_gives > 0} />
@@ -466,7 +492,7 @@ export function DevicesPage() {
               </>
             )}
             target={(device) => ({ to: devicePath(device.id) })}
-            stacks={{ of: (device) => device.stack, group: "stack", facts: stackFacts }}
+            stacks={{ of: bundleOf, group: "stack", facts: stackFacts }}
             more={{
               label: "Rolle",
               options: data.roles

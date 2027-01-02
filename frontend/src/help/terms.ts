@@ -753,6 +753,11 @@ export const HELP = {
     text: "Gerechnet ist, dass alle Switches und Firewalls darin zugleich ausfallen, zum Beispiel ohne Strom. Feste Leitungen, die nur hindurchführen, zählen als heil.",
     topic: ["it-bestand", "topologie"],
   },
+  "racks.cluster": {
+    term: "HA-Cluster",
+    text: "Mehrere FortiGates, die zusammen wie eine arbeiten und sich dieselben Adressen teilen. Erkannt wird er von selbst, wenn bei jedem Knoten die Seriennummer eingetragen ist.",
+    topic: ["it-bestand", "rack-geraet-pflegen"],
+  },
   "racks.stack": {
     term: "Stack",
     text: "Mehrere Switches, die zusammen wie einer arbeiten und über eine Adresse erreichbar sind. Der Master steuert die anderen; die Nummer ist die, die am Switch eingestellt ist.",

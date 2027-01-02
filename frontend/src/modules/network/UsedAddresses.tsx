@@ -6,7 +6,7 @@ import { InfoTip } from "../../components/InfoTip";
 import { FixedChoice } from "../../components/ListChoice";
 import { setLeaveGuard } from "../../router";
 import { DeviceTag } from "./BehindDevice";
-import type { BehindDevice } from "./behindApi";
+import { deviceTitle, type BehindDevice } from "./behindApi";
 import { adressen } from "./SubnetForms";
 import { takeUsed, USED_MAX, type UsedLevel, type UsedRow } from "./usedApi";
 
@@ -352,7 +352,10 @@ export function UsedBox({
     known > 0 && `${count > 0 ? known : adressen(known)} ohne Gerät`,
   ].filter(Boolean);
   const single = [
-    ...fresh.map((row) => ({ address: row.address, text: row.device?.name ?? row.name })),
+    ...fresh.map((row) => ({
+      address: row.address,
+      text: row.device ? deviceTitle(row.device) : row.name,
+    })),
     ...others.map((address) => ({ address, text: "lässt sich nicht vergeben" })),
   ];
   return (

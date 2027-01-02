@@ -53,7 +53,7 @@ export function DeviceHead({
   /** Nur am Kassettenrahmen: wie viele gesteckt und frei sind */
   cassettes: string | null;
 }) {
-  const { device, stack, addresses } = detail;
+  const { device, stack, cluster, addresses } = detail;
   const main = addresses.find((entry) => entry.management) ?? addresses[0];
   const source = read?.source;
   const { place, standing } = device;
@@ -99,6 +99,21 @@ export function DeviceHead({
               </Link>
             ))}
             {master && <span className="small">Master: {master.number}</span>}
+          </HeadFigure>
+        )}
+        {cluster && (
+          <HeadFigure label="HA-Cluster" info="racks.cluster">
+            {cluster.nodes.map((node) => (
+              <Link
+                key={node.device_id}
+                beside
+                to={besidePath(node.device_id)}
+                className="stack-chip stack-chip-name"
+                aria-current={node.device_id === device.id ? "page" : undefined}
+              >
+                {node.name}
+              </Link>
+            ))}
           </HeadFigure>
         )}
       </HeadFigures>

@@ -790,3 +790,68 @@ test("Topologie: HA-Verbund und Ausfall eines Raums", async ({
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await cleanUp(page, tag);
 });
+
+test("Infrastruktur: Firewalls eines Clusters stehen in der Liste zusammen", async ({
+  page,
+}, testInfo) => {
+  const tag = `Cl ${testInfo.project.name}`;
+  await loginAs(page, ROLES, "Rita Rack");
+  await smallNet(page, tag);
+  // Was die FortiGate meldet, ist hier erfunden; die Geräte gibt es
+  const names = [`fw ${tag}`, `sw-2 ${tag}`];
+  const name = names.join(" / ");
+  let known: { device_id: number; name: string }[] = [];
+  await page.route(/\/api\/racks\/geraete(\/\d+)?$/, async (route) => {
+    if (route.request().method() !== "GET") {
+      return route.continue();
+    }
+    const answer = await route.fetch();
+    const data = (await answer.json()) as {
+      devices?: { id: number; name: string }[];
+      device?: { id: number; name: string };
+    };
+    const nodes = (data.devices ?? [])
+      .filter((row) => names.includes(row.name))
+      .map((row) => ({ device_id: row.id, name: row.name }));
+    known = nodes.length > 0 ? nodes : known;
+    const cluster = (own: string) =>
+      names.includes(own)
+        ? { id: 1, name, number: names.indexOf(own) + 1, count: 2 }
+        : null;
+    await route.fulfill({
+      json: data.devices
+        ? {
+            ...data,
+            devices: data.devices.map((row) => ({
+              ...row,
+              cluster: cluster(row.name),
+            })),
+          }
+        : { ...data, cluster: { name, nodes: known } },
+    });
+  });
+
+  await page.goto("/bestand/racks/geraete");
+  await page.getByRole("searchbox").fill(tag);
+  const block = page.getByRole("button", { name: new RegExp(`^${name}`) });
+  await expect(block).toContainText("2 Firewalls");
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  const together = page.getByLabel(/Cluster zusammen zeigen$/);
+  await together.uncheck();
+  await expect(page.getByText(`Cluster ${name}, Knoten 2 von 2`)).toBeVisible();
+  await expectNoA11yViolations(page);
+  await together.check();
+
+  // Am Gerät führt der Kopf zum anderen Knoten
+  await page.getByRole("link", { name: names[1], exact: true }).click();
+  const other = page.getByRole("link", { name: names[0], exact: true });
+  await expect(other).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await other.click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: names[0] }),
+  ).toBeVisible();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});

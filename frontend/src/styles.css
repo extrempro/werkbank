@@ -33711,6 +33711,13 @@ tr[data-art="uebergeordnet"] > th {
   text-decoration: none;
 }
 
+/* Ganzer Name statt Nummer (Knoten eines Clusters) */
+.stack-chip-name {
+  max-width: 100%;
+  padding-inline: var(--abstand-2);
+  overflow-wrap: anywhere;
+}
+
 .stack-chip[aria-current] {
   border-color: var(--farbe-primaer);
   background: var(--farbe-primaer);

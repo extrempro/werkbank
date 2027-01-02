@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.496.0] – 2027-01-02
+
+### Neu
+
+- **HA-Cluster in der Liste „Infrastruktur“:** FortiGates eines Clusters stehen wie die Switches eines Stacks als Block zusammen, mit Filter „Im Cluster“, Gruppierung, Suche und Spalte „HA-Cluster“ im Excel-Export. Erkannt wie im Netzplan (`racks/bundles.py`), ohne Migration. Am Gerät nennt der Kopf alle Knoten.
+
+### Geändert
+
+- **Genutzte IP-Adressen:** Gemeinsame Adressen stehen am Cluster oder Stack und gelten als sicher erkannt, wenn alle Knoten eingetragen sind. Die eigene Adresse eines Knotens bleibt an ihm. Dieselbe Anzeige gilt überall, wo ein Gerät hinter einer Adresse steht.
+- Begründungen bei genutzten Adressen richten sich einheitlich nach den Rechten der Person.
+
 ## [0.495.2] – 2027-01-02
 
 ### Sicherheit

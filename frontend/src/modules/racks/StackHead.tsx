@@ -1,7 +1,8 @@
 import { Icon } from "../../components/Icon";
 
-/** Kopf eines Stacks in der Liste der Rack-Geräte: Name, Umfang und Master, zuklappbar */
+/** Kopf eines Stacks oder Clusters in der Liste der Rack-Geräte: Name, Umfang und Master, zuklappbar */
 export function StackHead({
+  word = "Stack",
   name,
   facts,
   span,
@@ -10,6 +11,7 @@ export function StackHead({
   pick,
   whole,
 }: {
+  word?: "Stack" | "Cluster";
   name: string;
   /** z. B. Umfang, Master und Racks; Leeres fällt weg */
   facts: readonly (string | undefined)[];
@@ -29,7 +31,7 @@ export function StackHead({
             <input
               type="checkbox"
               className="check"
-              aria-label={`Stack ${name} auswählen`}
+              aria-label={`${word} ${name} auswählen`}
               checked={pick.on}
               onChange={(event) => pick.set(event.target.checked)}
             />
@@ -41,16 +43,16 @@ export function StackHead({
           <button type="button" className="group-toggle" aria-expanded={open} onClick={onToggle}>
             <Icon name="stapel" />
             <span className="group-toggle-name">{name}</span>
-            <span className="small">{["Stack", ...facts].filter(Boolean).join(" · ")}</span>
+            <span className="small">{[word, ...facts].filter(Boolean).join(" · ")}</span>
           </button>
           {whole && (
             <button
               type="button"
               className="button button-ghost button-dense"
-              aria-label={`${whole.on ? "Nur Treffer zeigen" : "Ganzen Stack zeigen"}: ${name}`}
+              aria-label={`${whole.on ? "Nur Treffer zeigen" : `Ganzen ${word} zeigen`}: ${name}`}
               onClick={() => whole.set(!whole.on)}
             >
-              {whole.on ? "Nur Treffer zeigen" : "Ganzen Stack zeigen"}
+              {whole.on ? "Nur Treffer zeigen" : `Ganzen ${word} zeigen`}
             </button>
           )}
         </div>
