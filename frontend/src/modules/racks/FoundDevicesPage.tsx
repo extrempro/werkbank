@@ -100,7 +100,7 @@ export function FoundDevicesPage() {
   return (
     <div className="page page-wide">
       <BackLink toOrigin to={RACK_DEVICES_PATH}>
-        Rack-Geräte
+        Infrastruktur
       </BackLink>
       <header className="page-head">
         <p className="module-label">IT-Bestand · Racks &amp; Kabel</p>
@@ -108,8 +108,8 @@ export function FoundDevicesPage() {
           Gefundene Geräte <InfoTip term="racks.gefunden" />
         </h1>
         <p className="page-sub">
-          FortiGates und ihre Switches aus dem IT-Monitoring, die noch kein Rack-Gerät sind. Wähl
-          die passenden aus und leg sie gesammelt an.
+          FortiGates und ihre Switches aus dem IT-Monitoring, die noch nicht unter „Infrastruktur“
+          stehen. Wähl die passenden aus und leg sie gesammelt an.
         </p>
       </header>
       {failed && (

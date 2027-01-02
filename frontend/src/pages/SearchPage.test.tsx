@@ -107,7 +107,7 @@ describe("SearchPage", () => {
     window.history.replaceState(null, "", searchUrl("switch"));
     const devices = Array.from({ length: 7 }, (_, index) => ({
       module: "Racks & Kabel",
-      kind: "Rack-Gerät",
+      kind: "Infrastruktur-Gerät",
       title: `Switch ${index + 1}`,
       subtitle: "Switch · nicht eingebaut",
       link: `/bestand/racks/geraete/${index + 1}`,
@@ -119,9 +119,9 @@ describe("SearchPage", () => {
       subtitle: "IT · Eingebunden: Switch 1",
       link: "/doku/seite/1",
     };
-    stubFetch([...devices, page], [{ module: "Racks & Kabel", kind: "Rack-Gerät" }]);
+    stubFetch([...devices, page], [{ module: "Racks & Kabel", kind: "Infrastruktur-Gerät" }]);
     render(<SearchPage />);
-    const group = await screen.findByRole("region", { name: "Racks & Kabel Rack-Gerät" });
+    const group = await screen.findByRole("region", { name: "Racks & Kabel Infrastruktur-Gerät" });
     expect(within(group).getAllByRole("link")).toHaveLength(5);
     expect(within(group).getByText("Mehr als 7 Treffer")).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent("Mehr als 8 Treffer für „switch“");

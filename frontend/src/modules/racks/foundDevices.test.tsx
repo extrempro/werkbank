@@ -191,7 +191,7 @@ describe("Gefundene Geräte", () => {
     );
     expect(screen.getByText("Vermutlich schon „sw-7“")).toBeVisible();
     expect(screen.getByText(/^1 Gerät gibt es vermutlich schon/)).toBeVisible();
-    expect(screen.getByRole("link", { name: /Rack-Geräte/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Infrastruktur/ })).toHaveAttribute(
       "href",
       "/bestand/racks/geraete",
     );

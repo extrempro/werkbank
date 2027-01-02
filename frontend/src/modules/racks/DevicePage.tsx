@@ -471,7 +471,7 @@ export function DevicePage({ id }: { id: number }) {
     return (
       <div className="page">
         <BackLink toOrigin to={RACK_DEVICES_PATH}>
-          Rack-Geräte
+          Infrastruktur
         </BackLink>
         {failed ? (
           <p role="alert" className="panel panel-empty">
@@ -732,7 +732,7 @@ export function DevicePage({ id }: { id: number }) {
         </BackLink>
       ) : (
         <BackLink toOrigin to={RACK_DEVICES_PATH}>
-          Rack-Geräte
+          Infrastruktur
         </BackLink>
       )}
       <HeadCard

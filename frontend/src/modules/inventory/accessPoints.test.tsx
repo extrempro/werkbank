@@ -581,7 +581,7 @@ describe("Access Points auf dem Grundriss", () => {
     fireEvent.click(button);
     const form = within(await screen.findByRole("dialog"));
     expect(await form.findByText("Kein passendes Patchfeld.")).toBeTruthy();
-    expect(form.getByRole("link", { name: "Rack-Geräte" })).toHaveAttribute(
+    expect(form.getByRole("link", { name: "Infrastruktur" })).toHaveAttribute(
       "href",
       "/bestand/racks/geraete",
     );

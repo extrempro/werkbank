@@ -147,8 +147,8 @@ function Missing({ count }: { count: number }) {
     <div className="hint-box">
       <p>
         {count === 1
-          ? "1 Gerät aus dem IT-Monitoring fehlt im Plan, weil es noch kein Rack-Gerät ist."
-          : `${count} Geräte aus dem IT-Monitoring fehlen im Plan, weil sie noch keine Rack-Geräte sind.`}
+          ? "1 Gerät aus dem IT-Monitoring fehlt im Plan, weil es noch nicht unter „Infrastruktur“ steht."
+          : `${count} Geräte aus dem IT-Monitoring fehlen im Plan, weil sie noch nicht unter „Infrastruktur“ stehen.`}
       </p>
       <Link to={RACK_FOUND_PATH} className="button button-secondary">
         Gefundene Geräte ansehen
@@ -193,8 +193,8 @@ function Gaps({ data }: { data: Topology }) {
       {data.missing === 0 && data.unplaced > 0 && (
         <p className="hint-box">
           {data.unplaced === 1
-            ? "1 Switch meldet Nachbarn, gehört aber zu keinem Rack-Gerät."
-            : `${data.unplaced} Switches melden Nachbarn, gehören aber zu keinem Rack-Gerät.`}{" "}
+            ? "1 Switch meldet Nachbarn, gehört aber zu keinem Gerät unter „Infrastruktur“."
+            : `${data.unplaced} Switches melden Nachbarn, gehören aber zu keinem Gerät unter „Infrastruktur“.`}{" "}
           Verknüpfe sie auf der Seite des Geräts bei „VLANs lesen aus“, dann fehlen sie nicht im
           Plan.
         </p>
@@ -331,7 +331,7 @@ export function TopologyPage() {
       {data?.units.length === 0 && (
         <p className="panel panel-empty">
           Es ist noch kein Switch und keine Firewall eingetragen. Du legst sie unter{" "}
-          <Link to={RACK_DEVICES_PATH}>Rack-Geräte</Link> an.
+          <Link to={RACK_DEVICES_PATH}>Infrastruktur</Link> an.
         </p>
       )}
       {net && data && data.units.length > 0 && (

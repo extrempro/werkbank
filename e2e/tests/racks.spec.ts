@@ -335,9 +335,9 @@ test("Rolle für Rack-Geräte: in den Stammdaten pflegen, am Gerät und für meh
   // Stammdaten: zwei Rollen anlegen
   await page.goto("/bestand/stammdaten");
   const openRoles = () =>
-    page.getByRole("button", { name: "Rollen für Rack-Geräte" }).click();
+    page.getByRole("button", { name: "Rollen für Infrastruktur" }).click();
   await openRoles();
-  const list = page.getByRole("region", { name: "Rollen für Rack-Geräte" });
+  const list = page.getByRole("region", { name: "Rollen für Infrastruktur" });
   for (const name of [core, access]) {
     await list.getByLabel("Neue Rolle").fill(name);
     await list.getByRole("button", { name: "Hinzufügen" }).click();
@@ -869,7 +869,9 @@ test("IP-Adressen am Gerät: vergeben mit Zweck, zuordnen, lösen", async ({
   let dialog = page.getByRole("dialog", { name: "Adresse vergeben" });
   await dialog.getByRole("textbox", { name: /^Name/ }).fill(`backup-${tag}`);
   await dialog.getByRole("combobox", { name: /^Zweck/ }).fill(`Backup ${tag}`);
-  await dialog.getByRole("combobox", { name: /^Rack-Gerät/ }).fill(tag);
+  await dialog
+    .getByRole("combobox", { name: /^Infrastruktur-Gerät/ })
+    .fill(tag);
   await page.getByRole("option", { name: new RegExp(`switch-${tag}`) }).click();
   await dialog
     .getByRole("combobox", { name: /^Anschluss/ })

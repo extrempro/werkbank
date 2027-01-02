@@ -18,7 +18,7 @@ function MoreDevices({ host }: { host: Host }) {
       )}
       {host.device_hidden && (
         <span className="small budget-muted">
-          Rack-Gerät zugeordnet, sichtbar mit Leserecht für „Racks &amp; Kabel“
+          Infrastruktur-Gerät zugeordnet, sichtbar mit Leserecht für „Racks &amp; Kabel“
         </span>
       )}
       {host.hardware_hidden && (

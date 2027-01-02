@@ -137,7 +137,7 @@ test("Ausbauen: zurück zum Rack, freier Platz hervorgehoben, wieder einbauen", 
   await toast.getByRole("link", { name: "Gerät öffnen" }).click();
   await expect(page.getByText("nicht eingebaut")).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Zurück: Rack-Geräte" }),
+    page.getByRole("link", { name: "Zurück: Infrastruktur" }),
   ).toBeVisible();
   await cleanUp(page, tag);
 });

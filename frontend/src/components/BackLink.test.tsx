@@ -57,10 +57,10 @@ describe("BackLink", () => {
     // Dort gilt wieder, was vorher galt: Man kam nicht über einen Link
     rerender(
       <BackLink toOrigin to="/bestand/racks/geraete">
-        Rack-Geräte
+        Infrastruktur
       </BackLink>,
     );
-    expect(screen.getByRole("link", { name: "Zurück: Rack-Geräte" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Zurück: Infrastruktur" })).toBeVisible();
   });
 
   it("nennt die Liste wie gewohnt, wenn man aus ihr kam, und behält ihren Filter", () => {

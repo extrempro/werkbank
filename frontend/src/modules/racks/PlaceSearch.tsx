@@ -298,7 +298,7 @@ export function PlaceSearch({
         text="Gibt es schon, sitzt aber noch in keinem Rack."
       >
         {loose.length > 0 && (
-          <Hits title="Rack-Geräte ohne Rack" one="Gerät" many="Geräte" hits={loose} {...shared} />
+          <Hits title="Geräte ohne Rack" one="Gerät" many="Geräte" hits={loose} {...shared} />
         )}
         {stock.length > 0 && (
           <Hits title="Aus dem IT-Bestand" one="Gerät" many="Geräte" hits={stock} {...shared} />
@@ -315,7 +315,7 @@ export function PlaceSearch({
           </p>
         )}
         {!query && loose.length === 0 && (
-          <p className="small">Es gibt kein Rack-Gerät ohne Rack, das du bearbeiten darfst.</p>
+          <p className="small">Es gibt kein Gerät ohne Rack, das du bearbeiten darfst.</p>
         )}
         {!query && <p className="small">Geräte aus dem IT-Bestand findest du über die Suche.</p>}
         {query && !answer && <p className="small">IT-Bestand wird durchsucht …</p>}

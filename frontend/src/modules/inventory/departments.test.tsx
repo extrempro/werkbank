@@ -240,7 +240,7 @@ describe("Abteilungen: Seite", () => {
     expect(await screen.findByText(/^Mit deinen Rechten stehen hier nicht:/)).toBeTruthy();
     expect(
       screen.getByText(
-        /Netze, VLANs, DNS-Zonen und öffentliche IPs, Racks und Rack-Geräte, Software mit Kosten, Kontingente, Tickets/,
+        /Netze, VLANs, DNS-Zonen und öffentliche IPs, Racks und Infrastruktur, Software mit Kosten, Kontingente, Tickets/,
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("link", { name: /^Tickets/ })).toBeNull();

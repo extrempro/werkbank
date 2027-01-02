@@ -106,7 +106,7 @@ function OwnDevice({ item: { device, device_hidden: hidden, behind } }: { item: 
   }
   return (
     <div className="addr-way-line small">
-      <span className="budget-muted">Rack-Gerät</span>
+      <span className="budget-muted">Infrastruktur-Gerät</span>
       {device ? (
         <span>
           <Link to={devicePath(device.id, device.port_id ?? undefined)}>{device.name}</Link>

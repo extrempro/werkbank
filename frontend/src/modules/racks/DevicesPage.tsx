@@ -249,7 +249,7 @@ export function DevicesPage() {
     <div className="page page-wide">
       <ListHead
         module="IT-Bestand · Racks & Kabel"
-        title="Rack-Geräte"
+        title="Infrastruktur"
         sub="Alles, was in den Racks oder ohne Rack in einem Raum steht."
       >
         {data?.can_create && (

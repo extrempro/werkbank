@@ -610,7 +610,7 @@ describe("Stammdaten", () => {
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({ name: "veraltet" });
   });
 
-  it("pflegt die Rollen für Rack-Geräte", async () => {
+  it("pflegt die Rollen für Infrastruktur", async () => {
     const filled = {
       ...master,
       rack_roles: [{ id: 71, name: "Core-Switch", color: "rot", used: 2 }],
@@ -621,12 +621,12 @@ describe("Stammdaten", () => {
       "PUT /api/inventory/rack-roles/71": filled,
     });
     render(<MasterDataPage roles={["Bestand.Editor"]} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Rollen für Rack-Geräte" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Rollen für Infrastruktur" }));
     expect(screen.getByText("Noch keine Rolle.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Neue Rolle"), { target: { value: "Core-Switch" } });
     fireEvent.click(screen.getByRole("button", { name: "Hinzufügen" }));
     expect(await screen.findByText("Core-Switch")).toBeTruthy();
-    expect(screen.getByText(/2 Rack-Geräte/)).toBeTruthy();
+    expect(screen.getByText(/2 Infrastruktur-Geräte/)).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Löschen" }).disabled).toBe(true);
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({ name: "Core-Switch" });
     // Farbe ändern; der Hinweis zum Namen kommt erst mit einem neuen Namen

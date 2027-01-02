@@ -114,7 +114,7 @@ describe("Netzplan: Texte", () => {
 
   it("nennt, was direkt daran hängt, und schweigt ohne Angaben", () => {
     expect(directText(unit(1, "a", { end_devices: 3, access_points: 2, devices: 1 }))).toBe(
-      "3 Endgeräte, 2 Access Points und 1 weiteres Rack-Gerät",
+      "3 Endgeräte, 2 Access Points und 1 weiteres Infrastruktur-Gerät",
     );
     expect(directText(unit(1, "a"))).toBe("");
   });
