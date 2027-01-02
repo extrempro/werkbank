@@ -111,6 +111,10 @@ test("Kabel hintereinander verbinden, Geräte an das Modell anpassen", async ({
 
   // Modell bekommt mehr Anschlüsse: gleich fragen, welche Geräte sie übernehmen
   await page.goto(`/bestand/racks/modelle?auswahl=modell-${model}`);
+  await page
+    .getByRole("dialog", { name: `Modell ${tag}` })
+    .getByRole("button", { name: "Bearbeiten" })
+    .click();
   const form = page.getByRole("dialog", { name: `Modell ${tag} bearbeiten` });
   await form
     .getByLabel(/^Anzahl/)

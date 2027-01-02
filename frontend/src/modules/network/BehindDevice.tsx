@@ -27,6 +27,19 @@ function Tile({ device }: { device: BehindDevice }) {
   );
 }
 
+/** Nur das Gerät, ohne Link, z. B. in einem Fenster mit Eingaben */
+export function DeviceTag({ device }: { device: BehindDevice }) {
+  return (
+    <span className="device-mark">
+      <Tile device={device} />
+      <span className="device-mark-text">
+        <strong>{device.name}</strong>
+        <span className="cell-sub">{joined(device.kind_text, device.place)}</span>
+      </span>
+    </span>
+  );
+}
+
 function LinkButton({
   behind,
   device,

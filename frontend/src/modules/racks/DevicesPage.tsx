@@ -1,3 +1,7 @@
+import { ListHead } from "../../components/ListHead";
+import { FiltersFolded, useFilterFold } from "../../components/filterFold";
+import { FilterFoldButton } from "../../components/FilterFoldButton";
+import { KindTile } from "./kindIcons";
 import { useEffect, useState } from "react";
 import { errorText } from "../../api";
 import { Feedback } from "../../components/Feedback";
@@ -7,7 +11,7 @@ import { Icon } from "../../components/Icon";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { siteById, SiteTag } from "../../components/SiteTag";
-import { RACK_FOUND_PATH, RACKS_PATH } from "../../navigation";
+import { RACK_FOUND_PATH } from "../../navigation";
 import { navigate, useSearchParam } from "../../router";
 import { formatDay, today } from "../inventory/api";
 import { replaceParams } from "../monitoring/fortigate/params";
@@ -191,6 +195,7 @@ export function DevicesPage() {
     notice: null,
   });
   const selected = useSearchParam("auswahl");
+  const [folded, toggleFold] = useFilterFold("werkbank-rack-geraete-filter-ansicht");
   // Nur eine Zugabe: Ohne das Recht „Netz“ gibt es die Marke nicht
   const [uplinks, setUplinks] = useState<ReadonlyMap<number, DefaultVlanMark>>(new Map());
   useEffect(() => {
@@ -242,34 +247,32 @@ export function DevicesPage() {
 
   return (
     <div className="page page-wide">
-      <header className="page-head project-head">
-        <div>
-          <p className="module-label">IT-Bestand · Racks &amp; Kabel</p>
-          <h1>Rack-Geräte</h1>
-          <p className="page-sub">
-            Server, Switches, Speicher, Patchfelder und alles andere in den{" "}
-            <Link to={RACKS_PATH}>Racks</Link> oder ohne Rack in einem Raum.
-          </p>
-        </div>
-        {data && (data.can_create || data.found_devices > 0) && (
-          <div className="actions">
-            {data.found_devices > 0 && (
-              <Link to={RACK_FOUND_PATH} className="button button-secondary">
-                Gefundene Geräte ({data.found_devices})
-              </Link>
-            )}
-            {data.can_create && (
-              <button
-                type="button"
-                className="button button-primary"
-                onClick={() => replaceParams({ auswahl: "neu" })}
-              >
-                Gerät anlegen
-              </button>
-            )}
-          </div>
+      <ListHead
+        module="IT-Bestand · Racks & Kabel"
+        title="Infrastruktur"
+        sub="Alles, was in den Racks oder ohne Rack in einem Raum steht."
+      >
+        {data?.can_create && (
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={() => replaceParams({ auswahl: "neu" })}
+          >
+            Gerät anlegen
+          </button>
         )}
-      </header>
+      </ListHead>
+      <div className="list-note">
+        {data && data.found_devices > 0 && (
+          <span className="small">
+            {data.found_devices === 1
+              ? "1 gefundenes Gerät ist"
+              : `${data.found_devices} gefundene Geräte sind`}{" "}
+            noch nicht eingetragen. <Link to={RACK_FOUND_PATH}>Ansehen</Link>
+          </span>
+        )}
+        <FilterFoldButton folded={folded} onToggle={toggleFold} />
+      </div>
       {failed && (
         <p role="alert" className="panel panel-empty">
           Die Geräte konnten nicht geladen werden.
@@ -290,263 +293,288 @@ export function DevicesPage() {
         </p>
       )}
       {data && data.devices.length > 0 && (
-        <GroupedList<Device, Sort, Group>
-          rows={data.devices}
-          noun={["Gerät", "Geräte"]}
-          storageKey="werkbank-rack-geraete-ansicht"
-          placeholder="Name, Rolle, Modell, Raum, Rack …"
-          searchIn={(device) => [
-            device.name,
-            device.kind_text,
-            activityText(device),
-            device.model,
-            device.role?.name,
-            hasPoe(device) ? "PoE" : null,
-            device.stack && `stack ${device.stack.name}`,
-            device.place && `rack ${device.place.rack}`,
-            ...searchRoom(device),
-            device.area?.name,
-            ...responsibleWords(device.responsible),
-          ]}
-          split={{
-            label: "Aktiv oder passiv",
-            info: <InfoTip term="racks.aktiv" />,
-            options: [
-              { value: "aktiv", label: "Aktiv", test: (device) => device.active },
-              { value: "passiv", label: "Passiv", test: (device) => !device.active },
-            ],
-          }}
-          filters={[
-            { value: "alle", label: "Alle", test: () => true },
-            ...(own
-              ? [{ value: "meine", label: "Pflege ich", test: (row: Device) => row.can_edit }]
-              : []),
-            { value: "rack", label: "Im Rack", test: (device) => device.place !== null },
-            {
-              value: "raum",
-              label: "Im Raum, ohne Rack",
-              test: (device) => device.standing !== null,
-            },
-            { value: "lose", label: "Nicht eingebaut", test: (device) => !roomOf(device) },
-            {
-              value: "uplink",
-              label: "Uplink fehlt",
-              test: (device) => device.uplink !== "",
-              ifAny: true,
-            },
-            { value: "stack", label: "Im Stack", test: (device) => device.stack !== null },
-            { value: "liefert", label: "Liefert PoE", test: (device) => device.poe_gives > 0 },
-            { value: "braucht", label: "Braucht PoE", test: (device) => device.poe_needs > 0 },
-            {
-              value: "freie-anschluesse",
-              label: "Switch mit freien Anschlüssen",
-              test: (device) => (device.free_ports ?? 0) > 0,
-              ifAny: true,
-            },
-            {
-              value: "vlan-uplink",
-              label: "VLAN noch nicht eingestellt",
-              test: (device) => uplinks.has(device.id),
-              ifAny: true,
-            },
-            {
-              value: "ohne-kabel",
-              label: "Switch ohne Kabel",
-              test: (device) => device.uncabled,
-              ifAny: true,
-            },
-            {
-              value: "wartung",
-              label: "Wartung abgelaufen",
-              test: (device) => device.maintenance_until !== null && device.maintenance_until < day,
-              ifAny: true,
-            },
-            ...(data.roles.length > 0 && data.devices.some((device) => !device.role)
-              ? [{ value: "ohne-rolle", label: "Ohne Rolle", test: (row: Device) => !row.role }]
-              : []),
-            { value: "hinweis", label: "Mit Hinweis", test: (device) => device.hints.length > 0 },
-            ...(data.areas.length > 0
-              ? [
-                  {
-                    value: "ohne-bereich",
-                    label: "Ohne Bereich",
-                    test: (row: Device) => !row.area,
-                    ifAny: true,
-                  },
-                ]
-              : []),
-            ...(data.departments.length > 0
-              ? [
-                  {
-                    value: "ohne-abteilung",
-                    label: "Ohne Abteilung",
-                    test: (row: Device) => lacksDepartment(row.responsible),
-                    ifAny: true,
-                  },
-                ]
-              : []),
-          ]}
-          picks={[
-            {
-              param: "art",
-              label: "Art",
-              options: kinds,
-              test: (device, value) => device.kind === value,
-            },
-            ...placePicks<Device>(
-              data,
-              data.devices,
-              (device) => [roomOf(device)],
-              (device) => [device.area?.id],
-            ),
-            deptPick<Device>(data.departments),
-          ]}
-          sorts={SORTS}
-          groups={GROUPS}
-          start={{ sort: { key: "name", up: true }, group: "keine" }}
-          title={{ label: "Gerät", sort: "name" }}
-          sub={(device, inStack) => (
-            <>
-              <div className="cell-sub dns-wrap">{kindAndModel(device)}</div>
-              {device.stack && !inStack && (
-                <div className="stack-tag">
-                  <Icon name="stapel" small />
-                  <span>
-                    {device.stack.name}, Mitglied {device.stack.number} von {device.stack.count}
-                    {device.stack.master && " (Master)"}
-                  </span>
-                </div>
-              )}
-              {hasPoe(device) && (
-                <div className="cell-sub port-power">
-                  <Icon name="blitz" small filled={device.poe_gives > 0} />
-                  {poeCount(device)}
-                </div>
-              )}
-              <UplinkPill mark={uplinks.get(device.id)} />
-              {device.uplink && (
-                <div>
-                  <span className="pill pill-todo">
-                    {device.uplink === "fehlt" ? "Uplink fehlt" : "Uplink endet am Patchfeld"}
-                  </span>
-                </div>
-              )}
-              {device.hints.map((hint) => (
-                <div key={hint}>
-                  <span className="pill pill-todo">{hint}</span>
-                </div>
-              ))}
-            </>
-          )}
-          target={(device) => ({ to: devicePath(device.id) })}
-          stacks={{ of: (device) => device.stack, group: "stack", facts: stackFacts }}
-          more={{
-            label: "Rolle",
-            options: data.roles
-              .filter((role) => data.devices.some((device) => device.role?.id === role.id))
-              .map((role) => ({ value: String(role.id), label: role.name })),
-            test: (device, value) => String(device.role?.id) === value,
-          }}
-          columns={[
-            {
-              label: "Zuständig",
-              notBy: "zustaendig",
-              cell: (device) => <Responsible value={device.responsible} />,
-            },
-            ...(data.roles.length > 0
-              ? [
-                  {
-                    label: "Rolle",
-                    sort: "rolle" as const,
-                    cell: ({ role }: Device) =>
-                      role ? <RoleTag role={role} /> : <span className="budget-muted">–</span>,
-                  },
-                ]
-              : []),
-            {
-              label: "Platz",
-              sort: "ort",
-              cell: ({ id, place, standing }) =>
-                place ? (
-                  <>
-                    {placeText(place)}
-                    <div className="cell-sub">
-                      {place.room.name}
-                      <span className="site-tag-line">
-                        <SiteTag
-                          site={
-                            siteById(data.sites, place.room.site_id) ?? { name: place.room.site }
-                          }
-                          small
-                        />
-                      </span>
-                    </div>
-                    <Link
-                      to={roomPath(place.room.id, { device: id })}
-                      className="button button-ghost button-dense rack-jump"
-                    >
-                      Im Rack zeigen
-                    </Link>
-                  </>
-                ) : standing ? (
-                  <>
-                    {whereText({ place, standing })}
-                    <div className="cell-sub">
-                      {[standing.room.floor, standing.spot].filter(Boolean).join(" · ")}
-                      <span className="site-tag-line">
-                        <SiteTag
-                          site={
-                            siteById(data.sites, standing.room.site_id) ?? {
-                              name: standing.room.site,
+        <FiltersFolded value={folded}>
+          <GroupedList<Device, Sort, Group>
+            rows={data.devices}
+            noun={["Gerät", "Geräte"]}
+            storageKey="werkbank-rack-geraete-ansicht"
+            placeholder="Name, Rolle, Modell, Raum, Rack …"
+            searchIn={(device) => [
+              device.name,
+              device.kind_text,
+              activityText(device),
+              device.model,
+              device.role?.name,
+              hasPoe(device) ? "PoE" : null,
+              device.stack && `stack ${device.stack.name}`,
+              device.place && `rack ${device.place.rack}`,
+              ...searchRoom(device),
+              device.area?.name,
+              ...responsibleWords(device.responsible),
+            ]}
+            split={{
+              label: "Aktiv oder passiv",
+              info: <InfoTip term="racks.aktiv" />,
+              options: [
+                { value: "aktiv", label: "Aktiv", test: (device) => device.active },
+                { value: "passiv", label: "Passiv", test: (device) => !device.active },
+              ],
+            }}
+            filters={[
+              { value: "alle", label: "Alle", test: () => true },
+              ...(own
+                ? [{ value: "meine", label: "Pflege ich", test: (row: Device) => row.can_edit }]
+                : []),
+              { value: "rack", label: "Im Rack", test: (device) => device.place !== null },
+              {
+                value: "raum",
+                label: "Im Raum, ohne Rack",
+                test: (device) => device.standing !== null,
+                ifAny: true,
+              },
+              { value: "lose", label: "Nicht eingebaut", test: (device) => !roomOf(device) },
+              {
+                value: "uplink",
+                label: "Uplink fehlt",
+                test: (device) => device.uplink !== "",
+                ifAny: true,
+              },
+              {
+                value: "stack",
+                label: "Im Stack",
+                test: (device) => device.stack !== null,
+                ifAny: true,
+              },
+              {
+                value: "liefert",
+                label: "Liefert PoE",
+                test: (device) => device.poe_gives > 0,
+                ifAny: true,
+              },
+              {
+                value: "braucht",
+                label: "Braucht PoE",
+                test: (device) => device.poe_needs > 0,
+                ifAny: true,
+              },
+              {
+                value: "freie-anschluesse",
+                label: "Switch mit freien Anschlüssen",
+                test: (device) => (device.free_ports ?? 0) > 0,
+                ifAny: true,
+              },
+              {
+                value: "vlan-uplink",
+                label: "VLAN noch nicht eingestellt",
+                test: (device) => uplinks.has(device.id),
+                ifAny: true,
+              },
+              {
+                value: "ohne-kabel",
+                label: "Switch ohne Kabel",
+                test: (device) => device.uncabled,
+                ifAny: true,
+              },
+              {
+                value: "wartung",
+                label: "Wartung abgelaufen",
+                test: (device) =>
+                  device.maintenance_until !== null && device.maintenance_until < day,
+                ifAny: true,
+              },
+              ...(data.roles.length > 0 && data.devices.some((device) => !device.role)
+                ? [{ value: "ohne-rolle", label: "Ohne Rolle", test: (row: Device) => !row.role }]
+                : []),
+              {
+                value: "hinweis",
+                label: "Mit Hinweis",
+                test: (device) => device.hints.length > 0,
+                ifAny: true,
+              },
+              ...(data.areas.length > 0
+                ? [
+                    {
+                      value: "ohne-bereich",
+                      label: "Ohne Bereich",
+                      test: (row: Device) => !row.area,
+                      ifAny: true,
+                    },
+                  ]
+                : []),
+              ...(data.departments.length > 0
+                ? [
+                    {
+                      value: "ohne-abteilung",
+                      label: "Ohne Abteilung",
+                      test: (row: Device) => lacksDepartment(row.responsible),
+                      ifAny: true,
+                    },
+                  ]
+                : []),
+            ]}
+            picks={[
+              {
+                param: "art",
+                label: "Art",
+                options: kinds,
+                test: (device, value) => device.kind === value,
+              },
+              ...placePicks<Device>(
+                data,
+                data.devices,
+                (device) => [roomOf(device)],
+                (device) => [device.area?.id],
+              ),
+              deptPick<Device>(data.departments),
+            ]}
+            sorts={SORTS}
+            groups={GROUPS}
+            start={{ sort: { key: "name", up: true }, group: "keine" }}
+            title={{ label: "Gerät", sort: "name" }}
+            lead={(device) => <KindTile kind={device.kind} passive={!device.active} />}
+            sub={(device, inStack) => (
+              <>
+                <div className="cell-sub dns-wrap">{kindAndModel(device)}</div>
+                {device.stack && !inStack && (
+                  <div className="stack-tag">
+                    <Icon name="stapel" small />
+                    <span>
+                      {device.stack.name}, Mitglied {device.stack.number} von {device.stack.count}
+                      {device.stack.master && " (Master)"}
+                    </span>
+                  </div>
+                )}
+                {hasPoe(device) && (
+                  <div className="cell-sub port-power">
+                    <Icon name="blitz" small filled={device.poe_gives > 0} />
+                    {poeCount(device)}
+                  </div>
+                )}
+                <UplinkPill mark={uplinks.get(device.id)} />
+                {device.uplink && (
+                  <div>
+                    <span className="pill pill-todo">
+                      {device.uplink === "fehlt" ? "Uplink fehlt" : "Uplink endet am Patchfeld"}
+                    </span>
+                  </div>
+                )}
+                {device.hints.map((hint) => (
+                  <div key={hint}>
+                    <span className="pill pill-todo">{hint}</span>
+                  </div>
+                ))}
+              </>
+            )}
+            target={(device) => ({ to: devicePath(device.id) })}
+            stacks={{ of: (device) => device.stack, group: "stack", facts: stackFacts }}
+            more={{
+              label: "Rolle",
+              options: data.roles
+                .filter((role) => data.devices.some((device) => device.role?.id === role.id))
+                .map((role) => ({ value: String(role.id), label: role.name })),
+              test: (device, value) => String(device.role?.id) === value,
+            }}
+            columns={[
+              {
+                label: "Zuständig",
+                notBy: "zustaendig",
+                cell: (device) => <Responsible value={device.responsible} />,
+              },
+              ...(data.roles.length > 0
+                ? [
+                    {
+                      label: "Rolle",
+                      sort: "rolle" as const,
+                      cell: ({ role }: Device) =>
+                        role ? <RoleTag role={role} /> : <span className="budget-muted">–</span>,
+                    },
+                  ]
+                : []),
+              {
+                label: "Platz",
+                sort: "ort",
+                cell: ({ id, place, standing }) =>
+                  place ? (
+                    <>
+                      {placeText(place)}
+                      <div className="cell-sub">
+                        {place.room.name}
+                        <span className="site-tag-line">
+                          <SiteTag
+                            site={
+                              siteById(data.sites, place.room.site_id) ?? { name: place.room.site }
                             }
-                          }
-                          small
-                        />
-                      </span>
-                    </div>
-                  </>
-                ) : (
-                  <span className="budget-muted">nicht eingebaut</span>
-                ),
-            },
-            {
-              label: "Wartung bis",
-              sort: "wartung",
-              wide: true,
-              cell: (device) =>
-                device.maintenance_until ? (
-                  formatDay(device.maintenance_until)
-                ) : (
-                  <span className="budget-muted">{device.active ? "–" : "entfällt"}</span>
-                ),
-            },
+                            small
+                          />
+                        </span>
+                      </div>
+                      <Link
+                        to={roomPath(place.room.id, { device: id })}
+                        className="button button-ghost button-dense rack-jump"
+                      >
+                        Im Rack zeigen
+                      </Link>
+                    </>
+                  ) : standing ? (
+                    <>
+                      {whereText({ place, standing })}
+                      <div className="cell-sub">
+                        {[standing.room.floor, standing.spot].filter(Boolean).join(" · ")}
+                        <span className="site-tag-line">
+                          <SiteTag
+                            site={
+                              siteById(data.sites, standing.room.site_id) ?? {
+                                name: standing.room.site,
+                              }
+                            }
+                            small
+                          />
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <span className="budget-muted">nicht eingebaut</span>
+                  ),
+              },
+              {
+                label: "Wartung bis",
+                sort: "wartung",
+                wide: true,
+                cell: (device) =>
+                  device.maintenance_until ? (
+                    formatDay(device.maintenance_until)
+                  ) : (
+                    <span className="budget-muted">{device.active ? "–" : "entfällt"}</span>
+                  ),
+              },
 
-            ...(data.areas.length > 0
-              ? [
-                  {
-                    label: "Bereich",
-                    cell: (device: Device) =>
-                      device.area?.name ?? <span className="budget-muted">–</span>,
-                  },
-                ]
-              : []),
-          ]}
-          canPick={(device) => device.can_edit}
-          onExport={exportRows}
-          selectionBar={(selection, total) => (
-            <BulkBar
-              kind="geraet"
-              selection={selection}
-              total={total}
-              rights={data}
-              roles={data.roles}
-              kinds={data.kinds}
-              onExport={exportRows}
-              onMessage={setMessage}
-              onDone={reload}
-            />
-          )}
-        />
+              ...(data.areas.length > 0
+                ? [
+                    {
+                      label: "Bereich",
+                      cell: (device: Device) =>
+                        device.area?.name ?? <span className="budget-muted">–</span>,
+                    },
+                  ]
+                : []),
+            ]}
+            canPick={(device) => device.can_edit}
+            onExport={exportRows}
+            selectionBar={(selection, total) => (
+              <BulkBar
+                kind="geraet"
+                selection={selection}
+                total={total}
+                rights={data}
+                roles={data.roles}
+                kinds={data.kinds}
+                onExport={exportRows}
+                onMessage={setMessage}
+                onDone={reload}
+              />
+            )}
+          />
+        </FiltersFolded>
       )}
       {data?.can_create && selected === "neu" && (
         <DeviceCreateForm

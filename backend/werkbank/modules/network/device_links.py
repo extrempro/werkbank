@@ -32,7 +32,10 @@ PURPOSES_MAX = 200
 # Name im Verlauf eines Geräts; sehen darf ihn nur, wer „Netz“ lesen darf
 HISTORY_FIELD = "IP-Adressen"
 # Name im Verlauf einer Adresse
+# Steht so in gespeicherten Verläufen und entscheidet, was ohne „Racks & Kabel“ verborgen bleibt:
+# nicht umbenennen, angezeigt wird LINK_LABEL
 LINK_FIELD = "Rack-Gerät"
+LINK_LABEL = "Infrastruktur-Gerät"
 
 
 class LinkIn(BaseModel):
@@ -136,7 +139,7 @@ def set_link(db: Session, user: CurrentUser, row: NetHost | NetIpAddress, body: 
         if wanted not in ((None, None), current):
             raise HTTPException(
                 status_code=403,
-                detail="Ein Rack-Gerät wählen kann nur, wer „Racks & Kabel“ lesen darf.",
+                detail="Ein Infrastruktur-Gerät wählen kann nur, wer „Racks & Kabel“ lesen darf.",
             )
         return
     if wanted == current:
@@ -147,7 +150,8 @@ def set_link(db: Session, user: CurrentUser, row: NetHost | NetIpAddress, body: 
     ):
         raise HTTPException(
             status_code=409,
-            detail="Das Rack-Gerät dieser Adresse hat inzwischen jemand geändert. Neu laden.",
+            detail="Das Infrastruktur-Gerät dieser Adresse hat inzwischen jemand geändert. "
+            "Neu laden.",
         )
     device_id, port_id = wanted
     if device_id is None:
@@ -155,7 +159,7 @@ def set_link(db: Session, user: CurrentUser, row: NetHost | NetIpAddress, body: 
             raise HTTPException(status_code=422, detail="Zum Anschluss fehlt das Gerät.")
     else:
         if db.scalar(select(RackDevice.id).where(RackDevice.id == device_id)) is None:
-            raise HTTPException(status_code=422, detail="Dieses Rack-Gerät gibt es nicht.")
+            raise HTTPException(status_code=422, detail="Dieses Infrastruktur-Gerät gibt es nicht.")
         if device_id != row.rack_device_id and not device_active(db, device_id):
             raise HTTPException(status_code=422, detail=NO_ADDRESS_TEXT)
         check_port(db, device_id, port_id)

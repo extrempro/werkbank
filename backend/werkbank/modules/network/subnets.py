@@ -44,6 +44,7 @@ from werkbank.modules.network.behind import (
     suggested,
 )
 from werkbank.modules.network.device_links import (
+    LINK_FIELD,
     PURPOSE_MAX,
     DeviceRef,
     LinkIn,
@@ -113,6 +114,13 @@ from werkbank.modules.network.responsible import (
 )
 from werkbank.modules.network.service import plain_text
 from werkbank.modules.network.sites import SiteRef, check_site, site_names, site_refs
+from werkbank.modules.network.used_hosts import (
+    Finding,
+    GateAddress,
+    find,
+    gate_addresses,
+    host_addresses,
+)
 from werkbank.modules.network.vlans import (
     Numbers,
     check_choice,
@@ -132,6 +140,8 @@ HostKind = Literal["vergeben", "gateway", "reserviert"]
 DbId = Annotated[int, Field(ge=1, le=ID_MAX)]
 # Höchstzahl nicht eingetragener, aber genutzter Adressen in der Antwort
 SEEN_MAX = 200
+# So viele genutzte Adressen lassen sich auf einmal übernehmen
+USED_MAX = 500
 SEARCH_MAX = 50
 NO_PURPOSE = "ohne Zweck"
 LIST_ROWS_MAX = 1000
@@ -254,16 +264,8 @@ def zabbix_addresses(db: Session) -> set[str]:
     """Adressen der überwachten Geräte aus Zabbix (nur die Adressen, keine Namen)."""
     from werkbank.modules.monitoring.zabbix.models import ZbxHost
 
-    out: set[str] = set()
-    for interfaces in db.scalars(select(ZbxHost.interfaces)):
-        for item in interfaces or []:
-            if not isinstance(item, dict):
-                continue
-            try:
-                out.add(str(ipaddress.ip_address(str(item.get("address") or "").strip())))
-            except ValueError:
-                continue
-    return out
+    found = (host_addresses(row) for row in db.scalars(select(ZbxHost.interfaces)))
+    return set().union(*found)
 
 
 @dataclass
@@ -293,9 +295,11 @@ class Outside:
 
     dns: DnsView
     monitored: set[str]
+    # Interfaces der FortiGates
+    gates: dict[str, list[GateAddress]] = field(default_factory=dict)
 
     def addresses(self) -> list[str]:
-        return sorted(set(self.dns.names) | self.monitored, key=_sort_key)
+        return sorted(set(self.dns.names) | self.monitored | set(self.gates), key=_sort_key)
 
     def seen_hints(self, address: str) -> list[str]:
         """Hinweise zu einer Adresse, die nicht eingetragen ist."""
@@ -303,13 +307,18 @@ class Outside:
         names = self.dns.names.get(address, [])
         if names:
             out.append(f"Nicht eingetragen, aber {', '.join(names[:3])} zeigt hierher.")
-        if address in self.monitored:
+        # Ob Zabbix oder FortiGate, steht nur da, wer es sehen darf (used_hosts.py)
+        if address in self.monitored or address in self.gates:
             out.append("Nicht eingetragen, aber ein überwachtes Gerät hat diese Adresse.")
         return out
 
 
 def outside_view(db: Session) -> Outside:
-    return Outside(dns=dns_view(db, all_zones=True), monitored=zabbix_addresses(db))
+    return Outside(
+        dns=dns_view(db, all_zones=True),
+        monitored=zabbix_addresses(db),
+        gates=gate_addresses(db),
+    )
 
 
 def _addressable(network: Network, address: Address) -> bool:
@@ -598,12 +607,19 @@ def _subnet_out(
     )
 
 
-def _todo(states: dict[int, NetState], outside: Outside) -> tuple[list[TodoOut], int]:
-    """Adressen mit Hinweisen in der Reihenfolge der Netze: die ersten und wie viele es sind"""
+def _todo(
+    states: dict[int, NetState], outside: Outside, own: set[int]
+) -> tuple[list[TodoOut], int]:
+    """Adressen mit Hinweisen in der Reihenfolge der Netze: die ersten und wie viele es sind.
+    Was die Person übernehmen kann (`own`: Netze, die sie pflegt), steht in used_api.py."""
     out: list[TodoOut] = []
     total = 0
     for subnet_id, state in states.items():
-        found: list[tuple[str, NetHost | None]] = [(text, None) for text in state.seen]
+        found: list[tuple[str, NetHost | None]] = [
+            (text, None)
+            for text in state.seen
+            if subnet_id not in own or not _addressable(state.network, ipaddress.ip_address(text))
+        ]
         found += [
             (host.address, host)
             for host in state.hosts
@@ -710,7 +726,8 @@ def list_subnets(user: Reader, db: DbDep) -> SubnetsOut:
         db, [*(row.updated_by_id for row in rows), *(row.updated_by_id for row in parents)]
     )
     access = labels.access
-    todo, todo_total = _todo(states, outside)
+    own = {row.id for row in rows if access.may_edit(row.area_id)}
+    todo, todo_total = _todo(states, outside, own)
     return SubnetsOut(
         subnets=[_subnet_out(row, states[row.id], outside, labels, oids, tree) for row in rows],
         todo=todo,
@@ -1346,12 +1363,68 @@ class SeenOut(BaseModel):
     hints: list[str]
 
 
+class UsedOut(Finding):
+    """Genutzte Adresse zum Übernehmen: nicht eingetragen oder noch ohne Gerät (used_api.py)"""
+
+    subnet_id: int
+    cidr: str
+    net: str
+    address: str
+    # Schon eingetragen: nur das Gerät kommt dazu
+    host_id: int | None
+
+
+def used_rows(
+    db: Session,
+    user: CurrentUser,
+    nets: Iterable[tuple[NetSubnet, NetState]],
+    outside: Outside,
+) -> list[UsedOut]:
+    """Was sich übernehmen lässt, je Netz nach Adresse. Eingetragene Adressen nur, wenn ihr Gerät
+    sicher ist; im DHCP-Bereich nie, dort gehört eine Adresse keinem Gerät fest."""
+    rows: list[tuple[NetSubnet, str, NetHost | None]] = []
+    for net, state in nets:
+        found: list[tuple[str, NetHost | None]] = [
+            (text, None)
+            for text in state.seen
+            if _addressable(state.network, ipaddress.ip_address(text))
+        ]
+        found += [
+            (host.address, host)
+            for host in state.hosts
+            if host.rack_device_id is None
+            and host.hardware_id is None
+            and host.kind != "reserviert"
+            and (host.address in outside.monitored or host.address in outside.gates)
+            and ipaddress.ip_address(host.address) not in state.dhcp
+        ]
+        rows += [(net, *one) for one in sorted(found, key=lambda one: _sort_key(one[0]))]
+    findings = find(db, user, [text for _, text, _ in rows], outside.dns.names, outside.gates)
+    return [
+        UsedOut(
+            **findings[text].model_dump(exclude={"name"}),
+            name=host.name if host else findings[text].name,
+            subnet_id=net.id,
+            cidr=net.cidr,
+            net=net.name,
+            address=text,
+            host_id=host.id if host else None,
+        )
+        for net, text, host in rows
+        if host is None or findings[text].level == "sicher"
+    ]
+
+
 class SubnetDetailOut(BaseModel):
     subnet: SubnetOut
     # Standort mit Kurzname und Farbe für die Marke
     site: SiteRef | None
     hosts: list[HostOut]
     seen: list[SeenOut]
+    # Dieselben Adressen mit Gerät und Grund, dazu eingetragene, denen nur das Gerät fehlt
+    used: list[UsedOut]
+    # Alle; `used` sind höchstens USED_MAX
+    used_total: int
     next_free: str | None
     # Kacheln zeigen (IPv4 bis 256 Adressen)
     tiles: bool
@@ -1405,6 +1478,7 @@ def get_subnet(subnet_id: ItemId, user: Reader, db: DbDep) -> SubnetDetailOut:
     linked = device_refs(db, user, state.hosts)
     behind = behind_hosts(db, user, state.hosts)
     editor = subnet.can_edit and user.has_any_role(Role.NETZ_EDITOR)
+    used = used_rows(db, user, [(row, state)], outside)
     return SubnetDetailOut(
         subnet=subnet,
         site=next((site for site in site_refs(db) if site.id == row.site_id), None),
@@ -1445,6 +1519,8 @@ def get_subnet(subnet_id: ItemId, user: Reader, db: DbDep) -> SubnetDetailOut:
             )
             for text in state.seen[:SEEN_MAX]
         ],
+        used=used[:USED_MAX],
+        used_total=len(used),
         next_free=subnet.next_free,
         tiles=state.network.version == 4 and state.network.num_addresses <= TILES_MAX,
         kinds=KIND_TEXT,
@@ -1504,7 +1580,7 @@ def _host_values(db: Session, host: NetHost) -> dict[str, str]:
         "Art": KIND_TEXT.get(host.kind, host.kind),
         # Vor dem ersten Speichern noch leer
         "Zweck": host.purpose or "",
-        "Rack-Gerät": link_text(db, host),
+        LINK_FIELD: link_text(db, host),
         # Den Namen des Geräts sieht nur, wer im IT-Bestand liest; der Verlauf nennt ihn nicht
         "Gerät": f"Gerät Nr. {device.id}" if device else "",
         "Notiz": host.note[:200],
@@ -1573,10 +1649,11 @@ def own_subnet(db: Session, user: CurrentUser, subnet_id: int) -> NetSubnet:
     return _own_subnet(db, user, subnet_id)[0]
 
 
-def add_host(
+def enter_host(
     db: Session, user: CurrentUser, ip: str | None, subnet: NetSubnet, body: HostIn
-) -> NetHost:
-    """Vergibt eine Adresse, ohne Commit. Netz und Geräte sperrt der Aufrufer."""
+) -> tuple[NetHost, dict[str, str]]:
+    """Adresse samt ihrem Verlauf anlegen; Verlauf des Geräts und Audit-Log schreibt der
+    Aufrufer. Zurück kommen auch die eingetragenen Werte."""
     host = NetHost(
         subnet_id=subnet.id,
         address=_host_address(db, subnet, body.address, None),
@@ -1587,14 +1664,22 @@ def add_host(
         note=body.note,
     )
     _touch(host, user)
-    with logged(db, user, [], body.rack_device_id):
-        set_link(db, user, host, body)
-        db.add(host)
-        _flush(db, "Diese Adresse ist schon eingetragen.")
+    set_link(db, user, host, body)
+    db.add(host)
+    _flush(db, "Diese Adresse ist schon eingetragen.")
     if body.dns is not None:
         _add_dns(db, user, host.address, body.dns, ip)
     values = _host_values(db, host)
     _add_history(db, user, host.address, "eingetragen", None, values)
+    return host, values
+
+
+def add_host(
+    db: Session, user: CurrentUser, ip: str | None, subnet: NetSubnet, body: HostIn
+) -> NetHost:
+    """Vergibt eine Adresse, ohne Commit. Netz und Geräte sperrt der Aufrufer."""
+    with logged(db, user, [], body.rack_device_id):
+        host, values = enter_host(db, user, ip, subnet, body)
     details = {"netz": subnet.cidr, **_audit_values(values)}
     _audit(db, user, ip, "netz_adresse.angelegt", "netz_adresse", str(host.id), details)
     return host

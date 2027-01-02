@@ -655,7 +655,7 @@ export function RunForm({
       {few && (
         <p className="hint-box field-wide">
           Für jedes Ende brauchst du ein Patchfeld in einem Rack oder Raum mit freien Anschlüssen.
-          Leg es vorher unter „Rack-Geräte“ an.
+          Leg es vorher unter „Infrastruktur“ an.
         </p>
       )}
       {panels && !few && (

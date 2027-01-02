@@ -240,7 +240,7 @@ describe("Abteilungen: Seite", () => {
     expect(await screen.findByText(/^Mit deinen Rechten stehen hier nicht:/)).toBeTruthy();
     expect(
       screen.getByText(
-        /Netze, VLANs, DNS-Zonen und öffentliche IPs, Racks und Rack-Geräte, Software mit Kosten, Kontingente, Tickets/,
+        /Netze, VLANs, DNS-Zonen und öffentliche IPs, Racks und Infrastruktur, Software mit Kosten, Kontingente, Tickets/,
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("link", { name: /^Tickets/ })).toBeNull();
@@ -308,6 +308,31 @@ describe("Abteilungen: Seite", () => {
     expect(await screen.findByRole("link", { name: "Drucker klemmt" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Tickets (1)" })).toBeTruthy();
     expect(screen.getByText(/2 weitere Tickets liegen in Bereichen/)).toBeTruthy();
+  });
+
+  it("zeigt Doku-Seiten, die auf die Abteilung verweisen, auch ohne Zugang zu den Tickets", async () => {
+    stubFetch({
+      [`GET ${BASE}/3`]: page,
+      "GET /api/doku/backlinks": [
+        {
+          id: "s-1",
+          title: "Notfallplan",
+          path: "IT › Abläufe",
+          updated_at: "2026-12-01T08:00:00Z",
+          updated_by_name: "Ina Beispiel",
+          snippet: "",
+        },
+      ],
+    });
+    const { unmount } = show("uebersicht");
+    const row = await screen.findByRole("link", { name: /^Doku-Seiten\s*1/ });
+    expect(row.textContent).toContain("Notfallplan");
+    expect(row.getAttribute("href")).toBe("/bestand/abteilungen/3/tickets");
+    expect(screen.getByRole("link", { name: "Doku (1)" })).toBeTruthy();
+    unmount();
+    show("tickets");
+    expect(await screen.findByRole("link", { name: "Notfallplan" })).toBeTruthy();
+    expect(screen.queryByText("Keine offenen Tickets.")).toBeNull();
   });
 
   it("ändert Name, Kürzel und Farbe", async () => {

@@ -88,7 +88,8 @@ export function DeviceLinkField({
   if (!canPick) {
     return hidden ? (
       <p className="small field-wide">
-        Gehört zu einem Rack-Gerät. Ändern kann das nur, wer „Racks &amp; Kabel“ lesen darf.
+        Gehört zu einem Infrastruktur-Gerät. Ändern kann das nur, wer „Racks &amp; Kabel“ lesen
+        darf.
       </p>
     ) : null;
   }
@@ -96,7 +97,7 @@ export function DeviceLinkField({
     <>
       <div className="field-wide">
         <ComboField<ChoiceItem>
-          label="Rack-Gerät (freiwillig)"
+          label="Infrastruktur-Gerät (freiwillig)"
           value={value.device}
           onChange={(device) => onChange({ device, port: "" })}
           search={searchDevices}

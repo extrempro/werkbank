@@ -207,7 +207,7 @@ def test_link_suggestion(chain: Chain) -> None:
     chain.send("post", path, {"source": "rack", "id": device})
     chain.send("post", path, {"source": "rack", "id": device}, 409)
     assert chain.net()["10.0.0.5"]["device"]["id"] == device
-    assert f"Rack-Gerät Nr. {device}" in chain.history("10.0.0.5")
+    assert f"Infrastruktur-Gerät Nr. {device}" in chain.history("10.0.0.5")
     assert "10.0.0.5" in str(chain.send("get", f"/geraete/{device}/verlauf"))
     chain.db.expire_all()
     audit = chain.db.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(1)).one()

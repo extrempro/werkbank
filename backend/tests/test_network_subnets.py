@@ -628,13 +628,22 @@ def test_dns_and_monitoring(db: Session, client: TestClient) -> None:
     assert "alt.intern.example" in out["seen"][1]["hints"][0]
     listed = send(client, "get", "/netze")
     assert listed["subnets"][0]["hints"] == 2
-    # Dieselben Punkte über der Liste, dazu die nächste freie Adresse
-    assert [(item["address"], item["registered"]) for item in listed["todo"]] == [
+    # Wer das Netz pflegt, übernimmt sie gesammelt; sonst stehen sie als Punkte über der Liste
+    assert listed["todo"] == [] and listed["todo_total"] == 0
+    assert [row["address"] for row in send(client, "get", "/genutzt")["rows"]] == [
+        "10.0.0.8",
+        "10.0.0.9",
+    ]
+    login_as(client, READER, oid="ipam-leser")
+    assert send(client, "get", "/genutzt") == {"rows": [], "total": 0}
+    seen = send(client, "get", "/netze")
+    assert [(item["address"], item["registered"]) for item in seen["todo"]] == [
         ("10.0.0.8", False),
         ("10.0.0.9", False),
     ]
-    assert listed["todo_total"] == 2 and listed["todo"][0]["subnet_id"] == subnet
-    assert "geheim" not in str(listed)
+    assert seen["todo_total"] == 2 and seen["todo"][0]["subnet_id"] == subnet
+    assert "geheim" not in str(seen) + str(listed)
+    login_as(client, EDITOR, oid="ipam-pflege")
     assert listed["subnets"][0]["next_free"] == out["next_free"] == "10.0.0.1"
     # Suche über Name, DNS-Name und Adresse, auch nicht eingetragen; Platzhalter sind Text
     found = send(client, "get", "/netze/suche?q=drucker")

@@ -5,12 +5,13 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { PersonName } from "../../components/PersonName";
 import type { SheetPaging } from "../../components/DetailSheet";
+import { WayStop } from "../../components/WayStop";
 import { siteMark } from "../../components/SiteTag";
 import { MONITORING_FORTIGATE_OBJECTS_PATH } from "../../navigation";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
 import { devicePath } from "../racks/api";
 import { AddressSheet, type SheetActions } from "./AddressSheet";
-import { DeviceStop, DeviceText, HereStop, NamesStop, WayStop, type OnLink } from "./AddressWay";
+import { DeviceStop, DeviceText, HereStop, NamesStop, type OnLink } from "./AddressWay";
 import type {
   FreeUse,
   FwUse,
@@ -105,7 +106,7 @@ function OwnDevice({ item: { device, device_hidden: hidden, behind } }: { item: 
   }
   return (
     <div className="addr-way-line small">
-      <span className="budget-muted">Rack-Gerät</span>
+      <span className="budget-muted">Infrastruktur-Gerät</span>
       {device ? (
         <span>
           <Link to={devicePath(device.id, device.port_id ?? undefined)}>{device.name}</Link>

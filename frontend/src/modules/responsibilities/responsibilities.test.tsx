@@ -211,25 +211,29 @@ describe("Liste der Zuständigkeiten", () => {
     // Klick in eine Zelle ohne eigenes Bedienelement öffnet das Blatt
     fireEvent.click(row.querySelector('td[data-label="Art"]')!);
     expect(window.location.search).toBe("?auswahl=11");
-    const sheet = await screen.findByRole("dialog", { name: "Zuständigkeiten des Eintrags" });
+    const sheet = await screen.findByRole("dialog", { name: "Zuständigkeiten für Planung Neubau" });
     expect(
       await within(sheet).findByText("fehlt: gibt Zugriffe frei", { exact: false }),
     ).toBeTruthy();
+    // Vorgesehene Rolle ohne Person steht als Lücke da
+    expect(within(sheet).getAllByText("noch niemand").length).toBeGreaterThan(0);
+    fireEvent.click(within(sheet).getByRole("button", { name: "Zuständige eintragen" }));
+    const form = screen.getByRole("dialog", { name: "Zuständige eintragen" });
     // Nur Rollen für Laufwerke stehen zur Wahl
-    const select = within(sheet).getByLabelText(/Rolle/) as HTMLSelectElement;
+    const select = within(form).getByLabelText(/Rolle/) as HTMLSelectElement;
     expect([...select.options].map((option) => option.text)).toEqual([
       "bitte wählen",
       "verantwortlich",
       "gibt Zugriffe frei",
     ]);
     // Vorgabe ist die Stelle; hier eine Person direkt
-    fireEvent.click(within(sheet).getByRole("radio", { name: /Person direkt/ }));
-    fireEvent.change(within(sheet).getByRole("combobox", { name: /Person/ }), {
+    fireEvent.click(within(form).getByRole("radio", { name: /Person direkt/ }));
+    fireEvent.change(within(form).getByRole("combobox", { name: /Person/ }), {
       target: { value: "ja" },
     });
-    fireEvent.click(await within(sheet).findByRole("option", { name: /Jana Neu/ }));
+    fireEvent.click(await within(form).findByRole("option", { name: /Jana Neu/ }));
     fireEvent.change(select, { target: { value: "2" } });
-    fireEvent.click(within(sheet).getByRole("button", { name: "Eintragen" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Eintragen" }));
     expect(await within(sheet).findByText("Jana Neu")).toBeTruthy();
     const post = calls.find((c) => c.method === "POST")!;
     expect(post.body).toMatchObject({
@@ -326,11 +330,14 @@ describe("Teams", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Teams/ }));
     expect(screen.queryByRole("button", { name: "Planung Neubau" })).toBeNull();
     fireEvent.click(within(row).getByRole("button", { name: "Team Empfang" }));
-    const sheet = await screen.findByRole("dialog", { name: "Zuständigkeiten des Eintrags" });
+    const sheet = await screen.findByRole("dialog", { name: "Zuständigkeiten für Team Empfang" });
     expect(await within(sheet).findByRole("heading", { name: /Besitzer aus Entra/ })).toBeTruthy();
     // Rollen nur für Teams: „Hersteller-Support“ gilt hier nicht
-    const select = within(sheet).getByLabelText(/^Rolle/) as HTMLSelectElement;
+    fireEvent.click(within(sheet).getByRole("button", { name: "Zuständige eintragen" }));
+    const form = screen.getByRole("dialog", { name: "Zuständige eintragen" });
+    const select = within(form).getByLabelText(/^Rolle/) as HTMLSelectElement;
     expect([...select.options].map((option) => option.text)).toContain("verantwortlich");
+    fireEvent.click(within(form).getByRole("button", { name: "Abbrechen" }));
     fireEvent.click(within(sheet).getByRole("button", { name: "Jetzt abgleichen" }));
     expect(await screen.findByText("Die Besitzer von Team Empfang sind abgeglichen.")).toBeTruthy();
     expect(calls.some((c) => c.url.endsWith("/team/refresh"))).toBe(true);
@@ -351,7 +358,9 @@ describe("Teams", () => {
       "GET /api/responsibilities/subjects/12": team,
     });
     render(<ResponsibilitiesPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Team eintragen" }));
+    await screen.findByRole("button", { name: "Laufwerk eintragen" });
+    fireEvent.click(screen.getByRole("button", { name: "Weitere Aktionen" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Team eintragen" }));
     const sheet = await screen.findByRole("dialog", { name: "Team eintragen" });
     fireEvent.change(within(sheet).getByRole("combobox", { name: /Team/ }), {
       target: { value: "emp" },
@@ -591,22 +600,30 @@ describe("Stellen", () => {
         ...detail,
         people: [...detail.people, stelle(1, "ST-1 IT-Betrieb", "Ina Beispiel")],
       },
+      "PUT /api/responsibilities/subjects/11/people/1": {
+        ...detail,
+        people: [
+          stelle(1, "ST-1 IT-Betrieb", "Ina Beispiel", { role_id: 1, role: "verantwortlich" }),
+        ],
+      },
     });
     window.history.replaceState(null, "", "/bestand/zustaendigkeiten?auswahl=11");
     render(<ResponsibilitiesPage />);
-    const sheet = await screen.findByRole("dialog", { name: "Zuständigkeiten des Eintrags" });
+    const sheet = await screen.findByRole("dialog", { name: "Zuständigkeiten für Planung Neubau" });
     expect(await within(sheet).findByText("Niemand auf der Stelle")).toBeTruthy();
     expect(within(sheet).getByRole("link", { name: "Stelle ST-3 Sachbearbeitung" })).toBeTruthy();
     expect(within(sheet).getByText("unbesetzt")).toBeTruthy();
-    expect(
-      (within(sheet).getByRole("radio", { name: /^Stelle/ }) as HTMLInputElement).checked,
-    ).toBe(true);
-    fireEvent.change(within(sheet).getByRole("combobox", { name: /^Stelle/ }), {
+    fireEvent.click(within(sheet).getByRole("button", { name: "Zuständige eintragen" }));
+    const form = screen.getByRole("dialog", { name: "Zuständige eintragen" });
+    expect((within(form).getByRole("radio", { name: /^Stelle/ }) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    fireEvent.change(within(form).getByRole("combobox", { name: /^Stelle/ }), {
       target: { value: "it" },
     });
-    fireEvent.click(await within(sheet).findByRole("option", { name: /ST-1 IT-Betrieb/ }));
-    fireEvent.change(within(sheet).getByLabelText(/^Rolle(?! von)/), { target: { value: "2" } });
-    fireEvent.click(within(sheet).getByRole("button", { name: "Eintragen" }));
+    fireEvent.click(await within(form).findByRole("option", { name: /ST-1 IT-Betrieb/ }));
+    fireEvent.change(within(form).getByLabelText(/^Rolle(?! von)/), { target: { value: "2" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Eintragen" }));
     expect(
       await screen.findByText("Stelle ST-1 IT-Betrieb ist als „gibt Zugriffe frei“ eingetragen."),
     ).toBeTruthy();
@@ -615,7 +632,14 @@ describe("Stellen", () => {
       kind: "stelle",
       position_id: 71,
     });
-    expect(within(sheet).getByRole("combobox", { name: /^Rolle von Ina Beispiel/ })).toBeTruthy();
+    // Rolle ändern steht hinter „…“ und öffnet ein eigenes Fenster
+    fireEvent.click(within(sheet).getByRole("button", { name: "Aktionen für Ina Beispiel" }));
+    fireEvent.click(within(sheet).getByRole("menuitem", { name: "Rolle ändern" }));
+    const change = screen.getByRole("dialog", { name: "Rolle von Ina Beispiel" });
+    fireEvent.change(within(change).getByLabelText(/^Rolle/), { target: { value: "1" } });
+    fireEvent.click(within(change).getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Die Rolle von Ina Beispiel ist geändert.")).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Rolle von Ina Beispiel" })).toBeNull();
   });
 
   it("ordnet einer Person aus dem Umzug eine Stelle zu oder lässt sie", async () => {
@@ -635,7 +659,7 @@ describe("Stellen", () => {
     });
     window.history.replaceState(null, "", "/bestand/zustaendigkeiten?auswahl=11");
     render(<ResponsibilitiesPage />);
-    const sheet = await screen.findByRole("dialog", { name: "Zuständigkeiten des Eintrags" });
+    const sheet = await screen.findByRole("dialog", { name: "Zuständigkeiten für Planung Neubau" });
     expect(await within(sheet).findByText("Stelle zuordnen")).toBeTruthy();
     expect(within(sheet).getByRole("button", { name: "Als Person lassen" })).toBeTruthy();
     fireEvent.click(within(sheet).getByRole("button", { name: "Stelle wählen" }));

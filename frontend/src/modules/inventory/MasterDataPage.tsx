@@ -48,7 +48,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: "gruende", label: "Gründe fürs Ausmustern" },
   { id: "abteilungen", label: "Abteilungen" },
   { id: "zwecke", label: "Zwecke für Pool-Arbeitsplätze" },
-  { id: "rackrollen", label: "Rollen für Rack-Geräte" },
+  { id: "rackrollen", label: "Rollen für Infrastruktur" },
   { id: "ausstattung", label: "Ausstattung Arbeitsplatz" },
   { id: "ausgabe", label: "Ausgabe" },
   { id: "nummern", label: "Nummernkreise" },
@@ -561,7 +561,7 @@ export function MasterDataPage({ roles }: { roles: readonly string[] }) {
         <p className="module-label">IT-Bestand</p>
         <h1>Stammdaten</h1>
         <p className="page-sub">
-          Auswahllisten für Hardware, Stellen, Arbeitsplätze und Rack-Geräte. Einträge, die noch
+          Auswahllisten für Hardware, Stellen, Arbeitsplätze und Infrastruktur. Einträge, die noch
           verwendet werden, lassen sich umbenennen, aber nicht löschen.
         </p>
       </header>
@@ -849,15 +849,16 @@ export function MasterDataPage({ roles }: { roles: readonly string[] }) {
           {section === "rackrollen" && (
             <section className="panel" aria-labelledby="stamm-rackrollen">
               <div className="panel-head">
-                <h2 id="stamm-rackrollen">Rollen für Rack-Geräte</h2>
+                <h2 id="stamm-rackrollen">Rollen für Infrastruktur</h2>
               </div>
               <div className="detail-body">
                 <p className="small">
-                  Die Rolle sagt, welche Aufgabe ein Gerät im Rack hat, zum Beispiel Core-Switch,
-                  Access-Switch oder Backup-Server. Du wählst sie am Rack-Gerät. Wer einen Bereich
-                  in „Racks & Kabel“ pflegt, legt unter „Rack-Modelle“ selbst Rollen an. Mit
-                  Zugriffsrechten hat die Rolle nichts zu tun. Eine neue Rolle bekommt die Farbe,
-                  die am seltensten vorkommt; mit „Bearbeiten“ wählst du eine andere.
+                  Die Rolle sagt, welche Aufgabe ein Gerät im Betrieb hat, zum Beispiel Core-Switch,
+                  Access-Switch oder Backup-Server. Du wählst sie am Gerät unter „Infrastruktur“.
+                  Wer einen Bereich in „Racks & Kabel“ pflegt, legt unter „Rack-Modelle“ selbst
+                  Rollen an. Mit Zugriffsrechten hat die Rolle nichts zu tun. Eine neue Rolle
+                  bekommt die Farbe, die am seltensten vorkommt; mit „Bearbeiten“ wählst du eine
+                  andere.
                 </p>
                 {canEdit && (
                   <AddForm
@@ -874,7 +875,7 @@ export function MasterDataPage({ roles }: { roles: readonly string[] }) {
                       name={entry.name}
                       used={entry.used}
                       color={entry.color}
-                      units={["Rack-Gerät", "Rack-Geräte"]}
+                      units={["Infrastruktur-Gerät", "Infrastruktur-Geräte"]}
                       renameHint={renameNote(entry.used)}
                       canEdit={canEdit}
                       onRename={(name, color) =>

@@ -191,7 +191,7 @@ describe("Gefundene Geräte", () => {
     );
     expect(screen.getByText("Vermutlich schon „sw-7“")).toBeVisible();
     expect(screen.getByText(/^1 Gerät gibt es vermutlich schon/)).toBeVisible();
-    expect(screen.getByRole("link", { name: /Rack-Geräte/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Infrastruktur/ })).toHaveAttribute(
       "href",
       "/bestand/racks/geraete",
     );
@@ -326,15 +326,13 @@ describe("Hinweise auf gefundene Geräte", () => {
     const list = { ...RACKS, can_create: false, roles: [], devices: [] };
     answers({ ...list, found_devices: 3 });
     render(<DevicesPage />);
-    expect(await screen.findByRole("link", { name: "Gefundene Geräte (3)" })).toHaveAttribute(
-      "href",
-      target,
-    );
+    const note = await screen.findByText(/3 gefundene Geräte sind noch nicht eingetragen/);
+    expect(within(note).getByRole("link", { name: "Ansehen" })).toHaveAttribute("href", target);
     cleanup();
     answers({ ...list, found_devices: 0 });
     render(<DevicesPage />);
     await screen.findByText(/noch kein Gerät eingetragen/);
-    expect(screen.queryByRole("link", { name: /Gefundene/ })).toBeNull();
+    expect(screen.queryByText(/gefundene/)).toBeNull();
   });
 
   it("stehen im Netzplan, auch wenn er noch leer ist", async () => {

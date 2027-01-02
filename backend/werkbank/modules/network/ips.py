@@ -37,6 +37,7 @@ from werkbank.modules.inventory.departments import DepartmentRef, department_ref
 from werkbank.modules.network.behind import BehindOut, behind_public, device_cells
 from werkbank.modules.network.device_links import (
     LINK_FIELD,
+    LINK_LABEL,
     DeviceRef,
     LinkIn,
     device_refs,
@@ -1162,7 +1163,7 @@ def _history_values(db: Session, item: NetIpAddress) -> dict[str, str]:
         "Dienst": item.service,
         "Ziel intern": item.target,
         "Software": _software_name(db, item.software_id),
-        "Rack-Gerät": link_text(db, item),
+        LINK_FIELD: link_text(db, item),
         "Notiz": item.note[:HISTORY_TEXT_MAX],
     }
 
@@ -1354,6 +1355,17 @@ def _without_device(change: HistoryChange) -> HistoryChange | None:
     return None if before == after else HistoryChange(feld=LINK_FIELD, vorher=before, nachher=after)
 
 
+def _labelled(change: HistoryChange) -> HistoryChange:
+    """Gespeichert ist der frühere Name „Rack-Gerät“, angezeigt wird der heutige"""
+    if change.feld != LINK_FIELD:
+        return change
+    return HistoryChange(
+        feld=LINK_LABEL,
+        vorher=change.vorher.replace(LINK_FIELD, LINK_LABEL, 1),
+        nachher=change.nachher.replace(LINK_FIELD, LINK_LABEL, 1),
+    )
+
+
 @router.get("/ip-verlauf")
 def address_history(
     user: Reader, db: DbDep, adresse: Annotated[str, Query(min_length=1, max_length=45)]
@@ -1381,7 +1393,7 @@ def address_history(
             HistoryOut(
                 at=row.at,
                 action=row.action,
-                changes=changes,
+                changes=[_labelled(change) for change in changes],
                 by=row.by,
                 by_oid=oid_of(oids, row.by_id),
             )

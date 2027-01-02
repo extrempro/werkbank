@@ -93,6 +93,7 @@ test("Rack-Modelle: gleiche vergleichen, zusammenlegen, wieder trennen", async (
 
   // Am Modell wieder trennen
   await page.getByRole("button", { name: second }).first().click();
+  await dialog.getByRole("button", { name: "Bearbeiten" }).click();
   await expect(
     dialog.getByRole("heading", { name: /Zusammengelegt aus/ }),
   ).toBeVisible();

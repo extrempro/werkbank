@@ -37,6 +37,7 @@ REF_KINDS = (
     "zone",
     "dnseintrag",
     "ip",
+    "abteilung",
 )
 # Kennung eines Verweises: nur ASCII-Ziffern ohne führende Null
 REF_ID = re.compile(r"[1-9][0-9]{0,11}")

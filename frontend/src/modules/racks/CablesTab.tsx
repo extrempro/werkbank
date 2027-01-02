@@ -206,7 +206,8 @@ export function CablesTab({
     return (
       <p className="panel panel-empty">
         Es ist noch kein Patchkabel eingetragen. Öffne ein Gerät unter{" "}
-        <Link to={RACK_DEVICES_PATH}>Rack-Geräte</Link>, klick auf einen Anschluss und verbinde ihn.
+        <Link to={RACK_DEVICES_PATH}>Infrastruktur</Link>, klick auf einen Anschluss und verbinde
+        ihn.
       </p>
     );
   }

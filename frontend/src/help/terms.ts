@@ -559,7 +559,7 @@ export const HELP = {
     topic: ["it-bestand", "rack-geraet-pflegen"],
   },
   "racks.rolle": {
-    term: "Rolle eines Rack-Geräts",
+    term: "Rolle eines Infrastruktur-Geräts",
     text: "Welche Aufgabe das Gerät hat, zum Beispiel Core-Switch oder Backup-Server; mit Zugriffsrechten hat das nichts zu tun. Neue Rollen legst du unter „Rack-Modelle“ oder gleich am Gerät an.",
     topic: ["it-bestand", "rack-geraet-pflegen"],
   },
@@ -725,7 +725,7 @@ export const HELP = {
   },
   "racks.gefunden": {
     term: "Gefundene Geräte",
-    text: "FortiGates und Switches, die das IT-Monitoring kennt, die aber noch kein Rack-Gerät sind. Erkannt werden sie an der Seriennummer.",
+    text: "FortiGates und Switches, die das IT-Monitoring kennt, die aber noch nicht unter „Infrastruktur“ stehen. Erkannt werden sie an der Seriennummer.",
     topic: ["it-bestand", "gefundene-geraete"],
   },
   "racks.netzplan": {
@@ -780,7 +780,7 @@ export const HELP = {
   },
   "netz.hinweis": {
     term: "Nicht eingetragen, aber genutzt",
-    text: "Ein Name im DNS oder ein Gerät im Monitoring nutzt die Adresse, sie ist aber nicht vergeben. Trag sie ein oder räum den alten Eintrag dort auf.",
+    text: "Das DNS, Zabbix oder eine FortiGate nennt die Adresse, sie ist aber nicht vergeben oder noch ohne Gerät. Übernimm sie oder räum den alten Eintrag dort auf.",
     topic: ["it-bestand", "ip-adressen"],
   },
   "netz.spf_abfragen": {

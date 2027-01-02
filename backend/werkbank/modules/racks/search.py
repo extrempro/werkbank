@@ -189,7 +189,7 @@ def _devices(ctx: SearchContext) -> list[SearchHit]:
     return [
         SearchHit(
             module=MODULE,
-            kind="Rack-Gerät",
+            kind="Infrastruktur-Gerät",
             title=device.name,
             subtitle=" · ".join(
                 part

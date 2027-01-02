@@ -2090,8 +2090,13 @@ describe("Modelle", () => {
   it("ändert Modelle nur mit „Verwalten“", async () => {
     serve({ "GET /api/racks/modelle": { ...catalog, can_manage: false } });
     render(<ModelsPage />);
-    expect(await screen.findByText("Switch 24")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Switch 24" })).toBeNull();
+    // Ansehen dürfen es alle, ändern und löschen nicht
+    fireEvent.click(await screen.findByRole("button", { name: "Switch 24" }));
+    const sheet = screen.getByRole("dialog", { name: "Modell Switch 24" });
+    expect(within(sheet).getByText("Höhe")).toBeInTheDocument();
+    expect(within(sheet).queryByRole("button", { name: "Bearbeiten" })).toBeNull();
+    expect(within(sheet).queryByRole("button", { name: "Modell löschen" })).toBeNull();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Detail schließen" }));
     expect(screen.queryByRole("button", { name: "Feld anlegen" })).toBeNull();
     expect(screen.getByRole("button", { name: "Modell anlegen" })).toBeInTheDocument();
   });

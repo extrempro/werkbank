@@ -226,7 +226,7 @@ def delete_role(request: Request, role_id: DbId, user: Reader, db: DbDep) -> dic
     if not _may_edit(user, access, row.area_id):
         raise forbidden("Die Rolle")
     if _used(db).get(row.id):
-        raise conflict("Diese Rolle ist noch bei Rack-Geräten eingetragen.")
+        raise conflict("Diese Rolle ist noch bei Geräten unter „Infrastruktur“ eingetragen.")
     details = {"name": row.name, "bereich": area_name(db, row.area_id)}
     audit(db, user, request_ip(request), "rack_rolle.geloescht", "rackrolle", row.id, details)
     db.delete(row)

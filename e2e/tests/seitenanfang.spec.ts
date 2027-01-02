@@ -53,7 +53,7 @@ test("Andere Seite beginnt oben, „Zurück“ führt an die alte Stelle", async
   await expect(page.locator(".port-tile").first()).toBeAttached();
   expect(await scrolled(page)).toBe(0);
 
-  await page.getByRole("link", { name: "Zurück: Rack-Geräte" }).click();
+  await page.getByRole("link", { name: "Zurück: Infrastruktur" }).click();
   await expect(link).toBeInViewport();
   await expect.poll(() => scrolled(page)).toBe(place);
 

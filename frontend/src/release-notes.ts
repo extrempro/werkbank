@@ -66,8 +66,35 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.494.0",
+    date: "2027-01-02",
+    summary: "Die Seite „Rack-Geräte“ heißt jetzt „Infrastruktur“.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Racks & Kabel“ heißt „Rack-Geräte“ jetzt „Infrastruktur“. Dort stehen Switches, Firewalls, Server und alles andere, was den Betrieb trägt, im Rack oder frei im Raum.",
+          "Was Menschen nutzen, zum Beispiel Notebooks und Monitore, steht weiter unter „Hardware“.",
+          "An deinen Einträgen, Links und angehefteten Seiten ändert sich nichts. Suchst du nach „Rack-Geräte“, findest du die Seite weiterhin.",
+        ],
+        images: [
+          {
+            file: "0.494.0-infrastruktur-vorher.webp",
+            label: "Vorher",
+            alt: "Menü im IT-Bestand: Unter „Racks & Kabel“ steht „Rack-Geräte“, so heißt auch die Seite daneben.",
+          },
+          {
+            file: "0.494.0-infrastruktur-nachher.webp",
+            label: "Nachher",
+            alt: "Dasselbe Menü: An derselben Stelle steht „Infrastruktur“, so heißt auch die Seite daneben.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.493.0",
-    date: "2027-01-01",
+    date: "2027-01-02",
     summary: "Flure haben im Grundriss eine eigene Farbe, und Räume lassen sich freier zeichnen.",
     sections: [
       {
@@ -102,6 +129,183 @@ export const RELEASES: readonly Release[] = [
             file: "0.493.0-anbauen.webp",
             alt: "Räume bearbeiten: An den Flur wird unten ein Rechteck angebaut, es rastet an den Wänden der Büros ein.",
           },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.492.0",
+    date: "2027-01-02",
+    summary:
+      "Genutzte IP-Adressen trägst du jetzt mit ihrem Gerät gesammelt ein, statt alles abzutippen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Nennt Zabbix, eine FortiGate oder das DNS eine Adresse, die nicht eingetragen ist, sucht die Werkbank Name und Gerät dazu. „Ansehen und übernehmen“ am Netz oder über allen Netzen trägt alles auf einmal ein.",
+          "Zu jeder Adresse steht, warum es dieses Gerät ist. Ist es sicher erkannt, ist die Adresse schon ausgewählt. Bei gleichen Namen entscheidest du selbst.",
+          "Ist eine Adresse schon eingetragen und nur ihr Gerät fehlt, kommt das Gerät dazu.",
+          "Auch „Adresse vergeben“ füllt Name und Gerät vor, wenn die Werkbank sie kennt.",
+        ],
+        images: [
+          {
+            file: "0.492.0-genutzt-vorher.webp",
+            label: "Vorher",
+            alt: "Ein Netz mit dem Kasten „Nicht eingetragen, aber genutzt“: nur die Adressen, dahinter überall „im Monitoring“, ohne Gerät.",
+          },
+          {
+            file: "0.492.0-genutzt-nachher.webp",
+            label: "Nachher",
+            alt: "Das Fenster „Genutzte Adressen übernehmen“: je Adresse ein Name, das Gerät mit Ort und der Grund; sicher erkannte sind schon angehakt.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.491.0",
+    date: "2027-01-02",
+    summary:
+      "Software, Partner und die übrigen Einzelheiten haben jetzt denselben Kopf: das Wichtigste steht oben auf einen Blick.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Auf der Seite einer Software stehen vergebene Lizenzen, Bezahlung, Zuständige, Kundennummer und Notiz gleich oben. „Software löschen“ findest du hinter „…“.",
+          "Access Points, DNS-Einträge, Verbindungen und Patchkabel zeigen oben Ort, Stand und Notiz. Endet ein Weg im Leeren oder fehlt ein VLAN, steht das unter „Zu klären“.",
+        ],
+        images: [
+          {
+            file: "0.491.0-software-vorher.webp",
+            label: "Vorher",
+            alt: "Seite einer Software mit Name, Status und Knöpfen, darunter die Reiter.",
+          },
+          {
+            file: "0.491.0-software-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Software mit Kopf als Karte: Lizenzen, Bezahlung, Zuständige, Kundennummer und Notiz.",
+          },
+        ],
+      },
+      {
+        area: "IT-Budget",
+        entries: [
+          "Ein Partner zeigt oben, wie viele Verträge und Rechnungen es gibt und was die laufenden Verträge im Jahr kosten. Die Kundennummer kopierst du mit einem Klick, „Partner löschen“ steht hinter „…“.",
+        ],
+        images: [
+          {
+            file: "0.491.0-partner.webp",
+            alt: "Kopf eines Partners mit Zahl der Verträge, laufenden Kosten im Jahr, Rolle, Kundennummer und Notiz.",
+          },
+        ],
+      },
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Stellen, Kontingente und Pakete der Lizenzverwaltung zeigen Abteilung, Belegung und Notiz oben im Blatt. Was zu klären ist, steht direkt darunter.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.490.0",
+    date: "2027-01-02",
+    summary:
+      "Peers, Hosts, FortiGate und Rack-Modelle öffnen Einzelheiten rechts über der Liste, die Tabelle bleibt dabei breit.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Ein Klick auf einen Peer, einen Host, ein Objekt oder eine Policy öffnet die Einzelheiten rechts. Mit „Vorige“ und „Nächste“ gehst du zum nächsten Eintrag, ohne zurück zur Liste zu müssen.",
+          "Was zu klären ist, steht oben: offene Probleme eines Hosts, Hinweise zu einem Peer, Befunde einer Policy.",
+          "Eine Policy zeigt ihren Weg von der Quelle über Dienst und NAT zum Ziel. Suche und Filter über den Policies kannst du einklappen.",
+        ],
+        images: [
+          {
+            file: "0.490.0-policy-vorher.webp",
+            label: "Vorher",
+            alt: "Einzelheiten einer Policy mit Quelle und Ziel nebeneinander und einer Liste der Einstellungen.",
+          },
+          {
+            file: "0.490.0-policy-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Policy mit Kopf als Karte, Befunden unter „Zu klären“ und dem Weg als drei Stationen.",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Ein Klick auf ein Rack-Modell zeigt es erst einmal an: Größe, Anschlüsse als kleine Zeichnung und wie viele Geräte es nutzen. Geändert wird es mit „Bearbeiten“.",
+          "Rack-Geräte erkennst du an Symbol und Farbe ihrer Art. Suche und Filter kannst du einklappen.",
+        ],
+        images: [
+          {
+            file: "0.490.0-modell.webp",
+            alt: "Blatt zu einem Switch-Modell mit Höhe, Zahl der Anschlüsse und gezeichneten Buchsen je Seite.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.489.0",
+    date: "2027-01-01",
+    summary:
+      "Zuständigkeiten, Verträge, Jahresplanung und Konten sind übersichtlicher: Die Liste beginnt weiter oben, Einzelheiten öffnen sich rechts.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Ein Klick auf einen Vertrag öffnet ihn rechts über der Liste: oben Kosten, Partner und Notiz, darunter die Laufzeit als Linie mit dem letzten Tag zum Kündigen. Mit „Vorige“ und „Nächste“ gehst du zum nächsten Vertrag.",
+          "Soll und Ist aller laufenden Verträge stehen jetzt direkt über der Tabelle, die großen Kacheln entfallen.",
+          "In der Jahresplanung siehst du je Budgetposten Schritt für Schritt, wie sich der Plan ergibt. „Abweichend planen“ öffnet ein eigenes Fenster, der Excel-Export steht hinter „…“.",
+          "Konten zeigen Plan, Ist und Hochrechnung als Balken untereinander.",
+        ],
+        images: [
+          {
+            file: "0.489.0-vertrag-vorher.webp",
+            label: "Vorher",
+            alt: "Liste der Verträge mit vier großen Kacheln; der gewählte Vertrag steht als schmale Spalte neben der Tabelle.",
+          },
+          {
+            file: "0.489.0-vertrag-nachher.webp",
+            label: "Nachher",
+            alt: "Der Vertrag liegt als Blatt rechts über der Liste, mit Kosten im Kopf und der Laufzeit als Linie.",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Zuständigkeiten zeigen zuerst, wer zuständig ist, nach Rollen geordnet. Vorgesehene Rollen, in denen noch niemand steht, sind gestrichelt.",
+          "„Zuständige eintragen“, „Rolle ändern“ und „Bearbeiten“ öffnen ein eigenes Fenster. „Team eintragen“ und „Rollen“ stehen oben hinter „…“.",
+          "Software, Laufwerke und Teams erkennst du in der Liste an Symbol und Farbe.",
+        ],
+        images: [
+          {
+            file: "0.489.0-zustaendig.webp",
+            alt: "Blatt zu einem Laufwerk mit den Zuständigen je Rolle und dem Knopf „Zuständige eintragen“.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.488.0",
+    date: "2027-01-01",
+    summary: "Seiten der Dokumentation können jetzt auf eine Abteilung verweisen.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Über „/“ und „Verweis“ kannst du jetzt auch eine Abteilung einfügen. Du findest sie über den Namen oder das Kürzel.",
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Abteilungen: Verweisen Doku-Seiten auf eine Abteilung, stehen sie dort im letzten Reiter und als Zeile im Überblick. Du siehst nur Seiten, die du lesen darfst.",
         ],
       },
     ],

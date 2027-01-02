@@ -405,7 +405,9 @@ def test_room_with_a_device_stays(office: Office) -> None:
     device = office.desk("BS-1", "2.17")
     office.login([*EDITOR, *PLACES])
     url = f"/api/inventory/rooms/{office.rooms['2.17']}"
-    office.send("delete", url, None, 409)
+    # Die Meldung nennt weder Namen noch Zahl der Geräte
+    refused = office.send("delete", url, None, 409)
+    assert refused["detail"] == "In diesem Raum stehen noch Geräte ohne Rack."
     office.move(device, None)
     office.send("delete", url)
 

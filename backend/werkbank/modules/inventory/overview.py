@@ -470,7 +470,7 @@ def _rack_card(page: Page, hall: Hall) -> None:
         Column.of(
             "Racks", RACKS_PAGE, [hall.rooms[row.room_id].site_id for row in racks], liste="racks"
         ),
-        Column.of("Rack-Geräte", DEVICES, [hall.site_of(row) for row in devices]),
+        Column.of("Infrastruktur", DEVICES, [hall.site_of(row) for row in devices]),
     ]
     racks = [row for row in racks if scope.at(hall.rooms[row.room_id].site_id)]
     devices = [row for row in devices if scope.at(hall.site_of(row))]
@@ -504,7 +504,7 @@ def _rack_card(page: Page, hall: Hall) -> None:
                 Part(label="Höheneinheiten frei", count=units - used, tone="rest", link=link),
             ],
             facts=[
-                Fact(label="Rack-Geräte", count=len(devices), link=scope.link(DEVICES)),
+                Fact(label="Infrastruktur", count=len(devices), link=scope.link(DEVICES)),
                 *(
                     Fact(label=label, count=kinds[kind], link=scope.link(DEVICES, art=kind))
                     for kind, label in (

@@ -124,7 +124,7 @@ def sheet_rows(data: TopologyOut, units: list[UnitOut]) -> list[list[Cell]]:
     names = {unit.id: unit.name for unit in data.units}
     links = {link.id: link for link in data.links}
     head = ["Gerät", "Art", "Modell", "Standort", "Abschnitt", "Etage", "Raum"]
-    head += ["Hängt an", "Weitere Leitung", "Access Points", "Weitere Rack-Geräte", "Endgeräte"]
+    head += ["Hängt an", "Weitere Leitung", "Access Points", "Weitere Infrastruktur", "Endgeräte"]
     # Ohne Leserecht für die FortiGates fehlt die Spalte nicht, sie bleibt leer
     vpn = _vpn(data, names | {unit.id: unit.ha.name for unit in data.units if unit.ha})
     out: list[list[Cell]] = [[*head, "Fällt es aus, ohne Netz", "Internet", "VPN zu"]]

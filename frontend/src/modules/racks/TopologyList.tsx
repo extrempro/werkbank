@@ -49,7 +49,7 @@ function Direct({ unit }: { unit: NetUnit }) {
   const parts = [
     unit.end_devices !== null && counted(unit.end_devices, "Endgerät", "Endgeräte"),
     unit.access_points > 0 && counted(unit.access_points, "Access Point", "Access Points"),
-    unit.devices > 0 && counted(unit.devices, "Rack-Gerät", "Rack-Geräte"),
+    unit.devices > 0 && counted(unit.devices, "Infrastruktur-Gerät", "Infrastruktur-Geräte"),
   ].filter((part) => part !== false);
   return parts.length === 0 ? "–" : parts.map((part) => <div key={part}>{part}</div>);
 }

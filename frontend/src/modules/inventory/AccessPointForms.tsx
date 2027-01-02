@@ -163,7 +163,7 @@ function WireFields({
         <div className="hint-box field-wide" id="ap-patchfeld" tabIndex={-1}>
           <strong>Kein passendes Patchfeld.</strong> Zur Wahl steht nur eins, das in ein Rack
           eingebaut ist und einen Netzwerkanschluss ohne feste Leitung dahinter hat. Anlegen und
-          einbauen kannst du es unter <Link to={RACK_DEVICES_PATH}>Rack-Geräte</Link>.
+          einbauen kannst du es unter <Link to={RACK_DEVICES_PATH}>Infrastruktur</Link>.
         </div>
       ) : (
         <ListChoice

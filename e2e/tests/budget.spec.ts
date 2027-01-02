@@ -77,7 +77,7 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     name: `Konto ${number} Testkonto Wartung`,
   });
   await expect(
-    accountSheet.getByRole("link", { name: "Budgetposten dieses Kontos" }),
+    accountSheet.getByRole("link", { name: "Budgetposten zeigen" }),
   ).toBeVisible();
   await expect(page).toHaveURL(/auswahl=\d+/);
   await expectNoA11yViolations(page);
@@ -231,7 +231,9 @@ test("Budgetverwalter legt ein Konto an und plant es", async ({ page }) => {
     page.getByText(`Wartung ${number} ist gespeichert.`),
   ).toBeVisible();
   // Nach dem Speichern steht der Vertrag in der Ansicht.
-  const contractPane = page.getByRole("region", { name: `Wartung ${number}` });
+  const contractPane = page.getByRole("dialog", {
+    name: `Vertrag Wartung ${number}`,
+  });
   await expect(
     contractPane.getByText("Läuft unbefristet weiter."),
   ).toBeVisible();
@@ -658,7 +660,9 @@ test("Kosten eines Vertrags mit eigenen Anteilen auf die Posten verteilen", asyn
   await form.getByLabel(/^Beginn/).fill(`${new Date().getFullYear()}-01-01`);
   await expectNoA11yViolations(page);
   await form.getByRole("button", { name: "Vertrag anlegen" }).click();
-  const pane = page.getByRole("region", { name: `Betreuung ${suffix}` });
+  const pane = page.getByRole("dialog", {
+    name: `Vertrag Betreuung ${suffix}`,
+  });
   await expect(pane).toContainText("eigene Anteile");
   await expect(pane).toContainText("Anteil 60 %");
   await expect(pane).toContainText("Anteil 40 %");

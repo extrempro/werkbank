@@ -284,7 +284,8 @@ test("Software: Nachweis hochladen, außer Betrieb nehmen, Löschen gesperrt bzw
   await expectNoA11yViolations(page);
 
   // Ohne Verknüpfungen lässt sich die Software löschen
-  await page.getByRole("button", { name: "Löschen", exact: true }).click();
+  await page.getByRole("button", { name: "Weitere Aktionen" }).click();
+  await page.getByRole("menuitem", { name: "Software löschen" }).click();
   const remove = page.getByRole("dialog", { name: `${name} löschen?` });
   await remove.getByRole("button", { name: "Endgültig löschen" }).click();
   await expect(

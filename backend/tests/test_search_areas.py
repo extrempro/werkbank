@@ -96,7 +96,7 @@ def test_rank_prefers_the_title() -> None:
 @pytest.mark.db
 def test_racks_devices_and_runs(world: World, setup: dict[str, int]) -> None:
     client = client_for("Ina Beispiel", ["Racks.Reader"])
-    found = [hit for hit in ask(client, "switch 9")["hits"] if hit["kind"] == "Rack-Gerät"]
+    found = [hit for hit in ask(client, "switch 9")["hits"] if hit["kind"] == "Infrastruktur-Gerät"]
     assert found[0]["title"] == "Switch 9"
     assert found[0]["link"] == f"/bestand/racks/geraete/{setup['switch']}"
     assert "Rack Rack 1" in found[0]["subtitle"]
@@ -105,7 +105,7 @@ def test_racks_devices_and_runs(world: World, setup: dict[str, int]) -> None:
     # Art, Modell, Seriennummer, Stack und Rack zählen mit, auch zusammen
     for query in ("beispielmodell", "SN-1", "9 stack", "firewall"):
         expected = [] if query == "firewall" else ["Switch 9"]
-        assert titles(client, query, "Rack-Gerät") == expected, query
+        assert titles(client, query, "Infrastruktur-Gerät") == expected, query
     # Verknüpfte Hardware gehört dem IT-Bestand: ohne dessen Recht nichts davon
     assert ask(client, "SN-77")["hits"] == []
 
@@ -164,11 +164,11 @@ def test_own_fields_only_where_the_device_shows_them(world: World, setup: dict[s
     world.db.commit()
     client = client_for("Ina Beispiel", ["Racks.Reader"])
     try:
-        assert titles(client, "zeppelin", "Rack-Gerät") == ["Server 1"]
+        assert titles(client, "zeppelin", "Infrastruktur-Gerät") == ["Server 1"]
         # Das Feld gilt nicht mehr für diese Art: Die Geräteseite zeigt den Wert nicht mehr
         field.kinds = ["switch"]
         world.db.commit()
-        assert titles(client, "zeppelin", "Rack-Gerät") == []
+        assert titles(client, "zeppelin", "Infrastruktur-Gerät") == []
     finally:
         world.db.delete(field)
         world.db.commit()

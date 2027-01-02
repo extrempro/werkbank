@@ -87,7 +87,7 @@ DEVICE = "Gerät"
 PORT = "Anschluss"
 MANAGEMENT = "Verwaltungsadresse"
 DEVICE_COLUMNS = (
-    Column(DEVICE, "Name des Rack-Geräts, zu dem die Adresse gehört"),
+    Column(DEVICE, "Name des Infrastruktur-Geräts, zu dem die Adresse gehört"),
     Column(PORT, "Anschluss am Gerät, z. B. 5 oder SFP 1"),
 )
 

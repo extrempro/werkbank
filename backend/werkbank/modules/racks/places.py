@@ -188,7 +188,7 @@ def built_in(rack: Rack) -> str:
     return f"In Rack {rack.name} eingebaut"
 
 
-STANDS_FREE = "Als Rack-Gerät ohne Rack in den Raum gestellt"
+STANDS_FREE = "Ohne Rack in den Raum gestellt"
 
 
 def sync_hardware_room(

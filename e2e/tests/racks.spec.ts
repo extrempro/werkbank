@@ -335,9 +335,9 @@ test("Rolle für Rack-Geräte: in den Stammdaten pflegen, am Gerät und für meh
   // Stammdaten: zwei Rollen anlegen
   await page.goto("/bestand/stammdaten");
   const openRoles = () =>
-    page.getByRole("button", { name: "Rollen für Rack-Geräte" }).click();
+    page.getByRole("button", { name: "Rollen für Infrastruktur" }).click();
   await openRoles();
-  const list = page.getByRole("region", { name: "Rollen für Rack-Geräte" });
+  const list = page.getByRole("region", { name: "Rollen für Infrastruktur" });
   for (const name of [core, access]) {
     await list.getByLabel("Neue Rolle").fill(name);
     await list.getByRole("button", { name: "Hinzufügen" }).click();
@@ -548,6 +548,13 @@ test("Fotos je Modell: hochladen, am Gerät und im Rack ansehen, entfernen", asy
 
   // Hochladen; der Browser verkleinert das Bild
   await page.goto(`/bestand/racks/modelle?auswahl=modell-${id}`);
+  const edit = page
+    .getByRole("dialog", { name: `Modell ${model}` })
+    .getByRole("button", { name: "Bearbeiten" });
+  await expect(edit).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await edit.click();
   const dialog = page.getByRole("dialog").first();
   await dialog
     .getByRole("region", { name: "Vorderseite" })
@@ -637,6 +644,7 @@ test("Fotos je Modell: hochladen, am Gerät und im Rack ansehen, entfernen", asy
 
   // Entfernen wirkt erst beim Speichern
   await page.goto(`/bestand/racks/modelle?auswahl=modell-${id}`);
+  await edit.click();
   await page
     .getByRole("button", { name: "Foto der Vorderseite entfernen" })
     .click();
@@ -680,7 +688,13 @@ test("Produktfoto am Modell: zuschneiden, zeichnen, Anschlüsse zuweisen", async
   const dialog = page.getByRole("dialog", { name: /bearbeiten$/ });
   const front = page.getByRole("dialog", { name: /^Vorderseite/ });
   const back = page.getByRole("dialog", { name: /^Rückseite/ });
-  const reopen = () => page.goto(`/bestand/racks/modelle?auswahl=modell-${id}`);
+  const reopen = async () => {
+    await page.goto(`/bestand/racks/modelle?auswahl=modell-${id}`);
+    await page
+      .getByRole("dialog", { name: `Modell ${model}` })
+      .getByRole("button", { name: "Bearbeiten" })
+      .click();
+  };
   const open = (side: string) =>
     dialog
       .getByRole("region", { name: side })
@@ -762,6 +776,9 @@ test("Produktfoto am Modell: zuschneiden, zeichnen, Anschlüsse zuweisen", async
   ).toBeVisible();
   await back.getByRole("button", { name: "Fotofenster schließen" }).click();
   await dialog.getByRole("button", { name: "Abbrechen" }).last().click();
+  await expect(
+    page.getByRole("dialog", { name: `Modell ${model}` }),
+  ).toBeVisible();
 
   // Am Gerät: Klick auf einen Anschluss im Foto öffnet die Blase, am Handy nur die Kacheln
   const name = `switch-zuschnitt-${tagOf(testInfo)}`;
@@ -852,7 +869,9 @@ test("IP-Adressen am Gerät: vergeben mit Zweck, zuordnen, lösen", async ({
   let dialog = page.getByRole("dialog", { name: "Adresse vergeben" });
   await dialog.getByRole("textbox", { name: /^Name/ }).fill(`backup-${tag}`);
   await dialog.getByRole("combobox", { name: /^Zweck/ }).fill(`Backup ${tag}`);
-  await dialog.getByRole("combobox", { name: /^Rack-Gerät/ }).fill(tag);
+  await dialog
+    .getByRole("combobox", { name: /^Infrastruktur-Gerät/ })
+    .fill(tag);
   await page.getByRole("option", { name: new RegExp(`switch-${tag}`) }).click();
   await dialog
     .getByRole("combobox", { name: /^Anschluss/ })

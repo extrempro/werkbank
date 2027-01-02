@@ -1019,7 +1019,7 @@ describe("Konten", () => {
     // Ein Klick auf die Zeile öffnet das Konto als Blatt; dort wird bearbeitet.
     fireEvent.click(screen.getByRole("button", { name: "0420 Hardware" }));
     const sheet = within(screen.getByRole("dialog", { name: "Konto 0420 Hardware" }));
-    expect(sheet.getByRole("link", { name: "Budgetposten dieses Kontos" })).toHaveAttribute(
+    expect(sheet.getByRole("link", { name: "Budgetposten zeigen" })).toHaveAttribute(
       "href",
       "/budget/posten?suche=0420",
     );
@@ -1474,8 +1474,7 @@ describe("Verträge", () => {
     const row = table.getByRole("row", { name: /Wartung Zeiterfassung/ });
     expect(row).toHaveTextContent("noch 15 Tage");
     expect(plain(row.textContent)).toContain("6.000,00 € im Jahr");
-    expect(screen.getByText("Laufende Verträge", { selector: "dt" })).toBeVisible();
-    expect(screen.getByText(/1 Kündigungstermin in 60 Tagen/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Kündigung bald · 1" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Vertrag anlegen" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Alle · 2" }));
@@ -1538,9 +1537,10 @@ describe("Verträge", () => {
     expect(row).toContain("6.000,00 € im Jahr");
     expect(row).toContain("1.500,00 €");
     expect(row).toContain("1 von 1 Posten abgeschlossen");
-    expect(
-      plain(screen.getByText("Ist 2026/27", { selector: "dt" }).nextSibling?.textContent ?? null),
-    ).toBe("1.500,00 €");
+    // Die Summen stehen bei der Trefferzahl
+    expect(plain(screen.getByText(/· Soll 2026\/27/).textContent)).toMatch(
+      /Soll 2026\/27 [\d.]+,00 € · Ist 1\.500,00 €/,
+    );
     fireEvent.change(screen.getByLabelText("Geschäftsjahr"), { target: { value: "2027" } });
     await vi.waitFor(() =>
       expect(calls.map((call) => call.url)).toContain("/api/budget/contracts?year=2027"),
@@ -1554,7 +1554,9 @@ describe("Verträge", () => {
       "POST /api/budget/contracts/1/monthly-items": { created: [office, server], skipped: 1 },
     });
     const { unmount } = render(<ContractsPage roles={["Budget.Editor"]} selectedId={1} />);
-    const pane = within(await screen.findByRole("region", { name: "Wartung Zeiterfassung" }));
+    const pane = within(
+      await screen.findByRole("dialog", { name: "Vertrag Wartung Zeiterfassung" }),
+    );
     expect(pane.getByText("Beispiel Distribution AG")).toBeVisible();
     expect(pane.getByText("1 Monate zum Laufzeitende")).toBeVisible();
     expect(pane.getByText("30.11.2026")).toBeVisible();
@@ -1567,7 +1569,8 @@ describe("Verträge", () => {
         name: /Office-Lizenzen/,
       }),
     ).toHaveAttribute("href", "/budget/posten/11?jahr=2026");
-    expect(pane.getByText(/\/budget\/vertraege\/1$/)).toBeVisible();
+    // Der einzige laufende Vertrag: kein weiterer zum Blättern
+    expect(pane.getByRole("button", { name: "Nächste" })).toBeDisabled();
     expect(pane.getByText("Kündigung: noch 15 Tage")).toBeVisible();
     // Monatlicher Vertrag: Vorschlag „Monatsposten anlegen“ mit dem Konto der Posten
     expect(pane.getByRole("radio", { name: "6815 Softwarewartung" })).toBeChecked();
@@ -2653,9 +2656,8 @@ describe("Löschen", () => {
     expect(await screen.findByText("Beispiel Distribution AG ist gespeichert.")).toBeVisible();
     expect(calls.some((call) => call.method === "PUT")).toBe(true);
     expect(screen.getByText("Neue Notiz")).toBeVisible();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Partner Beispiel Distribution AG löschen" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Weitere Aktionen" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Partner löschen" }));
     await confirmDialog("Löschen");
     await vi.waitFor(() => expect(window.location.pathname).toBe("/budget/partner"));
     expect(calls.some((call) => call.method === "DELETE")).toBe(true);

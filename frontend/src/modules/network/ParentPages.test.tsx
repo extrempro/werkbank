@@ -122,7 +122,11 @@ const detail: ParentDetail = {
 };
 
 let calls: { method: string; path: string; body: unknown }[] = [];
-function serve(answers: Record<string, unknown>) {
+function serve(given: Record<string, unknown>) {
+  const answers: Record<string, unknown> = {
+    "GET /api/netz/genutzt": { rows: [], total: 0 },
+    ...given,
+  };
   calls = [];
   vi.stubGlobal(
     "fetch",
@@ -434,6 +438,8 @@ describe("Ein übergeordnetes Netz", () => {
         site: { id: 7, name: "Standort A, Ort B", short: "Standort A", color: "petrol" },
         hosts: [],
         seen: [],
+        used: [],
+        used_total: 0,
         next_free: "10.0.4.1",
         tiles: false,
         kinds: {},

@@ -141,6 +141,8 @@ const detail: SubnetDetail = {
       hints: ["Nicht eingetragen, aber alt.intern.example.com zeigt hierher."],
     },
   ],
+  used: [],
+  used_total: 0,
   next_free: "10.0.0.2",
   tiles: true,
   kinds: { vergeben: "vergeben", gateway: "Gateway", reserviert: "reserviert" },
@@ -156,7 +158,11 @@ interface Call {
 }
 
 /** Antworten nach „METHODE Pfad“; alles andere liefert eine leere Liste. */
-function serve(answers: Record<string, unknown>): Call[] {
+function serve(given: Record<string, unknown>): Call[] {
+  const answers: Record<string, unknown> = {
+    "GET /api/netz/genutzt": { rows: [], total: 0 },
+    ...given,
+  };
   const calls: Call[] = [];
   vi.stubGlobal(
     "fetch",
@@ -277,7 +283,7 @@ describe("IP-Adressen", () => {
     );
     expect(within(table).getAllByRole("button", { name: /^Adresse vergeben/ })).toHaveLength(1);
     const todo = screen.getByRole("region", { name: "1 Punkt zu klären" });
-    fireEvent.click(within(todo).getByRole("button", { name: "Eintragen, 10.0.0.3" }));
+    fireEvent.click(within(todo).getByRole("button", { name: "Ansehen, 10.0.0.3" }));
     expect(window.location.search).toBe("?auswahl=10.0.0.3");
   });
 
@@ -604,6 +610,41 @@ describe("Ein Netz", () => {
     });
   });
 
+  it("füllt eine genutzte Adresse vor und wechselt mit der Adresse", async () => {
+    window.history.replaceState(null, "", "/?auswahl=10.0.0.4");
+    const used = {
+      subnet_id: 11,
+      cidr: clients.cidr,
+      net: clients.name,
+      address: "10.0.0.4",
+      host_id: null,
+      level: "sicher",
+      name: "srv-web-01",
+      reason: "Gleiche Seriennummer in Zabbix und Werkbank",
+      device: rackServer,
+      choices: [],
+      gateway: false,
+    };
+    serve({
+      "GET /api/netz/netze/11": { ...detail, used: [used], used_total: 1, can_pick_device: true },
+      "GET /api/racks/geraete/51": { ports: [] },
+    });
+    render(<SubnetPage id={11} />);
+    const dialog = await screen.findByRole("dialog", { name: "Adresse vergeben" });
+    const field = (name: RegExp) => within(dialog).getByRole("textbox", { name });
+    expect(field(/^Name/)).toHaveValue("srv-web-01");
+    expect(within(dialog).getByText("Name und Gerät sind vorausgefüllt.")).toBeTruthy();
+    // Andere Adresse: Name und Gerät der alten gehören nicht dazu
+    fireEvent.change(field(/^Adresse/), { target: { value: "10.0.0.3" } });
+    expect(field(/^Name/)).toHaveValue("");
+    expect(within(dialog).queryByText("srv-web-01")).toBeNull();
+    expect(within(dialog).queryByText("Name und Gerät sind vorausgefüllt.")).toBeNull();
+    // Selbst Eingetragenes bleibt
+    fireEvent.change(field(/^Name/), { target: { value: "eigener" } });
+    fireEvent.change(field(/^Adresse/), { target: { value: "10.0.0.4" } });
+    expect(field(/^Name/)).toHaveValue("eigener");
+  });
+
   it("hält Zweck, Rack-Gerät und Anschluss fest", async () => {
     window.history.replaceState(null, "", "/?auswahl=neu");
     const calls = serve({
@@ -639,7 +680,7 @@ describe("Ein Netz", () => {
     fireEvent.focus(purpose);
     fireEvent.change(purpose, { target: { value: "back" } });
     fireEvent.click(await within(dialog).findByRole("option", { name: /Backup/ }));
-    const device = within(dialog).getByRole("combobox", { name: /^Rack-Gerät/ });
+    const device = within(dialog).getByRole("combobox", { name: /^Infrastruktur-Gerät/ });
     fireEvent.focus(device);
     fireEvent.change(device, { target: { value: "server" } });
     fireEvent.click(await within(dialog).findByRole("option", { name: /server-01/ }));
