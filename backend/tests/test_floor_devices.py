@@ -301,7 +301,10 @@ def test_point_set_meanwhile(plan: Plan) -> None:
     ware, device = plan.stock("Display"), plan.device("Switch", place=plan.at("2.14"))
     other = Session(plan.db.get_bind())
     with other:
-        rows = [other.get_one(InventoryHardware, ware), other.get_one(RackDevice, device)]
+        rows: list[InventoryHardware | RackDevice] = [
+            other.get_one(InventoryHardware, ware),
+            other.get_one(RackDevice, device),
+        ]
         assert [row.point_x for row in rows] == [None, None]
         plan.put("bestand", ware, (12, 30))
         plan.put("infrastruktur", device, (14, 30))
@@ -322,29 +325,25 @@ def test_reshape_while_others_work(plan: Plan) -> None:
     db.commit()
     desk_id = desk.id
 
+    def code(method: str, path: str, body: dict[str, Any]) -> int:
+        answer = plan.client.request(method, path, json=body, headers=HEADERS)
+        return int(answer.status_code)
+
     def reshape(width: float) -> int:
         body = {"name": "2.14", "x": 10, "y": 20, "w": width, "h": 40}
-        return plan.client.put(
-            f"/api/inventory/rooms/{room}", json=body, headers=HEADERS
-        ).status_code
+        return code("PUT", f"/api/inventory/rooms/{room}", body)
 
     def hold(ware: int) -> int:
         body = {"workplace_id": desk_id, "room_id": room, "before_room_id": room}
-        return plan.client.put(
-            f"/api/inventory/hardware/{ware}/holder", json=body, headers=HEADERS
-        ).status_code
+        return code("PUT", f"/api/inventory/hardware/{ware}/holder", body)
 
     def spot(ware: int) -> int:
         body = {"room_id": room, "before_room_id": room, "x": 12, "y": 30}
-        return plan.client.put(
-            f"/api/racks{BASE}/bestand/{ware}", json=body, headers=HEADERS
-        ).status_code
+        return code("PUT", f"/api/racks{BASE}/bestand/{ware}", body)
 
     def bulk(_: int) -> int:
         body = {"ids": wares, "action": "setzen", "field": "room_id", "value": ""}
-        return plan.client.post(
-            "/api/inventory/hardware/bulk/apply", json=body, headers=HEADERS
-        ).status_code
+        return code("POST", "/api/inventory/hardware/bulk/apply", body)
 
     try:
         with ThreadPoolExecutor(8) as pool:
