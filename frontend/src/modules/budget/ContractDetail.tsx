@@ -1,8 +1,12 @@
-import { IconButton } from "../../components/IconButton";
+import { EntrySheet } from "../../components/EntrySheet";
+import type { SheetPaging } from "../../components/DetailSheet";
+import { CopyButton } from "../../components/CopyButton";
+import { Link } from "../../components/Link";
+import { BUDGET_PARTNERS_PATH } from "../../navigation";
 import { InfoTip } from "../../components/InfoTip";
 import { ListChoice } from "../../components/ListChoice";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { errorText } from "../../api";
 import {
   createMonthlyItems,
@@ -20,18 +24,7 @@ import {
 } from "./api";
 import { ContractContact } from "./PartnerContacts";
 import { DeleteButton } from "./shared";
-import {
-  contractPath,
-  CopyLinkBar,
-  invoicePath,
-  itemPath,
-  LinkedBlock,
-  type LinkedEntry,
-} from "./links";
-
-function day(value: string | null, fallback: string): string {
-  return value ? formatBudgetDay(value) : fallback;
-}
+import { contractPath, invoicePath, itemPath, LinkedBlock, type LinkedEntry } from "./links";
 
 /** Was passiert, wenn niemand kündigt. */
 export function followUp(contract: Contract): string {
@@ -145,7 +138,9 @@ export function ContractDetail({
   onDeleted,
   onItemsCreated,
   onClose,
+  paging,
 }: {
+  paging: SheetPaging;
   contract: Contract;
   year: number;
   yearName: string;
@@ -156,8 +151,6 @@ export function ContractDetail({
   onItemsCreated: (text: string) => void;
   onClose: () => void;
 }) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), [contract.id]);
   const badge = deadlineBadge(contract);
   // Verknüpft: die Budgetposten des Vertrags und ihre Rechnungen
   const linkedEntries: LinkedEntry[] = [
@@ -182,11 +175,9 @@ export function ContractDetail({
     ),
   ];
   const facts: [string, ReactNode][] = [
-    ["Vertragspartner", contract.partner_name],
-    ["Rechnungssteller", contract.invoicer_name ?? contract.partner_name],
-    ["Vertragsnummer", contract.number || "–"],
-    ["Beginn", formatBudgetDay(contract.starts_on)],
-    ["Laufzeit bis", day(contract.term_end ?? contract.ends_on, "unbefristet")],
+    ...(contract.invoicer_name && contract.invoicer_name !== contract.partner_name
+      ? ([["Rechnungssteller", contract.invoicer_name]] as [string, ReactNode][])
+      : []),
     [
       "Kündigungsfrist",
       contract.notice_months === null ? "–" : `${contract.notice_months} Monate zum Laufzeitende`,
@@ -203,57 +194,137 @@ export function ContractDetail({
           ],
         ] as [string, ReactNode][])
       : []),
-    ["Turnus", INTERVAL_LABELS[contract.interval]],
     [
-      "Betrag je Zahlung",
+      `Betrag ${INTERVAL_LABELS[contract.interval]}`,
       `${formatEuro(contract.amount_cents)} brutto (netto ${formatEuro(contract.net_cents)} + ${formatRate(contract.tax_rate_bp)})`,
     ],
-    [
-      "Jahreskosten brutto",
-      contract.yearly_cents === null ? "einmalig" : formatEuro(contract.yearly_cents),
-    ],
+    ...(contract.items.length > 0
+      ? ([
+          [
+            `Ist ${yearName}`,
+            `aus ${contract.closed_items} von ${contract.items.length} abgeschlossenen Budgetposten`,
+          ],
+        ] as [string, ReactNode][])
+      : []),
+  ];
+  const share =
+    contract.current_year_cents > 0
+      ? Math.round((contract.year_actual_cents / contract.current_year_cents) * 100)
+      : null;
+  const hints = [
+    ...(contract.dpa_status === "fehlt"
+      ? [
+          {
+            key: "avv",
+            text: (
+              <>
+                Der Vertrag zur Auftragsverarbeitung (AVV) fehlt. <InfoTip term="budget.avv" />
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...(contract.items.length === 0
+      ? [{ key: "posten", text: "Noch kein Budgetposten zugeordnet, deshalb gibt es kein Ist." }]
+      : []),
   ];
   return (
-    <section className="panel budget-pane" aria-labelledby="vertrag-ansicht-titel">
-      <div className="panel-head case-head">
-        <div>
-          <p className="small">
-            {contract.partner_name}
-            {contract.number ? ` · Nr. ${contract.number}` : ""}
-          </p>
-          <h2 id="vertrag-ansicht-titel" ref={heading} tabIndex={-1}>
-            {contract.title}
-          </h2>
-          <p className="budget-badges">
-            <span className={contract.running ? "pill pill-ok" : "pill pill-neutral"}>
-              {contract.running ? "läuft" : "beendet"}
-            </span>
-            {badge && <span className={`pill pill-${badge.tone}`}>Kündigung: {badge.text}</span>}
-            <span className={`pill pill-${dpaTone(contract.dpa_status)}`}>
-              AVV: {DPA_LABELS[contract.dpa_status]}
-            </span>
-          </p>
-        </div>
-        <IconButton
-          icon="schliessen"
-          className="case-close"
-          label="Ansicht schließen"
-          onClick={onClose}
+    <EntrySheet
+      id={contract.id}
+      label={`Vertrag ${contract.title}`}
+      onClose={onClose}
+      paging={paging}
+      icon="vertraege"
+      title={contract.title}
+      tools={
+        <CopyButton
+          value={window.location.origin + contractPath(contract.id)}
+          label="Link kopieren"
         />
-      </div>
-      <div className="detail-body">
-        <CopyLinkBar path={contractPath(contract.id)} />
-        <dl className="budget-cards budget-cards-small">
-          <div className="panel budget-card">
-            <dt>Soll {yearName}</dt>
-            <dd className="budget-card-value">{formatEuro(contract.current_year_cents)}</dd>
-          </div>
-          <div className="panel budget-card">
-            <dt>Ist {yearName}</dt>
-            <dd className="budget-card-value">{formatEuro(contract.year_actual_cents)}</dd>
-          </div>
-        </dl>
-        <dl className="budget-facts">
+      }
+      sub={
+        <>
+          <span className={contract.running ? "pill pill-ok" : "pill pill-neutral"}>
+            {contract.running ? "läuft" : "beendet"}
+          </span>
+          {badge && (
+            <>
+              {" "}
+              <span className={`pill pill-${badge.tone}`}>Kündigung: {badge.text}</span>
+            </>
+          )}
+        </>
+      }
+      figures={[
+        { label: `Soll ${yearName}`, value: formatEuro(contract.current_year_cents) },
+        {
+          label: `Ist ${yearName}`,
+          value: (
+            <>
+              {formatEuro(contract.year_actual_cents)}
+              {share !== null && <span className="small budget-muted">{share} %</span>}
+            </>
+          ),
+        },
+        {
+          label: "Im Jahr",
+          value: contract.yearly_cents === null ? "einmalig" : formatEuro(contract.yearly_cents),
+        },
+      ]}
+      facts={{
+        facts: [
+          {
+            label: "Partner",
+            value: (
+              <Link to={`${BUDGET_PARTNERS_PATH}/${contract.partner_id}`}>
+                {contract.partner_name}
+              </Link>
+            ),
+          },
+          contract.number
+            ? { label: "Nummer", value: <span className="mono">{contract.number}</span> }
+            : null,
+          contract.dpa_status !== "fehlt" && {
+            label: "AVV",
+            value: (
+              <span className={`pill pill-${dpaTone(contract.dpa_status)}`}>
+                {DPA_LABELS[contract.dpa_status]}
+              </span>
+            ),
+          },
+        ],
+        note: contract.note,
+      }}
+      hints={hints}
+      foot={
+        canEdit && (
+          <>
+            <button type="button" className="button button-primary" onClick={onEdit}>
+              Bearbeiten
+            </button>
+            <span className="detail-sheet-foot-end">
+              <DeleteButton
+                what={`Vertrag ${contract.title}`}
+                run={() => deleteContract(contract.id)}
+                onDeleted={onDeleted}
+              />
+            </span>
+          </>
+        )
+      }
+    >
+      <section>
+        <h3>
+          Laufzeit <InfoTip term="budget.kuendigungstermin" />
+        </h3>
+        <TermLine contract={contract} />
+        <p className="small">
+          {followUp(contract)} <InfoTip term="budget.verlaengerung" />
+        </p>
+      </section>
+      <section>
+        <h3>Bedingungen</h3>
+        <dl className="fact-rows">
           {facts.map(([term, value]) => (
             <div key={term}>
               <dt>{term}</dt>
@@ -261,68 +332,85 @@ export function ContractDetail({
             </div>
           ))}
         </dl>
-        {contract.note && <p className="budget-muted">{contract.note}</p>}
-        {canEdit && (
-          <ContractContact
-            partnerId={contract.partner_id}
-            partnerName={contract.partner_name}
-            contactId={contract.contact_id}
-            deadlineSoon={contract.deadline_soon}
-          />
-        )}
-        <div className="budget-section-head">
-          <h3>Fristen</h3>
-        </div>
-        <dl className="budget-facts">
-          <div>
-            <dt>
-              Nächster Kündigungstermin <InfoTip term="budget.kuendigungstermin" />
-            </dt>
-            <dd>{day(contract.notice_deadline, "kein Termin")}</dd>
-          </div>
-          <div>
-            <dt>
-              Wenn nicht gekündigt <InfoTip term="budget.verlaengerung" />
-            </dt>
-            <dd>{followUp(contract)}</dd>
-          </div>
-        </dl>
-        <LinkedBlock id="vertrag-verknuepft" entries={linkedEntries} />
-        {contract.items.length === 0 && (
-          <p className="small budget-muted">
-            Diesem Vertrag ist noch kein Budgetposten zugeordnet.
-          </p>
-        )}
-        <p className="small budget-muted">
-          Soll: Zahlungen, die {yearName} fällig werden
-          {contract.cancelled_to ? " (nur bis zur Kündigung)" : ""}. Ist:{" "}
-          {formatEuro(contract.year_actual_cents)} aus {contract.closed_items} von{" "}
-          {contract.items.length} abgeschlossenen Budgetposten.
-        </p>
-        {canEdit && contract.interval === "monatlich" && contract.running && (
-          <MonthlyItems
-            key={contract.id}
-            contract={contract}
-            year={year}
-            yearName={yearName}
-            accounts={accounts}
-            onCreated={onItemsCreated}
-          />
-        )}
-        {canEdit && (
-          <div className="actions">
-            <button type="button" className="button button-primary" onClick={onEdit}>
-              Bearbeiten
-            </button>
-            <DeleteButton
-              what={`Vertrag ${contract.title}`}
-              run={() => deleteContract(contract.id)}
-              onDeleted={onDeleted}
-            />
-          </div>
-        )}
-        <DokuBacklinks kind="vertrag" id={contract.id} />
+      </section>
+      {canEdit && (
+        <ContractContact
+          partnerId={contract.partner_id}
+          partnerName={contract.partner_name}
+          contactId={contract.contact_id}
+          deadlineSoon={contract.deadline_soon}
+        />
+      )}
+      <LinkedBlock id="vertrag-verknuepft" entries={linkedEntries} />
+      {canEdit && contract.interval === "monatlich" && contract.running && (
+        <MonthlyItems
+          key={contract.id}
+          contract={contract}
+          year={year}
+          yearName={yearName}
+          accounts={accounts}
+          onCreated={onItemsCreated}
+        />
+      )}
+      <DokuBacklinks kind="vertrag" id={contract.id} />
+    </EntrySheet>
+  );
+}
+
+/** Derselbe Tag oder der Monatsletzte, `months` später */
+function plusMonths(day: string, months: number): string {
+  const [year, month, date] = day.split("-").map(Number) as [number, number, number];
+  const last = new Date(Date.UTC(year, month + months, 0)).getUTCDate();
+  const wasLast = date === new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month - 1 + months, wasLast ? last : Math.min(date, last)))
+    .toISOString()
+    .slice(0, 10);
+}
+
+/** Laufzeit als Linie: Beginn, heute, letzter Tag zum Kündigen, Ende */
+function TermLine({ contract }: { contract: Contract }) {
+  const [now] = useState(() => Date.now());
+  const term = contract.cancelled_to ?? contract.term_end ?? contract.ends_on;
+  if (!term) {
+    return <p>Seit {formatBudgetDay(contract.starts_on)}, unbefristet.</p>;
+  }
+  // Frist für die laufende Zeit vorbei: Sie verlängert sich, der nächste Termin gilt dem neuen Ende
+  const renewed =
+    contract.notice_deadline !== null &&
+    contract.notice_deadline > term &&
+    Boolean(contract.renewal_months);
+  const end = renewed ? plusMonths(term, contract.renewal_months ?? 0) : term;
+  const from = Date.parse(contract.starts_on);
+  const to = Date.parse(end);
+  const at = (value: number) => Math.min(100, Math.max(0, ((value - from) / (to - from)) * 100));
+  const notice = contract.notice_deadline;
+  return (
+    <div className="term-line">
+      <div className="term-line-track" aria-hidden="true">
+        <i style={{ width: `${at(now)}%` }} />
+        <b data-heute="" style={{ left: `${at(now)}%` }} />
+        {notice && <b style={{ left: `${at(Date.parse(notice))}%` }} />}
       </div>
-    </section>
+      <dl>
+        <div>
+          <dt>Beginn</dt>
+          <dd>{formatBudgetDay(contract.starts_on)}</dd>
+        </div>
+        {notice && (
+          <div>
+            <dt>Kündigen bis</dt>
+            <dd>
+              <strong>{formatBudgetDay(notice)}</strong>
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt>
+            {contract.cancelled_to ? "Gekündigt zum" : renewed ? "Verlängert bis" : "Laufzeit bis"}
+          </dt>
+          <dd>{formatBudgetDay(end)}</dd>
+        </div>
+      </dl>
+    </div>
   );
 }

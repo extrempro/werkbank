@@ -666,3 +666,94 @@ test("Netz: DNS-Einträge und Adressen zeigen ihr Gerät, ein Vorschlag wird ver
   await expectNoA11yViolations(page);
   await expectControlsApart(page);
 });
+
+test("IP-Adressen: genutzte Adressen mit ihrem Gerät gesammelt übernehmen", async ({
+  page,
+}, testInfo) => {
+  await loginAs(
+    page,
+    [...MANAGE, "Racks.Reader", "Racks.Editor", "Racks.Admin"],
+    "Uta Übernahme",
+  );
+  await page.goto("/");
+  const net = `10.${second(testInfo)}.142`;
+  const tag = `${Date.now()}`;
+  await cleanUp(page, `${net}.`, "");
+  await postOwned(page, "/api/netz/netze", { cidr: `${net}.0/28`, name: tag });
+  const listed = (await (
+    await page.request.get("/api/netz/netze")
+  ).json()) as Listed;
+  const subnet = listed.subnets.find((entry) =>
+    entry.cidr.startsWith(`${net}.`),
+  )!.id;
+  const models = (await (
+    await page.request.get("/api/racks/modelle")
+  ).json()) as { models: { id: number; name: string }[] };
+  const model = models.models.find((entry) => entry.name.startsWith("Server"))!;
+  await postDevice(page, { name: `srv-${tag}`, model_id: model.id });
+  // Das DNS nennt drei Adressen: eine heißt wie ein Gerät, zwei nicht
+  // Sonst zeigten Einträge eines früheren Laufs noch auf dieselben Adressen
+  const zoneName = `genutzt-${second(testInfo)}.example.org`;
+  const { zones } = (await (
+    await page.request.get("/api/netz/zones")
+  ).json()) as { zones: { id: number; name: string }[] };
+  for (const old of zones.filter((entry) => entry.name === zoneName)) {
+    await page.request.delete(`/api/netz/zones/${old.id}`, { headers });
+  }
+  const zone = await postOwned(page, "/api/netz/zones", { name: zoneName });
+  for (const [name, last] of [
+    [`srv-${tag}`, 5],
+    ["vm-a", 6],
+    ["vm-b", 7],
+  ]) {
+    await post(page, `/api/netz/zones/${zone.id}/records`, {
+      name,
+      type: "A",
+      value: `${net}.${last}`,
+    });
+  }
+
+  await page.goto(`/bestand/netz/netze/${subnet}`);
+  const box = page.getByRole("region", { name: "Genutzte Adressen" });
+  await expect(
+    box.getByText("3 Adressen genutzt, aber nicht eingetragen"),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await box.getByRole("button", { name: "Ansehen und übernehmen" }).click();
+  const dialog = page.getByRole("dialog", {
+    name: "Genutzte Adressen übernehmen",
+  });
+  // Nur gleiche Namen: nichts ist vorausgewählt
+  await expect(dialog.getByText("Nichts ausgewählt")).toBeVisible();
+  await expect(dialog.getByText("Gleicher Name im DNS")).toBeVisible();
+  await expectNoA11yViolations(page);
+  await expectControlsApart(page);
+  await dialog.getByRole("checkbox", { name: `${net}.5 übernehmen` }).check();
+  await dialog.getByRole("checkbox", { name: `${net}.6 übernehmen` }).check();
+  await dialog.getByLabel(`Name für ${net}.6`).fill("vm-neu");
+  await dialog.getByRole("button", { name: "2 Adressen übernehmen" }).click();
+  await expect(
+    page.getByText("2 Adressen übernommen, 1 mit Gerät."),
+  ).toBeVisible();
+  const table = page.getByRole("region", { name: "Vergebene Adressen" });
+  await expect(
+    table.getByRole("link", { name: `srv-${tag}`, exact: true }),
+  ).toBeVisible();
+  await expect(table.getByText("vm-neu")).toBeVisible();
+
+  // Einzeln: Die Maske kennt den Namen schon
+  await box.getByText("Adressen einzeln zeigen").click();
+  await box.getByRole("button", { name: `${net}.7` }).click();
+  const form = page.getByRole("dialog", { name: "Adresse vergeben" });
+  await expect(form.getByText("Der Name ist vorausgefüllt.")).toBeVisible();
+  await expect(form.getByRole("textbox", { name: /^Name/ })).toHaveValue(
+    "vm-b",
+  );
+  await expectNoA11yViolations(page);
+  await form.getByRole("button", { name: "Adresse vergeben" }).click();
+  await expect(page.getByText(`${net}.7 ist vergeben.`)).toBeVisible();
+  await expect(box).toHaveCount(0);
+  await cleanUp(page, `${net}.`, "");
+  await page.request.delete(`/api/netz/zones/${zone.id}`, { headers });
+});

@@ -117,7 +117,8 @@ describe("Fotos am Modell", () => {
     window.history.replaceState(null, "", "/?auswahl=modell-3");
     const calls = serve((method) => ({ body: method === "GET" ? catalog : { id: 3 } }));
     render(<ModelsPage />);
-    expect(await screen.findByText("mit Foto von vorn")).toBeInTheDocument();
+    expect(await screen.findAllByText("mit Foto von vorn")).not.toHaveLength(0);
+    fireEvent.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     fireEvent.click(screen.getByRole("button", { name: "Foto der Vorderseite entfernen" }));
     expect(screen.getByText("Wird beim Speichern entfernt.")).toBeInTheDocument();
     choose("Rückseite", picture);
@@ -145,6 +146,7 @@ describe("Fotos am Modell", () => {
     window.history.replaceState(null, "", "/?auswahl=modell-3");
     serve(() => ({ body: catalog }));
     render(<ModelsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await screen.findByText("Fotos (freiwillig)");
     const again = (file: File) =>
       fireEvent.change(screen.getByLabelText(/^Foto wählen/), { target: { files: [file] } });
@@ -164,6 +166,7 @@ describe("Fotos am Modell", () => {
     window.history.replaceState(null, "", "/?auswahl=modell-3");
     serve(() => ({ body: catalog }));
     render(<ModelsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     fireEvent.click(await screen.findByRole("button", { name: "Foto der Vorderseite entfernen" }));
     choose("Vorderseite", picture);
     expect(screen.getByText("Bild wird vorbereitet …")).toBeInTheDocument();
@@ -190,6 +193,7 @@ describe("Fotos am Modell", () => {
         : { body: method === "GET" ? catalog : { id: 3 } },
     );
     render(<ModelsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     const button = await screen.findByRole("button", { name: "Foto der Vorderseite entfernen" });
     // Der Dialog setzt den Fokus nach dem Öffnen selbst; erst danach darf der Test ihn setzen
     await waitFor(() =>

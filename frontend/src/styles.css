@@ -16836,16 +16836,6 @@ td > .budget-row-actions {
   }
 }
 
-.budget-pane .detail-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--abstand-4);
-}
-
-.budget-pane .budget-badges {
-  margin: 6px 0 0;
-}
-
 .budget-cards-small {
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: var(--abstand-3);
@@ -16857,11 +16847,6 @@ td > .budget-row-actions {
 
 .budget-cards-small .budget-card-value {
   font-size: 1.125rem;
-}
-
-.budget-pane .budget-section-head h3 {
-  margin: 0;
-  font-size: 0.9375rem;
 }
 
 @media (max-width: 1023px) {
@@ -18435,10 +18420,6 @@ input[type="file"] {
   font-weight: 400;
   gap: var(--abstand-2);
   min-height: 44px;
-}
-
-.zbx-link-form {
-  margin-top: var(--abstand-3);
 }
 
 .zbx-target {
@@ -27092,15 +27073,6 @@ textarea.field-control {
   padding-left: var(--abstand-6);
 }
 
-/* Liste mit mitlaufender Detailansicht: die Tabelle scrollt mit der Seite, nur breite Tabellen
-   seitlich in ihrer Box; die Detailansicht bleibt am PC neben der Liste stehen. */
-.fg-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
-  gap: var(--abstand-4);
-  align-items: start;
-}
-
 .fg-list {
   min-width: 0;
 }
@@ -27309,63 +27281,8 @@ textarea.field-control {
   border-left: 1px solid var(--farbe-rand-stark);
 }
 
-.fg-drawer .fg-detail-body {
-  flex: 1 0 auto;
-}
-
-.fg-policy-drawer {
-  width: min(600px, 100%);
-}
-
-.fg-policy-drawer .fg-comment {
-  margin: 0;
-}
-
-.fg-flow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: var(--abstand-3);
-  align-items: center;
-  padding: var(--abstand-4);
-  border: 1px solid var(--farbe-rand);
-  border-radius: var(--radius);
-  background: var(--farbe-neutral-flaeche);
-}
-
-.fg-facts {
-  display: grid;
-  gap: var(--abstand-3);
-  margin: 0;
-}
-
-.fg-facts > div {
-  display: grid;
-  grid-template-columns: minmax(6rem, 8rem) minmax(0, 1fr);
-  gap: var(--abstand-3);
-}
-
-.fg-facts dt {
-  color: var(--farbe-text-mittel);
-}
-
-.fg-facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 .fg-profile {
   display: block;
-}
-
-.fg-drawer-steps {
-  position: sticky;
-  bottom: 0;
-  display: flex;
-  justify-content: space-between;
-  gap: var(--abstand-2);
-  padding: var(--abstand-3) 18px;
-  border-top: 1px solid var(--farbe-trenner);
-  background: var(--farbe-flaeche);
 }
 
 /* Blatt von rechts für breite Listen (components/DetailSheet.tsx); „×“ bleibt beim Scrollen
@@ -27465,16 +27382,7 @@ textarea.field-control {
   }
 }
 
-/* Ohne gewählte Policy: kein Detail, Tabelle in voller Breite */
-.fg-layout-ohne-detail {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-/* Schließbares Detail neben einer Liste (components/DetailPane.tsx) */
-.detail-pane {
-  position: relative;
-}
-
+/* „×“ oben rechts in einem Blatt ohne feste Kopfzeile (components/DetailSheet.tsx) */
 .detail-pane-close {
   position: absolute;
   top: 8px;
@@ -27486,10 +27394,6 @@ textarea.field-control {
   font-size: 1.25rem;
   /* Beim Hinscrollen nicht unter der Kopfzeile */
   scroll-margin-top: calc(var(--kopf-hoehe, 56px) + 16px);
-}
-
-.detail-pane h2:first-of-type {
-  padding-right: 48px;
 }
 
 /* Lange Listen in Quelle, Ziel, Dienst: untereinander, Treffer der Suche zuerst */
@@ -27530,81 +27434,11 @@ textarea.field-control {
   color: var(--farbe-text-mittel);
 }
 
-.fg-detail .fg-names ul {
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: var(--abstand-1) var(--abstand-2);
-  margin-top: 2px;
-}
-
-.fg-detail .fg-names li {
-  padding: 1px var(--abstand-2);
-  font-size: 0.9rem;
-  font-weight: 500;
-  border: 1px solid var(--farbe-rand);
-  border-radius: 6px;
-  background: var(--farbe-neutral-flaeche);
-}
-
-.fg-detail .fg-names li.fg-open {
-  border-color: var(--farbe-warn-rand-stark);
-  background: var(--farbe-warn-flaeche);
-}
-
 .fg-names-toggle {
   margin-top: var(--abstand-1);
 }
 
-.fg-detail-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--abstand-3);
-}
-
-.fg-detail-close {
-  flex: none;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0;
-  font-size: 1.25rem;
-}
-
-.fg-detail {
-  position: sticky;
-  top: calc(var(--kopf-hoehe, 56px) + 16px);
-  max-height: calc(100vh - var(--kopf-hoehe, 56px) - 32px);
-  overflow-y: auto;
-  scroll-margin-top: calc(var(--kopf-hoehe, 56px) + 16px);
-}
-
 @media (max-width: 1023px) {
-  .fg-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .fg-detail {
-    position: static;
-    max-height: none;
-    overflow: visible;
-  }
-
-  /* Bezug für „×“ im schließbaren Detail; ohne den Versatz des haftenden Details am PC
-     (sonst rutscht es um die Höhe der Kopfzeile nach unten unter die Leiste) */
-  .fg-detail.detail-pane {
-    position: relative;
-    top: auto;
-  }
-}
-
-.fg-detail-empty {
-  margin: 0;
-  padding: var(--abstand-4);
-}
-
-.fg-detail-title {
-  margin: 0 0 var(--abstand-2);
-  font-size: 1.15rem;
 }
 
 .fg-detail-sub {
@@ -27692,17 +27526,6 @@ textarea.field-control {
 .fg-missing {
   color: var(--farbe-bad-text);
   font-weight: 600;
-}
-
-.fg-comment {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.fg-value {
-  margin: 0;
-  font-weight: 600;
-  overflow-wrap: anywhere;
 }
 
 .fg-plain {
@@ -27809,15 +27632,6 @@ textarea.field-control {
   font-size: 0.85rem;
 }
 
-.fg-detail-findings ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: var(--abstand-2);
-}
-
-.fg-detail-findings h3,
 .fg-exception h3 {
   font-size: 1rem;
   margin: var(--abstand-4) 0 var(--abstand-2);
@@ -28314,10 +28128,6 @@ textarea.field-control {
 
 .nb-hints p {
   margin: 2px 0 0;
-}
-
-.nb-hints-compact {
-  padding: 0;
 }
 
 .nb-versions {
@@ -32749,36 +32559,18 @@ path.wn-warn-stroke {
 }
 
 .zk-people li,
-.zk-person {
+.zk-person-list li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--abstand-1) var(--abstand-2);
 }
 
-.zk-person {
-  /* Name (mit Stelle) links, Rolle und Austragen rechts; „Stelle zuordnen“ darunter */
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--farbe-trenner);
-}
-
-.zk-person .zk-person-actions {
-  justify-content: flex-end;
-}
-
-.zk-person-actions,
 .zk-role-actions {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--abstand-2);
-}
-
-.zk-person-actions select {
-  max-width: 14rem;
 }
 
 /* Stelle unter dem Namen, Hinweis „Stelle zuordnen“ mit Aktionen über die ganze Breite */
@@ -32800,11 +32592,12 @@ path.wn-warn-stroke {
 
 .zk-assign,
 .zk-assign-form {
-  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--abstand-2);
+  /* Eigene Zeile unter der Person */
+  width: 100%;
 }
 
 .zk-assign-form {
@@ -32826,16 +32619,6 @@ path.wn-warn-stroke {
   font-style: italic;
 }
 
-.zk-role-group + .zk-role-group {
-  margin-top: 10px;
-}
-
-.zk-role-title {
-  margin: 0 0 2px;
-  font-weight: 600;
-  color: var(--farbe-text-leise);
-}
-
 .zk-hint {
   margin: 0 var(--abstand-1) var(--abstand-1) 0;
 }
@@ -32847,13 +32630,6 @@ path.wn-warn-stroke {
 .zk-path {
   font-family: var(--schrift-mono);
   overflow-wrap: anywhere;
-}
-
-.zk-add,
-.zk-drive {
-  margin-top: 20px;
-  padding-top: var(--abstand-3);
-  border-top: 1px solid var(--farbe-trenner);
 }
 
 .zk-checks {
@@ -32881,22 +32657,15 @@ path.wn-warn-stroke {
   min-width: 0;
 }
 
-/* Blatt zu einem DNS-Eintrag (network/RecordSheet.tsx), Abschnitte wie bei `.ap-sheet` */
-.record-marks {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--abstand-2);
-}
-
-.record-sheet h4 {
+/* Zwischenüberschriften und Namen zum Anklicken im Blatt, z. B. beim DNS-Eintrag */
+.entry-sheet h4 {
   margin: var(--abstand-2) 0 0;
   color: var(--farbe-text-mittel);
   font-size: 0.875rem;
   font-weight: 500;
 }
 
-.record-sheet .link-title {
+.entry-sheet .link-title {
   padding: 0;
   text-align: left;
 }
@@ -33420,6 +33189,129 @@ button.net-tile:hover {
   align-items: center;
   gap: var(--abstand-2);
   min-width: 0;
+}
+
+/* Genutzte Adressen übernehmen (network/UsedAddresses.tsx) */
+.used-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--abstand-3) var(--abstand-5);
+}
+
+.used-box > div {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.used-box p {
+  margin: 0;
+}
+
+.used-box summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.used-levels {
+  display: grid;
+  gap: var(--abstand-4);
+}
+
+.used-levels > section {
+  margin: 0;
+  padding: 0;
+}
+
+.used-head,
+.used-list li {
+  display: grid;
+  gap: var(--abstand-1) var(--abstand-3);
+  padding: var(--abstand-3);
+}
+
+.used-head {
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: start;
+}
+
+.used-head h3,
+.used-head p {
+  margin: 0;
+}
+
+.used-list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 10px;
+  list-style: none;
+}
+
+.used-list li {
+  grid-template-columns: 24px 136px minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: center;
+}
+
+.used-list li + li {
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.used-address {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
+  margin: 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.used-list .cell-sub {
+  display: block;
+  color: var(--farbe-text-leise);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.used-name,
+.used-device {
+  display: grid;
+  gap: var(--abstand-1);
+  min-width: 0;
+}
+
+.used-name input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 760px) {
+  .used-box .button-primary {
+    width: 100%;
+  }
+
+  .used-head {
+    padding-inline: 0;
+  }
+
+  .used-list li {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+
+  .used-list li > .check {
+    align-self: start;
+    margin-top: var(--abstand-2);
+  }
+
+  .used-name,
+  .used-device {
+    grid-column: 2;
+  }
 }
 
 /* Übergeordnete Netze: Stufen in der Liste, Weg, Aufteilung */
@@ -41798,6 +41690,430 @@ td .device-mark[data-vorschlag] {
   .zone-page .filter-search {
     flex: 1 1 200px;
     min-width: 200px;
+  }
+}
+
+/* Kompakter Kopf über Listen (components/ListHead.tsx) */
+.list-head .actions {
+  flex-wrap: nowrap;
+  align-items: center;
+  margin: 0;
+}
+
+.list-head-year select {
+  min-height: 44px;
+  padding: 0 var(--abstand-3);
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 8px;
+  background: var(--farbe-flaeche);
+  color: var(--farbe-text);
+  font: inherit;
+}
+
+.list-head .menu-button-list,
+.zk-person-row .menu-button-list {
+  right: 0;
+  left: auto;
+  width: max-content;
+}
+
+.type-tag {
+  justify-self: start;
+  font-family: inherit;
+}
+
+.hint-box p > .link-title {
+  padding-inline: 0;
+}
+
+/* Blatt zu einem Eintrag (components/EntrySheet.tsx) */
+.entry-sheet {
+  gap: var(--abstand-5);
+}
+
+.entry-sheet h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+  margin: 0 0 var(--abstand-2);
+}
+
+/* Name und Wert in ruhigen Zeilen */
+.fact-rows {
+  display: grid;
+  margin: 0;
+}
+
+.fact-rows > div {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: var(--abstand-3);
+  padding: var(--abstand-2) 0;
+}
+
+.fact-rows > div + div {
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.fact-rows dt {
+  color: var(--farbe-text-leise);
+}
+
+.fact-rows dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Zuständige je Rolle; was vorgesehen ist und fehlt, gestrichelt */
+.zk-roles {
+  display: grid;
+  gap: var(--abstand-2);
+  margin: 0;
+}
+
+.zk-roles > div {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--abstand-3);
+  padding: var(--abstand-2) var(--abstand-3);
+  border: 1px solid var(--farbe-rand);
+  border-radius: 10px;
+}
+
+.zk-roles > [data-leer] {
+  border-style: dashed;
+  border-color: var(--farbe-rand-kontrast);
+}
+
+/* So hoch wie der Knopf daneben, damit Rolle und Person auf einer Linie stehen */
+.zk-roles dt {
+  padding-top: var(--abstand-2);
+  color: var(--farbe-text-leise);
+  overflow-wrap: anywhere;
+}
+
+.zk-roles > [data-leer] dt {
+  padding: 0;
+}
+
+.zk-roles dd {
+  margin: 0;
+}
+
+.zk-role-people {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.zk-person-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-height: 44px;
+}
+
+.zk-person-row .zk-person-who {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Laufzeit eines Vertrags als Linie: bis heute gefüllt, Ring am letzten Tag zum Kündigen */
+.term-line-track {
+  position: relative;
+  height: 6px;
+  margin: var(--abstand-3) 7px;
+  border-radius: 3px;
+  background: var(--farbe-rand);
+}
+
+.term-line-track i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--farbe-primaer);
+}
+
+.term-line-track b {
+  position: absolute;
+  top: -4px;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border: 3px solid var(--farbe-warn-rand-stark);
+  border-radius: 50%;
+  background: var(--farbe-flaeche);
+}
+
+.term-line-track b[data-heute] {
+  border-color: var(--farbe-primaer);
+  background: var(--farbe-primaer);
+}
+
+.term-line dl {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--abstand-3);
+  margin: 0 0 var(--abstand-2);
+}
+
+.term-line dl > div:last-child:not(:first-child) {
+  text-align: right;
+}
+
+.term-line dt {
+  color: var(--farbe-text-leise);
+  font-size: 0.8125rem;
+}
+
+.term-line dd {
+  margin: 0;
+}
+
+/* Rechenweg eines geplanten Betrags */
+.plan-steps {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 10px;
+  list-style: none;
+}
+
+.plan-steps li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--abstand-4);
+  padding: var(--abstand-3) var(--abstand-4);
+}
+
+.plan-steps li + li {
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.plan-steps li > span:first-child {
+  min-width: 0;
+}
+
+.plan-steps .small {
+  display: block;
+}
+
+.plan-steps .betrag {
+  flex: none;
+  white-space: nowrap;
+}
+
+.plan-steps [data-summe] {
+  border-radius: 0 0 9px 9px;
+  background: var(--farbe-neutral-flaeche);
+  font-weight: 600;
+}
+
+.plan-compact {
+  padding-block: var(--abstand-3);
+}
+
+/* Plan, Ist und Hochrechnung eines Kontos auf derselben Skala */
+.account-bars {
+  display: grid;
+  gap: var(--abstand-3);
+  margin: 0;
+}
+
+.account-bars > div {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--abstand-3);
+}
+
+.account-bars dt {
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-1);
+  color: var(--farbe-text-leise);
+}
+
+.account-bars dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem 3rem;
+  align-items: center;
+  gap: var(--abstand-3);
+  margin: 0;
+}
+
+.account-bars .betrag {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.account-bars-track {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--farbe-neutral-flaeche);
+}
+
+.account-bars-track i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--farbe-primaer);
+}
+
+.account-bars-track i[data-plan] {
+  background: var(--farbe-rand-kontrast);
+}
+
+.account-bars-track i[data-over] {
+  background: var(--farbe-gefahr);
+}
+
+/* Adressen brechen sonst mitten in der letzten Zahl um */
+td[data-label="NetBird-IP"] {
+  white-space: nowrap;
+}
+
+/* Was noch einzutragen ist und der Knopf zum Einklappen der Filter, in einer Zeile */
+.list-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-1) var(--abstand-2);
+}
+
+.list-note .filter-fold {
+  margin-left: auto;
+}
+
+.head-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2) var(--abstand-4);
+}
+
+.head-line > * {
+  margin: 0;
+}
+
+/* Kachel in der Farbe der Art; Passives und eigene Arten grau */
+.kind-tile-color {
+  background: color-mix(in srgb, var(--bereich) 14%, var(--farbe-flaeche));
+  color: var(--bereich);
+}
+
+.kind-tile-plain {
+  background: var(--farbe-neutral-flaeche);
+  color: var(--farbe-text-leise);
+}
+
+/* Offenes Problem eines Hosts: Schwere, daneben was seit wann */
+.host-problem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--abstand-3);
+}
+
+.host-problem .small {
+  display: block;
+}
+
+/* Anschlüsse eines Rack-Modells, je Gruppe gezeichnet */
+.model-ports {
+  display: grid;
+  gap: var(--abstand-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model-ports li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-3);
+  padding: var(--abstand-3);
+  border: 1px solid var(--farbe-rand);
+  border-radius: 10px;
+}
+
+.model-ports .small {
+  display: block;
+}
+
+.model-sockets {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-auto-columns: minmax(0, 18px);
+  grid-auto-flow: column;
+  gap: var(--abstand-1);
+}
+
+.model-sockets[data-rows="2"] {
+  grid-template-rows: repeat(2, auto);
+}
+
+.model-sockets i {
+  box-sizing: border-box;
+  aspect-ratio: 1;
+  border: 1px solid var(--farbe-rand-kontrast);
+  border-radius: 3px;
+  background: var(--farbe-neutral-flaeche);
+}
+
+.model-sockets i[data-art="lwl"] {
+  border-radius: 50%;
+}
+
+@media (max-width: 760px) {
+  .fact-rows > div,
+  .zk-roles > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--abstand-1);
+  }
+
+  .zk-roles dt {
+    padding: 0;
+  }
+
+  .account-bars > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--abstand-1);
+  }
+
+  /* Nur Titel und Knöpfe; reicht der Platz nicht, rücken die Knöpfe darunter */
+  .list-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--abstand-2);
+  }
+
+  .list-head > div:first-child {
+    flex: 1 1 min-content;
+    min-width: min-content;
+  }
+
+  .list-head .module-label,
+  .list-head .page-sub {
+    display: none;
+  }
+
+  .list-head h1 {
+    margin: 0;
+    font-size: 1.25rem;
+  }
+
+  .list-head .button {
+    min-height: 44px;
+    padding-inline: var(--abstand-3);
   }
 }
 

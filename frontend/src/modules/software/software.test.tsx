@@ -231,7 +231,22 @@ describe("Detail", () => {
     expect(within(quotas).getByText("9 von 10")).toBeTruthy();
     const parts = screen.getByRole("region", { name: "Liste der Bestandteile" });
     expect(within(parts).getByText("nicht mehr genutzt")).toBeTruthy();
-    expect(screen.getByText("nicht verknüpft")).toBeTruthy();
+    // Im Kopf und im Abschnitt „IT-Budget“
+    expect(screen.getAllByText("nicht verknüpft")).toHaveLength(2);
+  });
+
+  it("nennt das Wichtigste im Kopf und wiederholt es nicht unter „Angaben“", async () => {
+    stubFetch({
+      "GET /api/software/4": { ...software, customer_number: "K-1", note: "Erst Team fragen" },
+    });
+    render(<SoftwareDetailPage softwareId={4} tab="uebersicht" roles={["Software.Manager"]} />);
+    const title = await screen.findByRole("heading", { name: "Kreativ-Suite", level: 1 });
+    const head = title.closest<HTMLElement>(".head-card");
+    expect(head).not.toBeNull();
+    expect(head).toHaveTextContent("K-1");
+    expect(head).toHaveTextContent("Erst Team fragen");
+    expect(screen.getAllByText("K-1")).toHaveLength(1);
+    expect(screen.getAllByText("Erst Team fragen")).toHaveLength(1);
   });
 
   it("verknüpft mit einem Vertrag", async () => {
@@ -1019,7 +1034,8 @@ describe("Nachweise und Lebenszyklus", () => {
       },
     });
     render(<SoftwareDetailPage softwareId={4} tab="uebersicht" roles={["Software.Manager"]} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Löschen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Weitere Aktionen" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Software löschen" }));
     const dialog = await screen.findByRole("dialog", { name: "Löschen nicht möglich" });
     expect(within(dialog).getByText("5 verknüpfte Tickets")).toBeTruthy();
     expect(within(dialog).queryByRole("button", { name: "Endgültig löschen" })).toBeNull();

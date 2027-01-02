@@ -1,3 +1,4 @@
+import { sheetPaging } from "../../../components/EntrySheet";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ColumnResetButton, useColumnResize } from "../../../components/ColumnResize";
 import { Segmented } from "../../../components/Field";
@@ -9,6 +10,8 @@ import { tabIds, Tabs } from "../../../components/Tabs";
 import { useSearchParam } from "../../../router";
 import { useDebounced } from "../../inventory/paged";
 import { DataBar, FgHead, QUERY_HINT, RefreshButton, useLoaded } from "./FortigatePages";
+import { FiltersFolded, useFilterFold } from "../../../components/filterFold";
+import { FilterFoldButton } from "../../../components/FilterFoldButton";
 import { PolicyDrawer } from "./PolicyDrawer";
 import { ImplicitDeny, PolicyGroupHead, PolicyHead, PolicyRow } from "./PolicyParts";
 import {
@@ -105,6 +108,7 @@ function cutBlocks(
 
 export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
   const columnsRef = useRef<HTMLTableElement>(null);
+  const [folded, toggleFold] = useFilterFold("werkbank-fortigate-policies-filter-ansicht");
   const columns = useColumnResize(columnsRef, "fortigate-policies");
   const overview = useLoaded<FgOverview>(
     fetchFgOverview,
@@ -163,13 +167,6 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
   };
   const choose = (row: FgPolicy) => replaceParams({ auswahl: selectionKey(row) });
   const close = () => replaceParams({ auswahl: "" });
-  const index = current ? ordered.findIndex((row) => selectionKey(row) === selected) : -1;
-  const step = (by: number) => {
-    const next = ordered[index + by];
-    if (next) {
-      choose(next);
-    }
-  };
   const closedKey = (block: PolicyBlock) => `${shownDevice}|${block.key}`;
   const isOpen = (block: PolicyBlock) => !closed.has(closedKey(block));
   const anyOpen = blocks.some(isOpen);
@@ -225,82 +222,87 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
         }
       />
       <DataBar overview={overview.data} />
-      {devices.length > 0 && (
-        <Tabs
-          label="Gerät"
-          prefix="fg-policies"
-          tabs={devices.map((name) => ({ id: name, label: `${name} (${counts(name)})` }))}
-          value={shownDevice}
-          onChange={pickDevice}
+      <FiltersFolded value={folded}>
+        {devices.length > 0 && (
+          <div className="tabs-row">
+            <Tabs
+              label="Gerät"
+              prefix="fg-policies"
+              tabs={devices.map((name) => ({ id: name, label: `${name} (${counts(name)})` }))}
+              value={shownDevice}
+              onChange={pickDevice}
+            />
+            <FilterFoldButton folded={folded} onToggle={toggleFold} />
+          </div>
+        )}
+        <FilterBar<PolicyQuick>
+          search={{
+            label: "Suchen",
+            value: search,
+            placeholder: "Name, IP, Port, #ID",
+            onChange: setSearch,
+          }}
+          status={{
+            label: "Zeigen",
+            value: quick,
+            onChange: setQuick,
+            options: [
+              { value: "", label: "Alle", count: mine.length },
+              ...QUICK.map((entry) => ({
+                value: entry.value,
+                label: entry.label,
+                count: mine.filter(entry.test).length,
+              })),
+            ],
+          }}
+          extra={
+            <Segmented
+              label="Ansicht"
+              info={<InfoTip term="fortigate.gruppe" />}
+              value={view}
+              options={VIEWS.map(({ key, label }) => ({ value: key, label }))}
+              onChange={layout.setGroup}
+            />
+          }
+          moreTitle="Weitere Filter"
+          moreActive={moreActive}
+          onReset={
+            search || moreActive || quick || layout.changed
+              ? () => {
+                  setSearch("");
+                  setAction("");
+                  setState("");
+                  setQuick("");
+                  layout.reset();
+                }
+              : undefined
+          }
+          more={
+            <>
+              <label className="filter-field">
+                Aktion
+                <select value={action} onChange={(event) => setAction(event.target.value)}>
+                  {ACTIONS.map((entry) => (
+                    <option key={entry.value} value={entry.value}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="filter-field">
+                Status
+                <select value={state} onChange={(event) => setState(event.target.value)}>
+                  {STATES.map((entry) => (
+                    <option key={entry.value} value={entry.value}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          }
         />
-      )}
-      <FilterBar<PolicyQuick>
-        search={{
-          label: "Suchen",
-          value: search,
-          placeholder: "Name, IP, Port, #ID",
-          onChange: setSearch,
-        }}
-        status={{
-          label: "Zeigen",
-          value: quick,
-          onChange: setQuick,
-          options: [
-            { value: "", label: "Alle", count: mine.length },
-            ...QUICK.map((entry) => ({
-              value: entry.value,
-              label: entry.label,
-              count: mine.filter(entry.test).length,
-            })),
-          ],
-        }}
-        extra={
-          <Segmented
-            label="Ansicht"
-            info={<InfoTip term="fortigate.gruppe" />}
-            value={view}
-            options={VIEWS.map(({ key, label }) => ({ value: key, label }))}
-            onChange={layout.setGroup}
-          />
-        }
-        moreTitle="Weitere Filter"
-        moreActive={moreActive}
-        onReset={
-          search || moreActive || quick || layout.changed
-            ? () => {
-                setSearch("");
-                setAction("");
-                setState("");
-                setQuick("");
-                layout.reset();
-              }
-            : undefined
-        }
-        more={
-          <>
-            <label className="filter-field">
-              Aktion
-              <select value={action} onChange={(event) => setAction(event.target.value)}>
-                {ACTIONS.map((entry) => (
-                  <option key={entry.value} value={entry.value}>
-                    {entry.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="filter-field">
-              Status
-              <select value={state} onChange={(event) => setState(event.target.value)}>
-                {STATES.map((entry) => (
-                  <option key={entry.value} value={entry.value}>
-                    {entry.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </>
-        }
-      />
+      </FiltersFolded>
       {error && (
         <p role="alert" className="hint-box hint-bad">
           {error}
@@ -407,8 +409,7 @@ export function FortigatePoliciesPage({ roles }: { roles: readonly string[] }) {
           row={current}
           contents={contents}
           onClose={close}
-          onPrev={index > 0 ? () => step(-1) : undefined}
-          onNext={index >= 0 && index < ordered.length - 1 ? () => step(1) : undefined}
+          paging={sheetPaging(ordered, (row) => selectionKey(row) === selected, choose)}
         />
       )}
     </div>

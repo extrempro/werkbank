@@ -1,7 +1,11 @@
-import { BackLink } from "../../../components/BackLink";
-import { IconButton } from "../../../components/IconButton";
+import { EntrySheet, sheetPaging } from "../../../components/EntrySheet";
+import type { SheetPaging } from "../../../components/DetailSheet";
+import type { IconName } from "../../../components/Icon";
+import { FormDialog } from "../../../components/FormDialog";
+import { DetailSheet } from "../../../components/DetailSheet";
+import { CopyButton } from "../../../components/CopyButton";
 import { Field } from "../../../components/Field";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Loading } from "../../../components/Loading";
 import { rowLink } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
@@ -20,7 +24,6 @@ import {
 import { InfoTip } from "../../../components/InfoTip";
 import type { HelpKey } from "../../../help/terms";
 import { Link } from "../../../components/Link";
-import { SplitHandle, useSplit } from "../../../components/SplitHandle";
 import {
   ADMIN_CONNECTIONS_PATH,
   MONITORING_ZABBIX_HOSTS_PATH,
@@ -136,12 +139,25 @@ function Severity({ value }: { value: number }) {
   return <span className={severityClass(value)}>{severityLabel(value)}</span>;
 }
 
-function ZabbixButton({ href, label }: { href: string | null; label?: string }) {
+function ZabbixButton({
+  href,
+  label,
+  primary = false,
+}: {
+  href: string | null;
+  label?: string;
+  primary?: boolean;
+}) {
   if (!href) {
     return null;
   }
   return (
-    <a className="button button-secondary" href={href} target="_blank" rel="noopener noreferrer">
+    <a
+      className={`button ${primary ? "button-primary" : "button-secondary"}`}
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
       In Zabbix öffnen
       <span className="visually-hidden"> {label ? `(${label}) ` : ""}(neuer Tab)</span>
     </a>
@@ -836,8 +852,6 @@ function hostState(host: {
   return { label: "erreichbar", pill: "pill pill-ok" };
 }
 
-const SPLIT_KEY = "werkbank-zabbix-hosts-breite";
-
 function initialFilter(): HostFilter {
   const value = new URLSearchParams(window.location.search).get("filter");
   return HOST_FILTERS.some((entry) => entry.value === value) ? (value as HostFilter) : "alle";
@@ -881,8 +895,6 @@ export function ZabbixHostsPage({
   const [filter, setFilter] = useState<HostFilter>(initialFilter);
   const [search, setSearch] = useState("");
   const [site, setSite] = useState("alle");
-  const layoutRef = useRef<HTMLDivElement>(null);
-  const [split, changeSplit] = useSplit(SPLIT_KEY);
   const sites = useMemo(
     () => [...new Set((data ?? []).map((host) => host.site).filter(Boolean))].sort() as string[],
     [data],
@@ -929,6 +941,7 @@ export function ZabbixHostsPage({
               ? (host.groups[0] ?? "")
               : hostState(host).label;
 
+  const hostOrder = groupedBy(ordered, hostGroupKey).flatMap((bucket) => bucket.rows);
   return (
     <div className="page page-wide case-page">
       <ZabbixHead title="Hosts" sub="Alle Hosts aus Zabbix mit Zustand, Problemen und Standort." />
@@ -1000,15 +1013,7 @@ export function ZabbixHostsPage({
         }
       />
       <ForeignAreaNote me={me} area={area} onChange={setArea} />
-      <div
-        ref={layoutRef}
-        className={
-          hostId === null
-            ? "case-layout case-layout-table"
-            : "case-layout case-layout-table case-layout-detail"
-        }
-        style={{ "--case-split": split } as CSSProperties}
-      >
+      <div className="case-layout case-layout-table">
         <div className="panel case-list">
           <div className="case-scroll">
             {filter === "nicht-ueberwacht" ? (
@@ -1087,24 +1092,19 @@ export function ZabbixHostsPage({
             )}
           </div>
         </div>
-        {hostId !== null && (
-          <SplitHandle value={split} onChange={changeSplit} container={() => layoutRef.current} />
-        )}
-        <div className="case-main">
-          {hostId !== null && (
-            <>
-              <BackLink
-                className="case-back"
-                to={MONITORING_ZABBIX_HOSTS_PATH}
-                onBack={() => backToList()}
-              >
-                Alle Hosts
-              </BackLink>
-              <HostDetail key={hostId} hostId={hostId} canLink={canLink} onClose={backToList} />
-            </>
-          )}
-        </div>
       </div>
+      {hostId !== null && (
+        <HostDetail
+          hostId={hostId}
+          canLink={canLink}
+          onClose={backToList}
+          paging={sheetPaging(
+            hostOrder,
+            (host) => host.hostid === hostId,
+            (host) => navigate(`${MONITORING_ZABBIX_HOSTS_PATH}/${host.hostid}`),
+          )}
+        />
+      )}
     </div>
   );
 }
@@ -1291,223 +1291,265 @@ function HostDetail({
   hostId,
   canLink,
   onClose,
+  paging,
 }: {
   hostId: string;
   canLink: boolean;
   onClose: () => void;
+  paging: SheetPaging;
 }) {
+  const [linking, setLinking] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const { data, error, setData } = useLoaded<ZbxHostDetail>(
     () => fetchZabbixHost(hostId),
     "Der Host konnte nicht geladen werden.",
     [hostId],
   );
-  if (error) {
+  // Beim Blättern bleibt der vorige Host stehen, bis der nächste geladen ist
+  if (!data || (error && data.hostid !== hostId)) {
     return (
-      <p role="alert" className="hint-box hint-bad">
-        {error}
-      </p>
+      <DetailSheet label="Host" onClose={onClose} paging={paging}>
+        <div className="detail-body">
+          {error ? (
+            <p role="alert" className="hint-box hint-bad">
+              {error}
+            </p>
+          ) : (
+            <Loading />
+          )}
+        </div>
+      </DetailSheet>
     );
   }
-  if (!data) {
-    return <Loading />;
-  }
   const state = hostState(data);
+  const main = data.interfaces.find((item) => item.main) ?? data.interfaces[0];
+  const allowed = canLink && data.can_link;
   return (
-    <section className="panel" aria-labelledby="zbx-host-titel">
-      <div className="panel-head case-head">
-        <div>
-          <p className="small">
-            {data.site ?? "ohne Standort"} · {data.groups.join(", ") || "keine Gruppe"}
-          </p>
-          <h2 id="zbx-host-titel">{data.name}</h2>
-          <p className="small">
+    <>
+      <EntrySheet
+        id={data.hostid}
+        label={`Host ${data.name}`}
+        onClose={onClose}
+        paging={paging}
+        icon={HOST_ICON[data.kind] ?? "geraet"}
+        title={data.name}
+        copy={data.name}
+        sub={
+          <>
             <span className={state.pill}>{state.label}</span>
-            {data.maintenance && ` · Wartung „${data.maintenance}“`}
-          </p>
-        </div>
-        <div className="project-actions">
-          <ZabbixButton href={data.link} label={data.name} />
-          <IconButton
-            icon="schliessen"
-            className="case-close"
-            label="Ansicht schließen"
-            onClick={onClose}
-          />
-        </div>
-      </div>
-      <div className="detail-body">
-        <h3 className="sub-head">Offene Probleme</h3>
-        {data.problems.length === 0 ? (
-          <p className="empty">Keine offenen Probleme.</p>
-        ) : (
-          <ul className="rows">
-            {data.problems.map((problem) => (
-              <li key={problem.eventid} className="row">
-                <span className="row-main">
-                  <span className="row-title">{problem.name}</span>
-                  <span className="small">
+            {data.kind && ` ${data.kind}`}
+          </>
+        }
+        figures={[
+          main !== undefined && {
+            label: "Adresse",
+            value: (
+              <>
+                <span className="mono">{main.address}</span>
+                <CopyButton value={main.address} label="Adresse kopieren" />
+              </>
+            ),
+          },
+          { label: "Offene Probleme", value: data.problems.length || "keine" },
+          {
+            label: "Zuletzt erreichbar",
+            value: data.last_seen_at ? formatDateTime(data.last_seen_at) : "nicht beobachtet",
+          },
+        ]}
+        facts={{
+          facts: [
+            { label: "Standort", value: data.site ?? "ohne" },
+            { label: "Gruppen", value: data.groups.join(", ") || "keine" },
+            data.maintenance ? { label: "Wartung", value: data.maintenance } : null,
+            data.device && {
+              label: "IT-Bestand",
+              value: (
+                <>
+                  <Link to={hardwarePath(data.device.id)}>{deviceLabel(data.device)}</Link>
+                  <span className="budget-muted">
+                    {data.match === "hand" ? "von Hand" : "über die Seriennummer"}
+                  </span>
+                </>
+              ),
+            },
+          ],
+        }}
+        hints={[
+          ...data.problems.map((problem) => ({
+            key: problem.eventid,
+            text: (
+              <span className="host-problem">
+                <Severity value={problem.severity} />
+                <span>
+                  <strong>{problem.name}</strong>
+                  <span className="small budget-muted">
                     seit {age(problem.since)}
                     {problem.acknowledged ? " · quittiert" : ""}
                     {problem.suppressed ? " · unterdrückt" : ""}
                   </span>
                 </span>
-                <Severity value={problem.severity} />
-              </li>
-            ))}
-          </ul>
-        )}
-        <h3 className="sub-head">Angaben aus Zabbix</h3>
-        <dl className="facts">
-          <div>
-            <dt>Technischer Name</dt>
-            <dd className="mono">{data.host}</dd>
-          </div>
-          <div>
-            <dt>Schnittstellen</dt>
-            <dd>
-              {data.interfaces.length === 0
-                ? "keine"
-                : data.interfaces.map((item) => (
-                    <span key={`${item.type}-${item.address}-${item.port}`} className="zbx-iface">
-                      <span className="mono">
-                        {item.type.toUpperCase()} {item.address}
-                        {item.port ? `:${item.port}` : ""}
-                      </span>{" "}
-                      {item.available === true
-                        ? "erreichbar"
-                        : item.available === false
-                          ? "nicht erreichbar"
-                          : "unbekannt"}
-                    </span>
-                  ))}
-            </dd>
-          </div>
-          <div>
-            <dt>Hostgruppen</dt>
-            <dd>{data.groups.join(", ") || "–"}</dd>
-          </div>
-          <div>
-            <dt>Templates</dt>
-            <dd>{data.templates.join(", ") || "–"}</dd>
-          </div>
-          <div>
-            <dt>Zuletzt erreichbar</dt>
-            <dd>{data.last_seen_at ? formatDateTime(data.last_seen_at) : "nicht beobachtet"}</dd>
-          </div>
-          <div>
-            <dt>Seriennummer</dt>
-            <dd>
-              {data.serial ? <span className="mono">{data.serial}</span> : "fehlt im Inventar"}
-            </dd>
-          </div>
-          {(data.model || data.kind) && (
+              </span>
+            ),
+          })),
+          ...(data.device ? [] : [{ key: "bestand", text: noDevice(data, allowed) }]),
+        ]}
+        foot={
+          <>
+            <ZabbixButton href={data.link} label={data.name} primary />
+            {allowed && data.match !== "hand" && (
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => setLinking(true)}
+              >
+                {data.device ? "Anderes Gerät zuordnen" : "Gerät zuordnen"}
+              </button>
+            )}
+            {allowed && data.match === "hand" && (
+              <ConfirmButton
+                className="button button-secondary"
+                confirm={{
+                  title: "Zuordnung lösen?",
+                  text: `${data.name} ist danach mit keinem Gerät im IT-Bestand verknüpft. Das steht im Verlauf des Geräts.`,
+                  action: "Lösen",
+                }}
+                onConfirm={() =>
+                  unlinkHost(data.hostid).then(setData, (caught: unknown) =>
+                    setFailure(errorText(caught, "Das hat nicht geklappt.")),
+                  )
+                }
+              >
+                Zuordnung lösen
+              </ConfirmButton>
+            )}
+          </>
+        }
+      >
+        <Feedback
+          message={failure ? { kind: "alert", text: failure } : null}
+          onClose={() => setFailure(null)}
+        />
+        <section>
+          <h3>Angaben aus Zabbix</h3>
+          <dl className="fact-rows">
             <div>
-              <dt>Modell und Typ</dt>
-              <dd>{[data.model, data.kind].filter(Boolean).join(" · ")}</dd>
+              <dt>Technischer Name</dt>
+              <dd className="mono">{data.host}</dd>
             </div>
-          )}
-        </dl>
-        <InventoryLink host={data} canLink={canLink} onChanged={setData} />
-      </div>
-    </section>
+            <div>
+              <dt>Schnittstellen</dt>
+              <dd>
+                {data.interfaces.length === 0
+                  ? "keine"
+                  : data.interfaces.map((item) => (
+                      <span key={`${item.type}-${item.address}-${item.port}`} className="zbx-iface">
+                        <span className="mono">
+                          {item.type.toUpperCase()} {item.address}
+                          {item.port ? `:${item.port}` : ""}
+                        </span>{" "}
+                        {item.available === true
+                          ? "erreichbar"
+                          : item.available === false
+                            ? "nicht erreichbar"
+                            : "unbekannt"}
+                      </span>
+                    ))}
+              </dd>
+            </div>
+            <div>
+              <dt>Templates</dt>
+              <dd>{data.templates.join(", ") || "–"}</dd>
+            </div>
+            <div>
+              <dt>Seriennummer</dt>
+              <dd>
+                {data.serial ? <span className="mono">{data.serial}</span> : "fehlt im Inventar"}
+              </dd>
+            </div>
+            {data.model && (
+              <div>
+                <dt>Modell</dt>
+                <dd>{data.model}</dd>
+              </div>
+            )}
+          </dl>
+        </section>
+      </EntrySheet>
+      {linking && (
+        <LinkDialog
+          host={data}
+          onClose={() => setLinking(false)}
+          onChanged={(next) => {
+            setLinking(false);
+            setData(next);
+          }}
+        />
+      )}
+    </>
   );
 }
 
-function InventoryLink({
+/** Symbol je Typ aus Zabbix */
+const HOST_ICON: Record<string, IconName> = {
+  Server: "rack-server",
+  Switch: "rack-switch",
+  USV: "rack-usv",
+  Firewall: "rack-firewall",
+  NAS: "rack-speicher",
+};
+
+/** Warum zu einem Host kein Gerät im Bestand steht und was hilft */
+function noDevice({ gap }: ZbxHostDetail, canLink: boolean): string {
+  if (gap === "ohne_bestand") {
+    return "Zur Seriennummer gibt es im IT-Bestand kein aktives Gerät. Lege es dort an oder trage die Seriennummer nach.";
+  }
+  if (gap === "seriennummer_fehlt") {
+    return `Im Zabbix-Inventar fehlt die Seriennummer. Trage sie in Zabbix nach${canLink ? " oder ordne das Gerät hier von Hand zu" : ""}.`;
+  }
+  return "Mit keinem Gerät im IT-Bestand verknüpft.";
+}
+
+/** Gerät im IT-Bestand von Hand zuordnen */
+function LinkDialog({
   host,
-  canLink,
+  onClose,
   onChanged,
 }: {
   host: ZbxHostDetail;
-  canLink: boolean;
+  onClose: () => void;
   onChanged: (host: ZbxHostDetail) => void;
 }) {
   const [choice, setChoice] = useState<LookupItem | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const run = (promise: Promise<ZbxHostDetail>) =>
-    promise.then(
-      (next) => {
-        setChoice(null);
-        setMessage(null);
-        onChanged(next);
-      },
-      (caught: unknown) => setMessage(errorText(caught, "Das hat nicht geklappt.")),
-    );
-  const allowed = canLink && host.can_link;
+  const [failure, setFailure] = useState<string | null>(null);
   return (
-    <>
-      <h3 className="sub-head">Im IT-Bestand</h3>
-      {host.device ? (
-        <dl className="facts">
-          <div>
-            <dt>Gerät</dt>
-            <dd>
-              <Link to={hardwarePath(host.device.id)}>{deviceLabel(host.device)}</Link>
-            </dd>
-          </div>
-          <div>
-            <dt>Art</dt>
-            <dd>{host.device.kind}</dd>
-          </div>
-          <div>
-            <dt>Abgleich</dt>
-            <dd>{host.match === "hand" ? "von Hand zugeordnet" : "über die Seriennummer"}</dd>
-          </div>
-        </dl>
-      ) : (
-        <p className="hint-box">
-          {host.gap === "ohne_bestand"
-            ? "Zu dieser Seriennummer gibt es im IT-Bestand kein aktives Gerät. Lege es im Bestand an oder trage dort die Seriennummer nach."
-            : host.gap === "seriennummer_fehlt"
-              ? "Im Zabbix-Inventar fehlt die Seriennummer. Trage sie in Zabbix nach oder ordne das Gerät hier von Hand zu."
-              : "Mit keinem Gerät im IT-Bestand verknüpft."}
-        </p>
-      )}
-      <Feedback
-        message={message ? { kind: "alert", text: message } : null}
-        onClose={() => setMessage(null)}
+    <FormDialog
+      narrow
+      title="Gerät zuordnen"
+      sub={`${host.name}, gilt, bis Zabbix eine Seriennummer liefert`}
+      dirty={choice !== null}
+      error={failure}
+      onClose={onClose}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (choice)
+          linkHost(host.hostid, choice.id).then(onChanged, (caught: unknown) =>
+            setFailure(errorText(caught, "Das hat nicht geklappt.")),
+          );
+      }}
+      actions={
+        <button type="submit" className="button button-primary" disabled={!choice}>
+          Zuordnen
+        </button>
+      }
+    >
+      <LookupPicker
+        kind="hardware"
+        label="Gerät im IT-Bestand"
+        value={choice}
+        onChange={setChoice}
+        placeholder="Inventarnummer, Name oder Seriennummer"
       />
-      {allowed && host.match === "hand" && (
-        <div className="actions">
-          <ConfirmButton
-            className="button button-secondary"
-            confirm={{
-              title: "Zuordnung lösen?",
-              text: `${host.name} ist danach mit keinem Gerät im IT-Bestand verknüpft. Das steht im Verlauf des Geräts.`,
-              action: "Lösen",
-            }}
-            onConfirm={() => run(unlinkHost(host.hostid))}
-          >
-            Zuordnung lösen
-          </ConfirmButton>
-        </div>
-      )}
-      {allowed && host.match !== "hand" && (
-        <div className="form-stack zbx-link-form">
-          <LookupPicker
-            kind="hardware"
-            label="Gerät im IT-Bestand"
-            value={choice}
-            onChange={setChoice}
-            placeholder="Inventarnummer, Name oder Seriennummer"
-          />
-          <div className="actions">
-            <ConfirmButton
-              className="button button-primary"
-              disabled={choice === null}
-              confirm={{
-                title: "Gerät zuordnen?",
-                text: `${host.name} wird mit ${choice?.label ?? "dem Gerät"} verknüpft. Das gilt, bis Zabbix eine Seriennummer liefert.`,
-                action: "Zuordnen",
-              }}
-              onConfirm={() => (choice ? run(linkHost(host.hostid, choice.id)) : undefined)}
-            >
-              Zuordnen
-            </ConfirmButton>
-          </div>
-        </div>
-      )}
-    </>
+    </FormDialog>
   );
 }
 

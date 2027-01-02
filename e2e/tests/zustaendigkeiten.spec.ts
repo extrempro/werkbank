@@ -14,7 +14,7 @@ test("Zuständigkeiten: Laufwerk eintragen, Hinweis, Rolle ändern, austragen, l
   ).toBeVisible();
   await expectNoA11yViolations(page);
 
-  // Neues Laufwerk im Blatt von rechts
+  // Neues Laufwerk im Fenster
   await page.getByRole("button", { name: "Laufwerk eintragen" }).click();
   const create = page.getByRole("dialog", { name: "Laufwerk eintragen" });
   await create.getByLabel(/^Name/).fill(name);
@@ -25,7 +25,7 @@ test("Zuständigkeiten: Laufwerk eintragen, Hinweis, Rolle ändern, austragen, l
   await expect(page).toHaveURL(/auswahl=\d+/);
   const id = Number(new URL(page.url()).searchParams.get("auswahl"));
   const sheet = page.getByRole("dialog", {
-    name: "Zuständigkeiten des Eintrags",
+    name: `Zuständigkeiten für ${name}`,
   });
   await expect(sheet.getByRole("heading", { name })).toBeVisible();
   await expect(sheet.getByText(/fehlt: gibt Zugriffe frei/)).toBeVisible();
@@ -55,16 +55,23 @@ test("Zuständigkeiten: Laufwerk eintragen, Hinweis, Rolle ändern, austragen, l
   await expect(sheet.getByText(/fehlt:/)).toHaveCount(0);
 
   // Rolle ändern: der Hinweis kommt zurück
-  await sheet
-    .getByLabel("Rolle von Ina Beispiel")
-    .selectOption({ label: "Vertretung" });
+  const actions = sheet.getByRole("button", {
+    name: "Aktionen für Ina Beispiel",
+  });
+  await actions.click();
+  await sheet.getByRole("menuitem", { name: "Rolle ändern" }).click();
+  const change = page.getByRole("dialog", { name: "Rolle von Ina Beispiel" });
+  await change.getByLabel(/^Rolle/).selectOption({ label: "Vertretung" });
+  await expectNoA11yViolations(page);
+  await change.getByRole("button", { name: "Speichern" }).click();
   await expect(
     page.getByText("Die Rolle von Ina Beispiel ist geändert."),
   ).toBeVisible();
   await expect(sheet.getByText(/fehlt: gibt Zugriffe frei/)).toBeVisible();
 
   // Austragen mit Bestätigung
-  await sheet.getByRole("button", { name: "Austragen" }).click();
+  await actions.click();
+  await sheet.getByRole("menuitem", { name: "Austragen" }).click();
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Austragen" })
@@ -164,7 +171,8 @@ test("Zuständigkeiten: Team aus Entra eintragen, Besitzer sehen, austragen", as
     }
   }
   await page.reload();
-  await page.getByRole("button", { name: "Team eintragen" }).click();
+  await page.getByRole("button", { name: "Weitere Aktionen" }).click();
+  await page.getByRole("menuitem", { name: "Team eintragen" }).click();
   const create = page.getByRole("dialog", { name: "Team eintragen" });
   await create
     .getByRole("combobox", { name: /Team/ })
@@ -174,7 +182,7 @@ test("Zuständigkeiten: Team aus Entra eintragen, Besitzer sehen, austragen", as
   await create.getByRole("button", { name: "Team eintragen" }).click();
   await expect(page.getByText(`${wanted.name} ist eingetragen.`)).toBeVisible();
   const sheet = page.getByRole("dialog", {
-    name: "Zuständigkeiten des Eintrags",
+    name: `Zuständigkeiten für ${wanted.name}`,
   });
   await expect(
     sheet.getByRole("heading", { name: /Besitzer aus Entra/ }),
@@ -233,18 +241,18 @@ test("Zuständigkeiten: Stelle eintragen, Person aus der Stelle, Stelle löschen
 
   await page.goto(`/bestand/zustaendigkeiten?auswahl=${id}`);
   const sheet = page.getByRole("dialog", {
-    name: "Zuständigkeiten des Eintrags",
+    name: `Zuständigkeiten für ${name}`,
   });
   await expect(sheet.getByRole("heading", { name })).toBeVisible();
   // Vorgabe ist die Stelle
-  await expect(sheet.getByRole("radio", { name: /^Stelle/ })).toBeChecked();
-  await sheet.getByRole("combobox", { name: /^Stelle/ }).fill(job);
-  await sheet.getByRole("option", { name: new RegExp(job) }).click();
-  await sheet
-    .getByLabel(/^Rolle(?! von)/)
-    .selectOption({ label: "gibt Zugriffe frei" });
+  await sheet.getByRole("button", { name: "Zuständige eintragen" }).click();
+  const form = page.getByRole("dialog", { name: "Zuständige eintragen" });
+  await expect(form.getByRole("radio", { name: /^Stelle/ })).toBeChecked();
+  await form.getByRole("combobox", { name: /^Stelle/ }).fill(job);
+  await form.getByRole("option", { name: new RegExp(job) }).click();
+  await form.getByLabel(/^Rolle/).selectOption({ label: "gibt Zugriffe frei" });
   await expectNoA11yViolations(page);
-  await sheet.getByRole("button", { name: "Eintragen" }).click();
+  await form.getByRole("button", { name: "Eintragen" }).click();
   await expect(
     page.getByText(
       `Stelle ${stelle.number} ${job} ist als „gibt Zugriffe frei“ eingetragen.`,

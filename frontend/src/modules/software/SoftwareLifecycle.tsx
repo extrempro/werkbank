@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { errorText } from "../../api";
 import { FileDrop } from "../../components/FileDrop";
+import { MenuButton } from "../../components/MenuButton";
 import { Field } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
@@ -288,9 +289,9 @@ export function LifecycleActions({
           Außer Betrieb nehmen
         </button>
       )}
-      <button type="button" className="button button-secondary" onClick={() => start("delete")}>
-        Löschen
-      </button>
+      <MenuButton
+        actions={[{ label: "Software löschen", icon: "loeschen", run: () => start("delete") }]}
+      />
       {open === "retire" && check && (
         <RetireDialog
           software={software}

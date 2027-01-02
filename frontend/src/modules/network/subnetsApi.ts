@@ -7,6 +7,7 @@ import { NETZ_SUBNETS_PATH } from "../../navigation";
 import { ipPath, type IpDns } from "./ipsApi";
 import type { OwnArea } from "./ownArea";
 import type { ParentNet } from "./parentsApi";
+import type { UsedRow } from "./usedApi";
 import type { VlanChoice, VlanColored } from "./vlansApi";
 
 const BASE = "/api/netz";
@@ -171,6 +172,10 @@ export interface SubnetDetail {
   hosts: Host[];
   /** nicht eingetragen, aber im DNS oder Monitoring */
   seen: SeenAddress[];
+  /** Zum Übernehmen, dazu eingetragene Adressen, denen nur das Gerät fehlt */
+  used: UsedRow[];
+  /** Alle; `used` sind nur die ersten */
+  used_total: number;
   next_free: string | null;
   tiles: boolean;
   kinds: Record<HostKind, string>;

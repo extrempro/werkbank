@@ -1,11 +1,10 @@
-import { useRef } from "react";
+import { EntrySheet } from "../../../components/EntrySheet";
 import { formatDateTime } from "../../../api";
-import { Icon } from "../../../components/Icon";
-import { IconButton } from "../../../components/IconButton";
+import { WayStop } from "../../../components/WayStop";
+import type { SheetPaging } from "../../../components/DetailSheet";
 import { InfoTip } from "../../../components/InfoTip";
 import { Link } from "../../../components/Link";
 import { NameList } from "../../../components/NameList";
-import { useModal } from "../../../components/nav/useModal";
 import { MONITORING_FORTIGATE_FINDINGS_PATH } from "../../../navigation";
 import { SeverityPill } from "./FortigateFindingsPage";
 import { ActionPill, hits, PROFILE_LABELS, Side } from "./PolicyParts";
@@ -18,148 +17,106 @@ const LOG_LABELS: Record<string, string> = {
   disable: "aus",
 };
 
-/** Detail als Blatt von rechts über der Liste (am Handy volle Breite), mit Blättern. */
+/** Blatt einer Policy: Kopf als Karte, Weg als Stationen, Einstellungen */
 export function PolicyDrawer({
   row,
   contents,
   onClose,
-  onPrev,
-  onNext,
+  paging,
 }: {
   row: FgPolicy;
   contents?: FgContents;
   onClose: () => void;
-  onPrev?: () => void;
-  onNext?: () => void;
+  paging: SheetPaging;
 }) {
-  const box = useRef<HTMLDivElement>(null);
-  useModal(box, true, onClose);
+  const denied = row.action === "deny";
   return (
-    <div
-      className="fg-backdrop"
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+    <EntrySheet
+      id={`${row.device}-${row.id}`}
+      label={`Policy ${row.name || row.id}`}
+      onClose={onClose}
+      paging={paging}
+      icon="rack-firewall"
+      title={row.name || "ohne Namen"}
+      sub={
+        <>
+          <ActionPill action={row.action} />
+          {!row.status && (
+            <>
+              {" "}
+              <span className="pill pill-neutral">Deaktiviert</span>
+            </>
+          )}
+        </>
+      }
+      facts={{
+        facts: [
+          { label: "Gerät", value: row.device },
+          { label: "Gruppe", value: row.group || "ohne" },
+          { label: "Position", info: "fortigate.position", value: row.position },
+          { label: "ID", value: <span className="mono">#{row.id}</span> },
+        ],
+        note: row.comments,
+      }}
+      hints={row.findings.map((item) => ({
+        key: item.code,
+        text: (
+          <>
+            <SeverityPill severity={item.severity} />{" "}
+            <Link
+              to={`${MONITORING_FORTIGATE_FINDINGS_PATH}?geraet=${encodeURIComponent(row.device)}&auswahl=${encodeURIComponent(`${row.device}|${item.code}|policy:${row.id}`)}`}
+            >
+              {item.rule}
+            </Link>
+          </>
+        ),
+      }))}
     >
-      <div
-        ref={box}
-        className="fg-drawer fg-policy-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Detail der Policy"
-      >
-        <PolicyDetail row={row} contents={contents} onClose={onClose} />
-        <div className="fg-drawer-steps">
-          <button
-            type="button"
-            className="button button-secondary with-icon"
-            disabled={!onPrev}
-            onClick={onPrev}
+      <section>
+        <h3>Weg</h3>
+        <ol className="addr-way">
+          <WayStop icon="netzwerk" label="Von">
+            <Side row={row} side="src" contents={contents} />
+            {row.users.length > 0 && (
+              <span className="fg-sub">Benutzer: {row.users.join(", ")}</span>
+            )}
+          </WayStop>
+          <WayStop icon="rack-firewall" label="Dienst und NAT" here>
+            <div className="addr-way-line">
+              <NameList
+                label="Dienst"
+                names={row.service}
+                open={row.open.service}
+                negate={row.service_negate}
+                contents={contents?.services}
+              />
+              <span className="small">
+                {row.nat || "kein NAT"}
+                {row.poolname.length > 0 && ` (${row.poolname.join(", ")})`}
+              </span>
+            </div>
+          </WayStop>
+          <WayStop
+            icon={denied ? "schloss" : "extern"}
+            label={denied ? "Gesperrt nach" : "Nach"}
+            open={denied}
           >
-            <Icon name="zurueck" small />
-            Vorherige
-          </button>
-          <button
-            type="button"
-            className="button button-secondary with-icon"
-            disabled={!onNext}
-            onClick={onNext}
-          >
-            Nächste
-            <Icon name="weiter" small />
-          </button>
-        </div>
-      </div>
-    </div>
+            <Side row={row} side="dst" contents={contents} />
+          </WayStop>
+        </ol>
+      </section>
+      <section>
+        <h3>Schutz und Nutzung</h3>
+        <PolicyFacts row={row} />
+      </section>
+    </EntrySheet>
   );
 }
 
-function PolicyDetail({
-  row,
-  contents,
-  onClose,
-}: {
-  row: FgPolicy;
-  contents?: FgContents;
-  onClose: () => void;
-}) {
-  return (
-    <div className="detail-body fg-detail-body">
-      <div className="fg-detail-head">
-        <div>
-          <p className="small fg-sub">
-            {row.device} · {row.group ? `Gruppe ${row.group}` : "ohne Gruppe"} · Position{" "}
-            {row.position} · #{row.id} <InfoTip term="fortigate.position" />
-          </p>
-          <h2 className="fg-detail-title">{row.name || "ohne Namen"}</h2>
-          <p className="fg-findings">
-            <ActionPill action={row.action} />
-            {!row.status && <span className="pill pill-neutral">Deaktiviert</span>}
-          </p>
-        </div>
-        <IconButton
-          icon="schliessen"
-          className="fg-detail-close"
-          label="Detail schließen"
-          title="Detail schließen (Esc)"
-          onClick={onClose}
-        />
-      </div>
-      {row.comments && <p className="fg-comment">{row.comments}</p>}
-      <div className="fg-flow">
-        <section aria-label="Von">
-          <Side row={row} side="src" contents={contents} />
-          {row.users.length > 0 && <span className="fg-sub">Benutzer: {row.users.join(", ")}</span>}
-        </section>
-        <Icon name="weiter" />
-        <section aria-label="Nach">
-          <Side row={row} side="dst" contents={contents} />
-        </section>
-      </div>
-      <PolicyFacts row={row} contents={contents} />
-      {row.findings.length > 0 && (
-        <section className="fg-detail-findings" aria-label="Befunde zu dieser Policy">
-          <h3>Befunde</h3>
-          <ul>
-            {row.findings.map((item) => (
-              <li key={item.code}>
-                <SeverityPill severity={item.severity} />{" "}
-                <Link
-                  to={`${MONITORING_FORTIGATE_FINDINGS_PATH}?geraet=${encodeURIComponent(row.device)}&auswahl=${encodeURIComponent(`${row.device}|${item.code}|policy:${row.id}`)}`}
-                >
-                  {item.rule}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <p className="small fg-muted">Nur ansehen: Die Werkbank ändert nichts an den FortiGates.</p>
-    </div>
-  );
-}
-
-function PolicyFacts({ row, contents }: { row: FgPolicy; contents?: FgContents }) {
+function PolicyFacts({ row }: { row: FgPolicy }) {
   const profiles = Object.entries(row.profiles);
   return (
-    <dl className="fg-facts">
-      <div>
-        <dt>Dienst</dt>
-        <dd>
-          <NameList
-            label="Dienst"
-            names={row.service}
-            open={row.open.service}
-            negate={row.service_negate}
-            contents={contents?.services}
-          />
-        </dd>
-      </div>
-      <div>
-        <dt>NAT</dt>
-        <dd>
-          {row.nat || "kein NAT"}
-          {row.poolname.length > 0 && ` (${row.poolname.join(", ")})`}
-        </dd>
-      </div>
+    <dl className="fact-rows">
       <div>
         <dt>
           Schutz <InfoTip term="fortigate.schutz" />

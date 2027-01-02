@@ -85,6 +85,8 @@ import {
   type SubnetsData,
   type SubnetResponsible,
 } from "./subnetsApi";
+import { UsedBox } from "./UsedAddresses";
+import { fetchUsed, type UsedList } from "./usedApi";
 import { vlanText } from "./vlansApi";
 import { VlanTag } from "./VlanTag";
 
@@ -277,6 +279,7 @@ type SetField = "bereich" | "standort" | "abteilung" | "vlan";
 /** IT-Bestand › Netz › IP-Adressen: interne Netze und öffentliche Blöcke in einer Liste. */
 export function SubnetsPage() {
   const [data, setData] = useState<SubnetsData | null>(null);
+  const [used, setUsed] = useState<UsedList | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
   const [search, setSearch] = useKept("suche");
@@ -322,6 +325,23 @@ export function SubnetsPage() {
       active = false;
     };
   }, [round]);
+
+  // Für sich geladen: Die Liste der Netze wartet nicht auf die Suche nach den Geräten
+  useEffect(() => {
+    let active = true;
+    fetchUsed().then(
+      (result) => active && setUsed(result),
+      (problem: unknown) =>
+        active &&
+        setMessage({
+          kind: "alert",
+          text: errorText(problem, "Die genutzten Adressen konnten nicht geladen werden."),
+        }),
+    );
+    return () => {
+      active = false;
+    };
+  }, [round, setMessage]);
 
   // Adressen stehen nicht in der Liste, darum sucht der Server
   const query = search.trim();
@@ -571,7 +591,7 @@ export function SubnetsPage() {
           {net && <div className="small">{`Netz ${net.name}, ${net.cidr}`}</div>}
         </>
       ),
-      action: item.registered || item.reserved || !net?.can_edit ? "Ansehen" : "Eintragen",
+      action: "Ansehen",
       run: () => navigate(subnetPath(item.subnet_id, item.address)),
     };
   });
@@ -638,6 +658,18 @@ export function SubnetsPage() {
           Es ist noch kein Netz eingetragen.
           {data.can_create && " Leg das erste an oder füg eine Liste aus Excel ein."}
         </p>
+      )}
+      {data && used && (
+        <UsedBox
+          rows={used.rows}
+          total={used.total}
+          canEdit
+          onReload={reload}
+          onDone={(text) => {
+            setMessage({ kind: "status", text });
+            reload();
+          }}
+        />
       )}
       <TodoPanel
         items={todo}

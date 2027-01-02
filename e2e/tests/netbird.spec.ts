@@ -56,12 +56,13 @@ test("NetBird: Übersicht mit Hinweisen und Peers mit Detail", async ({
     .getByRole("link", { name: "Ansehen" })
     .click();
   await expect(page).toHaveURL(/\/monitoring\/netbird\/peers\?auswahl=p-07/);
-  const detail = page.getByRole("complementary", { name: "Detail des Peers" });
+  const detail = page.getByRole("dialog", { name: /^Peer / });
   await expect(
     detail.getByRole("heading", { name: "nb-peer-07" }),
   ).toBeVisible();
   await expect(detail).toContainText("grp-beispiel-it");
   await expect(page.getByRole("link", { name: "Excel-Export" })).toHaveCount(0);
+  await detail.getByRole("button", { name: "Detail schließen" }).click();
   await page.getByRole("searchbox", { name: "Suchen" }).fill("Max");
   const peer = page
     .getByRole("table", { name: "Peers" })

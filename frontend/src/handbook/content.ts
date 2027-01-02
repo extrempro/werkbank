@@ -1415,7 +1415,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Übersicht: oben eine farbige Karte mit dem Gesamtstand (grün: alles in Ordnung, gelb: Probleme ohne schwere, rot: schwere Probleme), daneben wie viele Hosts erreichbar sind und was zu erledigen ist. Darunter die offenen Probleme als Balken nach Schweregrad und je Standort eine Kachel mit einem Kästchen je Host: Die Farbe zeigt den schlimmsten offenen Zustand, schwarz umrandet heißt nicht erreichbar, grau in Wartung. Ein Klick auf einen Schweregrad oder eine Kachel filtert die Liste „Aktuelle Probleme“; „Filter zurücksetzen“ zeigt wieder alles. Rechts daneben stehen die offenen Probleme der letzten 24 Stunden, die nicht erreichbaren Hosts und die Wartungen, ganz unten „Zu erledigen“.",
-                  "Hosts: Tabelle mit Suche nach Name, Gruppe oder Seriennummer und den Filtern Alle, Mit Problemen, Nicht erreichbar, In Wartung, Ohne Bestandseintrag, Seriennummer fehlt, Nicht überwacht und In Zabbix abgeschaltet. Die Spalte IT-Bestand zeigt das verknüpfte Gerät. Ein Klick öffnet den Host rechts daneben mit offenen Problemen, Schnittstellen, Hostgruppen, Templates und Seriennummer. Unter „Sortieren“ und „Gruppieren“ ordnest du die Hosts nach Standort, Gruppe, Zustand oder Problemen.",
+                  "Hosts: Tabelle mit Suche nach Name, Gruppe oder Seriennummer und den Filtern Alle, Mit Problemen, Nicht erreichbar, In Wartung, Ohne Bestandseintrag, Seriennummer fehlt, Nicht überwacht und In Zabbix abgeschaltet. Die Spalte IT-Bestand zeigt das verknüpfte Gerät. Ein Klick öffnet den Host rechts: oben Adresse und Zustand, unter „Zu klären“ die offenen Probleme, darunter die Angaben aus Zabbix. Mit „Vorige“ und „Nächste“ blätterst du durch die Liste. „Gerät zuordnen“ öffnet ein Fenster. Unter „Sortieren“ und „Gruppieren“ ordnest du die Hosts nach Standort, Gruppe, Zustand oder Problemen.",
                   "Wartungen: laufend, kommend und in den letzten 30 Tagen abgelaufen, mit Zeitraum und Zahl der Hosts.",
                   "„In Zabbix öffnen“ führt in einem neuen Tab zum Host oder zum Problem in Zabbix. Dort meldest du dich mit deinem eigenen Zabbix-Konto an.",
                 ],
@@ -1657,6 +1657,8 @@ export const AREAS: readonly Area[] = [
                   "Suche nach einer Zahl: als Port (auch in Dienstgruppen) und als Policy-ID. „tcp/443“ sucht nur TCP, „#12“ nur die Policy-ID.",
                   "Sonst sucht das Feld in Namen, Gruppen, Kommentaren, Interfaces, Adressen und Diensten.",
                   "„Zeigen“ filtert schnell: mit Befunden, deaktiviert, ohne Treffer oder mit „all“ in Quelle, Ziel oder Dienst. Unter „Weitere Filter“ stehen Aktion und Status. „Excel-Export“ lädt die gefilterte Liste des Geräts als Excel-Datei herunter.",
+                  "„Filter einklappen“ neben den Geräten blendet Suche und Filter aus. Die Werkbank merkt sich das an deinem Konto.",
+                  "Ein Klick auf eine Policy zeigt rechts ihren Weg von der Quelle über Dienst und NAT zum Ziel, dazu Befunde, Schutz und Treffer. Mit „Vorige“ und „Nächste“ blätterst du durch die Liste.",
                 ],
               },
               {
@@ -1680,7 +1682,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Hier stehen Adressen, Adressgruppen, Dienste, Dienstgruppen und VIPs aller Geräte, nach Namen zusammengefasst. Gibt es ein Objekt auf mehreren Geräten mit unterschiedlichem Inhalt, steht „unterschiedlich je Gerät“ da; rechts siehst du die Werte je Gerät und bei Gruppen die Mitglieder je Gerät (am Handy darunter). Mit dem Kreuz („Detail schließen“) oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite.",
+                text: "Hier stehen Adressen, Adressgruppen, Dienste, Dienstgruppen und VIPs aller Geräte, nach Namen zusammengefasst. Gibt es ein Objekt auf mehreren Geräten mit unterschiedlichem Inhalt, steht „unterschiedlich je Gerät“ da; ein Klick zeigt rechts die Werte je Gerät und bei Gruppen die Mitglieder je Gerät. Mit „Vorige“ und „Nächste“ blätterst du durch die Liste. Mit dem Kreuz oder der Esc-Taste schließt du die Angaben wieder.",
               },
               {
                 kind: "terms",
@@ -2001,7 +2003,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "„Peers“ listet alle Geräte mit Person, Status, NetBird-IP, System und Version. Filtere nach Status, Gruppe, Betriebssystem oder nur Geräten mit Hinweis; die Suche findet Name, Person und IP. Ein Klick in eine Zeile zeigt alle Angaben rechts, am Handy darunter. Mit dem Kreuz („Detail schließen“) oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite. Neben dem Filter sortierst du nach Name, Person, Status, IP, System oder „Zuletzt gesehen“ und gruppierst nach Status, Betriebssystem oder Person.",
+                text: "„Peers“ listet alle Geräte mit Person, Status, NetBird-IP, System und Version. Filtere nach Status, Gruppe, Betriebssystem oder nur Geräten mit Hinweis; die Suche findet Name, Person und IP. Ein Klick in eine Zeile zeigt alle Angaben rechts, zuerst, was das Gerät erreicht. Mit „Vorige“ und „Nächste“ blätterst du durch die Liste. Mit dem Kreuz oder der Esc-Taste schließt du die Angaben wieder. Neben dem Filter sortierst du nach Name, Person, Status, IP, System oder „Zuletzt gesehen“ und gruppierst nach Status, Betriebssystem oder Person.",
               },
               {
                 kind: "list",
@@ -2643,7 +2645,7 @@ export const AREAS: readonly Area[] = [
                   {
                     title: "IP-Adressen",
                     right: "Netz: Pflegen, dazu Racks & Kabel: Lesen",
-                    text: "Öffne das Netz und wähl „Adresse vergeben“. Unter „Rack-Gerät“ ordnest du sie gleich dem Gerät zu. Die Verwaltungsadresse kennzeichnest du am Gerät; das darf, wer das Gerät pflegt.",
+                    text: "Was schon genutzt wird, übernimmst du gesammelt mit „Ansehen und übernehmen“. Sonst öffne das Netz und wähl „Adresse vergeben“. Unter „Rack-Gerät“ ordnest du sie gleich dem Gerät zu. Die Verwaltungsadresse kennzeichnest du am Gerät; das darf, wer das Gerät pflegt.",
                     required: "Adresse und Name",
                     topic: ["it-bestand", "ip-adressen"],
                   },
@@ -3275,7 +3277,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Was du sonst nicht sehen darfst, fehlt auch hier, zum Beispiel Netze, Racks, Softwarekosten oder Kontingente. Hast du Zugang zu den Tickets, stehen hier die offenen Tickets der Personen auf den Stellen. Aus Bereichen, die du nicht siehst, nennt die Werkbank nur die Zahl.",
+                text: "Was du sonst nicht sehen darfst, fehlt auch hier, zum Beispiel Netze, Racks, Softwarekosten oder Kontingente. Hast du Zugang zu den Tickets, stehen hier die offenen Tickets der Personen auf den Stellen. Aus Bereichen, die du nicht siehst, nennt die Werkbank nur die Zahl. Verweist eine Seite der Dokumentation auf die Abteilung („/“, dann „Verweis“), steht sie im selben Reiter.",
               },
               {
                 kind: "hint",
@@ -3671,7 +3673,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Die Liste zeigt je Software das Lizenzmodell und wie viele Lizenzen vergeben sind, die Verknüpfung zum IT-Budget, die Entra-Gruppen, den Abgleich und wer zuständig ist. Unter „Anzeigen“ wählst du zum Beispiel nur Software, deren Kündigungsfrist in den nächsten 90 Tagen endet, bei der Lizenzen fast voll sind (ab 95 %) oder die noch nicht mit dem IT-Budget verknüpft ist. Neben der Suche wählst du Sortierung und Gruppen; ein Klick auf eine Zeile öffnet die Software.",
+                text: "Die Liste zeigt je Software das Lizenzmodell und wie viele Lizenzen vergeben sind, die Verknüpfung zum IT-Budget, die Entra-Gruppen, den Abgleich und wer zuständig ist. Unter „Anzeigen“ wählst du zum Beispiel nur Software, deren Kündigungsfrist in den nächsten 90 Tagen endet, bei der Lizenzen fast voll sind (ab 95 %) oder die noch nicht mit dem IT-Budget verknüpft ist. Neben der Suche wählst du Sortierung und Gruppen; ein Klick auf eine Zeile öffnet die Software. Oben auf ihrer Seite stehen vergebene Lizenzen, woraus sie bezahlt wird, wer zuständig ist, Version, Kundennummer und Notiz; ändern kannst du das darunter.",
               },
               {
                 kind: "steps",
@@ -3829,7 +3831,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Die Nutzerlisten bleiben 12 Monate erhalten und werden dann von selbst geleert; die Zahl bleibt stehen. Bis dahin kannst du die Software wieder in Betrieb nehmen. Löschen geht nur bei Software ohne Tickets, Doku-Verweise, Projekte und Verknüpfung mit dem IT-Budget, zum Beispiel nach einem Fehleintrag.",
+                text: "Die Nutzerlisten bleiben 12 Monate erhalten und werden dann von selbst geleert; die Zahl bleibt stehen. Bis dahin kannst du die Software wieder in Betrieb nehmen. „Software löschen“ steht oben hinter „…“ und geht nur bei Software ohne Tickets, Doku-Verweise, Projekte und Verknüpfung mit dem IT-Budget, zum Beispiel nach einem Fehleintrag.",
               },
             ],
             links: [{ to: "/bestand/software", label: "Zur Software" }],
@@ -3978,7 +3980,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "zu klären",
-                    "etwas passt nicht zusammen, z. B. steht eine Adresse im DNS oder im Monitoring, ist aber nicht eingetragen",
+                    "etwas passt nicht zusammen, z. B. steht eine Adresse im DNS, in Zabbix oder auf der FortiGate, ist aber nicht eingetragen",
                   ],
                   [
                     "fast voll",
@@ -4013,11 +4015,30 @@ export const AREAS: readonly Area[] = [
                   "„Vergeben und nächste eintragen“ lässt das Fenster offen. Viele auf einmal nimmt „Liste einfügen“ (hinter „…“) mit Adresse, Name und Notiz.",
                 ],
               },
+              { kind: "heading", text: "Genutzte Adressen übernehmen" },
+              {
+                kind: "text",
+                text: "Viele Adressen kennt die Werkbank schon aus Zabbix, von den FortiGates und aus dem DNS. Du musst sie nicht abtippen: Der Kasten „… genutzt, aber nicht eingetragen“ steht an jedem Netz und über allen Netzen.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Wähl „Ansehen und übernehmen“. Zu jeder Adresse steht ein Name, das Gerät und der Grund dafür.",
+                  "Unter „Gerät sicher erkannt“ ist alles schon ausgewählt: Seriennummer, Zuordnung im IT-Monitoring oder FortiGate passen.",
+                  "Bei „Gerät vermutet“ gibt es nur einen Hinweis, zum Beispiel den gleichen Namen. Prüf es und hak es selbst an. Kommen mehrere Geräte infrage, wählst du das richtige.",
+                  "Ohne Gerät bleibt der Name, zum Beispiel bei virtuellen Servern. Du kannst jeden Namen ändern.",
+                  "„… Adressen übernehmen“ trägt alles auf einmal ein. Ist eine Adresse schon eingetragen und nur ihr Gerät fehlt, kommt nur das Gerät dazu.",
+                ],
+              },
+              {
+                kind: "hint",
+                text: "Namen und Geräte siehst du nur, soweit du IT-Monitoring, FortiGate, „Racks & Kabel“ oder den IT-Bestand lesen darfst. Adressen aus dem DHCP-Bereich bietet die Werkbank nie an.",
+              },
               { kind: "heading", text: "Suchen, ändern und freigeben" },
               {
                 kind: "list",
                 items: [
-                  "Oben steht unter „Punkte zu klären“, was nicht zusammenpasst, mit einem Knopf direkt zur Adresse.",
+                  "Was sonst nicht zusammenpasst, steht oben unter „Punkte zu klären“, mit einem Knopf direkt zur Adresse.",
                   "Das Suchfeld findet Netze und einzelne Adressen, auch nach dem Namen im DNS. Dazu filterst du nach „Zu klären“ und „Fast voll“.",
                   "Über der Liste stehen die Standorte mit der Zahl ihrer Netze. Ein Klick zeigt nur diesen Standort, ein zweiter wieder alle. Auf dem Handy und bei vielen Standorten ist es eine Auswahl.",
                   "Über die Kästchen änderst du Bereich, Standort, VLAN oder Abteilung mehrerer Netze oder Art und Zweck mehrerer Adressen. „Excel-Export“ enthält Netze und Adressen.",
@@ -4038,6 +4059,10 @@ export const AREAS: readonly Area[] = [
                   [
                     "Wer darf ein Netz ändern?",
                     "Das regelt sein Bereich. Gibt es noch keinen, pflegt jede Person mit „Pflegen“ alle Netze. Die zuständige Abteilung ist nur eine Angabe.",
+                  ],
+                  [
+                    "Warum erkennt die Werkbank mein Gerät nicht sicher?",
+                    "Meist fehlt die Seriennummer, in Zabbix oder am Gerät in der Werkbank. Trag sie nach, dann ist die Zuordnung beim nächsten Abruf sicher.",
                   ],
                   [
                     "Warum steht an einem älteren Netz eine Stelle statt einer Abteilung?",
@@ -5045,7 +5070,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Öffne „Rack-Geräte“ und wähl oben „Gefundene Geräte“. Auch die Topologie weist darauf hin, wenn etwas fehlt.",
+                  "Öffne „Rack-Geräte“ und wähl oben bei den gefundenen Geräten „Ansehen“. Auch die Topologie weist darauf hin, wenn etwas fehlt.",
                   "Kreuz an, was zusammen angelegt werden soll, am besten alles aus einem Rack. Dann „Anlegen“.",
                   "Wähl je Typ ein Modell. Die FortiGate nennt bei Switches nur die Seriennummer; ihre ersten sechs Zeichen sind je Modell gleich. Deshalb wählst du es einmal, beim nächsten Mal ist es vorgewählt.",
                   "Gibt es das Modell noch nicht, nimm „neues Modell“. Die Anschlüsse sind schon ausgefüllt, prüf Höhe und Zahl der LWL-Anschlüsse.",
@@ -5738,7 +5763,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein Modell ist die Vorlage für neue Geräte: Art, Höhe, Tiefe und Anschlüsse. Einige allgemeine sind schon da. Du findest alles unter IT-Bestand › Verwaltung › Rack-Modelle.",
+                text: "Ein Modell ist die Vorlage für neue Geräte: Art, Höhe, Tiefe und Anschlüsse. Einige allgemeine sind schon da. Du findest alles unter IT-Bestand › Verwaltung › Rack-Modelle. Ein Klick auf ein Modell zeigt rechts Größe, Anschlüsse und wie viele Geräte es nutzen; „Bearbeiten“ öffnet das Fenster zum Ändern.",
               },
               { kind: "heading", text: "Vorher nötig" },
               {
@@ -6084,11 +6109,11 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Tippe auf eine Zeile. Rechts öffnet sich der Eintrag mit allen Zuständigen, nach Rolle sortiert.",
-                  "Wähle unter „Zuständige eintragen“ eine Stelle (Suche nach Nummer, Bezeichnung oder Person) und die Rolle und tippe auf „Eintragen“. Nur wenn es keine passende Stelle gibt, wählst du „Person direkt“. Wo die Rolle es erlaubt, nimmst du auch einen Ansprechpartner von außen aus den Partnern im IT-Budget.",
-                  "Eine Rolle änderst du direkt am Eintrag; „Austragen“ nimmt ihn heraus.",
+                  "Tippe auf eine Zeile. Rechts öffnet sich der Eintrag mit allen Zuständigen, nach Rolle sortiert. Vorgesehene Rollen ohne Person stehen gestrichelt da. Mit „Vorige“ und „Nächste“ blätterst du durch die Liste.",
+                  "Wähle unten „Zuständige eintragen“, im Fenster eine Stelle (Suche nach Nummer, Bezeichnung oder Person) und die Rolle und tippe auf „Eintragen“. Nur wenn es keine passende Stelle gibt, wählst du „Person direkt“. Wo die Rolle es erlaubt, nimmst du auch einen Ansprechpartner von außen aus den Partnern im IT-Budget.",
+                  "Hinter „…“ neben einer Person stehen „Rolle ändern“ und „Austragen“.",
                   "Ein neues Laufwerk legst du mit „Laufwerk eintragen“ an: Name und, wenn du willst, Pfad und Notiz.",
-                  "Ein Team trägst du mit „Team eintragen“ ein: Such es nach seinem Namen in Microsoft Teams und wähl es aus.",
+                  "Ein Team trägst du hinter „…“ oben rechts mit „Team eintragen“ ein: Such es nach seinem Namen in Microsoft Teams und wähl es aus.",
                 ],
               },
               {
@@ -6126,7 +6151,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Welche Rollen es gibt, legst du unter „Zuständigkeiten“ › „Rollen“ fest. Je Rolle wählst du, ob sie für Software, Laufwerke, Teams oder mehrere davon gilt, ob sie dort Pflicht ist und ob auch Ansprechpartner von außen sie bekommen können. Beim Bearbeiten steht im Fenster, wie viele Einträge die Rolle haben; für alle gilt die Änderung. Die Reihenfolge mit den Pfeilen ist auch die Reihenfolge beim Eintragen und im Eintrag.",
+                text: "Welche Rollen es gibt, legst du unter „Zuständigkeiten“ hinter „…“ › „Rollen“ fest. Je Rolle wählst du, ob sie für Software, Laufwerke, Teams oder mehrere davon gilt, ob sie dort Pflicht ist und ob auch Ansprechpartner von außen sie bekommen können. Beim Bearbeiten steht im Fenster, wie viele Einträge die Rolle haben; für alle gilt die Änderung. Die Reihenfolge mit den Pfeilen ist auch die Reihenfolge beim Eintragen und im Eintrag.",
               },
               {
                 kind: "text",
@@ -6324,7 +6349,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Über „+ Baustein“ oder „/“ fügst du einen Verweis auf ein Ticket, ein Gerät, eine Stelle, einen Arbeitsplatz, einen Raum, ein IT-Projekt, einen Vertrag, eine Software, ein Laufwerk, ein Team, eine DNS-Zone, einen DNS-Eintrag oder eine öffentliche IP-Adresse ein. Er erscheint als Kästchen mit dem aktuellen Stand, zum Beispiel „T-1042 · In Arbeit“; ein Klick öffnet das Objekt. Die Leiste hat dafür auch den Knopf „#“.",
+                text: "Über „+ Baustein“ oder „/“ fügst du einen Verweis auf ein Ticket, ein Gerät, eine Stelle, einen Arbeitsplatz, eine Abteilung, einen Raum, ein IT-Projekt, einen Vertrag, eine Software, ein Laufwerk, ein Team, eine DNS-Zone, einen DNS-Eintrag oder eine öffentliche IP-Adresse ein. Er erscheint als Kästchen mit dem aktuellen Stand, zum Beispiel „T-1042 · In Arbeit“; ein Klick öffnet das Objekt. Die Leiste hat dafür auch den Knopf „#“.",
               },
               {
                 kind: "terms",
@@ -6386,7 +6411,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Umgekehrt zeigen Tickets, Geräte, Stellen, Arbeitsplätze, Projekte, Verträge, Software, Laufwerke und Teams in den Zuständigkeiten sowie DNS-Zonen, DNS-Einträge und öffentliche IP-Adressen unter „In der Dokumentation“, welche Seiten auf sie verweisen, auch über die Live-Bausteine „Ansprechpartner“, „DNS-Zone“ und „Softwarekarte“. Dort stehen nur Seiten, die du lesen darfst.",
+                text: "Umgekehrt zeigen Tickets, Geräte, Stellen, Arbeitsplätze, Abteilungen, Projekte, Verträge, Software, Laufwerke und Teams in den Zuständigkeiten sowie DNS-Zonen, DNS-Einträge und öffentliche IP-Adressen unter „In der Dokumentation“, welche Seiten auf sie verweisen, auch über die Live-Bausteine „Ansprechpartner“, „DNS-Zone“ und „Softwarekarte“. Dort stehen nur Seiten, die du lesen darfst.",
               },
             ],
           },
@@ -6608,11 +6633,11 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Oben stehen der Rahmen, die Summe der Fixkosten, geplant zusätzlich und der Puffer für Ungeplantes (Rahmen minus beides, rot, wenn er nicht reicht). Kann ein Posten nicht berechnet werden, zum Beispiel weil der Vertrag keinen Betrag hat, steht er in einem Hinweis mit Link zum Ergänzen. Die Tabelle zeigt je Posten, wie gerechnet wird, den Plan des Vorjahrs, den berechneten Betrag und den Plan; du kannst suchen, filtern, sortieren und nach Planart oder Konto gruppieren.",
+                text: "Oben stehen der Rahmen, die Summe der Fixkosten, geplant zusätzlich und der Puffer für Ungeplantes (Rahmen minus beides, rot, wenn er nicht reicht). Kann ein Posten nicht berechnet werden, zum Beispiel weil der Vertrag keinen Betrag hat, steht er unter „Zu klären“ mit Link zum Ergänzen. Die Tabelle zeigt je Posten, wie gerechnet wird, den Plan des Vorjahrs, den berechneten Betrag und den Plan; du kannst suchen, filtern, sortieren und nach Planart oder Konto gruppieren.",
               },
               {
                 kind: "text",
-                text: "Ein Klick auf eine Zeile öffnet den Posten rechts. Als Budgetverwalter planst du dort abweichend: Betrag und Grund eintragen, „Übernehmen“. Der abweichende Plan gilt dann auch in Übersicht und Statistik; „Berechnung übernehmen“ nimmt ihn zurück. Die Excel-Datei enthält ein Blatt je Konto und eines je Posten, mit Vorjahr, Berechnung, Plan und Grund.",
+                text: "Ein Klick auf eine Zeile öffnet den Posten rechts; dort siehst du Schritt für Schritt, wie sich der Plan ergibt. Als Budgetverwalter wählst du unten „Abweichend planen“, trägst Betrag und Grund ein und wählst „Übernehmen“. Der abweichende Plan gilt dann auch in Übersicht und Statistik; „Berechnung übernehmen“ nimmt ihn zurück. Die Excel-Datei (oben hinter „…“) enthält ein Blatt je Konto und eines je Posten, mit Vorjahr, Berechnung, Plan und Grund.",
               },
               {
                 kind: "text",
@@ -6782,7 +6807,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein Vertrag hat Partner, Turnus, Betrag je Zahlung (netto oder brutto mit Steuersatz), Beginn, Laufzeit, Verlängerung, Kündigungsfrist und den Stand des Auftragsverarbeitungsvertrags (AVV). „Vertrag anlegen“ und „Bearbeiten“ öffnen ein Fenster über der Liste. Dort wählst du den Turnus; das Betragsfeld heißt dann passend, zum Beispiel „Monatsbetrag“ oder „Jahresbetrag“, und darunter steht das Soll in Worten. Verlängerung und Kündigungsfrist erscheinen, sobald ein Ende der Laufzeit eingetragen ist. Die Zuordnung zu Budgetposten pflegst du am Vertrag oder am Posten. In der Maske stehen die schon zugeordneten Posten und die freien Posten des Vertragspartners zur Wahl; alle anderen findest du über „Budgetposten suchen“. Es stehen höchstens 20 auf einmal da; passen mehr, grenzt du die Suche ein. Posten, die schon zu einem anderen Vertrag gehören, stehen nicht zur Wahl; ein Hinweis nennt, wie viele es sind. Hat ein Vertrag zwei oder mehr Posten, legst du unter „Aufteilung der Kosten“ fest, wie sich seine Kosten verteilen: „Nach den Beträgen der Posten“ (im Verhältnis ihrer erwarteten Kosten, die Prozente stehen daneben) oder „Eigene Anteile“ in Prozent, die zusammen 100 % ergeben müssen. Die Aufteilung zählt in der Hochrechnung je Konto, und zwar je Geschäftsjahr nur für die Posten, die darin laufen; so zeigt sie auch die Vertragsansicht. Kommt ein Posten nicht über die Vertragsmaske dazu oder geht er weg, etwa über „Monatsposten anlegen“ oder am Posten selbst, gilt wieder die Aufteilung nach den Beträgen. Oben stehen die Kennzahlen, darunter die Tabelle mit den Filtern Laufend, Kündigung bald, Gekündigt, AVV fehlt und Alle; ein Klick öffnet den Vertrag rechts daneben.",
+                text: "Ein Vertrag hat Partner, Turnus, Betrag je Zahlung (netto oder brutto mit Steuersatz), Beginn, Laufzeit, Verlängerung, Kündigungsfrist und den Stand des Auftragsverarbeitungsvertrags (AVV). „Vertrag anlegen“ und „Bearbeiten“ öffnen ein Fenster über der Liste. Dort wählst du den Turnus; das Betragsfeld heißt dann passend, zum Beispiel „Monatsbetrag“ oder „Jahresbetrag“, und darunter steht das Soll in Worten. Verlängerung und Kündigungsfrist erscheinen, sobald ein Ende der Laufzeit eingetragen ist. Die Zuordnung zu Budgetposten pflegst du am Vertrag oder am Posten. In der Maske stehen die schon zugeordneten Posten und die freien Posten des Vertragspartners zur Wahl; alle anderen findest du über „Budgetposten suchen“. Es stehen höchstens 20 auf einmal da; passen mehr, grenzt du die Suche ein. Posten, die schon zu einem anderen Vertrag gehören, stehen nicht zur Wahl; ein Hinweis nennt, wie viele es sind. Hat ein Vertrag zwei oder mehr Posten, legst du unter „Aufteilung der Kosten“ fest, wie sich seine Kosten verteilen: „Nach den Beträgen der Posten“ (im Verhältnis ihrer erwarteten Kosten, die Prozente stehen daneben) oder „Eigene Anteile“ in Prozent, die zusammen 100 % ergeben müssen. Die Aufteilung zählt in der Hochrechnung je Konto, und zwar je Geschäftsjahr nur für die Posten, die darin laufen; so zeigt sie auch die Vertragsansicht. Kommt ein Posten nicht über die Vertragsmaske dazu oder geht er weg, etwa über „Monatsposten anlegen“ oder am Posten selbst, gilt wieder die Aufteilung nach den Beträgen. Über der Tabelle stehen die Filter Laufend, Kündigung bald, Gekündigt, AVV fehlt und Alle, daneben Soll und Ist aller laufenden Verträge. Ein Klick öffnet den Vertrag rechts: oben Kosten, Partner und Notiz, darunter die Laufzeit als Linie mit dem letzten Tag zum Kündigen. Mit „Vorige“ und „Nächste“ blätterst du durch die Liste.",
               },
               {
                 kind: "list",
@@ -6814,7 +6839,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Partner sind Firmen, keine Personen. Ein Klick auf eine Zeile öffnet die Firma mit Verträgen, Budgetposten und Rechnungen aus allen Jahren. „Partner anlegen“ öffnet ein Fenster; in der Firma änderst du sie ebenso unter „Bearbeiten“ und legst nicht mehr gebrauchte Partner still. „Löschen“ geht nur, solange die Firma keine Verträge, Budgetposten, Rechnungen oder Projekte hat.",
+                text: "Partner sind Firmen, keine Personen. Ein Klick auf eine Zeile öffnet die Firma mit Verträgen, Budgetposten und Rechnungen aus allen Jahren; oben stehen die laufenden Kosten im Jahr, Rolle, Kundennummer und Notiz. „Partner anlegen“ öffnet ein Fenster; in der Firma änderst du sie ebenso unter „Bearbeiten“ und legst nicht mehr gebrauchte Partner still. „Partner löschen“ steht hinter „…“ und geht nur, solange die Firma keine Verträge, Budgetposten, Rechnungen oder Projekte hat.",
               },
               {
                 kind: "text",
@@ -6841,7 +6866,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Konten haben eine eindeutige Nummer, eine Bezeichnung und eine Art: laufende Kosten oder Investition. Konten werden nicht gelöscht, sondern stillgelegt. Die Liste zeigt je Konto für das oben gewählte Geschäftsjahr Geplant, Ist, Hochrechnung und Ausschöpfung. Du suchst nach Nummer, Bezeichnung oder Notiz, filterst nach Stand, sortierst und gruppierst nach Art. Ein Klick auf ein Konto öffnet es rechts mit seinen Beträgen und dem Weg zu seinen Budgetposten; dort findest du auch „Bearbeiten“. „Konto anlegen“ öffnet ein Fenster; mit „Anlegen und nächstes eintragen“ trägst du mehrere nacheinander ein.",
+                text: "Konten haben eine eindeutige Nummer, eine Bezeichnung und eine Art: laufende Kosten oder Investition. Konten werden nicht gelöscht, sondern stillgelegt. Die Liste zeigt je Konto für das oben gewählte Geschäftsjahr Geplant, Ist, Hochrechnung und Ausschöpfung. Du suchst nach Nummer, Bezeichnung oder Notiz, filterst nach Stand, sortierst und gruppierst nach Art. Ein Klick auf ein Konto öffnet es rechts mit Plan, Ist und Hochrechnung als Balken, „Budgetposten zeigen“ und „Bearbeiten“. „Konto anlegen“ öffnet ein Fenster; mit „Anlegen und nächstes eintragen“ trägst du mehrere nacheinander ein.",
               },
             ],
             links: [{ to: "/budget/konten", label: "Zu den Konten" }],
