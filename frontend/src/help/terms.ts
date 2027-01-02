@@ -944,6 +944,11 @@ export const HELP = {
     text: "Ecken und Seiten eines Raums springen an die Räume daneben, wenn sie nah genug sind. Schalte es aus, wenn du etwas ganz frei setzen willst.",
     topic: ["it-bestand", "raeume-einzeichnen"],
   },
+  "bestand.geraet-platz": {
+    term: "Gerät im Raum",
+    text: "Geräte, die direkt in einem Raum oder Flur stehen, zum Beispiel Drucker oder Displays. Setzt du eins in einen anderen Raum, ändert sich der Raum auch am Gerät.",
+    topic: ["it-bestand", "geraete-im-grundriss"],
+  },
   "bestand.rechtwinklig": {
     term: "Rechtwinklig",
     text: "Alle Seiten bleiben waagerecht oder senkrecht, und der kleine Punkt auf einer Wand verschiebt die ganze Wand. Schalte es aus, wenn du schräge Wände brauchst.",

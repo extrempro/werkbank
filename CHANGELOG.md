@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.495.0] – 2027-01-02
+
+### Neu
+
+- **Geräte frei auf dem Grundriss** (Migration `0224`): Was direkt in einem Raum oder Flur steht, bekommt unter „Standorte“ einen Punkt. Neue leere Spalten `point_x`, `point_y` an `inventory_hardware` und `rack_devices`, in Prozent des Raums wie bei den Arbeitsplätzen; sie entfallen beim Wechsel des Raums, am Arbeitsplatz, an der Stelle und im Rack. Schnittstelle `/api/racks/grundriss` (`racks/floor_devices.py`), Oberfläche `inventory/useFloorDevices.tsx`. Jede Quelle nur mit ihrem eigenen Recht.
+- Am Raum stehen alle Geräte, die dort direkt stehen, in einer Liste. Sie ersetzt „Geräte ohne Rack“.
+
 ## [0.494.0] – 2027-01-02
 
 ### Geändert
