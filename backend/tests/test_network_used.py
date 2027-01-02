@@ -551,7 +551,8 @@ def test_a_member_by_its_own_name(used: Used) -> None:
     _, second = _cluster(used)
     ids = _stack(used)
     used.dns("fw-b", 1)
-    used.zabbix("1", "sw-1", 20, serial="SN-sw-1")
+    # Auch mit Zusatz; die Domain zählt nicht
+    used.zabbix("1", "sw-1-mgmt.intern.example", 20, serial="SN-sw-1")
     rows = used.rows()
     for last, device in (("1", second), ("20", ids["sw-1"])):
         assert (rows[last]["level"], rows[last]["device"]["id"]) == ("vermutet", device)
@@ -612,6 +613,6 @@ def test_hidden_hosts_of_a_stack_change_nothing(used: Used) -> None:
     used.db.add(ZbxAreaGrant(area_id=area.id, user_id=user, role="lesen"))
     used.db.commit()
     before = used.rows()["20"]
-    assert before["level"] == "sicher" and not before["device"]["group"]["shared"]
+    assert before["level"] == "vermutet" and not before["device"]["group"]["shared"]
     used.zabbix("2", "y", 40, serial="SN-sw-2")
     assert used.rows()["20"] == before

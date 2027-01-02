@@ -325,20 +325,21 @@ class Trace:
     gateway: bool = False
     # Stack oder Cluster, dem die Adresse gemeinsam gehört
     bundle: Bundle | None = None
-    # Geräte, die genauso heißen wie der Host in Zabbix
-    named: frozenset[Key] = frozenset()
+    # Alle Namen des Hosts in Zabbix
+    names: tuple[str, ...] = ()
 
 
 def _host_trace(
     host: ZbxHost, known: Catalog, serials: Counter[str], manual: dict[str, int], visible: bool
 ) -> Trace:
     name = plain_text(host.name or host.host, NAME_MAX)
-    named = known.named([host.host, host.name])
+    names = (host.host, host.name)
+    named = known.named(names)
 
     def trace(keys: Collection[Key], reason: str, *, sure: bool = False) -> Trace:
         found = frozenset(keys) if len(keys) <= CHOICES_MAX else frozenset[Key]()
         sure = sure and host.monitored
-        return Trace(found, sure, reason, "Name aus Zabbix", name, visible, named=frozenset(named))
+        return Trace(found, sure, reason, "Name aus Zabbix", name, visible, names=names)
 
     off = "Der Host ist in Zabbix abgeschaltet"
     serial = _serial(host.serial)
@@ -393,7 +394,9 @@ def _zabbix_traces(
     for host in hosts:
         trace = traces[host.hostid]
         stack = _inside(trace, stacks)
-        if complete and stack is not None and hosts_of[stack.main] == 1:
+        if stack is not None and not complete:
+            trace = replace(trace, sure=False)
+        elif stack is not None and hosts_of[stack.main] == 1:
             trace = _shared(trace, stack)
         for address in host_addresses(host.interfaces) & set(wanted):
             out[address].append(trace)
@@ -553,16 +556,26 @@ def _same(keys: set[Key], bundle: Bundle | None) -> set[Key]:
     return {own if key[0] == "rack" and key[1] in bundle.ids else key for key in keys}
 
 
-def _single(seen: list[Trace], dns: set[Key], bundle: Bundle | None) -> Key | None:
-    """Heißt die Adresse in Zabbix oder im DNS wie genau ein Mitglied, gehört sie eher ihm allein,
-    etwa als eigene Adresse zur Verwaltung. Beim ersten ist das kein Widerspruch: Viele Stacks und
-    Cluster heißen so wie er."""
+def _single(names: Iterable[str], bundle: Bundle | None) -> Key | None:
+    """Heißt die Adresse in Zabbix oder im DNS wie genau ein Mitglied, auch mit Zusatz wie „-mgmt“,
+    gehört sie eher ihm allein. Beim ersten ist das kein Widerspruch: Viele Stacks und Cluster
+    heißen so wie er."""
     if bundle is None:
         return None
-    named = dns.union(*(trace.named for trace in seen))
-    inside = {key for key in named if key[0] == "rack" and key[1] in bundle.ids}
-    only = next(iter(inside)) if len(inside) == 1 else None
-    return only if only != ("rack", bundle.main) else None
+    # Längere zuerst: „sw-1-2-mgmt“ meint „sw-1-2“, nicht „sw-1“
+    members = sorted(
+        ((_short(member.name), member.id) for member in bundle.members),
+        key=lambda item: (-len(item[0]), item[1]),
+    )
+    found = set()
+    for name in names:
+        short = _short(name)
+        for own, device_id in members:
+            if own and (short == own or short.startswith((f"{own}-", f"{own}_"))):
+                found.add(device_id)
+                break
+    only = next(iter(found)) if len(found) == 1 else None
+    return ("rack", only) if only is not None and only != bundle.main else None
 
 
 def find(
@@ -587,10 +600,10 @@ def find(
         rows = traces.get(address, [])
         seen = _fold([trace for trace in rows if trace.visible], groups)
         bundle = next((trace.bundle for trace in seen if trace.bundle), None)
-        in_dns = known.named(names.get(address, []))
-        dns = _same(in_dns, bundle)
+        in_dns = names.get(address, [])
+        dns = _same(known.named(in_dns), bundle)
         level, keys, reason = _decide(seen, len(seen) < len(rows), dns)
-        single = _single(seen, in_dns, bundle)
+        single = _single([*in_dns, *(name for trace in seen for name in trace.names)], bundle)
         if single and bundle and keys == {("rack", bundle.main)}:
             level, keys, reason, bundle = "vermutet", {single}, SINGLE, None
         shared[address] = bundle
