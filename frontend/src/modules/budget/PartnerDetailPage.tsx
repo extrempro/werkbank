@@ -2,10 +2,13 @@ import { BackLink } from "../../components/BackLink";
 import { useEffect, useState } from "react";
 import { ListChoice } from "../../components/ListChoice";
 import { ApiError, errorText } from "../../api";
-import { ConfirmButton } from "../../components/ConfirmDialog";
+import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
+import { CopyButton } from "../../components/CopyButton";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
+import { HeadCard, HeadFacts, HeadFigure, HeadFigures } from "../../components/HeadCard";
 import { Link } from "../../components/Link";
 import { Loading } from "../../components/Loading";
+import { MenuButton } from "../../components/MenuButton";
 import { BUDGET_CONTRACTS_PATH, BUDGET_PARTNERS_PATH, PROJECTS_PATH } from "../../navigation";
 import { navigate } from "../../router";
 import {
@@ -28,7 +31,7 @@ import {
 } from "./api";
 import { PartnerContacts } from "./PartnerContacts";
 import { PartnerForm } from "./PartnersPage";
-import { BudgetHead, DeleteButton, ReadOnlyNote } from "./shared";
+import { BudgetHead, ReadOnlyNote } from "./shared";
 
 interface Props {
   roles: readonly string[];
@@ -49,6 +52,7 @@ export function PartnerDetailPage({ roles, partnerId }: Props) {
   const [busy, setBusy] = useState(false);
   const [usage, setUsage] = useState<PartnerUsage | null>(null);
   const [editing, setEditing] = useState(false);
+  const [ask, confirmDialog] = useConfirm();
 
   useEffect(() => {
     let active = true;
@@ -90,6 +94,28 @@ export function PartnerDetailPage({ roles, partnerId }: Props) {
   };
 
   const partner = detail?.partner;
+  const yearly = (detail?.contracts ?? [])
+    .filter((entry) => entry.running)
+    .reduce((sum, entry) => sum + (entry.yearly_cents ?? 0), 0);
+  const remove = () =>
+    partner &&
+    ask(
+      {
+        title: `Partner ${partner.name} löschen?`,
+        text: "Löschen geht nur, solange die Firma keine Verträge, Budgetposten, Rechnungen oder Projekte hat. Sonst leg sie unter „Bearbeiten“ still.",
+        action: "Löschen",
+        danger: true,
+      },
+      () =>
+        deletePartner(partner.id).then(
+          () => navigate(BUDGET_PARTNERS_PATH),
+          (problem: unknown) =>
+            setMessage({
+              kind: "alert",
+              text: errorText(problem, "Der Partner ließ sich nicht löschen."),
+            }),
+        ),
+    );
   // Budgetposten der Firma: als Partner des Postens oder mit ihren Verträgen und Rechnungen
   const items = new Map<string, { own: boolean; contracts: number; invoices: number }>();
   for (const item of detail?.items ?? []) {
@@ -120,7 +146,7 @@ export function PartnerDetailPage({ roles, partnerId }: Props) {
       <BackLink toOrigin to={BUDGET_PARTNERS_PATH}>
         Partner
       </BackLink>
-      <BudgetHead title={partner?.name ?? "Partner"} />
+      {!partner && <BudgetHead title="Partner" />}
       <ReadOnlyNote roles={roles} />
       {state === "fehler" && (
         <p role="alert" className="panel panel-empty">
@@ -131,37 +157,63 @@ export function PartnerDetailPage({ roles, partnerId }: Props) {
       {state === "fehlt" && <p className="panel panel-empty">Diesen Partner gibt es nicht.</p>}
       {detail && partner && (
         <>
-          <p className="budget-badges">
-            <span className={partner.active ? "pill pill-ok" : "pill pill-neutral"}>
-              {partner.active ? "aktiv" : "stillgelegt"}
-            </span>
-            <span className="pill pill-neutral">{partnerRoles(partner)}</span>
-            {partner.customer_number && (
-              <span className="pill pill-neutral">Kundennummer {partner.customer_number}</span>
-            )}
-          </p>
-          {partner.note && <p className="budget-muted">{partner.note}</p>}
+          <HeadCard
+            icon="partner"
+            title={<h1>{partner.name}</h1>}
+            sub={
+              <>
+                Partner {!partner.active && <span className="pill pill-neutral">stillgelegt</span>}
+              </>
+            }
+            actions={
+              canEdit && (
+                <>
+                  <button
+                    type="button"
+                    className="button button-primary"
+                    onClick={() => {
+                      setMessage(null);
+                      setEditing(true);
+                    }}
+                  >
+                    Bearbeiten
+                  </button>
+                  <MenuButton
+                    label="Weitere Aktionen"
+                    actions={[{ label: "Partner löschen", icon: "loeschen", run: remove }]}
+                  />
+                </>
+              )
+            }
+          >
+            <HeadFigures>
+              <HeadFigure label="Verträge">{detail.contracts.length || "keine"}</HeadFigure>
+              <HeadFigure label="Laufende Kosten im Jahr">{formatEuro(yearly)}</HeadFigure>
+              <HeadFigure label="Rechnungen">{detail.invoice_total || "keine"}</HeadFigure>
+            </HeadFigures>
+            <HeadFacts
+              facts={[
+                { label: "Rolle", value: partnerRoles(partner) },
+                partner.customer_number
+                  ? {
+                      label: "Kundennummer",
+                      value: (
+                        <>
+                          <span className="mono">{partner.customer_number}</span>
+                          <CopyButton
+                            value={partner.customer_number}
+                            label="Kundennummer kopieren"
+                          />
+                        </>
+                      ),
+                    }
+                  : null,
+              ]}
+              note={partner.note}
+            />
+          </HeadCard>
+          {confirmDialog}
 
-          {canEdit && (
-            <div className="actions">
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => {
-                  setMessage(null);
-                  setEditing(true);
-                }}
-              >
-                Bearbeiten
-              </button>
-              <DeleteButton
-                what={`Partner ${partner.name}`}
-                detail="Löschen geht nur, solange die Firma keine Verträge, Budgetposten, Rechnungen oder Projekte hat. Sonst leg sie unter „Bearbeiten“ still."
-                run={() => deletePartner(partner.id)}
-                onDeleted={() => navigate(BUDGET_PARTNERS_PATH)}
-              />
-            </div>
-          )}
           {canEdit && editing && (
             <PartnerForm
               partner={partner}

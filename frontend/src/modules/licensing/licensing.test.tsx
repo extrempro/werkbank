@@ -1060,14 +1060,14 @@ describe("Kontingente", () => {
     expect(within(table).getByText("1 zu klären")).toBeTruthy();
     fireEvent.click(within(table).getByRole("button", { name: "Bereich A" }));
     const sheet = await screen.findByRole("dialog", { name: "Kontingent Bereich A" });
-    expect(within(sheet).getByText("2 von 1 vergeben")).toBeTruthy();
+    expect(within(sheet).getByText("2 von 1")).toBeTruthy();
     expect(screen.getByText("in der Gruppe")).toBeTruthy();
     expect(screen.getByText("nicht in der Gruppe")).toBeTruthy();
     expect(screen.getByText(/Person auf mehreren Stellen/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Max Muster aus Bereich A entfernen" }));
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Entfernen" }));
-    await within(sheet).findByText("1 von 1 vergeben");
+    await within(sheet).findByText("1 von 1");
     expect(calls.some((call) => call.method === "DELETE")).toBe(true);
   });
 
