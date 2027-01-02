@@ -10,6 +10,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Hosts aus Zabbix außerhalb des IT-Monitorings:** Eine gemeinsame Prüfung (`monitoring/zabbix/visible.py`) regelt für VLANs an Switches, Netzplan und genutzte Adressen, welche Hosts eine Person sieht, nach denselben Rechten wie im IT-Monitoring.
 
+## [0.495.1] – 2027-01-02
+
+### Sicherheit
+
+- Rechteprüfung beim Speichern einer IP-Adresse vereinheitlicht: Ein Gerät angeben kann nur, wer es lesen darf. Ohne dieses Recht bleibt die Zuordnung wie bisher stehen.
+- Verlauf einer IP-Adresse: Angaben zu Geräten aus dem IT-Bestand richten sich nach dem Recht im IT-Bestand.
+
 ## [0.495.0] – 2027-01-02
 
 ### Neu

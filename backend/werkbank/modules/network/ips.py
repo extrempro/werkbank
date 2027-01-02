@@ -34,8 +34,9 @@ from werkbank.core.sessions import CurrentUser
 from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.budget.models import BudgetContract
 from werkbank.modules.inventory.departments import DepartmentRef, department_refs
-from werkbank.modules.network.behind import BehindOut, behind_public, device_cells
+from werkbank.modules.network.behind import INVENTORY_ROLES, BehindOut, behind_public, device_cells
 from werkbank.modules.network.device_links import (
+    HARDWARE_FIELD,
     LINK_FIELD,
     LINK_LABEL,
     DeviceRef,
@@ -1347,12 +1348,23 @@ class HistoryOut(BaseModel):
     read_from: datetime | None = None
 
 
-def _without_device(change: HistoryChange) -> HistoryChange | None:
-    """Ohne „Racks & Kabel“ nur, ob die Adresse zu einem Rack-Gerät gehört, nicht zu welchem"""
-    if change.feld != LINK_FIELD:
+def _hidden_fields(user: CurrentUser) -> set[str]:
+    """Geräte aus „Racks & Kabel“ und aus dem IT-Bestand haben je ihr eigenes Recht"""
+    hidden = set()
+    if not may_read_racks(user):
+        hidden.add(LINK_FIELD)
+    if not user.has_any_role(*INVENTORY_ROLES):
+        hidden.add(HARDWARE_FIELD)
+    return hidden
+
+
+def _without_device(change: HistoryChange, hidden: set[str]) -> HistoryChange | None:
+    """Ohne das Recht nur, ob die Adresse zu einem Gerät gehört, nicht zu welchem"""
+    field = change.feld
+    if field not in hidden:
         return change
-    before, after = (LINK_FIELD if text else "" for text in (change.vorher, change.nachher))
-    return None if before == after else HistoryChange(feld=LINK_FIELD, vorher=before, nachher=after)
+    before, after = (field if text else "" for text in (change.vorher, change.nachher))
+    return None if before == after else HistoryChange(feld=field, vorher=before, nachher=after)
 
 
 def _labelled(change: HistoryChange) -> HistoryChange:
@@ -1381,12 +1393,13 @@ def address_history(
         )
     )
     oids = user_oids(db, [row.by_id for row in rows])
-    hide = not may_read_racks(user)
+    hidden = _hidden_fields(user)
     out = []
     for row in rows:
         changes = [HistoryChange(**change) for change in row.changes or []]
-        if hide:
-            changes = [change for change in map(_without_device, changes) if change is not None]
+        if hidden:
+            shown = (_without_device(change, hidden) for change in changes)
+            changes = [change for change in shown if change is not None]
             if row.changes and not changes:
                 continue
         out.append(

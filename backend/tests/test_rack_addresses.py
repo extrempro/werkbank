@@ -231,6 +231,35 @@ def test_who_sees_and_links(nets: Nets) -> None:
     nets.host(6, 403, rack_device_id=device)
 
 
+def test_numbers_need_the_right(nets: Nets) -> None:
+    """Ohne „Racks & Kabel“ nimmt der Server kein Gerät und keinen Anschluss an; die Zuordnung
+    bleibt stehen"""
+    nets.login([*ADMIN, *NETZ])
+    device, other = nets.device("SRV-1"), nets.device("SRV-2")
+    port = nets.port(device)
+    nets.link(device, 5, port_id=port)
+    nets.send("put", f"/geraete/{device}/adressen/oeffentlich/{nets.public}", {})
+    nets.login(NETZ, "nur-netz")
+    tries = [
+        {"rack_device_id": number, "rack_port_id": plug}
+        for number in (device, other, 999999, None)
+        for plug in (port, None)
+        if (number, plug) != (None, None)
+    ]
+    path = f"/api/netz/ips/{nets.public}"
+    public = {"address": "192.0.2.5", "purpose": "vpn", "service": "VPN"}
+    answers = {str(nets.host(5, 403, **numbers)) for numbers in tries}
+    answers |= {str(nets.send("put", path, {**public, **numbers}, 403)) for numbers in tries}
+    assert len(answers) == 1
+    # Ohne Angabe speichern lässt beide Zuordnungen stehen, auch mit veraltetem Vergleichswert
+    nets.host(5, rack_device_before=other)
+    nets.send("put", path, {**public, "rack_device_before": other})
+    nets.db.expire_all()
+    host = nets.db.get_one(NetHost, nets.hosts[5])
+    assert (host.rack_device_id, host.rack_port_id) == (device, port)
+    assert nets.db.get_one(NetIpAddress, nets.public).rack_device_id == device
+
+
 def test_areas_on_both_sides(nets: Nets) -> None:
     """Bereich A pflegt sein Gerät, darf Adressen aus Bereich B daran hängen, aber an ihnen nur
     den Zweck ändern, und nichts an fremden Geräten."""
