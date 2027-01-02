@@ -21,6 +21,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **Hosts aus Zabbix außerhalb des IT-Monitorings:** Eine gemeinsame Prüfung (`monitoring/zabbix/visible.py`) regelt für VLANs an Switches, Netzplan und genutzte Adressen, welche Hosts eine Person sieht, nach denselben Rechten wie im IT-Monitoring.
 
+### Geändert
+
+- Test zu vielen VPN-Einwahltunneln im Netzplan misst Rechenzeit statt Uhrzeit; die Grenze von 5 Sekunden bleibt (nur Entwicklung).
+
 ## [0.495.1] – 2027-01-02
 
 ### Sicherheit
