@@ -22,7 +22,7 @@ from werkbank.modules.network.used_hosts import Catalog, gate_addresses, host_ad
 from werkbank.modules.racks.models import RackDevice
 
 USED = "/api/netz/genutzt"
-ALL = [*ADMIN, *NETZ, "Bestand.Reader", "Monitoring.Admin", "FortiGate.Reader"]
+ALL = [*ADMIN, *NETZ, "Bestand.Reader", "Monitoring.Reader", "FortiGate.Reader"]
 
 
 def test_names_with_and_without_domain() -> None:
