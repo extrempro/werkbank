@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.494.0] – 2027-01-02
+
+### Geändert
+
+- **„Rack-Geräte“ heißt „Infrastruktur“**, der einzelne Eintrag „Infrastruktur-Gerät“: im Menü, auf allen Seiten, in Meldungen, Excel-Dateien, Statistik, globaler Suche und Handbuch. Adressen, Rechte, Schnittstellen und gespeicherte Daten bleiben. Im Verlauf der IP-Adressen bleibt der frühere Name gespeichert und wird beim Ausgeben übersetzt (`network/ips.py`).
+- **Schnellsuche** findet die Seite auch unter dem früheren Namen (`formerly` in `navigation.ts`).
+
 ## [0.493.0] – 2027-01-02
 
 ### Neu

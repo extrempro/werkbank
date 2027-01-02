@@ -40,6 +40,33 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.494.0",
+    date: "2027-01-02",
+    summary: "Die Seite „Rack-Geräte“ heißt jetzt „Infrastruktur“.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Racks & Kabel“ heißt „Rack-Geräte“ jetzt „Infrastruktur“. Dort stehen Switches, Firewalls, Server und alles andere, was den Betrieb trägt, im Rack oder frei im Raum.",
+          "Was Menschen nutzen, zum Beispiel Notebooks und Monitore, steht weiter unter „Hardware“.",
+          "An deinen Einträgen, Links und angehefteten Seiten ändert sich nichts. Suchst du nach „Rack-Geräte“, findest du die Seite weiterhin.",
+        ],
+        images: [
+          {
+            file: "0.494.0-infrastruktur-vorher.webp",
+            label: "Vorher",
+            alt: "Menü im IT-Bestand: Unter „Racks & Kabel“ steht „Rack-Geräte“, so heißt auch die Seite daneben.",
+          },
+          {
+            file: "0.494.0-infrastruktur-nachher.webp",
+            label: "Nachher",
+            alt: "Dasselbe Menü: An derselben Stelle steht „Infrastruktur“, so heißt auch die Seite daneben.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.493.0",
     date: "2027-01-02",
     summary: "Flure haben im Grundriss eine eigene Farbe, und Räume lassen sich freier zeichnen.",
