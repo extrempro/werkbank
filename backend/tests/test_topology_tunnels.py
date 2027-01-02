@@ -64,9 +64,10 @@ def test_same_address_twice_or_own() -> None:
 
 def test_many_dial_in_tunnels_stay_cheap() -> None:
     many = gate(1, HQ, *(tunnel(f"t{i}", interface=f"p{i}") for i in range(20_000)))
-    started = time.monotonic()
+    # Rechenzeit dieses Threads statt Uhrzeit: Wartezeiten des Rechners zählen nicht mit
+    started = time.thread_time()
     assert not any(unit for _, unit in found(many, gate(2, SITE)))
-    assert time.monotonic() - started < 5
+    assert time.thread_time() - started < 5
 
 
 def test_address_tells_the_way() -> None:

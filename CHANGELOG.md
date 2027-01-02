@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Test zu vielen VPN-Einwahltunneln im Netzplan misst Rechenzeit statt Uhrzeit; die Grenze von 5 Sekunden bleibt (nur Entwicklung).
+
 ## [0.495.1] – 2027-01-02
 
 ### Sicherheit
