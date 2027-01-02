@@ -9,7 +9,6 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from fastapi import HTTPException
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session, defer
 
@@ -17,9 +16,10 @@ from werkbank.core.audit import write_audit
 from werkbank.core.roles import Role
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.inventory.models import InventoryHardware
-from werkbank.modules.monitoring.zabbix.areas import ROLE_READ, Scope, scope_for
+from werkbank.modules.monitoring.zabbix.areas import Scope
 from werkbank.modules.monitoring.zabbix.inventory import norm_serial
 from werkbank.modules.monitoring.zabbix.models import ZbxHost
+from werkbank.modules.monitoring.zabbix.visible import visible_hosts
 from werkbank.modules.network.models import NetHost
 from werkbank.modules.racks.common import MODULE
 from werkbank.modules.racks.models import RackDevice, RackPort, RackPortGroup, RackStack
@@ -62,12 +62,9 @@ class Visible:
 
 
 def visible_for(db: Session, user: CurrentUser) -> Visible:
-    try:
-        scope: Scope | None = scope_for(db, user, "", ROLE_READ)
-    except HTTPException:
-        scope = None
     return Visible(
-        zabbix=scope, fortigate=user.has_any_role(Role.FORTIGATE_READER, Role.FORTIGATE_EDITOR)
+        zabbix=visible_hosts(db, user),
+        fortigate=user.has_any_role(Role.FORTIGATE_READER, Role.FORTIGATE_EDITOR),
     )
 
 

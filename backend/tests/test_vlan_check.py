@@ -33,7 +33,7 @@ from werkbank.modules.monitoring.zabbix.client import (
     role_findings,
 )
 from werkbank.modules.monitoring.zabbix.collector import run_vlans
-from werkbank.modules.monitoring.zabbix.models import ZbxHost, ZbxStatus
+from werkbank.modules.monitoring.zabbix.models import ZbxArea, ZbxAreaGrant, ZbxHost, ZbxStatus
 from werkbank.modules.racks import vlan_check_api, vlan_sync
 from werkbank.modules.racks.models import RackDevice, RackPort, RackPortGroup
 from werkbank.modules.racks.vlan_match import OwnPort, ReadPort, match_ports
@@ -634,6 +634,43 @@ def test_who_may_do_what(net: World) -> None:
     other, _ = _switch(net, "SW-2", 2)
     net.send("put", f"{CHECK}/geraete/{other}/quelle", choice, 404)
     net.send("post", *writes[0][1:])
+
+
+@pytest.mark.db
+def test_area_grant_needs_the_role(net: World) -> None:
+    """Die Freigabe für einen Monitoring-Bereich zählt nur mit dem Recht „IT-Monitoring“"""
+    device, _ = linked(net)
+    other, _ = _switch(net, "SW-2", 2)
+    host(net, "9902", "sw-2.intern")
+    read(net, "9901", [port("1", 30)])
+    read(net, "9902", [port("1", 30)])
+    sync(net)
+    reading = net.db.scalars(select(RackVlanReading.id).where(RackVlanReading.key == "9902")).one()
+    net.login(ALL, "monitoring-weg")
+    area = ZbxArea(name="Alle Hosts", all_groups=True)
+    net.db.add(area)
+    net.db.flush()
+    user = net.db.scalars(select(User.id).where(User.entra_oid == "test:monitoring-weg")).one()
+    net.db.add(ZbxAreaGrant(area_id=area.id, user_id=user, role="lesen"))
+    net.db.commit()
+    try:
+        assert "sw-2.intern" in str(check(net))
+        assert net.send("get", f"{CHECK}/geraete/{other}/quellen")
+        # Recht entzogen, die Freigabe steht noch
+        net.login([*ADMIN, *NETZ], "monitoring-weg")
+        assert "sw-2.intern" not in str(check(net))
+        assert net.send("get", f"{CHECK}/geraete/{other}/quellen") == []
+        choice = {"choice": "quelle", "reading_id": reading}
+        net.send("put", f"{CHECK}/geraete/{other}/quelle", choice, 403)
+        net.send("get", f"{CHECK}/geraete/{other}/angebot?reading_id={reading}", code=404)
+        # „FortiGate lesen“ allein hilft bei Zabbix nicht
+        net.login([*ADMIN, *NETZ, "FortiGate.Reader"], "monitoring-weg")
+        net.send("put", f"{CHECK}/geraete/{other}/quelle", choice, 404)
+        assert device
+    finally:
+        net.db.rollback()
+        net.db.delete(net.db.get_one(ZbxArea, area.id))
+        net.db.commit()
 
 
 @pytest.mark.db
