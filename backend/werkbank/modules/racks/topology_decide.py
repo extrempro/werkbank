@@ -30,6 +30,7 @@ from werkbank.modules.racks.cables import (
     any_own,
     apart,
     cable_ends,
+    can_cut,
     free_for,
     join_problem,
     lay_cable,
@@ -181,7 +182,7 @@ def _join(
             if any(end.device_kind == PATCH for end in ends):
                 out.problem = THROUGH_PANEL
                 return out
-            if not any_own(access, ends):
+            if not can_cut(db, access, ends):
                 titles = " und ".join(end.title for end in ends)
                 out.problem = f"Das Kabel zwischen {titles} {FOREIGN}."
                 return out

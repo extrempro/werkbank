@@ -5,6 +5,8 @@ import { Field, problemFor, type Problem } from "../../components/Field";
 import { areaOptions, departmentNote, proposedArea, withDepartment } from "../network/ownArea";
 import { DepartmentField } from "../network/Responsible";
 import type { Ref, SubnetResponsible } from "../network/subnetsApi";
+import { canShare, isShared } from "./sharing";
+import { SharedField } from "./Shared";
 import { ROOM_KINDS, UNITS_MAX, type Rights, type Standing, type TechRoom } from "./api";
 
 export const racks = (count: number) => (count === 1 ? "1 Rack" : `${count} Racks`);
@@ -37,6 +39,8 @@ export function Hints({ hints }: { hints: readonly string[] }) {
 // --- Bereich und Zuständig ------------------------------------------------------------------
 
 export interface Owner {
+  /** Gemeinsam genutzt: nur bei passiven Geräten; ohne Wahl gilt der Vorschlag nach der Art */
+  shared?: boolean | undefined;
   area: string;
   department: string;
   /** Bisher Zuständige (ältere Einträge: eine Stelle) */
@@ -53,13 +57,16 @@ export const ownerIn = (owner: Owner, area: string, rights: Rights): Owner =>
 
 /** Fehlt einem älteren Rack oder Gerät die Abteilung, ist die des Bereichs gewählt. */
 export function ownerOf(
-  entry: { area: Ref | null; responsible: SubnetResponsible | null } | null,
+  entry: { area: Ref | null; responsible: SubnetResponsible | null; shared?: boolean } | null,
   rights: Rights,
 ): Owner {
-  const area = entry ? String(entry.area?.id ?? "") : proposedArea(rights.own_areas);
+  // Am gemeinsamen Gerät steht keiner; holt es jemand zurück, ist der eigene vorgeschlagen
+  const area =
+    entry && !entry.shared ? String(entry.area?.id ?? "") : proposedArea(rights.own_areas);
   const owner = {
     area,
     department: String(entry?.responsible?.department?.id ?? ""),
+    shared: entry ? !!entry.shared : undefined,
     former: entry?.responsible ?? null,
     ownDepartment: !!entry?.responsible?.department,
   };
@@ -71,6 +78,12 @@ export const ownerInput = (owner: Owner) => ({
   department_id: owner.department ? Number(owner.department) : null,
 });
 
+/** Nur Geräte: Gemeinsam genutzt haben sie weder Bereich noch Abteilung */
+export const deviceOwnerInput = (owner: Owner, kind: string, passive: boolean) =>
+  isShared(owner, kind, passive)
+    ? { shared: true, area_id: null, department_id: null }
+    : { shared: false, ...ownerInput(owner) };
+
 /** Beides ist Pflicht, sobald es Bereiche bzw. Abteilungen gibt */
 export const ownerProblems = (owner: Owner, rights: Rights): Problem[] => [
   ...(!owner.area && !rights.without_area
@@ -80,6 +93,42 @@ export const ownerProblems = (owner: Owner, rights: Rights): Problem[] => [
     ? [{ id: "rack-abteilung", label: "Zuständige Abteilung", text: "Wähl eine Abteilung." }]
     : []),
 ];
+
+export const deviceOwnerProblems = (
+  owner: Owner,
+  rights: Rights,
+  kind: string,
+  passive: boolean,
+): Problem[] => (isShared(owner, kind, passive) ? [] : ownerProblems(owner, rights));
+
+/** Bei passiven Geräten zuerst die Wahl, ob sie gemeinsam genutzt sind */
+export function DeviceOwnerFields({
+  kind,
+  passive,
+  current = null,
+  ...fields
+}: Parameters<typeof OwnerFields>[0] & {
+  kind: string;
+  passive: boolean;
+  /** Das vorhandene Gerät; null: ein neues */
+  current?: { shared: boolean } | null;
+}) {
+  const { owner, rights, onChange } = fields;
+  const shared = isShared(owner, kind, passive);
+  return (
+    <>
+      {canShare(kind, passive) && (
+        <SharedField
+          value={shared}
+          locked={!!current?.shared && !rights.can_manage}
+          warn={current?.shared === false && !rights.can_manage}
+          onChange={(next) => onChange({ ...owner, shared: next })}
+        />
+      )}
+      {!shared && <OwnerFields {...fields} />}
+    </>
+  );
+}
 
 /** Bereich und zuständige Abteilung von Rack oder Gerät. */
 export function OwnerFields({

@@ -107,6 +107,7 @@ from werkbank.modules.racks.common import (
     lock_racks,
     log,
     maintainer,
+    may_care,
     rack_access,
     refs,
     request_ip,
@@ -189,6 +190,15 @@ from werkbank.modules.racks.room_lines import (
     link_device,
     uplink_states,
 )
+from werkbank.modules.racks.shared import (
+    NOT_OWNED,
+    ONLY_PASSIVE,
+    can_share,
+    check_owner,
+    check_unplugged,
+    locked_ids,
+    share,
+)
 from werkbank.modules.racks.stack_view import (
     STACKABLE,
     StackOut,
@@ -247,6 +257,10 @@ class DeviceOut(BaseModel):
     standing: StandingOut | None
     # Nur ohne Rack: Es hängt laut Werkbank noch nicht am Netz (room_lines.py)
     uplink: Uplink
+    # Gemeinsam genutzt: ohne Bereich und ohne zuständige Abteilung (shared.py)
+    shared: bool
+    # Gemeinsam genutzt und es steckt noch etwas: Was Kabel löst, darf diese Person nicht
+    locked: bool
     area: Ref | None
     responsible: ResponsibleOut | None
     # Bei passiven leer, auch wenn von früher noch etwas eingetragen ist
@@ -373,6 +387,7 @@ def _devices_out(
     roles = role_refs(db)
     passive = passive_ids(db, [row.id for row in rows])
     uplinks = uplink_states(db, rows)
+    locked = locked_ids(db, labels.access, rows)
     out = []
     for row in rows:
         rack = racks.get(row.rack_id or 0)
@@ -404,6 +419,8 @@ def _devices_out(
                 place=place,
                 standing=StandingOut(room=standing, spot=row.spot) if standing else None,
                 uplink=uplinks.get(row.id, ""),
+                shared=row.shared,
+                locked=row.id in locked,
                 area=labels.area(row.area_id),
                 responsible=labels.responsible(row),
                 maintenance_until=None if row.id in passive else row.maintenance_until,
@@ -416,7 +433,7 @@ def _devices_out(
                 uncabled=use is not None and not use.kept,
                 stack=stacks.get(row.id),
                 cluster=clusters.get(row.id),
-                can_edit=labels.access.may_edit(row.area_id),
+                can_edit=may_care(labels.access, row),
                 created_at=row.created_at,
                 updated_at=row.updated_at,
                 updated_by=row.updated_by,
@@ -478,7 +495,7 @@ class OutdatedOut(BaseModel):
 
 
 def _outdated(db: Session, user: CurrentUser, row: RackDevice) -> OutdatedOut | None:
-    if not row.ports_outdated or not rack_access(db, user).may_edit(row.area_id):
+    if not row.ports_outdated or not may_care(rack_access(db, user), row):
         return None
     model = db.scalar(select(RackModel).where(func.lower(RackModel.name) == func.lower(row.model)))
     if model is None:
@@ -747,6 +764,7 @@ def device_values(db: Session, row: RackDevice) -> dict[str, str]:
         "Grundriss": point_text(row),
         "Stack": stack_text(db, row),
         "Anschlüsse": text_of(db, row.id),
+        "Gemeinsam genutzt": "ja" if row.shared else "",
         "Bereich": area_name(db, row.area_id),
         "Zuständig": responsible_text(db, row),
         # Namen von dort sieht nur, wer im IT-Bestand liest
@@ -814,13 +832,13 @@ def _device(db: Session, device_id: int) -> RackDevice:
 
 
 def own_device(db: Session, user: CurrentUser, device_id: int) -> tuple[RackDevice, NetAccess]:
-    """Gerät zum Ändern: gesperrt und nur, wenn die Person seinen Bereich pflegt."""
+    """Gerät zum Ändern: gesperrt und nur, wenn die Person es pflegt."""
 
     def checked(row: RackDevice | None) -> tuple[RackDevice, NetAccess]:
         if row is None:
             raise HTTPException(status_code=404, detail="Dieses Gerät gibt es nicht.")
         access = rack_access(db, user)
-        if not access.may_edit(row.area_id):
+        if not may_care(access, row):
             raise forbidden("Dieses Gerät")
         return row, access
 
@@ -873,6 +891,9 @@ type AnyPlaceIn = PlaceIn | RoomPlaceIn
 class DeviceBase(DepartmentIn):
     name: str = Field(min_length=1, max_length=80)
     area_id: DbId | None = None
+    # Gemeinsam genutzt, dann ohne Bereich und Abteilung. Fehlt es beim Ändern (vor dem Update
+    # geöffnete Seite), bleibt es, wie es ist
+    shared: bool | None = None
     hardware_id: DbId | None = None
     # Fehlt sie beim Ändern (vor dem Update geöffnete Seite), bleibt die bisherige
     role_id: DbId | None = None
@@ -897,6 +918,12 @@ class DeviceBase(DepartmentIn):
     def one_role(self) -> Self:
         if self.new_role is not None and self.role_id is not None:
             raise ValueError("Bitte eine Rolle wählen oder eine neue anlegen.")
+        return self
+
+    @model_validator(mode="after")
+    def unowned(self) -> Self:
+        if self.shared and (self.area_id is not None or self.department_id is not None):
+            raise ValueError(NOT_OWNED)
         return self
 
     @field_validator("serial")
@@ -1023,8 +1050,10 @@ def add_device(
 def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep) -> dict[str, int]:
     maintainer(db, user)
     lock_racks(db)
-    check_area(db, rack_access(db, user), body.area_id)
-    require_department(db, body.department_id)
+    access = rack_access(db, user)
+    if not body.shared:
+        check_area(db, access, body.area_id)
+        require_department(db, body.department_id)
     role_id = _role_for(db, request, user, body, None)
     if body.new_model is not None:
         model = new_model(db, user, request_ip(request), body.new_model)
@@ -1034,6 +1063,10 @@ def create_device(request: Request, body: DeviceCreate, user: Reader, db: DbDep)
             raise conflict(MODEL_GONE)
         model = found
     row = device_of(model, body.name, body.area_id, body.department_id)
+    if body.shared:
+        if not can_share(model.kind, model.passive):
+            raise invalid(ONLY_PASSIVE)
+        share(row)
     row.role_id = role_id
     if body.inventory is not None:
         if not user.has_any_role(Role.INVENTORY_EDITOR):
@@ -1068,7 +1101,11 @@ def _role_for(
 ) -> int | None:
     """Gewählte oder neue Rolle; ohne Angabe bleibt beim Ändern die bisherige."""
     if body.new_role is not None:
-        return new_role(db, request, user, body.new_role, body.area_id)
+        area_id = body.area_id
+        if area_id is None and (row.shared if body.shared is None and row else body.shared):
+            # Die Rolle gehört dem Bereich, der sie anlegt; am gemeinsamen Gerät steht keiner
+            area_id = next(iter(rack_access(db, user).choices()), None)
+        return new_role(db, request, user, body.new_role, area_id)
     current = row.role_id if row is not None else None
     if "role_id" not in body.model_fields_set:
         return current
@@ -1114,6 +1151,7 @@ def replace_ports(
     db: Session, request: Request, user: CurrentUser, row: RackDevice, groups: list[PortGroupIn]
 ) -> None:
     """Neue Anschlüsse; Kabel und Access Points an denen, die wegfallen, werden gelöst."""
+    check_unplugged(db, rack_access(db, user), row)
     _check_groups(db, row, groups)
 
     def cut(port_ids: list[int]) -> None:
@@ -1142,9 +1180,14 @@ def preview_model(device_id: DbId, model_id: DbId, user: Reader, db: DbDep) -> M
 def update_device(
     request: Request, device_id: DbId, body: DeviceIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
-    own_device(db, user, device_id)
-    require_department(db, body.department_id)
+    row, _ = own_device(db, user, device_id)
+    if not wanted_shared(body, row):
+        require_department(db, body.department_id)
     return change_device(request, device_id, body, user, db)
+
+
+def wanted_shared(body: DeviceIn, row: RackDevice) -> bool:
+    return row.shared if body.shared is None else body.shared
 
 
 def change_device(
@@ -1152,8 +1195,13 @@ def change_device(
 ) -> dict[str, int]:
     """Auch für den Import: Dort behalten vorhandene Geräte ihre Abteilung, auch keine."""
     row, access = own_device(db, user, device_id)
-    if body.area_id is None or body.area_id != row.area_id:
-        check_area(db, access, body.area_id)
+    shared = wanted_shared(body, row)
+    passive = chosen_passive(row, body.kind, body.passive)
+    check_owner(
+        db, access, row, shared=shared, area_id=body.area_id, kind=body.kind, passive=passive
+    )
+    if body.kind != row.kind:
+        check_unplugged(db, access, row)
     check_department(db, body.department_id)
     model = _chosen_model(db, body.model_id)
     before = device_values(db, row)
@@ -1162,7 +1210,6 @@ def change_device(
         # Vor jeder Änderung: Eine andere Art nimmt schon PoE und VLANs mit
         groups = checked_groups(db, row, model, body.preview)
         before.update(port_values(db, row.id))
-    passive = chosen_passive(row, body.kind, body.passive)
     network = any(group.kind in NETWORK for group in groups) if groups is not None else None
     if problem := kind_problem(db, row, body.kind, passive, network):
         raise conflict(problem.text)
@@ -1175,8 +1222,12 @@ def change_device(
         change_model(db, row, model.name if model is not None else body.model)
         row.units = body.units
         row.half_depth = body.half_depth
-        row.area_id = body.area_id
-        assign_department(row, body.department_id)
+        if shared:
+            share(row)
+        else:
+            row.shared = False
+            row.area_id = body.area_id
+            assign_department(row, body.department_id)
         row.role_id = role_id
         if row.rack_id is not None:
             # Größer als vorher oder eine andere Art? Dann muss der Platz noch passen
@@ -1220,10 +1271,26 @@ def _sits(row: RackDevice, place: AnyPlaceIn | None) -> bool:
     )
 
 
+def _room_id(db: Session, seat: RackDevice | AnyPlaceIn | None) -> int | None:
+    """Raum eines Geräts oder eines Platzes; None: nicht eingebaut"""
+    if seat is None or isinstance(seat, RoomPlaceIn):
+        return seat.room_id if seat is not None else None
+    if seat.rack_id is not None:
+        rack = db.get(Rack, seat.rack_id)
+        return rack.room_id if rack is not None else None
+    return seat.room_id if isinstance(seat, RackDevice) else None
+
+
 def relocate(
     db: Session, request: Request, user: CurrentUser, row: RackDevice, place: AnyPlaceIn | None
 ) -> None:
     """Umsetzen, ohne Commit; was vom neuen Platz aus nicht mehr hinreicht, wird gelöst."""
+    # Ohne Rack reicht ein Kabel weiter: Auch der Wechsel dazwischen kann etwas lösen
+    if (_room_id(db, place), isinstance(place, PlaceIn)) != (
+        _room_id(db, row),
+        row.rack_id is not None,
+    ):
+        check_unplugged(db, rack_access(db, user), row)
     with db.no_autoflush:
         _put(db, user, request_ip(request), row, place)
     _flush(db)
@@ -1235,11 +1302,12 @@ def relocate(
 def move_device(
     request: Request, device_id: DbId, body: MoveIn, user: Reader, db: DbDep
 ) -> dict[str, int]:
-    row, _ = own_device(db, user, device_id)
+    row, access = own_device(db, user, device_id)
     if "before" in body.model_fields_set and not _sits(row, body.before):
         raise conflict(f"{row.name} hat inzwischen jemand umgesetzt. Schau dir den Platz neu an.")
     before = device_values(db, row)
     if body.place is None:
+        check_unplugged(db, access, row)
         check_no_run(db, row.id)
         cut_devices(db, user, request_ip(request), [row.id], f"{row.name} ausgebaut")
         cut_device_lines(db, user, request_ip(request), [row.id], f"{row.name} ausgebaut")
@@ -1358,9 +1426,10 @@ def import_ports(
     """Für den Import: neue Gruppen und Beschriftungen eines Geräts in einem Schritt, mit einem
     Eintrag im Verlauf. `labels` nach dem Namen des Anschlusses; `groups` None: bleiben.
     `vlans`: liefert die VLANs nach dem Namen des Anschlusses."""
-    row, _ = own_device(db, user, device_id)
+    row, access = own_device(db, user, device_id)
     before = {**device_values(db, row), **port_values(db, row.id)}
     if groups is not None:
+        check_unplugged(db, access, row)
         _check_groups(db, row, groups)
         with links_logged(db, user, [row.id]):
             set_groups(db, row.id, groups)
@@ -1451,7 +1520,8 @@ def label_port(
 @router.delete("/geraete/{device_id}")
 def delete_device(request: Request, device_id: DbId, user: Reader, db: DbDep) -> dict[str, bool]:
     """Der Eintrag im IT-Bestand bleibt; hier geht das Gerät mit Anschlüssen und Verlauf."""
-    row, _ = own_device(db, user, device_id)
+    row, access = own_device(db, user, device_id)
+    check_unplugged(db, access, row)
     check_no_run(db, row.id)
     cut_devices(db, user, request_ip(request), [row.id], f"{row.name} gelöscht")
     cut_device_lines(db, user, request_ip(request), [row.id], f"{row.name} gelöscht")
@@ -1503,6 +1573,7 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
             "Nummer im Stack",
             "Master des Stacks",
             "HA-Cluster",
+            "Gemeinsam genutzt",
             "Bereich",
             "Zuständig",
             "Seriennummer",
@@ -1543,6 +1614,7 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
                 item.stack.number if item.stack else None,
                 "ja" if item.stack and item.stack.master else None,
                 item.cluster.name if item.cluster else None,
+                "ja" if item.shared else None,
                 item.area.name if item.area else None,
                 responsible_cell(item.responsible),
                 (hardware.serial if hardware else row.serial) or None,

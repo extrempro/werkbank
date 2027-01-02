@@ -442,6 +442,10 @@ export interface Device extends Entry {
   /** Leer ohne Angabe oder ohne Recht, sie zu sehen */
   serial: string;
   hints: string[];
+  /** Gemeinsam genutzt: ohne Bereich und ohne zuständige Abteilung */
+  shared: boolean;
+  /** Gemeinsam, und es steckt noch etwas: Was Kabel löst, darf nur, wer verwaltet */
+  locked: boolean;
   /** Zahl der Anschlüsse, die PoE liefern bzw. brauchen */
   poe_gives: number;
   poe_needs: number;
@@ -1195,6 +1199,8 @@ export interface ModelInput {
 
 interface DeviceBase {
   name: string;
+  /** Gemeinsam genutzt, dann ohne Bereich und Abteilung; fehlt es, bleibt es, wie es ist */
+  shared?: boolean;
   area_id: number | null;
   department_id: number | null;
   hardware_id: number | null;
@@ -1462,7 +1468,8 @@ export const fetchRackOfHardware = (id: number) =>
 
 export interface DeviceBulk {
   ids: number[];
-  action: "bereich" | "abteilung" | "rolle" | "wartung" | "art" | "ausbauen" | "loeschen";
+  action:
+    "bereich" | "gemeinsam" | "abteilung" | "rolle" | "wartung" | "art" | "ausbauen" | "loeschen";
   value?: number | null;
   until?: string | null;
   kind?: string;

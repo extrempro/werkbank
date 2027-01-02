@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.deps import DbDep
+from werkbank.modules.network.areas import NetAccess
 from werkbank.modules.racks.activity import NETWORK
 from werkbank.modules.racks.common import (
     DbId,
@@ -22,6 +23,7 @@ from werkbank.modules.racks.common import (
     lock_racks,
     log,
     maintainer,
+    may_care,
     rack_access,
     request_ip,
     touch,
@@ -37,6 +39,7 @@ from werkbank.modules.racks.kind_change import loses_ports
 from werkbank.modules.racks.model_change import MODEL_GONE, ModelChangeOut, model_change
 from werkbank.modules.racks.models import Rack, RackDevice, RackModel
 from werkbank.modules.racks.ports import PortGroupIn, check_groups
+from werkbank.modules.racks.shared import locked_ids, locked_text
 
 router = APIRouter(prefix="/api/racks")
 # So viele auf einmal; der Rest steht nach dem Anpassen da
@@ -66,12 +69,14 @@ def _place(rack: Rack | None, row: RackDevice) -> str:
 
 
 def _change(
-    db: Session, row: RackDevice, model: RackModel
+    db: Session, access: NetAccess, row: RackDevice, model: RackModel
 ) -> tuple[ModelChangeOut, list[PortGroupIn] | None]:
     """Vorschau samt allem, was beim Speichern dagegen spräche"""
     change, wanted = model_change(db, row, model)
     if wanted is not None and not change.problem:
-        if problem := loses_ports(db, row, any(item.kind in NETWORK for item in wanted)):
+        if locked_ids(db, access, [row]):
+            change.problem = locked_text(row.name)
+        elif problem := loses_ports(db, row, any(item.kind in NETWORK for item in wanted)):
             change.problem = problem.text
         else:
             try:
@@ -97,7 +102,7 @@ def read_model_devices(
         query = query.where(RackDevice.id == device_id)
     rows = list(db.scalars(query.order_by(func.lower(RackDevice.name))))
     access = rack_access(db, user)
-    own = [row for row in rows if access.may_edit(row.area_id)]
+    own = [row for row in rows if may_care(access, row)]
     racks = {row.id: row for row in db.scalars(select(Rack))}
     return ModelDevicesOut(
         model=model.name,
@@ -106,7 +111,7 @@ def read_model_devices(
                 id=row.id,
                 name=row.name,
                 place=_place(racks.get(row.rack_id or 0), row),
-                change=_change(db, row, model)[0],
+                change=_change(db, access, row, model)[0],
             )
             for row in own[:DEVICES_MAX]
         ],
@@ -138,10 +143,10 @@ def adapt_devices(
     # Erst alle prüfen: Sind zwei davon verbunden, ändert das erste sonst die Vorschau des zweiten
     chosen = []
     for device_id, preview in {item.id: item.preview for item in body.devices}.items():
-        row, _ = own_device(db, user, device_id)
+        row, access = own_device(db, user, device_id)
         if row.model.lower() != model.name.lower():
             raise conflict(f"„{row.name}“ hat inzwischen ein anderes Modell.")
-        change, groups = _change(db, row, model)
+        change, groups = _change(db, access, row, model)
         if change.token != preview:
             raise conflict(f"„{row.name}“ hat sich inzwischen geändert. Prüf die Liste neu.")
         if change.problem:

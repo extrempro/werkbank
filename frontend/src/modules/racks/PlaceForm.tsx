@@ -30,6 +30,8 @@ import {
   type RacksData,
   type Side,
 } from "./api";
+import { canShare, isShared } from "./sharing";
+import { SharedField } from "./Shared";
 import type { Preset } from "./DeviceCreateForm";
 import { closest, heText, startAt, type Size } from "./layout";
 import {
@@ -57,11 +59,11 @@ import {
 import { nextName } from "./naming";
 import {
   heOf,
+  deviceOwnerInput,
+  deviceOwnerProblems,
   OwnerFields,
   ownerIn,
-  ownerInput,
   ownerOf,
-  ownerProblems,
   TextField,
   type Owner,
 } from "./parts";
@@ -290,7 +292,10 @@ function PlaceMask({ lists, rackId, round, onSaved, onStale, onCancel }: MaskPro
         : clicked;
   const mount = { ...own, unit: own.unit ?? (near === null ? null : heText(near)) };
   const name = typed ?? suggestedName(choice, devices, rack);
-  const missing = ownerProblems(extras.owner, racks);
+  const passive = fresh ? draft.passive : !!model?.passive;
+  const shareable = canShare(kind, passive);
+  const shared = isShared(extras.owner, kind, passive);
+  const missing = deviceOwnerProblems(extras.owner, racks, kind, passive);
 
   const save = (more: boolean) => {
     if (!choice || busy) {
@@ -323,6 +328,7 @@ function PlaceMask({ lists, rackId, round, onSaved, onStale, onCancel }: MaskPro
           new_model: fresh ? modelInput(draft) : null,
           place,
           ...extrasInput(extras, choice),
+          ...deviceOwnerInput(extras.owner, kind, passive),
         }).then(({ id }) => id);
     sent.then(
       (id) => {
@@ -447,16 +453,27 @@ function PlaceMask({ lists, rackId, round, onSaved, onStale, onCancel }: MaskPro
             }
             after={
               choice.kind !== "geraet" && (
-                <MoreFields
-                  extras={extras}
-                  known={choice.kind === "bestand"}
-                  needed={missing.length > 0}
-                  catalog={catalog}
-                  kinds={kinds}
-                  racks={racks}
-                  problems={problems}
-                  onChange={setExtras}
-                />
+                <>
+                  {shareable && (
+                    <SharedField
+                      value={shared}
+                      onChange={(next) =>
+                        setExtras({ ...extras, owner: { ...extras.owner, shared: next } })
+                      }
+                    />
+                  )}
+                  <MoreFields
+                    shared={shared}
+                    extras={extras}
+                    known={choice.kind === "bestand"}
+                    needed={missing.length > 0}
+                    catalog={catalog}
+                    kinds={kinds}
+                    racks={racks}
+                    problems={problems}
+                    onChange={setExtras}
+                  />
+                </>
               )
             }
             mount={mount}
@@ -539,7 +556,7 @@ function suggestedName(
   return choice?.kind === "bestand" ? choice.item.label.slice(0, 80) : "";
 }
 
-const extrasInput = ({ serial, stock, role, owner }: Extras, choice: Choice) => {
+const extrasInput = ({ serial, stock, role }: Extras, choice: Choice) => {
   const hardware = choice.kind === "bestand" ? choice.item.id : null;
   return {
     hardware_id: hardware,
@@ -547,7 +564,6 @@ const extrasInput = ({ serial, stock, role, owner }: Extras, choice: Choice) => 
     inventory: hardware === null && stock ? { kind_id: Number(stock) } : null,
     serial: hardware === null ? serial.trim() : "",
     ...roleInput(role),
-    ...ownerInput(owner),
   };
 };
 
@@ -674,6 +690,7 @@ function StockModel({
 
 /** Selten nötig und deshalb zugeklappt; was gerade gilt, steht trotzdem immer da. */
 function MoreFields({
+  shared,
   extras,
   known,
   needed,
@@ -683,6 +700,8 @@ function MoreFields({
   problems,
   onChange,
 }: {
+  /** Gemeinsam genutzt: ohne Bereich und Abteilung */
+  shared: boolean;
   extras: Extras;
   /** Steht schon im IT-Bestand */
   known: boolean;
@@ -713,8 +732,8 @@ function MoreFields({
   const summary = [
     (role.fresh?.trim() || catalog.roles.find((entry) => String(entry.id) === role.id)?.name) ??
       "keine Rolle",
-    area ? `Bereich ${area}` : "ohne Bereich",
-    department && `zuständig ${department}`,
+    shared ? "gemeinsam genutzt" : area ? `Bereich ${area}` : "ohne Bereich",
+    !shared && department && `zuständig ${department}`,
     !known && serial.trim() && `Seriennummer ${serial.trim()}`,
     !known && stock && "auch in der Hardware-Liste",
   ];
@@ -766,12 +785,14 @@ function MoreFields({
           problems={problems}
           onChange={(next) => set({ role: next })}
         />
-        <OwnerFields
-          owner={owner}
-          rights={racks}
-          problems={problems}
-          onChange={(next) => set({ owner: next })}
-        />
+        {!shared && (
+          <OwnerFields
+            owner={owner}
+            rights={racks}
+            problems={problems}
+            onChange={(next) => set({ owner: next })}
+          />
+        )}
       </div>
     </details>
   );

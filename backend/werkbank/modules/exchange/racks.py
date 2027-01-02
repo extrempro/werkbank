@@ -467,6 +467,7 @@ SPOT = "Wo im Raum"
 PLACE = ("Rack", "Raum", "Unterste HE", "Seite", EDGE, SPOT)
 SIZE = ("Art", PASSIVE, "Höhe (HE)", "Halbe Tiefe")
 ROLE = "Rolle"
+SHARED = "Gemeinsam genutzt"
 STACK = "Stack"
 STACK_NUMBER = "Stack-Nummer"
 STACK_MASTER = "Stack-Master"
@@ -536,6 +537,11 @@ class Devices(RackTable):
         Column(STACK, "Nur Switches: Name des Stacks, ein neuer entsteht dabei; leer: keiner"),
         Column(STACK_NUMBER, f"Nummer im Stack, 0 bis {STACK_NO_MAX}", keep_empty=True),
         Column(STACK_MASTER, "ja oder nein, höchstens einer je Stack", keep_empty=True),
+        Column(
+            SHARED,
+            "ja oder nein, nur passive Geräte wie Blenden; dann ohne Bereich und Abteilung",
+            keep_empty=True,
+        ),
         AREA,
         NOTE,
         Column(SPOT, "Nur ohne Rack, z. B. Regal links; bitte keine Namen von Personen"),
@@ -571,6 +577,7 @@ class Devices(RackTable):
                 STACK: stack_names.get(row.stack_id or 0, ""),
                 STACK_NUMBER: str(row.stack_no) if row.stack_no is not None else "",
                 STACK_MASTER: ("ja" if row.stack_master else "nein") if row.stack_id else "",
+                SHARED: "ja" if row.shared else "nein",
                 "Bereich": areas.get(row.area_id or 0, ""),
                 "Notiz": row.note,
                 SPOT: row.spot,
@@ -605,7 +612,7 @@ class Devices(RackTable):
             return roles_for(ctx)[role_id] if role_id is not None else ""
         if column == "Unterste HE":
             return units(text, column, low=1)
-        if column in ("Halbe Tiefe", PASSIVE):
+        if column in ("Halbe Tiefe", PASSIVE, SHARED):
             return yes_no(text, column)
         if column == "Raum":
             return _device_room(ctx, text, sure=False)
@@ -701,9 +708,22 @@ class Devices(RackTable):
         elif not room:
             item.values[SPOT] = ""
 
+    @staticmethod
+    def _prepare_owner(ctx: Context, item: Item) -> None:
+        """Gemeinsam genutzt oder in einem Bereich: Was die Zeile neu angibt, ersetzt das andere"""
+        given = item.values.get("Bereich", "")
+        if item.values.get(SHARED) == "ja":
+            if given:
+                raise RowError(f"„Bereich“ und „{SHARED}“ gehen nicht zugleich.")
+            item.values["Bereich"] = ""
+        elif given and merged(item).get(SHARED) == "ja":
+            item.values[SHARED] = "nein"
+        if merged(item).get(SHARED) != "ja":
+            default_choices(ctx, access_for(ctx), item)
+
     def prepare(self, ctx: Context, item: Item) -> None:
         if item.id is None:
-            default_choices(ctx, access_for(ctx), item)
+            self._prepare_owner(ctx, item)
         self._prepare_stack(item)
         if self._rack(ctx, item) is None:
             self._prepare_room(ctx, item)
@@ -713,7 +733,7 @@ class Devices(RackTable):
         if item.id is not None:
             _prepare_passive(item)
             # Erst jetzt steht fest, ob sich an dem Gerät etwas ändert
-            default_choices(ctx, access_for(ctx), item)
+            self._prepare_owner(ctx, item)
             return
         model_id = ctx.find(MODELS, item.values.get("Modell", "").lower())
         if model_id is None:
@@ -765,6 +785,7 @@ class Devices(RackTable):
         Geräteinfos. Jeder läuft nur, wenn sich dort etwas ändert."""
         values = merged(item)
         request, user, db = ctx.request, ctx.user, ctx.db
+        shared = values.get(SHARED) == "ja"
         place = self._place(ctx, item, values)
         if item.id is None:
             model_id = ctx.find(MODELS, values["Modell"].lower()) or 0
@@ -774,7 +795,8 @@ class Devices(RackTable):
                 name=values["Gerät"],
                 model_id=model_id,
                 area_id=area_id_of(access_for(ctx), item, None),
-                department_id=department_of(ctx, None),
+                department_id=None if shared else department_of(ctx, None),
+                shared=shared,
                 serial=values.get("Seriennummer", ""),
                 role_id=_role_id(ctx, values.get(ROLE, "")),
                 place=place if same_size else None,
@@ -790,7 +812,7 @@ class Devices(RackTable):
             device_id = item.id
             changed = set(item.values)
             moved = bool(changed & set(PLACE))
-        base = {"Gerät", "Modell", ROLE, *SIZE, "Bereich", "Seriennummer"}
+        base = {"Gerät", "Modell", ROLE, *SIZE, SHARED, "Bereich", "Seriennummer"}
         steps: list[Callable[[], object]] = []
         if changed & base:
             steps.append(lambda: self._base(ctx, item, device_id, values))
@@ -819,11 +841,13 @@ class Devices(RackTable):
         current = ctx.db.get_one(RackDevice, device_id)
         if current.hardware_id is not None and values.get("Seriennummer"):
             raise RowError("Die Seriennummer dieses Geräts steht im IT-Bestand. Ändere sie dort.")
+        shared = values.get(SHARED) == "ja"
         body = devices.DeviceIn.model_validate(
             {
                 "name": values["Gerät"],
                 "area_id": area_id_of(access_for(ctx), item, current),
-                "department_id": current.department_id,
+                "department_id": None if shared else current.department_id,
+                "shared": shared,
                 "hardware_id": current.hardware_id,
                 "role_id": _role_id(ctx, values[ROLE]) if ROLE in item.values else current.role_id,
                 "serial": values.get("Seriennummer", ""),

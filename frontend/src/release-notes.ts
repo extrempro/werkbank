@@ -40,6 +40,31 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.497.0",
+    date: "2027-01-02",
+    summary: "Blenden, Patchfelder und andere passive Geräte lassen sich gemeinsam nutzen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu: Für Blenden, Kabelführungen, Fachböden und Patchfelder muss keine Abteilung mehr zuständig sein. Wähl beim Anlegen „gemeinsam genutzt“, dann darf sie jeder ändern, der einen Bereich pflegt.",
+          "Vorhandene Geräte stellst du beim Bearbeiten um, mehrere auf einmal in der Liste „Infrastruktur“ mit „Gemeinsam nutzen“. Von selbst ändert sich nichts. Zurück in einen Bereich holt sie nur, wer „Racks & Kabel“ verwaltet.",
+          "Steckt noch ein Kabel in einem gemeinsamen Gerät, baut es nur aus, wer „Racks & Kabel“ verwaltet. So trennt niemand aus Versehen die Kabel anderer.",
+        ],
+        images: [
+          {
+            file: "0.497.0-einbauen.webp",
+            alt: "Fenster „In Rack A1 einbauen“ mit einer Blende; unter „Wer pflegt das Gerät?“ ist „gemeinsam genutzt“ gewählt",
+          },
+          {
+            file: "0.497.0-liste.webp",
+            alt: "Liste „Infrastruktur“ mit Blenden und Patchfeldern, bei denen statt einer Abteilung „Gemeinsam“ steht",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.496.0",
     date: "2027-01-02",
     summary:

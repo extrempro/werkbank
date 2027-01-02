@@ -56,6 +56,8 @@ const device = (id: number, own: Device["stack"]): Device => ({
   maintenance_until: null,
   linked: false,
   serial: "",
+  shared: false,
+  locked: false,
   hints: [],
   poe_gives: 0,
   free_ports: null,

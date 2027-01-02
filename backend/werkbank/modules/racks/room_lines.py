@@ -35,6 +35,7 @@ from werkbank.modules.racks.cables import (
     join_problem,
     lay_cable,
     log_ends,
+    own_line,
     port_refs,
     same_kind,
     sites_of_rooms,
@@ -63,6 +64,7 @@ from werkbank.modules.racks.models import (
     RackPortGroup,
     device_room,
 )
+from werkbank.modules.racks.shared import check_unplugged
 from werkbank.modules.racks.way_ends import uplinks
 
 router = APIRouter(prefix="/api/racks")
@@ -239,7 +241,7 @@ def _pair(db: Session, user: CurrentUser, port_id: int, panel_id: int) -> tuple[
     if port_id not in found or panel_id not in found:
         raise HTTPException(status_code=404, detail="Diesen Anschluss gibt es nicht mehr.")
     ends = found[port_id], found[panel_id]
-    if not any_own(rack_access(db, user), ends):
+    if not own_line(rack_access(db, user), ends):
         raise none_own("Geräte")
     return ends
 
@@ -357,6 +359,13 @@ def link_device(
     if not found:
         raise HTTPException(status_code=404, detail="Diesen Anschluss gibt es nicht mehr.")
     target = found[0]
+    if device.shared:
+        # Pflegen heißt hier nicht besitzen: Es gilt dasselbe wie beim Stecken von Hand
+        access = rack_access(db, user)
+        check_unplugged(db, access, device)
+        allowed = own_line if link.way == "patchfeld" else any_own
+        if not allowed(access, [start, target]):
+            raise none_own("Geräte")
     if link.way == "direkt" and start.cable_id is not None and start.cable_id == target.cable_id:
         if link.fiber:
             raise conflict("Dieses Kabel steckt schon. Den Fasertyp änderst du am Kabel.")

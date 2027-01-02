@@ -42550,3 +42550,13 @@ td[data-label="NetBird-IP"] {
     grid-row: 2;
   }
 }
+
+/* Gemeinsam genutzt: an der Stelle der Abteilung, grau statt farbig */
+.shared-tag {
+  --bereich: var(--farbe-text-mittel);
+}
+
+.shared-tag > .dept-avatar svg {
+  width: 15px;
+  height: 15px;
+}

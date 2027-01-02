@@ -7,7 +7,7 @@ Räume seines Standorts, direkt oder hinten aufgelegt an einem Patchfeld (room_l
 Verbinden und trennen darf, wer mindestens eins der beiden Geräte pflegt.
 """
 
-from collections.abc import Collection, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, replace
 from typing import Any, Literal, cast
 
@@ -37,6 +37,7 @@ from werkbank.modules.racks.common import (
     lock_racks,
     log,
     maintainer,
+    may_care,
     none_own,
     rack_access,
     request_ip,
@@ -97,6 +98,8 @@ class PortRef:
     device: str
     device_kind: str
     area_id: int | None
+    # Gerät gemeinsam genutzt (shared.py)
+    shared: bool
     rack: str | None
     unit: float | None
     side: str
@@ -171,6 +174,7 @@ def port_refs(db: Session, *where: ColumnElement[bool]) -> list[PortRef]:
             RackDevice.name,
             RackDevice.kind,
             RackDevice.area_id,
+            RackDevice.shared,
             Rack.name,
             RackDevice.unit,
             RackDevice.side,
@@ -511,7 +515,7 @@ def _line_out(db: Session, access: NetAccess, start: PortRef) -> LineOut | None:
     return LineOut(
         port_id=start.id if start.panel_port_id is not None else found[0].id,
         other=found[0].title,
-        can_edit=any_own(access, [start, found[0]]),
+        can_edit=own_line(access, [start, found[0]]),
     )
 
 
@@ -534,7 +538,7 @@ def read_way(port_id: DbId, user: Reader, db: DbDep) -> WayOut:
     ends = {chain[0].id: chain[0], chain[-1].id: chain[-1]}
     other = right.stops[0][0] if right.stops else None
     cable = db.get(RackCable, start.cable_id) if start.cable_id is not None else None
-    can_edit = any_own(access, [start, *([other] if other else [])])
+    can_edit = can_cut(db, access, [start, *([other] if other else [])])
     return WayOut(
         port_id=start.id,
         port=start.name,
@@ -543,15 +547,14 @@ def read_way(port_id: DbId, user: Reader, db: DbDep) -> WayOut:
         kind_text=kind_text(start.kind),
         device_id=start.device_id,
         device=start.device,
-        can_label=access.may_edit(start.area_id),
+        can_label=may_care(access, start),
         cable=CableOut(
             id=cable.id,
             label=cable.label,
             fiber=cassette_link.fibers_of(db, [cable.id]).get(cable.id, cable.fiber),
             other=other.title if other else "",
             can_edit=can_edit,
-            can_rename=can_edit
-            and all(map(access.may_edit, cassette_link.frame_areas(db, [cable.id]).values())),
+            can_rename=can_edit and cassette_link.may_rename(db, access, cable.id),
             cassette=cassette_link.refs_of(db, [cable.id]).get(cable.id),
         )
         if cable is not None
@@ -670,8 +673,50 @@ def read_power(device_id: DbId, user: Reader, db: DbDep) -> PowerOut:
 
 # --- Verbinden und trennen --------------------------------------------------------------------
 
+# Nächste Station, die Verbindung dorthin und ob es dort vorn weitergeht
+type Step = Callable[[PortRef, bool], tuple[PortRef, object, bool] | None]
+
 
 def any_own(access: NetAccess, refs: Iterable[PortRef]) -> bool:
+    """Darf die Person ein Kabel zwischen diesen Anschlüssen stecken, lösen oder ändern? Ein Ende
+    muss ihr gehören. Ein gemeinsam genutztes Gerät zählt dabei nicht, sonst zöge dort jeder fremde
+    Kabel ab; nur zwischen zwei gemeinsamen darf es jeder, der einen Bereich pflegt."""
+    ends = list(refs)
+    return any(access.may_edit(ref.area_id) for ref in ends) or (
+        access.any and bool(ends) and all(ref.shared for ref in ends)
+    )
+
+
+def may_cut(access: NetAccess, ends: list[PortRef], step: Step) -> bool:
+    """Darf die Person dieses Kabel lösen, umbenennen oder ändern? Zwischen zwei gemeinsamen
+    Geräten zählt der ganze Weg: Hängt dahinter ein anderes Gerät oder ein Access Point, muss
+    ihr eins der Geräte gehören."""
+    if not any_own(access, ends) or any(access.may_edit(ref.area_id) for ref in ends):
+        return any_own(access, ends)
+    seen = {ref.id for ref in ends}
+    owned: list[PortRef] = []
+    # Auch ein Access Point hinter einem Patchfeld gehört jemandem
+    others = any(ref.plan_place_id is not None for ref in ends)
+    for end in ends:
+        ref, front = end, False
+        while (found := step(ref, front)) is not None and found[0].id not in seen:
+            if len(seen) > 2 * MAX_STOPS:
+                return False
+            ref, front = found[0], found[2]
+            seen.add(ref.id)
+            owned += [] if ref.shared else [ref]
+            others = others or ref.plan_place_id is not None
+    if not owned and not others:
+        return True
+    return any(access.may_edit(ref.area_id) for ref in owned)
+
+
+def can_cut(db: Session, access: NetAccess, ends: list[PortRef]) -> bool:
+    return may_cut(access, ends, lambda ref, front: _next(db, ref, front))
+
+
+def own_line(access: NetAccess, refs: Iterable[PortRef]) -> bool:
+    """Leitungen in einen Raum wie feste Leitungen: Ein Ende muss der Person gehören"""
     return any(access.may_edit(ref.area_id) for ref in refs)
 
 
@@ -806,8 +851,7 @@ def free_ports(port_id: DbId, user: Reader, db: DbDep) -> FreeOut:
     if start.room_id is None:
         raise conflict(NOT_MOUNTED)
     rooms = device_rooms(db)
-    own = access.may_edit(start.area_id)
-    refs = [ref for ref in free_for(db, start) if own or access.may_edit(ref.area_id)]
+    refs = [ref for ref in free_for(db, start) if any_own(access, [start, ref])]
     room = rooms.get(start.room_id)
     return FreeOut(
         kind=start.kind,
@@ -1059,7 +1103,7 @@ def _own_cable(db: Session, user: CurrentUser, cable_id: int) -> tuple[RackCable
         if row is None:
             raise HTTPException(status_code=404, detail="Dieses Kabel gibt es nicht mehr.")
         ends = port_refs(db, RackPort.cable_id == row.id)
-        if not any_own(rack_access(db, user), ends):
+        if not can_cut(db, rack_access(db, user), ends):
             raise none_own("Geräte")
         return row, ends
 
@@ -1090,8 +1134,8 @@ def set_label(
         _set_fiber(db, request, user, cable, ends, body.fiber)
     before = cable.label
     if before != body.label:
-        frames = cassette_link.frame_areas(db, [cable.id])
-        if not all(map(rack_access(db, user).may_edit, frames.values())):
+        frames = cassette_link.frames_of(db, [cable.id])
+        if not cassette_link.may_rename(db, rack_access(db, user), cable.id):
             raise HTTPException(status_code=403, detail=NOT_YOUR_FRAME)
         # Kassetten sind auch beim Einlesen nie doppelt: Ihre Nummer ist ein Etikett
         if unique or frames:

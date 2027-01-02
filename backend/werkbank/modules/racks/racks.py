@@ -63,6 +63,7 @@ from werkbank.modules.racks.common import (
     lock_racks,
     log,
     maintainer,
+    may_care,
     rack_access,
     refs,
     request_ip,
@@ -344,7 +345,7 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
                         units=device.units,
                         side=device.side,
                         half_depth=device.half_depth,
-                        can_edit=labels.access.may_edit(device.area_id),
+                        can_edit=may_care(labels.access, device),
                         photos=photos.get(device.id, PhotosOut()),
                         stack=stacks.get(device.id),
                         media=media.get(device.id, []),
@@ -362,7 +363,7 @@ def read_room(room_id: DbId, user: Reader, db: DbDep) -> RoomViewOut:
                         model=device.model,
                         side=device.side,
                         edge=device.edge,
-                        can_edit=labels.access.may_edit(device.area_id),
+                        can_edit=may_care(labels.access, device),
                     )
                     for device in sorted_upright(devices.get(rack.id, []))
                 ],

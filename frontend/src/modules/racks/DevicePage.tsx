@@ -857,7 +857,7 @@ export function DevicePage({ id }: { id: number }) {
             <section className="panel rack-section" aria-labelledby="geraet-ports">
               <div className="rack-head">
                 <h2 id="geraet-ports">Anschlüsse</h2>
-                {canEdit && (
+                {canEdit && !device.locked && (
                   <div className="actions">
                     {canSetVlans && (
                       <button

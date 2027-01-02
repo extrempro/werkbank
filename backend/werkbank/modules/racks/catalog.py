@@ -30,6 +30,7 @@ from werkbank.modules.racks.common import (
     invalid,
     lock_racks,
     maintainer,
+    may_care,
     rack_access,
     refs,
     request_ip,
@@ -380,7 +381,7 @@ def update_model(
     audit(db, user, request_ip(request), "rack_modell.geaendert", "rack_modell", row.id, details)
     # Wie viele Geräte die Person jetzt anpassen kann
     access = rack_access(db, user)
-    count = sum(item.ports_outdated and access.may_edit(item.area_id) for item in same)
+    count = sum(item.ports_outdated and may_care(access, item) for item in same)
     db.commit()
     return {"id": row.id, "outdated": count if row.ports != ports else 0}
 

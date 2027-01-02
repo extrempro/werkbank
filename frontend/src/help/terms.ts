@@ -573,6 +573,11 @@ export const HELP = {
     text: "Der Bereich legt fest, wer das Rack oder Gerät pflegen darf, und ist Pflicht, sobald es Bereiche gibt. Es sind dieselben wie bei den Netzen; lesen dürfen alle mit dem Recht „Racks & Kabel“.",
     topic: ["it-bestand", "netz-bereiche"],
   },
+  "racks.gemeinsam": {
+    term: "Gemeinsam genutzt",
+    text: "Für passive Geräte wie Blenden oder Patchfelder, für die niemand eigens zuständig ist: Ändern darf sie, wer irgendeinen Bereich pflegt. Solange etwas darin steckt, baut sie nur aus, wer „Racks & Kabel“ verwaltet.",
+    topic: ["it-bestand", "netz-bereiche"],
+  },
   "racks.raumart": {
     term: "Art des Raums",
     text: "Nur in einem Serverraum oder Etagenverteiler lassen sich Racks anlegen, und solange eins dort steht, bleibt es dabei. Name und Nutzung solcher Räume sehen alle, die „Standorte“ lesen dürfen, von Fluren und Büros nur die Nummer.",

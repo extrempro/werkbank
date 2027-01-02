@@ -19,8 +19,8 @@ from werkbank.core.xlsx import Cell, Sheet, download
 from werkbank.modules.network.areas import NetAccess, OwnAreaRef
 from werkbank.modules.network.responsible import Ref
 from werkbank.modules.network.sites import SiteRef, site_refs
-from werkbank.modules.racks.cables import PATCH, PortRef
-from werkbank.modules.racks.cassette_link import CassetteRef, frame_areas, ref_text, refs_of
+from werkbank.modules.racks.cables import PATCH, PortRef, may_cut
+from werkbank.modules.racks.cassette_link import CassetteRef, frames_of, ref_text, refs_of
 from werkbank.modules.racks.common import (
     DbId,
     Reader,
@@ -28,6 +28,7 @@ from werkbank.modules.racks.common import (
     area_ids,
     audit,
     device_rooms,
+    may_care,
     rack_access,
     refs,
     request_ip,
@@ -128,7 +129,7 @@ def _onward(ref: PortRef) -> tuple[bool, bool]:
 def _rows(db: Session, access: NetAccess, net: Net, cables: list[RackCable]) -> list[CableRow]:
     oids = user_oids(db, [cable.created_by_id for cable in cables])
     cassettes = refs_of(db, {cable.id for cable in cables})
-    frames = frame_areas(db, {cable.id for cable in cables})
+    frames = frames_of(db, {cable.id for cable in cables})
     rows = []
     for cable in cables:
         ends = net.cables.get(cable.id, [])
@@ -137,7 +138,7 @@ def _rows(db: Session, access: NetAccess, net: Net, cables: list[RackCable]) -> 
             continue
         # Das Patchfeld nach hinten; zwischen zweien das, hinter dem es weitergeht
         a, b = sorted(ends, key=_onward)
-        can_edit = any(access.may_edit(ref.area_id) for ref in ends)
+        can_edit = may_cut(access, ends, net.step)
         rows.append(
             CableRow(
                 id=cable.id,
@@ -156,7 +157,7 @@ def _rows(db: Session, access: NetAccess, net: Net, cables: list[RackCable]) -> 
                 back=_next(net, a),
                 can_edit=can_edit,
                 can_rename=can_edit
-                and (cable.id not in frames or access.may_edit(frames[cable.id])),
+                and (cable.id not in frames or may_care(access, frames[cable.id])),
                 cassette=cassettes.get(cable.id),
                 created_at=cable.created_at,
                 created_by=cable.created_by,

@@ -161,6 +161,8 @@ const device: Device = {
   maintenance_until: "2027-02-01",
   linked: true,
   serial: "",
+  shared: false,
+  locked: false,
   hints: ["Im IT-Bestand inzwischen vergeben."],
   poe_gives: 1,
   free_ports: null,

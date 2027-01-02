@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.497.0] – 2027-01-02
+
+### Neu
+
+- **Gemeinsam genutzte Geräte** (Migration `0225`): Passive Geräte der Infrastruktur (Blende, Kabelführung, Fachboden, Patchfeld, Kassettenrahmen, passives „Sonstiges“) brauchen weder Bereich noch zuständige Abteilung, wenn sie als „gemeinsam genutzt“ geführt werden. Neue Spalte `rack_devices.shared`, für vorhandene Geräte aus. Ändern darf sie, wer mindestens einen Bereich pflegt; was Verbindungen löst, und der Weg zurück in einen Bereich bleiben bei `Racks.Admin`. Regeln in `racks/shared.py`, Spec unter „Gemeinsam genutzt“.
+- Dazu Auswahl „Wer pflegt das Gerät?“ beim Anlegen, Einbauen und Bearbeiten, Mehrfachbearbeitung „Gemeinsam nutzen“, Marke, Filter und Gruppe „Gemeinsam“, Spalte „Gemeinsam genutzt“ in Excel, CSV-Export und Import.
+
 ## [0.496.0] – 2027-01-02
 
 ### Neu

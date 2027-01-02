@@ -15,7 +15,7 @@ from werkbank.core.bulk_jobs import register_bulk, run_bulk
 from werkbank.core.deps import DbDep, SettingsDep
 from werkbank.core.sessions import CurrentUser
 from werkbank.modules.network.areas import NetAccess
-from werkbank.modules.network.device_links import addresses_text, links_logged
+from werkbank.modules.network.device_links import addresses_text, has_addresses, links_logged
 from werkbank.modules.network.responsible import (
     assign_department,
     clear_responsible,
@@ -38,6 +38,7 @@ from werkbank.modules.racks.common import (
     lock_racks,
     log,
     maintainer,
+    may_care,
     request_ip,
     touch,
 )
@@ -50,6 +51,17 @@ from werkbank.modules.racks.ports import gives_supply
 from werkbank.modules.racks.racks import rack_values
 from werkbank.modules.racks.roles import check_role, role_name
 from werkbank.modules.racks.room_lines import cut_device_lines, line_counts
+from werkbank.modules.racks.shared import (
+    SHARED_TEXT,
+    SHORT_HAS_ADDRESSES,
+    SHORT_LOCKED,
+    SHORT_NO_DEPARTMENT,
+    SHORT_ONLY_ADMIN,
+    SHORT_ONLY_PASSIVE,
+    can_share,
+    locked_ids,
+    share,
+)
 from werkbank.modules.racks.stack_view import drop_empty_stacks, stack_text
 
 router = APIRouter(prefix="/api/racks")
@@ -67,7 +79,9 @@ class RackBulk(BaseModel):
 
 class DeviceBulk(BaseModel):
     ids: list[DbId] = Field(min_length=1, max_length=MAX_IDS)
-    action: Literal["bereich", "abteilung", "rolle", "wartung", "art", "ausbauen", "loeschen"]
+    action: Literal[
+        "bereich", "gemeinsam", "abteilung", "rolle", "wartung", "art", "ausbauen", "loeschen"
+    ]
     value: DbId | None = None
     # Bei „wartung“; None: leeren
     until: date | None = None
@@ -97,6 +111,8 @@ def _target(db: Session, access: NetAccess, body: RackBulk | DeviceBulk) -> str:
     if body.action == "abteilung":
         require_department(db, body.value)
         return department_names(db).get(body.value or 0, "ohne")
+    if body.action == "gemeinsam":
+        return SHARED_TEXT
     if body.action == "rolle":
         check_role(db, body.value)
         return role_name(db, body.value) or "ohne"
@@ -124,6 +140,35 @@ def _assign(plan: Plan, db: Session, row: Item, body: RackBulk | DeviceBulk, tar
         return
     before = (area_name(db, current) or "ohne Bereich") if area else responsible_text(db, row)
     plan.add_change(row.id, row.name, before or "ohne", target)
+
+
+def _share_problem(db: Session, row: RackDevice, access: NetAccess, body: DeviceBulk) -> str:
+    """Was an einem gemeinsam genutzten Gerät nicht geht; leer: nichts"""
+    if body.action == "gemeinsam":
+        if row.shared:
+            return ""
+        if not can_share(row.kind, row.passive):
+            return SHORT_ONLY_PASSIVE
+        return SHORT_HAS_ADDRESSES if has_addresses(db, row) else ""
+    if not row.shared:
+        return ""
+    if body.action == "abteilung":
+        return SHORT_NO_DEPARTMENT
+    if body.action == "bereich" and not access.may_edit(None):
+        return SHORT_ONLY_ADMIN
+    if body.kind is not None and not can_share(body.kind, body.passive):
+        return f"ist {SHARED_TEXT}, das geht nur bei passiven Geräten"
+    return ""
+
+
+def _plan_owner(plan: Plan, db: Session, row: RackDevice, body: DeviceBulk, target: str) -> None:
+    """Gemeinsam nutzen und zurück in einen Bereich"""
+    if body.action == "gemeinsam" and row.shared:
+        plan.same.append(row.id)
+        return
+    owners = (area_name(db, row.area_id), responsible_text(db, row))
+    before = SHARED_TEXT if row.shared else ", ".join(filter(None, owners))
+    plan.add_change(row.id, row.name, before or "ohne Bereich", target)
 
 
 def _rack_plan(db: Session, access: NetAccess, body: RackBulk) -> tuple[Plan, list[Rack]]:
@@ -165,11 +210,19 @@ def _device_plan(db: Session, access: NetAccess, body: DeviceBulk) -> tuple[Plan
     cables = cable_counts(db, ids) if removes else {}
     lines = line_counts(db, ids) if removes else {}
     passive = passive_ids(db, ids) if body.action == "wartung" else set()
+    cuts = removes or body.action == "art"
+    locked = locked_ids(db, access, rows) if cuts else set()
     for row in rows:
-        if not access.may_edit(row.area_id):
+        if not may_care(access, row):
             plan.add_blocked(row.id, FOREIGN)
+        elif problem := _share_problem(db, row, access, body):
+            plan.add_blocked(row.id, problem)
+        elif row.id in locked:
+            plan.add_blocked(row.id, SHORT_LOCKED)
         elif row.id in runs:
             plan.add_blocked(row.id, "eine feste Leitung ist noch aufgelegt")
+        elif body.action == "gemeinsam" or (body.action == "bereich" and row.shared):
+            _plan_owner(plan, db, row, body, target)
         elif body.action in ("bereich", "abteilung"):
             _assign(plan, db, row, body, target)
         elif body.action == "rolle":
@@ -277,13 +330,17 @@ def _run[T: (Rack, RackDevice)](
         before = values(db, row)
         if body.action == "bereich":
             row.area_id = body.value
+            if isinstance(row, RackDevice):
+                row.shared = False
         elif body.action == "abteilung":
             if body.value is None:
                 clear_responsible(row)
             else:
                 assign_department(row, body.value)
         elif isinstance(row, RackDevice) and isinstance(body, DeviceBulk):
-            if body.action == "wartung":
+            if body.action == "gemeinsam":
+                share(row)
+            elif body.action == "wartung":
                 row.maintenance_until = body.until
             elif body.action == "rolle":
                 row.role_id = body.value
@@ -362,6 +419,11 @@ def device_bulk_preview(body: DeviceBulk, user: Reader, db: DbDep) -> BulkPrevie
         )
     elif body.action == "ausbauen" and cable_counts(db, plan.change):
         preview.warning = "Kabel an diesen Geräten werden dabei getrennt."
+    elif body.action == "bereich" and any(row.shared for row in rows if row.id in set(plan.change)):
+        preview.warning = (
+            "Gemeinsam genutzte Geräte haben danach noch keine zuständige Abteilung. Wähl sie im "
+            "nächsten Schritt."
+        )
     elif body.kind is not None:
         preview.warning = _kind_warning(
             db, [row for row in rows if row.id in set(plan.change)], body.kind, body.passive

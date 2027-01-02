@@ -12,7 +12,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from werkbank.core.sessions import CurrentUser
-from werkbank.modules.racks.common import CABLES, conflict, log
+from werkbank.modules.network.areas import NetAccess
+from werkbank.modules.racks.common import CABLES, conflict, log, may_care
 from werkbank.modules.racks.models import (
     CABLE_COLORS,
     CASSETTE_CABLES,
@@ -118,15 +119,19 @@ def fibers_of(db: Session, cable_ids: Collection[int]) -> dict[int, str]:
     return {cable_id: fiber_in(cable) for cable_id, cable in rows if cable_id is not None}
 
 
-def frame_areas(db: Session, cable_ids: Collection[int]) -> dict[int, int | None]:
-    """Je Kabel aus einer Kassette der Bereich des Rahmens: Die Nummer gehört zur Kassette, ändern
-    darf sie nur, wer den Rahmen pflegt."""
+def may_rename(db: Session, access: NetAccess, cable_id: int) -> bool:
+    return all(may_care(access, frame) for frame in frames_of(db, [cable_id]).values())
+
+
+def frames_of(db: Session, cable_ids: Collection[int]) -> dict[int, RackDevice]:
+    """Je Kabel aus einer Kassette der Rahmen: Die Nummer gehört zur Kassette, ändern darf sie nur,
+    wer den Rahmen pflegt."""
     rows = db.execute(
-        select(RackCassette.cable_id, RackDevice.area_id)
+        select(RackCassette.cable_id, RackDevice)
         .join(RackDevice, RackDevice.id == RackCassette.device_id)
         .where(RackCassette.cable_id.in_(cable_ids))
     ).all()
-    return {cable_id: area_id for cable_id, area_id in rows if cable_id is not None}
+    return {cable_id: frame for cable_id, frame in rows if cable_id is not None}
 
 
 def rename(db: Session, user: CurrentUser, cable_id: int, label: str) -> None:
