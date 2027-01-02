@@ -1,4 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { EntrySheet, sheetPaging } from "../../../components/EntrySheet";
+import type { SheetPaging } from "../../../components/DetailSheet";
+import { DetailSheet } from "../../../components/DetailSheet";
+import { CopyButton } from "../../../components/CopyButton";
+import { useEffect, useState, type ReactNode } from "react";
 import { Loading } from "../../../components/Loading";
 import { LinkRow } from "../../../components/rowLink";
 import { errorText, formatDateTime } from "../../../api";
@@ -45,7 +49,6 @@ import {
   type NbStatus,
 } from "./api";
 import { ForeignPeers, NbAreaPicker, useNetbirdArea } from "./NetbirdArea";
-import { closeDetail, DetailPane, detailLayout } from "../../../components/DetailPane";
 
 /* IT-Monitoring › NetBird: Übersicht und Peers. Nur lesend. */
 
@@ -571,9 +574,7 @@ export function NetbirdPeersPage() {
     [q, filter.state, filter.group, filter.os, filter.hinted, choice.area],
   );
   const selected = useSearchParam("auswahl");
-  const detailRef = useRef<HTMLElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const close = () => closeDetail(listRef.current, () => replaceParams({ auswahl: "" }));
+  const close = () => replaceParams({ auswahl: "" });
   const change = (next: Partial<Omit<NbPeerFilter, "q">>) => {
     setFilter((current) => ({ ...current, ...next }));
     setLimit(PAGE);
@@ -614,14 +615,7 @@ export function NetbirdPeersPage() {
     (key) => key !== "freigabe" || data?.approval_known,
   );
 
-  const choose = (id: string) => {
-    replaceParams({ auswahl: id });
-    window.setTimeout(() => {
-      if (detailRef.current && window.matchMedia?.("(max-width: 1023px)").matches) {
-        detailRef.current.scrollIntoView({ block: "start" });
-      }
-    }, 0);
-  };
+  const choose = (id: string) => replaceParams({ auswahl: id });
 
   return (
     <div className="page page-wide fg-page">
@@ -636,8 +630,10 @@ export function NetbirdPeersPage() {
           ) : undefined
         }
       />
-      <NbAreaPicker choice={choice} />
-      <NbDataBar data={data} />
+      <div className="head-line">
+        <NbDataBar data={data} />
+        <NbAreaPicker choice={choice} />
+      </div>
       {data?.names_only ? (
         <ForeignPeers names={data.rows.map((row) => row.name)} />
       ) : (
@@ -665,7 +661,6 @@ export function NetbirdPeersPage() {
                 })),
               ],
             }}
-            statusSelect
             moreActive={moreActive}
             onReset={
               search || filter.state || moreActive || sortGroup.changed
@@ -730,8 +725,8 @@ export function NetbirdPeersPage() {
             </p>
           )}
           {!data && !error && <Loading page />}
-          <div className={detailLayout(Boolean(selected))}>
-            <div className="fg-list" ref={listRef}>
+          <>
+            <div className="fg-list">
               {data && rows.length === 0 && <p className="empty">Kein Peer passt zur Auswahl.</p>}
               {rows.length > 0 && (
                 <div
@@ -851,11 +846,18 @@ export function NetbirdPeersPage() {
               )}
             </div>
             {selected && (
-              <DetailPane ref={detailRef} label="Detail des Peers" onClose={close}>
-                <PeerDetail key={selected} id={selected} dashboard={data?.dashboard_url ?? ""} />
-              </DetailPane>
+              <PeerDetail
+                id={selected}
+                dashboard={data?.dashboard_url ?? ""}
+                onClose={close}
+                paging={sheetPaging(
+                  rows,
+                  (row) => row.id === selected,
+                  (row) => choose(row.id),
+                )}
+              />
             )}
-          </div>
+          </>
         </>
       )}
     </div>
@@ -864,13 +866,28 @@ export function NetbirdPeersPage() {
 
 const WEEKDAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 
-function PeerDetail({ id, dashboard }: { id: string; dashboard: string }) {
+function PeerDetail({
+  id,
+  dashboard,
+  paging,
+  onClose,
+}: {
+  id: string;
+  dashboard: string;
+  paging: SheetPaging;
+  onClose: () => void;
+}) {
   const [data, setData] = useState<NbPeerDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     fetchNbPeer(id).then(
-      (value) => active && setData(value),
+      (value) => {
+        if (active) {
+          setData(value);
+          setError(null);
+        }
+      },
       (caught: unknown) =>
         active && setError(errorText(caught, "Der Peer konnte nicht geladen werden.")),
     );
@@ -878,96 +895,135 @@ function PeerDetail({ id, dashboard }: { id: string; dashboard: string }) {
       active = false;
     };
   }, [id]);
-  if (error) {
+  // Beim Blättern bleibt der vorige Peer stehen, bis der nächste geladen ist
+  if (!data || error) {
     return (
-      <p role="alert" className="hint-box hint-bad">
-        {error}
-      </p>
+      <DetailSheet label="Peer" onClose={onClose} paging={paging}>
+        <div className="detail-body">
+          {error ? (
+            <p role="alert" className="hint-box hint-bad">
+              {error}
+            </p>
+          ) : (
+            <Loading />
+          )}
+        </div>
+      </DetailSheet>
     );
   }
-  if (!data) {
-    return <Loading />;
-  }
   const on = data.history.filter((day) => day.connected).length;
+  const old = data.behind !== null && data.behind > 0;
   return (
-    <div className="detail-body fg-detail-body">
-      <p className="small fg-sub">
-        {data.person || "ohne Person"} ·{" "}
-        <span className={STATUS_CLASS[data.status]}>{data.status_label}</span>
-      </p>
-      <h2 className="fg-detail-title">{data.name}</h2>
-      <dl className="facts">
-        <div>
-          <dt>NetBird-IP</dt>
-          <dd>{data.ip}</dd>
-        </div>
-        <div>
-          <dt>DNS-Name</dt>
-          <dd>{data.dns_label || "–"}</dd>
-        </div>
-        <div>
-          <dt>System · Version</dt>
-          <dd>
-            {data.os || "–"} · {data.version || "–"}
-            {data.behind !== null && data.behind > 0 && data.latest_version && (
-              <span className="fg-sub">
-                {data.behind === 1 ? "1 Release" : `${data.behind} Releases`} zurück (neuestes{" "}
-                {data.latest_version})
-              </span>
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>Zuletzt gesehen</dt>
-          <dd>
-            {data.status === "verbunden"
-              ? "jetzt verbunden"
+    <EntrySheet
+      id={data.id}
+      label={`Peer ${data.name}`}
+      onClose={onClose}
+      paging={paging}
+      icon={
+        data.router
+          ? "rack-router"
+          : /android|ios/i.test(data.os)
+            ? "telefon"
+            : /linux/i.test(data.os)
+              ? "rack-server"
+              : "notebook"
+      }
+      title={data.name}
+      sub={<span className={STATUS_CLASS[data.status]}>{data.status_label}</span>}
+      figures={[
+        {
+          label: "NetBird-IP",
+          value: (
+            <>
+              <span className="mono">{data.ip}</span>
+              <CopyButton value={data.ip} label="NetBird-IP kopieren" />
+            </>
+          ),
+        },
+        {
+          label: "Zuletzt gesehen",
+          value:
+            data.status === "verbunden"
+              ? "jetzt"
               : data.last_seen
                 ? formatDateTime(data.last_seen)
-                : "nie"}
-          </dd>
-        </div>
-        <div>
-          <dt>
-            Anmeldung bis <InfoTip term="netbird.anmeldung" />
-          </dt>
-          <dd>
-            {data.login_expired
-              ? "abgelaufen"
-              : data.login_expires
-                ? formatDateTime(data.login_expires)
-                : "läuft nicht ab"}
-          </dd>
-        </div>
-        {data.country && (
-          <div>
-            <dt>Land der Verbindung</dt>
-            <dd>{data.country}</dd>
-          </div>
-        )}
-        <div>
-          <dt>Routing-Peer</dt>
-          <dd>{data.router ? "ja" : "nein"}</dd>
-        </div>
-        <div>
-          <dt>Gruppen</dt>
-          <dd>{data.group_names.join(", ") || "–"}</dd>
-        </div>
-        {data.asset && (
-          <div>
-            <dt>
-              IT-Bestand <InfoTip term="netbird.bestand" />
-            </dt>
-            <dd>
-              <Link to={`${INVENTORY_HARDWARE_PATH}/${data.asset.id}`}>
-                {data.asset.name}
-                {data.asset.inventory_no ? ` (${data.asset.inventory_no})` : ""}
-              </Link>
-              <span className="fg-sub">Hinweis über den Hostnamen, keine feste Zuordnung</span>
-            </dd>
-          </div>
-        )}
-      </dl>
+                : "nie",
+        },
+        {
+          label: "Version",
+          value: (
+            <>
+              {data.version || "–"}
+              {old && (
+                <span className="small budget-muted">
+                  {data.behind === 1 ? "1 Release" : `${data.behind} Releases`} zurück
+                  {data.latest_version && ` (neuestes ${data.latest_version})`}
+                </span>
+              )}
+            </>
+          ),
+        },
+      ]}
+      facts={{
+        facts: [
+          { label: "Person", value: data.person || "ohne Person" },
+          { label: "System", value: data.os || "–" },
+          data.router && { label: "Routing-Peer", value: "ja" },
+          data.country ? { label: "Land", value: data.country } : null,
+          data.asset
+            ? {
+                label: "IT-Bestand",
+                info: "netbird.bestand",
+                value: (
+                  <Link to={`${INVENTORY_HARDWARE_PATH}/${data.asset.id}`}>
+                    {data.asset.name}
+                    {data.asset.inventory_no ? ` (${data.asset.inventory_no})` : ""}
+                  </Link>
+                ),
+              }
+            : null,
+        ],
+      }}
+      hints={data.hints.map((hint) => ({
+        key: hint.key,
+        text: (
+          <>
+            <LevelPill level={hint.level} /> <strong>{hint.title}.</strong> {hint.text}
+          </>
+        ),
+      }))}
+      foot={
+        dashboard ? (
+          <a
+            className="button button-primary"
+            href={`${dashboard}/peer?id=${encodeURIComponent(data.id)}`}
+            target="_blank"
+            rel="noreferrer noopener"
+          >
+            In NetBird öffnen
+          </a>
+        ) : undefined
+      }
+    >
+      {data.policies_available && (
+        <section aria-labelledby="nb-ziele">
+          <h3 id="nb-ziele" className="nb-detail-title">
+            Erreichbare Ziele <InfoTip term="netbird.ziele" />
+          </h3>
+          {data.targets.length === 0 ? (
+            <p className="small">Laut den eingeschalteten Richtlinien erreicht der Peer nichts.</p>
+          ) : (
+            <ul className="nb-targets">
+              {data.targets.map((target) => (
+                <li key={`${target.target}|${target.ports}|${target.policy}`}>
+                  <strong>{target.target}</strong> · {target.ports}
+                  <span className="fg-sub">über {target.policy}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       <section aria-labelledby="nb-verbindungen">
         <h3 id="nb-verbindungen" className="nb-detail-title">
           Verbindungen der letzten 7 Tage
@@ -988,48 +1044,31 @@ function PeerDetail({ id, dashboard }: { id: string; dashboard: string }) {
           dunkel: mindestens einmal verbunden · gestrichelt: noch nicht erfasst
         </p>
       </section>
-      {data.policies_available && (
-        <section aria-labelledby="nb-ziele">
-          <h3 id="nb-ziele" className="nb-detail-title">
-            Erreichbare Ziele <InfoTip term="netbird.ziele" />
-          </h3>
-          {data.targets.length === 0 ? (
-            <p className="small">Laut den eingeschalteten Richtlinien erreicht der Peer nichts.</p>
-          ) : (
-            <ul className="nb-targets">
-              {data.targets.map((target) => (
-                <li key={`${target.target}|${target.ports}|${target.policy}`}>
-                  <strong>{target.target}</strong> · {target.ports}
-                  <span className="fg-sub">über {target.policy}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-      {data.hints.length > 0 && (
-        <ul className="nb-hints nb-hints-compact" aria-label="Hinweise zu diesem Peer">
-          {data.hints.map((hint) => (
-            <li key={hint.key}>
-              <LevelPill level={hint.level} />
-              <div>
-                <strong>{hint.title}</strong>
-                <p className="small">{hint.text}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {dashboard && (
-        <a
-          className="button button-secondary"
-          href={`${dashboard}/peer?id=${encodeURIComponent(data.id)}`}
-          target="_blank"
-          rel="noreferrer noopener"
-        >
-          In NetBird öffnen
-        </a>
-      )}
-    </div>
+      <section>
+        <h3>Angaben</h3>
+        <dl className="fact-rows">
+          <div>
+            <dt>DNS-Name</dt>
+            <dd className="mono">{data.dns_label || "–"}</dd>
+          </div>
+          <div>
+            <dt>
+              Anmeldung bis <InfoTip term="netbird.anmeldung" />
+            </dt>
+            <dd>
+              {data.login_expired
+                ? "abgelaufen"
+                : data.login_expires
+                  ? formatDateTime(data.login_expires)
+                  : "läuft nicht ab"}
+            </dd>
+          </div>
+          <div>
+            <dt>Gruppen</dt>
+            <dd>{data.group_names.join(", ") || "–"}</dd>
+          </div>
+        </dl>
+      </section>
+    </EntrySheet>
   );
 }

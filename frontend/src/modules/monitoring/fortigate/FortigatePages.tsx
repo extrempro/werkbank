@@ -1,3 +1,6 @@
+import { EntrySheet, sheetPaging } from "../../../components/EntrySheet";
+import type { SheetPaging } from "../../../components/DetailSheet";
+import { CopyButton } from "../../../components/CopyButton";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ColumnResetButton, useColumnResize } from "../../../components/ColumnResize";
 import { Loading } from "../../../components/Loading";
@@ -20,7 +23,6 @@ import { useSearchParam } from "../../../router";
 import { replaceParams } from "./params";
 import { useDebounced } from "../../inventory/paged";
 import { fetchAccessPointList, stateOf, type ListedPoint } from "../../racks/accessPoints";
-import { closeDetail, DetailPane, detailLayout } from "../../../components/DetailPane";
 import {
   FG_EDITOR,
   fetchFgObjects,
@@ -418,11 +420,8 @@ export function FortigateObjectsPage() {
     "Die Objekte konnten nicht geladen werden.",
     [kind, q, device, sync],
   );
-  const detailRef = useRef<HTMLElement>(null);
-  const objectListRef = useRef<HTMLDivElement>(null);
   const current = data?.rows.find((row) => row.name === selected) ?? null;
-  const closeObject = () =>
-    closeDetail(objectListRef.current, () => replaceParams({ auswahl: "" }));
+  const closeObject = () => replaceParams({ auswahl: "" });
 
   return (
     <div className="page page-wide fg-page">
@@ -445,7 +444,6 @@ export function FortigateObjectsPage() {
         }
       />
       <DataBar overview={overview.data} />
-      {data && kind !== "vips" && <SyncBar devices={data.sync_bar} />}
       <FilterBar<FgKind>
         search={{
           label: "Suchen",
@@ -517,62 +515,56 @@ export function FortigateObjectsPage() {
         </div>
       )}
       {!data && !error && <Loading page />}
-      <div className={detailLayout(Boolean(current))}>
-        <div className="fg-list" ref={objectListRef}>
-          {data && data.rows.length === 0 && (
-            <p className="empty">Kein Objekt passt zur Auswahl.</p>
-          )}
-          {data && data.rows.length > 0 && (
-            <>
-              <div className="table-wrap card-wrap">
-                <table
-                  ref={columnsRef}
-                  className="table-cards fg-table"
-                  aria-label={KIND_LABELS[kind]}
-                >
-                  <thead>
-                    <tr>
-                      <th scope="col">Name</th>
-                      <th scope="col">Wert</th>
-                      <th scope="col">Geräte</th>
-                      <th scope="col">Fabric-Sync</th>
-                      <th scope="col" className="number">
-                        Verwendet
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.rows.map((row) => (
-                      <ObjectRow
-                        key={row.name}
-                        row={row}
-                        total={data.devices.length}
-                        selected={row.name === selected}
-                        onPick={() => {
-                          replaceParams({ auswahl: row.name });
-                          window.setTimeout(() => {
-                            if (
-                              detailRef.current &&
-                              window.matchMedia?.("(max-width: 1023px)").matches
-                            ) {
-                              detailRef.current.scrollIntoView({ block: "start" });
-                            }
-                          }, 0);
-                        }}
-                      />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </div>
-        {current && (
-          <DetailPane ref={detailRef} label="Detail des Objekts" onClose={closeObject}>
-            <ObjectDetail row={current} kind={kind} />
-          </DetailPane>
+      <div className="fg-list">
+        {data && data.rows.length === 0 && <p className="empty">Kein Objekt passt zur Auswahl.</p>}
+        {data && data.rows.length > 0 && (
+          <>
+            <div className="table-wrap card-wrap">
+              <table
+                ref={columnsRef}
+                className="table-cards fg-table"
+                aria-label={KIND_LABELS[kind]}
+              >
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Wert</th>
+                    <th scope="col">Geräte</th>
+                    <th scope="col">Fabric-Sync</th>
+                    <th scope="col" className="number">
+                      Verwendet
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.rows.map((row) => (
+                    <ObjectRow
+                      key={row.name}
+                      row={row}
+                      total={data.devices.length}
+                      selected={row.name === selected}
+                      onPick={() => replaceParams({ auswahl: row.name })}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
+      {current && (
+        <ObjectDetail
+          row={current}
+          kind={kind}
+          onClose={closeObject}
+          paging={sheetPaging(
+            data?.rows ?? [],
+            (row) => row.name === selected,
+            (row) => replaceParams({ auswahl: row.name }),
+          )}
+        />
+      )}
+      {data && kind !== "vips" && <SyncBar devices={data.sync_bar} />}
       <p className="small fg-legend">
         Fabric-Sync <InfoTip term="fortigate.fabric-sync" /> · Verwendet{" "}
         <InfoTip term="fortigate.verwendet" />
@@ -633,19 +625,71 @@ function ObjectRow({
   );
 }
 
-function ObjectDetail({ row, kind }: { row: FgObject; kind: FgKind }) {
+/** Art eines einzelnen Objekts */
+const KIND_ONE: Record<FgKind, string> = {
+  addresses: "Adresse",
+  address_groups: "Adressgruppe",
+  services: "Dienst",
+  service_groups: "Dienstgruppe",
+  vips: "VIP",
+};
+
+function ObjectDetail({
+  row,
+  kind,
+  paging,
+  onClose,
+}: {
+  row: FgObject;
+  kind: FgKind;
+  paging: SheetPaging;
+  onClose: () => void;
+}) {
   const groups = useMemo(
     () => [...new Set(row.devices.flatMap((entry) => entry.groups))].sort(),
     [row],
   );
   const devices = row.devices.map((entry) => entry.device);
   return (
-    <div className="detail-body fg-detail-body">
-      <p className="small fg-sub">{KIND_LABELS[kind]}</p>
-      <h2 className="fg-detail-title">{row.name}</h2>
-      {row.same_value ? (
-        <p className="fg-value">{row.value}</p>
-      ) : (
+    <EntrySheet
+      id={row.name}
+      label={`Objekt ${row.name}`}
+      onClose={onClose}
+      paging={paging}
+      icon={kind.startsWith("service") ? "software" : kind === "vips" ? "extern" : "netzwerk"}
+      title={row.name}
+      sub={KIND_ONE[kind]}
+      figures={[
+        row.same_value && {
+          label: "Wert",
+          value: (
+            <>
+              <span className="mono">{row.value}</span>
+              <CopyButton value={row.value} label="Wert kopieren" />
+            </>
+          ),
+        },
+        { label: "Verwendet", value: row.uses === 0 ? "nirgends" : `${row.uses}-mal` },
+      ]}
+      facts={{
+        facts: [
+          { label: "Geräte", value: devices.join(", ") },
+          row.sync
+            ? {
+                label: "Fabric-Sync",
+                value: <span className={SYNC_CLASS[row.sync.state]}>{row.sync.label}</span>,
+              }
+            : null,
+        ],
+        note: [...new Set(row.devices.map((entry) => entry.comment).filter(Boolean))].join(" · "),
+      }}
+      hints={
+        row.same_value
+          ? []
+          : [{ key: "wert", text: "Der Wert ist nicht auf allen Geräten gleich." }]
+      }
+    >
+      {row.same_value ? null : (
         <>
           <h3 className="fg-detail-sub">Wert je Gerät</h3>
           <ul className="fg-plain">
@@ -717,14 +761,6 @@ function ObjectDetail({ row, kind }: { row: FgObject; kind: FgKind }) {
           ))}
         </ul>
       )}
-      {row.devices.some((entry) => entry.comment) && (
-        <>
-          <h3 className="fg-detail-sub">Kommentar</h3>
-          <p className="fg-comment">
-            {[...new Set(row.devices.map((entry) => entry.comment).filter(Boolean))].join(" · ")}
-          </p>
-        </>
-      )}
-    </div>
+    </EntrySheet>
   );
 }

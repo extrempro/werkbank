@@ -41,7 +41,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.492.0",
-    date: "2027-01-01",
+    date: "2027-01-02",
     summary:
       "Genutzte IP-Adressen trägst du jetzt mit ihrem Gerät gesammelt ein, statt alles abzutippen.",
     sections: [
@@ -64,6 +64,109 @@ export const RELEASES: readonly Release[] = [
             label: "Nachher",
             alt: "Das Fenster „Genutzte Adressen übernehmen“: je Adresse ein Name, das Gerät mit Ort und der Grund; sicher erkannte sind schon angehakt.",
           },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.490.0",
+    date: "2027-01-02",
+    summary:
+      "Peers, Hosts, FortiGate und Rack-Modelle öffnen Einzelheiten rechts über der Liste, die Tabelle bleibt dabei breit.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Ein Klick auf einen Peer, einen Host, ein Objekt oder eine Policy öffnet die Einzelheiten rechts. Mit „Vorige“ und „Nächste“ gehst du zum nächsten Eintrag, ohne zurück zur Liste zu müssen.",
+          "Was zu klären ist, steht oben: offene Probleme eines Hosts, Hinweise zu einem Peer, Befunde einer Policy.",
+          "Eine Policy zeigt ihren Weg von der Quelle über Dienst und NAT zum Ziel. Suche und Filter über den Policies kannst du einklappen.",
+        ],
+        images: [
+          {
+            file: "0.490.0-policy-vorher.webp",
+            label: "Vorher",
+            alt: "Einzelheiten einer Policy mit Quelle und Ziel nebeneinander und einer Liste der Einstellungen.",
+          },
+          {
+            file: "0.490.0-policy-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Policy mit Kopf als Karte, Befunden unter „Zu klären“ und dem Weg als drei Stationen.",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Ein Klick auf ein Rack-Modell zeigt es erst einmal an: Größe, Anschlüsse als kleine Zeichnung und wie viele Geräte es nutzen. Geändert wird es mit „Bearbeiten“.",
+          "Rack-Geräte erkennst du an Symbol und Farbe ihrer Art. Suche und Filter kannst du einklappen.",
+        ],
+        images: [
+          {
+            file: "0.490.0-modell.webp",
+            alt: "Blatt zu einem Switch-Modell mit Höhe, Zahl der Anschlüsse und gezeichneten Buchsen je Seite.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.489.0",
+    date: "2027-01-01",
+    summary:
+      "Zuständigkeiten, Verträge, Jahresplanung und Konten sind übersichtlicher: Die Liste beginnt weiter oben, Einzelheiten öffnen sich rechts.",
+    sections: [
+      {
+        area: "IT-Budget",
+        entries: [
+          "Ein Klick auf einen Vertrag öffnet ihn rechts über der Liste: oben Kosten, Partner und Notiz, darunter die Laufzeit als Linie mit dem letzten Tag zum Kündigen. Mit „Vorige“ und „Nächste“ gehst du zum nächsten Vertrag.",
+          "Soll und Ist aller laufenden Verträge stehen jetzt direkt über der Tabelle, die großen Kacheln entfallen.",
+          "In der Jahresplanung siehst du je Budgetposten Schritt für Schritt, wie sich der Plan ergibt. „Abweichend planen“ öffnet ein eigenes Fenster, der Excel-Export steht hinter „…“.",
+          "Konten zeigen Plan, Ist und Hochrechnung als Balken untereinander.",
+        ],
+        images: [
+          {
+            file: "0.489.0-vertrag-vorher.webp",
+            label: "Vorher",
+            alt: "Liste der Verträge mit vier großen Kacheln; der gewählte Vertrag steht als schmale Spalte neben der Tabelle.",
+          },
+          {
+            file: "0.489.0-vertrag-nachher.webp",
+            label: "Nachher",
+            alt: "Der Vertrag liegt als Blatt rechts über der Liste, mit Kosten im Kopf und der Laufzeit als Linie.",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Zuständigkeiten zeigen zuerst, wer zuständig ist, nach Rollen geordnet. Vorgesehene Rollen, in denen noch niemand steht, sind gestrichelt.",
+          "„Zuständige eintragen“, „Rolle ändern“ und „Bearbeiten“ öffnen ein eigenes Fenster. „Team eintragen“ und „Rollen“ stehen oben hinter „…“.",
+          "Software, Laufwerke und Teams erkennst du in der Liste an Symbol und Farbe.",
+        ],
+        images: [
+          {
+            file: "0.489.0-zustaendig.webp",
+            alt: "Blatt zu einem Laufwerk mit den Zuständigen je Rolle und dem Knopf „Zuständige eintragen“.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.488.0",
+    date: "2027-01-01",
+    summary: "Seiten der Dokumentation können jetzt auf eine Abteilung verweisen.",
+    sections: [
+      {
+        area: "Dokumentation",
+        entries: [
+          "Über „/“ und „Verweis“ kannst du jetzt auch eine Abteilung einfügen. Du findest sie über den Namen oder das Kürzel.",
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Abteilungen: Verweisen Doku-Seiten auf eine Abteilung, stehen sie dort im letzten Reiter und als Zeile im Überblick. Du siehst nur Seiten, die du lesen darfst.",
         ],
       },
     ],

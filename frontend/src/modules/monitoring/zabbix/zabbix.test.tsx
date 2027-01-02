@@ -357,9 +357,15 @@ describe("ZabbixHostsPage", () => {
   it("bietet das Zuordnen nur mit Bestand.Editor an", async () => {
     stubFetch(hostsHandler);
     render(<ZabbixHostsPage hostId="10102" roles={LINKER} />);
-    expect(await screen.findByRole("heading", { name: "Im IT-Bestand" })).toBeVisible();
-    expect(screen.getByText(/fehlt die Seriennummer/)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Zuordnen" })).toBeDisabled();
+    expect(await screen.findByText(/fehlt die Seriennummer.* von Hand zu/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Gerät zuordnen" }));
+    const dialog = screen.getByRole("dialog", { name: "Gerät zuordnen" });
+    expect(within(dialog).getByRole("combobox", { name: /Gerät im IT-Bestand/ })).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Zuordnen" })).toBeDisabled();
+    cleanup();
+    render(<ZabbixHostsPage hostId="10102" roles={[]} />);
+    expect(await screen.findByText(/Trage sie in Zabbix nach\.$/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Gerät zuordnen" })).toBeNull();
   });
 });
 

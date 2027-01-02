@@ -1,13 +1,20 @@
+import { EntrySheet } from "../../components/EntrySheet";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { errorText, formatDateTime } from "../../api";
+import { CopyButton } from "../../components/CopyButton";
 import { ComboField, type ComboItem } from "../../components/ComboField";
-import { ConfirmButton } from "../../components/ConfirmDialog";
+import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
+import { DetailSheet } from "../../components/DetailSheet";
 import { ChoiceCards, Field } from "../../components/Field";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { DokuBacklinks } from "../doku/DokuBacklinks";
+import { FormDialog } from "../../components/FormDialog";
+import { MenuButton } from "../../components/MenuButton";
+import { SUBJECT_LOOK } from "./subjectLook";
+import type { SheetPaging } from "../../components/DetailSheet";
 import { PersonPicker } from "../inventory/PersonPicker";
 import type { Person } from "../inventory/api";
 import {
@@ -77,6 +84,9 @@ function SubjectTickets({ subjectId }: { subjectId: number }) {
       active = false;
     };
   }, [subjectId]);
+  if (data && data.items.length + data.hidden === 0) {
+    return null;
+  }
   return (
     <section aria-labelledby="zk-tickets">
       <h3 id="zk-tickets">Tickets</h3>
@@ -116,7 +126,13 @@ function SubjectTickets({ subjectId }: { subjectId: number }) {
   );
 }
 
-function TeamForm({ onCreated }: { onCreated: (created: SubjectDetail) => void }) {
+function TeamForm({
+  onCreated,
+  onClose,
+}: {
+  onCreated: (created: SubjectDetail) => void;
+  onClose: () => void;
+}) {
   const [team, setTeam] = useState<TeamItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -153,7 +169,20 @@ function TeamForm({ onCreated }: { onCreated: (created: SubjectDetail) => void }
       .finally(() => setBusy(false));
   };
   return (
-    <form className="settings-form" onSubmit={submit} noValidate>
+    <FormDialog
+      narrow
+      title="Team eintragen"
+      sub="Die Besitzer liest die Werkbank aus Entra und gleicht sie jeden Tag ab."
+      dirty={team !== null}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={submit}
+      actions={
+        <button type="submit" className="button button-primary" disabled={busy}>
+          Team eintragen
+        </button>
+      }
+    >
       <ComboField<TeamItem>
         label="Team"
         hint="Name des Teams in Microsoft Teams"
@@ -166,12 +195,7 @@ function TeamForm({ onCreated }: { onCreated: (created: SubjectDetail) => void }
         onChange={setTeam}
         error={error}
       />
-      <div className="actions">
-        <button type="submit" className="button button-primary" disabled={busy}>
-          Team eintragen
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
@@ -179,13 +203,15 @@ function TeamForm({ onCreated }: { onCreated: (created: SubjectDetail) => void }
 function DriveForm({
   initial,
   submitLabel,
+  title,
   onSubmit,
   onCancel,
 }: {
   initial: DriveInput;
   submitLabel: string;
+  title: string;
   onSubmit: (body: DriveInput) => Promise<unknown>;
-  onCancel?: () => void;
+  onCancel: () => void;
 }) {
   const [name, setName] = useState(initial.name);
   const [path, setPath] = useState(initial.path);
@@ -207,7 +233,19 @@ function DriveForm({
       .finally(() => setBusy(false));
   };
   return (
-    <form className="settings-form" onSubmit={submit} noValidate>
+    <FormDialog
+      narrow
+      title={title}
+      dirty={name !== initial.name || path !== initial.path || note !== initial.note}
+      busy={busy}
+      onClose={onCancel}
+      onSubmit={submit}
+      actions={
+        <button type="submit" className="button button-primary" disabled={busy}>
+          {submitLabel}
+        </button>
+      }
+    >
       <Field label="Name" required error={error}>
         {(control) => (
           <input
@@ -242,17 +280,7 @@ function DriveForm({
           />
         )}
       </Field>
-      <div className="actions">
-        <button type="submit" className="button button-primary" disabled={busy}>
-          {submitLabel}
-        </button>
-        {onCancel && (
-          <button type="button" className="button button-secondary" onClick={onCancel}>
-            Abbrechen
-          </button>
-        )}
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
@@ -261,9 +289,11 @@ function AddPerson({
   subject,
   roles,
   onAdded,
+  onClose,
 }: {
   subject: SubjectDetail;
   roles: ResponsibilityRole[];
+  onClose: () => void;
   onAdded: (next: SubjectDetail, name: string) => void;
 }) {
   const external = rolesFor(roles, subject.kind, true);
@@ -328,11 +358,25 @@ function AddPerson({
       .finally(() => setBusy(false));
   };
   return (
-    <form className="settings-form zk-add" onSubmit={submit} noValidate>
-      <h3>
-        Zuständige eintragen
-        <InfoTip term="zustaendigkeiten.stelle" />
-      </h3>
+    <FormDialog
+      narrow
+      title="Zuständige eintragen"
+      sub={
+        <>
+          {subject.title} <InfoTip term="zustaendigkeiten.stelle" />
+        </>
+      }
+      dirty={Boolean(person || contact || position || roleId)}
+      busy={busy}
+      error={error}
+      onClose={onClose}
+      onSubmit={submit}
+      actions={
+        <button type="submit" className="button button-primary" disabled={busy}>
+          Eintragen
+        </button>
+      }
+    >
       <ChoiceCards<PersonKind>
         legend="Wer?"
         value={kind}
@@ -399,17 +443,7 @@ function AddPerson({
           </select>
         )}
       </Field>
-      {error && (
-        <p role="alert" className="hint-box hint-bad">
-          {error}
-        </p>
-      )}
-      <div className="actions">
-        <button type="submit" className="button button-primary" disabled={busy}>
-          Eintragen
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
@@ -523,27 +557,24 @@ function who(person: ResponsiblePerson): string {
   return person.name;
 }
 
-/** Eine Zuständigkeit mit Rolle: Rolle ändern und austragen (mit Bestätigung). */
+/** Eine Zuständigkeit: ansehen; Rolle ändern und austragen hinter „…“ */
 function PersonRow({
   subject,
   person,
-  roles,
+  onRole,
+  onRemove,
   onChanged,
   onFailed,
 }: {
   subject: SubjectDetail;
   person: ResponsiblePerson;
-  roles: ResponsibilityRole[];
+  onRole: () => void;
+  onRemove: () => void;
   onChanged: (next: SubjectDetail, note: string) => void;
   onFailed: (note: string) => void;
 }) {
-  const choices = rolesFor(roles, subject.kind, person.kind === "extern");
-  const options = choices.some((role) => role.id === person.role_id)
-    ? choices
-    : [{ id: person.role_id, name: person.role } as ResponsibilityRole, ...choices];
-  const name = who(person);
   return (
-    <li className="zk-person">
+    <li className="zk-person-row">
       <span className="zk-person-who">
         {person.kind === "stelle" && person.vacant ? (
           <span className="budget-muted">Niemand auf der Stelle</span>
@@ -558,46 +589,14 @@ function PersonRow({
         )}
         <PositionLine person={person} />
       </span>
-      {subject.can_edit ? (
-        <span className="zk-person-actions">
-          <select
-            className="field-control"
-            aria-label={`Rolle von ${name}`}
-            value={person.role_id}
-            onChange={(event) =>
-              changePersonRole(subject.id, person.id, Number(event.target.value)).then(
-                (next) => onChanged(next, `Die Rolle von ${name} ist geändert.`),
-                (problem: unknown) =>
-                  onFailed(errorText(problem, "Die Rolle ließ sich nicht ändern.")),
-              )
-            }
-          >
-            {options.map((role) => (
-              <option key={role.id} value={role.id}>
-                {role.name}
-              </option>
-            ))}
-          </select>
-          <ConfirmButton
-            className="button button-secondary button-dense"
-            confirm={{
-              title: `${name} austragen?`,
-              text: `${name} ist danach nicht mehr als „${person.role}“ für ${subject.title} eingetragen.`,
-              action: "Austragen",
-            }}
-            onConfirm={() =>
-              removePerson(subject.id, person.id).then(
-                (next) => onChanged(next, `${name} ist ausgetragen.`),
-                (problem: unknown) =>
-                  onFailed(errorText(problem, "Das ließ sich nicht austragen.")),
-              )
-            }
-          >
-            Austragen
-          </ConfirmButton>
-        </span>
-      ) : (
-        <span className="pill pill-neutral zk-role">{person.role}</span>
+      {subject.can_edit && (
+        <MenuButton
+          label={`Aktionen für ${who(person)}`}
+          actions={[
+            { label: "Rolle ändern", icon: "bearbeiten", run: onRole },
+            { label: "Austragen", icon: "loeschen", run: onRemove },
+          ]}
+        />
       )}
       {subject.can_edit && person.needs_position && (
         <AssignPosition
@@ -610,16 +609,93 @@ function PersonRow({
     </li>
   );
 }
+function RoleDialog({
+  subject,
+  person,
+  roles,
+  onClose,
+  onChanged,
+  onFailed,
+}: {
+  subject: SubjectDetail;
+  person: ResponsiblePerson;
+  roles: ResponsibilityRole[];
+  onClose: () => void;
+  onChanged: (next: SubjectDetail, note: string) => void;
+  onFailed: (note: string) => void;
+}) {
+  const [role, setRole] = useState(String(person.role_id));
+  return (
+    <FormDialog
+      narrow
+      title={`Rolle von ${who(person)}`}
+      sub={subject.title}
+      dirty={role !== String(person.role_id)}
+      onClose={onClose}
+      onSubmit={(event) => {
+        event.preventDefault();
+        changePersonRole(subject.id, person.id, Number(role))
+          .then(
+            (next) => onChanged(next, `Die Rolle von ${who(person)} ist geändert.`),
+            (problem: unknown) => onFailed(errorText(problem, "Die Rolle ließ sich nicht ändern.")),
+          )
+          .finally(onClose);
+      }}
+      actions={
+        <button type="submit" className="button button-primary">
+          Speichern
+        </button>
+      }
+    >
+      <Field label="Rolle" required>
+        {(control) => (
+          <select {...control} value={role} onChange={(event) => setRole(event.target.value)}>
+            {rolesFor(roles, subject.kind, person.kind === "extern").map((one) => (
+              <option key={one.id} value={one.id}>
+                {one.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+    </FormDialog>
+  );
+}
+
+/** Wortlaut beim Löschen eines Laufwerks und beim Austragen eines Teams */
+const REMOVAL = {
+  team: {
+    button: "Team austragen",
+    verb: "austragen",
+    action: "Austragen",
+    done: "ausgetragen",
+    failed: "Das Team ließ sich nicht austragen.",
+    text: (people: number) =>
+      `Das Team und seine ${people} Zuständigkeit(en) fallen aus der Werkbank. In Teams und Entra ändert sich nichts.`,
+  },
+  laufwerk: {
+    button: "Laufwerk löschen",
+    verb: "löschen",
+    action: "Löschen",
+    done: "gelöscht",
+    failed: "Das Laufwerk ließ sich nicht löschen.",
+    text: (people: number) => `Das Laufwerk und seine ${people} Zuständigkeit(en) werden gelöscht.`,
+  },
+};
 
 /** Blatt eines Eintrags: Angaben, Hinweise, Zuständige; ohne ID ein neues Laufwerk. */
 export function SubjectSheet({
   id,
   creating = "laufwerk",
   roles,
+  paging,
+  onClose,
   onChanged,
   onDeleted,
   onFailed,
 }: {
+  paging: SheetPaging;
+  onClose: () => void;
   id: number | null;
   /** Ohne ID: was neu eingetragen wird */
   creating?: "laufwerk" | "team";
@@ -630,8 +706,11 @@ export function SubjectSheet({
   onFailed: (note: string) => void;
 }) {
   const [subject, setSubject] = useState<SubjectDetail | null>(null);
-  const [missing, setMissing] = useState(false);
+  const [missing, setMissing] = useState<number | null>(null);
   const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [roleOf, setRoleOf] = useState<ResponsiblePerson | null>(null);
+  const [ask, confirmDialog] = useConfirm();
 
   useEffect(() => {
     if (id === null) {
@@ -640,7 +719,7 @@ export function SubjectSheet({
     let active = true;
     fetchSubject(id)
       .then((result) => active && setSubject(result))
-      .catch(() => active && setMissing(true));
+      .catch(() => active && setMissing(id));
     return () => {
       active = false;
     };
@@ -653,233 +732,276 @@ export function SubjectSheet({
 
   if (id === null && creating === "team") {
     return (
-      <div className="detail-body">
-        <p className="module-label">Team</p>
-        <h2>Team eintragen</h2>
-        <p className="small">
-          Ein Team aus Microsoft Teams. Seine Besitzer liest die Werkbank aus Entra und gleicht sie
-          jeden Tag ab; weitere Rollen trägst du danach selbst ein.
-        </p>
-        <TeamForm
-          onCreated={(created) => onChanged(created, `${created.title} ist eingetragen.`)}
-        />
-      </div>
+      <TeamForm
+        onClose={onClose}
+        onCreated={(created) => onChanged(created, `${created.title} ist eingetragen.`)}
+      />
     );
   }
   if (id === null) {
     return (
-      <div className="detail-body">
-        <p className="module-label">Laufwerk</p>
-        <h2>Laufwerk eintragen</h2>
-        <p className="small">
-          Ein Laufwerk oder eine Freigabe, zum Beispiel auf einer NAS. Die Werkbank liest Laufwerke
-          nicht aus; du trägst sie hier von Hand ein.
-        </p>
-        <DriveForm
-          initial={{ name: "", path: "", note: "" }}
-          submitLabel="Laufwerk eintragen"
-          onSubmit={(body) =>
-            createDrive(body).then((created) =>
-              onChanged(created, `${created.title} ist eingetragen.`),
-            )
-          }
-        />
-      </div>
+      <DriveForm
+        title="Laufwerk eintragen"
+        initial={{ name: "", path: "", note: "" }}
+        submitLabel="Laufwerk eintragen"
+        onCancel={onClose}
+        onSubmit={(body) =>
+          createDrive(body).then((created) =>
+            onChanged(created, `${created.title} ist eingetragen.`),
+          )
+        }
+      />
     );
   }
-  if (missing) {
+  // Beim Blättern bleibt der vorige Eintrag stehen, bis der nächste geladen ist
+  if (missing === id || !subject) {
     return (
-      <div className="detail-body">
-        <p role="alert" className="hint-box hint-bad">
-          Den Eintrag gibt es nicht mehr.
-        </p>
-      </div>
-    );
-  }
-  if (!subject) {
-    return (
-      <div className="detail-body">
-        <Loading />
-      </div>
+      <DetailSheet label="Zuständigkeiten" onClose={onClose} paging={paging}>
+        <div className="detail-body">
+          {missing === id ? (
+            <p role="alert" className="hint-box hint-bad">
+              Den Eintrag gibt es nicht mehr.
+            </p>
+          ) : (
+            <Loading />
+          )}
+        </div>
+      </DetailSheet>
     );
   }
   const byRole = new Map<string, ResponsiblePerson[]>();
   for (const person of subject.people) {
     byRole.set(person.role, [...(byRole.get(person.role) ?? []), person]);
   }
+  const look = SUBJECT_LOOK[subject.kind];
+  const removal = REMOVAL[subject.kind === "team" ? "team" : "laufwerk"];
+  const missingRoles = roles.filter(
+    (role) =>
+      role.offered &&
+      { software: role.required_software, laufwerk: role.required_drive, team: role.required_team }[
+        subject.kind
+      ] &&
+      !subject.people.some((person) => person.role_id === role.id),
+  );
   return (
-    <div className="detail-body">
-      <p className="module-label">{KIND_LABELS[subject.kind]}</p>
-      <h2>{subject.title}</h2>
-      {subject.detail && (
-        <p className={subject.kind === "laufwerk" ? "small zk-path" : "small"}>{subject.detail}</p>
-      )}
-      {subject.link && (
-        <p>
-          <Link to={subject.link}>Zur Software</Link>
-        </p>
-      )}
-      {subject.drive?.note && <p className="small">{subject.drive.note}</p>}
-      {subject.hints.length > 0 && (
-        <p className="hint-box hint-warn">
-          {subject.hints.join(", ")} <InfoTip term="zustaendigkeiten.pflichtrolle" />
-        </p>
-      )}
-
-      {subject.kind === "team" && subject.team && (
-        <section aria-labelledby="zk-besitzer">
-          <h3 id="zk-besitzer">
-            Besitzer aus Entra <InfoTip term="zustaendigkeiten.besitzer" />
-          </h3>
-          {subject.owners.length === 0 ? (
-            <p className="small budget-muted">Keine Besitzer gefunden.</p>
-          ) : (
-            <ul className="zk-person-list">
-              {subject.owners.map((owner) => (
-                <li key={owner.oid} className="zk-person">
-                  <PersonName oid={owner.oid} name={owner.name} size="small" />
-                  <span className="zk-person-actions">
-                    <span className="pill pill-info zk-role">Besitzer · Entra</span>
+    <>
+      <EntrySheet
+        id={subject.id}
+        label={`Zuständigkeiten für ${subject.title}`}
+        onClose={onClose}
+        paging={paging}
+        icon={look.icon}
+        title={subject.title}
+        sub={KIND_LABELS[subject.kind]}
+        facts={{
+          facts: [
+            subject.kind === "laufwerk" && {
+              label: "Pfad",
+              value: (
+                <>
+                  <span className="mono dns-wrap">{subject.detail}</span>
+                  <CopyButton value={subject.detail} label="Pfad kopieren" />
+                </>
+              ),
+            },
+            subject.kind === "software" && subject.detail
+              ? { label: "Partner", value: subject.detail }
+              : null,
+            subject.link
+              ? { label: "Software", value: <Link to={subject.link}>Zur Software</Link> }
+              : null,
+            subject.team && {
+              label: "Abgeglichen",
+              value: subject.team.synced_at ? formatDateTime(subject.team.synced_at) : "noch nicht",
+            },
+          ],
+          note: subject.drive?.note,
+        }}
+        hints={subject.hints.map((hint) => ({
+          key: hint,
+          text: (
+            <>
+              {hint} <InfoTip term="zustaendigkeiten.pflichtrolle" />
+            </>
+          ),
+        }))}
+        foot={
+          subject.can_edit && (
+            <>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => setAdding(true)}
+              >
+                Zuständige eintragen
+              </button>
+              {subject.kind === "laufwerk" && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => setEditing(true)}
+                >
+                  Bearbeiten
+                </button>
+              )}
+              {subject.kind === "team" && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() =>
+                    void refreshTeam(subject.id).then(
+                      (next) => update(next, `Die Besitzer von ${next.title} sind abgeglichen.`),
+                      (problem: unknown) =>
+                        onFailed(errorText(problem, "Der Abgleich mit Entra ist fehlgeschlagen.")),
+                    )
+                  }
+                >
+                  Jetzt abgleichen
+                </button>
+              )}
+              {subject.kind !== "software" && (
+                <span className="detail-sheet-foot-end">
+                  <ConfirmButton
+                    className="button button-secondary button-danger"
+                    confirm={{
+                      title: `${subject.title} ${removal.verb}?`,
+                      text: removal.text(subject.people.length),
+                      action: removal.action,
+                      danger: true,
+                    }}
+                    onConfirm={() =>
+                      deleteDrive(subject.id).then(
+                        () => onDeleted(`${subject.title} ist ${removal.done}.`),
+                        (problem: unknown) => onFailed(errorText(problem, removal.failed)),
+                      )
+                    }
+                  >
+                    {removal.button}
+                  </ConfirmButton>
+                </span>
+              )}
+            </>
+          )
+        }
+      >
+        {subject.kind === "team" && (
+          <section>
+            <h3>
+              Besitzer aus Entra <InfoTip term="zustaendigkeiten.besitzer" />
+            </h3>
+            {subject.owners.length === 0 ? (
+              <p className="small budget-muted">Keine Besitzer gefunden.</p>
+            ) : (
+              <ul className="zk-person-list">
+                {subject.owners.map((owner) => (
+                  <li key={owner.oid}>
+                    <PersonName oid={owner.oid} name={owner.name} size="small" />
                     {!owner.enabled && (
                       <span className="small budget-muted">Konto deaktiviert</span>
                     )}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="small budget-muted">
-            {subject.team.synced_at
-              ? `Stand ${formatDateTime(subject.team.synced_at)}. Ändern kannst du die Besitzer nur in Teams oder Entra.`
-              : "Noch nicht abgeglichen."}
-          </p>
-          {subject.team.sync_error && (
-            <p className="hint-box hint-bad small">{subject.team.sync_error}</p>
-          )}
-          {subject.can_edit && (
-            <div className="actions">
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() =>
-                  refreshTeam(subject.id).then(
-                    (next) => update(next, `Die Besitzer von ${next.title} sind abgeglichen.`),
-                    (problem: unknown) =>
-                      onFailed(errorText(problem, "Der Abgleich mit Entra ist fehlgeschlagen.")),
-                  )
-                }
-              >
-                Jetzt abgleichen
-              </button>
-            </div>
-          )}
-        </section>
-      )}
-
-      <section aria-labelledby="zk-zustaendig">
-        <h3 id="zk-zustaendig">Zuständig</h3>
-        {subject.people.length === 0 ? (
-          <p className="small budget-muted">Noch niemand eingetragen.</p>
-        ) : (
-          [...byRole.entries()].map(([role, people]) => (
-            <div key={role} className="zk-role-group">
-              <p className="small zk-role-title">{role}</p>
-              <ul className="zk-person-list">
-                {people.map((person) => (
-                  <PersonRow
-                    key={person.id}
-                    subject={subject}
-                    person={person}
-                    roles={roles}
-                    onChanged={update}
-                    onFailed={onFailed}
-                  />
+                  </li>
                 ))}
               </ul>
-            </div>
-          ))
+            )}
+            <p className="small budget-muted">
+              Ändern kannst du die Besitzer nur in Teams oder Entra.
+            </p>
+            {subject.team?.sync_error && (
+              <p className="hint-box hint-bad small">{subject.team.sync_error}</p>
+            )}
+          </section>
         )}
-      </section>
-
-      {subject.can_edit && <AddPerson subject={subject} roles={roles} onAdded={update} />}
-
-      {subject.kind !== "software" && <SubjectTickets key={subject.id} subjectId={subject.id} />}
-      {subject.kind !== "software" && (
-        <DokuBacklinks key={`doku-${subject.id}`} kind={subject.kind} id={subject.id} />
-      )}
-
-      {subject.kind === "team" && subject.can_edit && (
-        <section aria-labelledby="zk-team" className="zk-drive">
-          <h3 id="zk-team">Team</h3>
-          <div className="actions">
-            <ConfirmButton
-              className="button button-secondary button-danger"
-              confirm={{
-                title: `${subject.title} austragen?`,
-                text: `Das Team und seine ${subject.people.length} Zuständigkeit(en) fallen aus der Werkbank. In Teams und Entra ändert sich nichts.`,
-                action: "Austragen",
-                danger: true,
-              }}
-              onConfirm={() =>
-                deleteDrive(subject.id).then(
-                  () => onDeleted(`${subject.title} ist ausgetragen.`),
-                  (problem: unknown) =>
-                    onFailed(errorText(problem, "Das Team ließ sich nicht austragen.")),
-                )
-              }
-            >
-              Team austragen
-            </ConfirmButton>
-          </div>
-        </section>
-      )}
-
-      {subject.kind === "laufwerk" && subject.can_edit && subject.drive && (
-        <section aria-labelledby="zk-angaben" className="zk-drive">
-          <h3 id="zk-angaben">Angaben zum Laufwerk</h3>
-          {editing ? (
-            <DriveForm
-              initial={subject.drive}
-              submitLabel="Änderungen speichern"
-              onCancel={() => setEditing(false)}
-              onSubmit={(body) =>
-                updateDrive(subject.id, body).then((next) => {
-                  setEditing(false);
-                  update(next, `${next.title} ist gespeichert.`);
-                })
-              }
-            />
-          ) : (
-            <div className="actions">
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => setEditing(true)}
-              >
-                Name und Pfad ändern
-              </button>
-              <ConfirmButton
-                className="button button-secondary button-danger"
-                confirm={{
-                  title: `${subject.title} löschen?`,
-                  text: `Das Laufwerk und seine ${subject.people.length} Zuständigkeit(en) werden gelöscht.`,
-                  action: "Löschen",
-                  danger: true,
-                }}
-                onConfirm={() =>
-                  deleteDrive(subject.id).then(
-                    () => onDeleted(`${subject.title} ist gelöscht.`),
-                    (problem: unknown) =>
-                      onFailed(errorText(problem, "Das Laufwerk ließ sich nicht löschen.")),
-                  )
-                }
-              >
-                Laufwerk löschen
-              </ConfirmButton>
-            </div>
+        <section>
+          <h3>Zuständig</h3>
+          <dl className="zk-roles">
+            {[...byRole.entries()].map(([role, people]) => (
+              <div key={role}>
+                <dt>{role}</dt>
+                <dd>
+                  <ul className="zk-role-people">
+                    {people.map((person) => (
+                      <PersonRow
+                        key={person.id}
+                        subject={subject}
+                        person={person}
+                        onRole={() => setRoleOf(person)}
+                        onChanged={update}
+                        onFailed={onFailed}
+                        onRemove={() =>
+                          ask(
+                            {
+                              title: `${who(person)} austragen?`,
+                              text: `${who(person)} ist danach nicht mehr als „${person.role}“ für ${subject.title} eingetragen.`,
+                              action: "Austragen",
+                            },
+                            () =>
+                              removePerson(subject.id, person.id).then(
+                                (next) => update(next, `${who(person)} ist ausgetragen.`),
+                                (problem: unknown) =>
+                                  onFailed(errorText(problem, "Das ließ sich nicht austragen.")),
+                              ),
+                          )
+                        }
+                      />
+                    ))}
+                  </ul>
+                </dd>
+              </div>
+            ))}
+            {missingRoles.map((role) => (
+              <div key={role.id} data-leer="">
+                <dt>{role.name}</dt>
+                <dd>
+                  <span className="budget-muted">noch niemand</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {subject.people.length === 0 && missingRoles.length === 0 && (
+            <p className="small budget-muted">Noch niemand eingetragen.</p>
           )}
         </section>
+        {subject.kind !== "software" && <SubjectTickets key={subject.id} subjectId={subject.id} />}
+        {subject.kind !== "software" && (
+          <DokuBacklinks key={`doku-${subject.id}`} kind={subject.kind} id={subject.id} />
+        )}
+      </EntrySheet>
+      {adding && (
+        <AddPerson
+          subject={subject}
+          roles={roles}
+          onClose={() => setAdding(false)}
+          onAdded={(next, note) => {
+            setAdding(false);
+            update(next, note);
+          }}
+        />
       )}
-    </div>
+      {roleOf && (
+        <RoleDialog
+          subject={subject}
+          person={roleOf}
+          roles={roles}
+          onClose={() => setRoleOf(null)}
+          onChanged={update}
+          onFailed={onFailed}
+        />
+      )}
+      {editing && subject.drive && (
+        <DriveForm
+          title={`${subject.title} bearbeiten`}
+          initial={subject.drive}
+          submitLabel="Änderungen speichern"
+          onCancel={() => setEditing(false)}
+          onSubmit={(body) =>
+            updateDrive(subject.id, body).then((next) => {
+              setEditing(false);
+              update(next, `${next.title} ist gespeichert.`);
+            })
+          }
+        />
+      )}
+      {confirmDialog}
+    </>
   );
 }

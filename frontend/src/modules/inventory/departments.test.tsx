@@ -310,6 +310,31 @@ describe("Abteilungen: Seite", () => {
     expect(screen.getByText(/2 weitere Tickets liegen in Bereichen/)).toBeTruthy();
   });
 
+  it("zeigt Doku-Seiten, die auf die Abteilung verweisen, auch ohne Zugang zu den Tickets", async () => {
+    stubFetch({
+      [`GET ${BASE}/3`]: page,
+      "GET /api/doku/backlinks": [
+        {
+          id: "s-1",
+          title: "Notfallplan",
+          path: "IT › Abläufe",
+          updated_at: "2026-12-01T08:00:00Z",
+          updated_by_name: "Ina Beispiel",
+          snippet: "",
+        },
+      ],
+    });
+    const { unmount } = show("uebersicht");
+    const row = await screen.findByRole("link", { name: /^Doku-Seiten\s*1/ });
+    expect(row.textContent).toContain("Notfallplan");
+    expect(row.getAttribute("href")).toBe("/bestand/abteilungen/3/tickets");
+    expect(screen.getByRole("link", { name: "Doku (1)" })).toBeTruthy();
+    unmount();
+    show("tickets");
+    expect(await screen.findByRole("link", { name: "Notfallplan" })).toBeTruthy();
+    expect(screen.queryByText("Keine offenen Tickets.")).toBeNull();
+  });
+
   it("ändert Name, Kürzel und Farbe", async () => {
     const calls = stubFetch({
       [`GET ${BASE}/3`]: page,

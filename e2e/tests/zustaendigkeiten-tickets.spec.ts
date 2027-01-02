@@ -106,7 +106,7 @@ test("Zuständigkeiten am Ticket: Vorschlag aus dem Pfad, verknüpfen, Tickets i
     new RegExp(`/bestand/zustaendigkeiten\\?auswahl=${driveId}`),
   );
   const sheet = page.getByRole("dialog", {
-    name: "Zuständigkeiten des Eintrags",
+    name: `Zuständigkeiten für Laufwerk ${share}`,
   });
   await expect(
     sheet.getByRole("link", {

@@ -1903,7 +1903,7 @@ test("Doku: Live-Baustein „Ansprechpartner“, Verweis auf ein Laufwerk und R�
     .toBe(1);
   await page.goto(`/bestand/zustaendigkeiten?auswahl=${driveId}`);
   const sheet = page.getByRole("dialog", {
-    name: "Zuständigkeiten des Eintrags",
+    name: `Zuständigkeiten für ${driveName}`,
   });
   await expect(
     sheet.getByRole("link", { name: `Freigaben ${stamp}` }),
@@ -2510,4 +2510,76 @@ test("Doku: Seite mit Vorschau als PDF und Word exportieren", async ({
   );
   expect(denied.status()).toBe(404);
   expect(blocked).toEqual([]);
+});
+
+test("Doku: Verweis auf eine Abteilung und Rückverweis auf ihrer Seite", async ({
+  page,
+  browser,
+}, testInfo) => {
+  const stamp = `${testInfo.project.name}-${Date.now()}`.replace(/\s+/g, "-");
+  const s = await setup(browser, stamp);
+  const roles = ["Doku.Nutzer", "Bestand.Reader", "Bestand.Editor"];
+  const editor = await apiAs(browser, roles, s.editor);
+  const name = `Werkstatt ${stamp}`;
+  const added = await editor.post("/api/inventory/departments", {
+    data: { name },
+    headers: HEADERS,
+  });
+  expect(added.status()).toBe(201);
+  const { departments } = (await (
+    await editor.get("/api/inventory/master-data")
+  ).json()) as { departments: { id: number; name: string }[] };
+  const departmentId = departments.find((entry) => entry.name === name)!.id;
+  const made = await editor.post("/api/doku/pages", {
+    data: { space_id: s.spaceId, title: `Abläufe ${stamp}` },
+    headers: HEADERS,
+  });
+  const pageId = ((await made.json()) as { id: string }).id;
+
+  await loginAs(page, roles, s.editor);
+  await page.goto(`/doku/seite/${pageId}`);
+  await expect(
+    page.getByText("Live · wird automatisch gespeichert"),
+  ).toBeVisible({ timeout: 10_000 });
+  const content = page.getByRole("textbox", { name: "Inhalt der Seite" });
+  await content.click();
+  await content.pressSequentially("Gilt für: ");
+  await page
+    .getByRole("button", { name: "Verweis auf Ticket, Gerät, Projekt …" })
+    .click();
+  const picker = page.getByRole("dialog", { name: "Verweis einfügen" });
+  await pickChoice(picker, "Art", "Abteilung");
+  await picker.getByRole("combobox", { name: "Suchen" }).fill(name);
+  await picker.getByRole("option", { name: new RegExp(name) }).click();
+  await expect(
+    content.getByRole("link", { name: new RegExp(name) }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+
+  // Rückverweis auf der Seite der Abteilung (Speichern abwarten)
+  await expect
+    .poll(
+      async () =>
+        (
+          (await (
+            await editor.get(
+              `/api/doku/backlinks?kind=abteilung&id=${departmentId}`,
+            )
+          ).json()) as unknown[]
+        ).length,
+      { timeout: 15_000 },
+    )
+    .toBe(1);
+  await page.goto(`/bestand/abteilungen/${departmentId}`);
+  await page
+    .getByRole("navigation", { name: "Bereiche der Abteilung" })
+    .getByRole("link", { name: "Doku (1)" })
+    .click();
+  await expect(
+    page.getByRole("link", { name: `Abläufe ${stamp}` }),
+  ).toBeVisible();
+  await expectNoA11yViolations(page);
+  await editor.delete(`/api/inventory/departments/${departmentId}`, {
+    headers: HEADERS,
+  });
 });

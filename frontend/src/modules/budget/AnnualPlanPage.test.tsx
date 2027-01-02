@@ -116,15 +116,16 @@ describe("Jahresplanung", () => {
     stubFetch({ "GET /api/budget/annual-plan": plan, "GET /api/budget/settings": {} });
     render(<AnnualPlanPage roles={["Budget.Reader"]} />);
     expect(
-      await screen.findByRole("heading", { name: "Jahresplanung Geschäftsjahr 2027/28" }),
+      await screen.findByRole("heading", { name: "Jahresplanung 2027/28" }),
     ).toBeInTheDocument();
     const sums = within(screen.getByRole("region", { name: "Rahmen und Puffer" }));
     expect(
       plain(sums.getByText(/^Puffer für Ungeplantes/).closest("div")?.textContent ?? ""),
     ).toContain("340,00 €");
-    expect(
-      screen.getByRole("heading", { name: "1 Budgetposten kann nicht berechnet werden" }),
-    ).toBeInTheDocument();
+    const open = screen.getByRole("region", { name: "Zu klären" });
+    expect(plain(open.textContent)).toContain(
+      "Neues Werkzeug: Posten ohne Betrag, zählt bis dahin mit 0,00 €.",
+    );
     const table = within(screen.getByRole("region", { name: "Plan je Budgetposten" }));
     const row = table.getByRole("row", { name: /Büro-Lizenzen/ });
     expect(plain(row.textContent)).toContain("1 × 800,00 €, Anteil 75 %");
@@ -134,7 +135,8 @@ describe("Jahresplanung", () => {
       "aria-expanded",
       "true",
     );
-    expect(screen.getByRole("link", { name: "Excel-Export" })).toHaveAttribute(
+    fireEvent.click(screen.getByRole("button", { name: "Weitere Aktionen" }));
+    expect(screen.getByRole("menuitem", { name: "Excel-Export" })).toHaveAttribute(
       "href",
       "/api/budget/annual-plan/2027/export",
     );
@@ -144,7 +146,7 @@ describe("Jahresplanung", () => {
     expect(screen.getByText("fest")).toBeInTheDocument();
     fireEvent.click(table.getByRole("button", { name: "Büro-Lizenzen" }));
     const sheet = within(await screen.findByRole("dialog", { name: "Plan für Büro-Lizenzen" }));
-    expect(sheet.queryByRole("button", { name: "Übernehmen" })).toBeNull();
+    expect(sheet.queryByRole("button", { name: "Abweichend planen" })).toBeNull();
     expect(sheet.getByRole("link", { name: "Lizenzvertrag" })).toBeInTheDocument();
   });
 
@@ -161,13 +163,15 @@ describe("Jahresplanung", () => {
     const table = within(await screen.findByRole("region", { name: "Plan je Budgetposten" }));
     fireEvent.click(table.getByRole("button", { name: "Büro-Lizenzen" }));
     const sheet = within(await screen.findByRole("dialog", { name: "Plan für Büro-Lizenzen" }));
-    fireEvent.change(sheet.getByLabelText(/^Plan 2027\/28/), { target: { value: "650" } });
-    fireEvent.click(sheet.getByRole("button", { name: "Übernehmen" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Abweichend planen" }));
+    const form = within(screen.getByRole("dialog", { name: "Abweichend planen" }));
+    fireEvent.change(form.getByLabelText(/^Plan 2027\/28/), { target: { value: "650" } });
+    fireEvent.click(form.getByRole("button", { name: "Übernehmen" }));
     // Ohne Grund geht es nicht
-    expect(await sheet.findByText(/Nenn kurz den Grund/)).toBeInTheDocument();
+    expect(await form.findByText(/Nenn kurz den Grund/)).toBeInTheDocument();
     expect(calls.some((call) => call.method === "PUT")).toBe(false);
-    fireEvent.change(sheet.getByLabelText(/^Grund/), { target: { value: "Mehr Lizenzen" } });
-    fireEvent.click(sheet.getByRole("button", { name: "Übernehmen" }));
+    fireEvent.change(form.getByLabelText(/^Grund/), { target: { value: "Mehr Lizenzen" } });
+    fireEvent.click(form.getByRole("button", { name: "Übernehmen" }));
     await vi.waitFor(() =>
       expect(calls.find((call) => call.method === "PUT")?.body).toEqual({
         plan_cents: 65_000,

@@ -83,7 +83,7 @@ test("FortiGate: Übersicht, Policies mit IP-Suche und Adressen & Dienste", asyn
   await expect(row).toContainText("10.20.30.0/24");
   // Ganze Zeile klickbar: Klick in eine Zelle außerhalb des Titels öffnet das Detail
   await row.locator('td[data-label="Aktion"]').click();
-  const detail = page.getByRole("dialog", { name: "Detail der Policy" });
+  const detail = page.getByRole("dialog", { name: "Policy LAN ins Internet" });
   await expect(
     detail.getByRole("heading", { name: "LAN ins Internet" }),
   ).toBeVisible();
@@ -123,14 +123,14 @@ test("FortiGate: Übersicht, Policies mit IP-Suche und Adressen & Dienste", asyn
     .locator("td")
     .first()
     .click();
-  const objectDetail = page.getByRole("complementary", {
-    name: "Detail des Objekts",
+  const objectDetail = page.getByRole("dialog", {
+    name: "Objekt Grp-Server",
   });
   await expect(
     objectDetail.getByRole("row", { name: /srv-druck/ }),
   ).toContainText("fehlt");
   await expectNoA11yViolations(page);
-  // Esc schließt das Detail, die Tabelle nutzt wieder die ganze Breite
+  // Esc schließt das Blatt
   await objectDetail.getByRole("link", { name: /Policy #31/ }).press("Escape");
   await expect(objectDetail).toHaveCount(0);
   await groups
@@ -142,7 +142,7 @@ test("FortiGate: Übersicht, Policies mit IP-Suche und Adressen & Dienste", asyn
   await expect(page).toHaveURL(/\/monitoring\/fortigate\/policies\?/);
   await expect(
     page
-      .getByRole("dialog", { name: "Detail der Policy" })
+      .getByRole("dialog", { name: "Policy Buero zu Servern" })
       .getByRole("heading", { name: "Buero zu Servern" }),
   ).toBeVisible();
 });
@@ -306,7 +306,7 @@ test("FortiGate: Befunde mit Ausnahme und Verweis auf die Policy", async ({
     "/monitoring/fortigate/policies?geraet=fw-core&q=%2344&auswahl=fw-core%3A44",
   );
   const policyDetail = page.getByRole("dialog", {
-    name: "Detail der Policy",
+    name: /^Policy /,
   });
   await policyDetail.getByRole("link", { name: "Verdeckte Policy" }).click();
   await expect(

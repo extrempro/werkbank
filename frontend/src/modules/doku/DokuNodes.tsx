@@ -106,6 +106,7 @@ const KIND_SHORT: Record<RefKind, string> = {
   zone: "DZ",
   dnseintrag: "DE",
   ip: "IP",
+  abteilung: "AB",
 };
 
 /** Verweis als Chip: Art, Titel, Stand. Ohne Rechte nur „Kein Zugriff“. */
@@ -202,6 +203,7 @@ const REF_ORDER: readonly RefKind[] = [
   "hardware",
   "stelle",
   "arbeitsplatz",
+  "abteilung",
   "raum",
   "projekt",
   "vertrag",

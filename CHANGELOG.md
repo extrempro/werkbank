@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.492.0] – 2027-01-01
+## [0.492.0] – 2027-01-02
 
 ### Neu
 
@@ -14,6 +14,33 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - **„Adresse vergeben“** füllt bei einer genutzten Adresse Name, Art und Gerät vor und sagt, woher die Angaben kommen.
 - **„Nicht eingetragen, aber genutzt“** berücksichtigt auch die Interfaces der FortiGates; „Nächste freie“ überspringt sie. In Netzen, die man pflegt, stehen diese Adressen im neuen Kasten statt unter „Punkte zu klären“.
+
+## [0.490.0] – 2027-01-02
+
+### Geändert
+
+- **NetBird-Peers, Zabbix-Hosts, FortiGate-Objekte und -Policies:** Einzelheiten im Blatt von rechts mit Kopf als Karte, „Zu klären“ und Blättern statt neben der Liste, die Tabelle behält ihre Breite. Die Policy zeigt ihren Weg als Stationen; ihre Filter lassen sich einklappen. Ein Gerät zum Host ordnet man im Fenster zu. Die Zahlen zum Fabric-Sync stehen unter der Liste der Objekte.
+- **Rack-Modelle:** Ein Klick zeigt zuerst das Modell mit gezeichneten Anschlüssen, auch ohne „Verwalten“; „Bearbeiten“ öffnet das Fenster.
+- **Rack-Geräte:** Kachel in der Farbe der Art, Filter einklappbar, Filter ohne Treffer entfallen, kürzerer Kopf.
+
+### Entfernt
+
+- `components/DetailPane.tsx` (Detail neben der Liste) und seine Gestaltung, ersetzt durch `components/EntrySheet.tsx`.
+
+## [0.489.0] – 2027-01-01
+
+### Geändert
+
+- **Zuständigkeiten, Verträge, Jahresplanung und Konten im aktuellen Design:** kompakter Kopf (`components/ListHead.tsx`), Einzelheiten im Blatt von rechts mit Kopf als Karte, „Zu klären“, „Vorige“ und „Nächste“ und festen Knöpfen (`components/EntrySheet.tsx`), feste Arten als Marke (`components/TypeTag.tsx`).
+- **Zuständigkeiten:** Das Blatt zeigt zuerst, wer zuständig ist, auch vorgesehene Rollen ohne Person. Eintragen, Rolle ändern und Laufwerk bearbeiten öffnen ein Fenster.
+- **Verträge:** Blatt statt Ansicht neben der Liste, Laufzeit als Linie mit dem letzten Tag zum Kündigen. Die Kacheln über der Liste entfallen; Soll und Ist stehen bei der Trefferzahl, der Rest an den Filtern.
+- **Jahresplanung:** Rechenweg je Budgetposten; abweichend planen im Fenster. **Konten:** Plan, Ist und Hochrechnung als Balken.
+
+## [0.488.0] – 2027-01-01
+
+### Neu
+
+- **Abteilungen in der Dokumentation:** neue Verweisart „Abteilung“ (`doku/refs.py`, Leserecht wie im übrigen IT-Bestand), zu finden über Name oder Kürzel. Die Seite der Abteilung zeigt im letzten Reiter und im Überblick, welche Doku-Seiten auf sie verweisen, nur solche, die man lesen darf. Ohne Migration.
 
 ## [0.487.0] – 2027-01-01
 

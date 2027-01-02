@@ -211,7 +211,7 @@ describe("NetBird", () => {
     );
     expect(screen.queryByRole("link", { name: "Excel-Export" })).not.toBeInTheDocument();
     fireEvent.click(within(peer).getByRole("button", { name: "nb-peer-07" }));
-    const aside = await screen.findByRole("complementary", { name: "Detail des Peers" });
+    const aside = await screen.findByRole("dialog", { name: "Peer nb-peer-07" });
     expect(await within(aside).findByText("nb-peer-07.netbird.example.com")).toBeInTheDocument();
     expect(within(aside).getByRole("link", { name: /Notebook Beispiel/ })).toHaveAttribute(
       "href",
@@ -228,7 +228,7 @@ describe("NetBird", () => {
     expect(window.location.search).toContain("auswahl=p-07");
     fireEvent.click(within(aside).getByRole("button", { name: "Detail schließen" }));
     await waitFor(() =>
-      expect(screen.queryByRole("complementary", { name: "Detail des Peers" })).toBeNull(),
+      expect(screen.queryByRole("dialog", { name: "Peer nb-peer-07" })).toBeNull(),
     );
     expect(window.location.search).not.toContain("auswahl=");
     fireEvent.change(screen.getByRole("searchbox", { name: "Suchen" }), {

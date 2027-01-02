@@ -1,4 +1,5 @@
 import { Icon, type IconName } from "../../components/Icon";
+import { paletteClass, type PaletteColor } from "../../palette";
 import type { RunEnd, TechRoom } from "./api";
 import { lookOf } from "./fiber";
 import { PortDrawing } from "./PortForms";
@@ -14,6 +15,14 @@ const DEVICES = new Map<string, IconName>([
   ["leiste", "rack-leiste"],
   ["patchfeld", "rack-patchfeld"],
 ]);
+const KIND_COLORS = new Map<string, PaletteColor>([
+  ["switch", "blau"],
+  ["router", "petrol"],
+  ["firewall", "rot"],
+  ["server", "violett"],
+  ["speicher", "orange"],
+  ["usv", "gruen"],
+]);
 const CABLES = new Map<string, IconName>([
   ["kupfer", "art-kupfer"],
   ["lwl", "art-lwl"],
@@ -22,6 +31,20 @@ const CABLES = new Map<string, IconName>([
 
 /** Symbol einer Geräteart; eigene Arten bekommen ein neutrales. Der Name steht immer daneben. */
 export const deviceIcon = (kind: string): IconName => DEVICES.get(kind) ?? "geraet";
+/** Art als Kachel vor dem Namen; Passives bleibt grau */
+export function KindTile({ kind, passive }: { kind: string; passive: boolean }) {
+  const color = passive ? undefined : KIND_COLORS.get(kind);
+  return (
+    <span
+      className={
+        color ? `kind-tile kind-tile-color ${paletteClass(color)}` : "kind-tile kind-tile-plain"
+      }
+    >
+      <Icon name={deviceIcon(kind)} />
+    </span>
+  );
+}
+
 export const roomIcon = ({ kind }: Pick<TechRoom, "kind">): IconName =>
   kind ? "rack" : "arbeitsplatz";
 
