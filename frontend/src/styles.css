@@ -25367,7 +25367,25 @@ textarea.field-control {
   list-style: none;
 }
 
-.floating-list li {
+/* Gruppe in der Trefferliste, z. B. „Zuletzt verwendet“ */
+.floating-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.floating-group + .floating-group {
+  margin-top: var(--abstand-1);
+  border-top: 1px solid var(--farbe-trenner);
+}
+
+.floating-group-head {
+  margin: 0;
+  padding: var(--abstand-1) 10px;
+  color: var(--farbe-text-leise);
+}
+
+.floating-list li[role="option"] {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -25412,7 +25430,7 @@ textarea.field-control {
   font-weight: 600;
 }
 
-.search-panel .floating-list li {
+.search-panel .floating-list li[role="option"] {
   min-height: 48px;
 }
 

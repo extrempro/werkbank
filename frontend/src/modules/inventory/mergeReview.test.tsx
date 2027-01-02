@@ -140,7 +140,7 @@ describe("Zusammenführung prüfen", () => {
       within(sheet).getByRole("link", { name: "ST-013 Sachbearbeitung" }).getAttribute("href"),
     ).toBe("/bestand/stellen/13");
     fireEvent.click(within(sheet).getByRole("radio", { name: /^Abteilung setzen/ }));
-    fireEvent.change(within(sheet).getByLabelText("Abteilung"), { target: { value: "4" } });
+    fireEvent.click(within(sheet).getByRole("radio", { name: "Kasse" }));
     fireEvent.click(within(sheet).getByRole("button", { name: "Abteilung setzen" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("„Kasse Nord“ als „Kasse“");
@@ -207,9 +207,7 @@ describe("Zusammenführung prüfen", () => {
     fireEvent.click(within(bar).getByRole("button", { name: "Abteilung zuordnen" }));
     const form = within(screen.getByRole("dialog", { name: "Abteilung zuordnen: 2 Vorgänge" }));
     expect(form.getByRole("button", { name: "zuordnen" })).toBeDisabled();
-    fireEvent.change(form.getByLabelText(/Abteilung/), {
-      target: { value: "4" },
-    });
+    fireEvent.click(form.getByRole("radio", { name: "Kasse" }));
     expect(await form.findByText(/betrifft keine Kostenstelle/)).toBeTruthy();
     fireEvent.click(form.getByRole("button", { name: "1 Vorgang zuordnen" }));
     await waitFor(() =>

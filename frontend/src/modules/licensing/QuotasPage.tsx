@@ -5,6 +5,7 @@ import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
 import { BULK_TYPE_LIMIT, BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
+import { DepartmentChoice } from "../../components/DepartmentChoice";
 import type { SheetPaging } from "../../components/DetailSheet";
 import { EntrySheet } from "../../components/EntrySheet";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
@@ -191,29 +192,15 @@ function QuotaForm({
       <RequiredNote />
       <ErrorSummary problems={problems} />
       <div className="form-grid">
-        <Field
+        <DepartmentChoice
           label="Abteilung"
           id="lz-kontingent-abteilung"
           required
           error={problemFor(problems, "lz-kontingent-abteilung")}
-        >
-          {(control) => (
-            <select
-              {...control}
-              value={departmentId ?? ""}
-              onChange={(event) =>
-                setDepartmentId(event.target.value ? Number(event.target.value) : null)
-              }
-            >
-              <option value="">bitte wählen</option>
-              {departments.map((dept) => (
-                <option key={dept.id} value={dept.id}>
-                  {dept.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+          departments={departments}
+          value={String(departmentId ?? "")}
+          onChange={(value) => setDepartmentId(value ? Number(value) : null)}
+        />
         <Field
           label="Bereich"
           id="lz-kontingent-name"

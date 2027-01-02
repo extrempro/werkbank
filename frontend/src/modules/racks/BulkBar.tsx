@@ -4,6 +4,7 @@ import { BulkDialog } from "../../components/BulkDialog";
 import { useConfirm } from "../../components/ConfirmDialog";
 import type { FeedbackMessage } from "../../components/Feedback";
 import { Field } from "../../components/Field";
+import { DepartmentChoice } from "../../components/DepartmentChoice";
 import { ListChoice } from "../../components/ListChoice";
 import {
   applyDeviceBulk,
@@ -210,10 +211,9 @@ export function BulkBar({
             />
           )}
           {field === "abteilung" && (
-            <ListChoice
+            <DepartmentChoice
               label="Neue zuständige Abteilung"
-              unit="Abteilungen"
-              options={rights.departments.map((entry) => ({ id: entry.id, label: entry.name }))}
+              departments={rights.departments}
               value={department}
               onChange={setDepartment}
             />

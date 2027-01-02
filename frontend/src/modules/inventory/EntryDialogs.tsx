@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { errorText } from "../../api";
+import { DepartmentChoice } from "../../components/DepartmentChoice";
 import { CARDS_MAX, ListChoice } from "../../components/ListChoice";
 import { ChoiceCards, ErrorSummary, Field, problemFor, RequiredNote } from "../../components/Field";
 import type { Problem } from "../../components/Field";
@@ -426,12 +427,11 @@ function PositionFields({
               />
             )}
           </Field>
-          <ListChoice
+          <DepartmentChoice
             label="Abteilung"
             none="Keine Abteilung"
-            unit="Abteilungen"
             hint="freiwillig. Ein Lizenzpaket planst du danach in der Lizenzverwaltung."
-            options={options.departments.map((row) => ({ id: row.id, label: row.name }))}
+            departments={options.departments}
             value={form.departmentId}
             onChange={form.setDepartmentId}
           />

@@ -22,6 +22,7 @@ import {
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { ListChoice } from "../../components/ListChoice";
+import { RECENT_DEPARTMENTS } from "../../components/recentChoice";
 import { MenuButton } from "../../components/MenuButton";
 import { usePageMessage } from "../../components/nextMessage";
 import { rowLink } from "../../components/rowLink";
@@ -300,6 +301,7 @@ function VlanBulkDialog({
           key={field}
           label={choice.label}
           unit={choice.unit}
+          recent={field === "abteilung" ? RECENT_DEPARTMENTS : undefined}
           options={choice.items.map((item) => ({ id: item.id, label: item.name }))}
           value={value}
           onChange={setValue}

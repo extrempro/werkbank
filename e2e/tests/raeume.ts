@@ -76,15 +76,22 @@ export async function addDepartment(page: Page, name: string) {
 
 /** Zuständige Abteilung wählen: wenige als Karten, viele (auch aus anderen Tests) mit Suche. */
 export async function chooseDepartment(dialog: Locator, name: string) {
+  const change = dialog.getByRole("button", {
+    name: /^(\S+ )?Abteilung ändern: /,
+  });
   const card = dialog.getByRole("radio", { name, exact: true });
   const search = dialog.getByPlaceholder("Name der Abteilung …");
-  await expect(card.or(search).first()).toBeVisible();
+  await expect(card.or(search).or(change).first()).toBeVisible();
   if (await card.count()) {
     await card.check();
-  } else {
-    await search.fill(name);
-    await dialog.getByRole("option", { name, exact: true }).click();
+    return;
   }
+  // Schon gewählt: das Suchfeld kommt erst mit „Ändern“
+  if (await change.count()) {
+    await change.click();
+  }
+  await search.fill(name);
+  await dialog.getByRole("option", { name, exact: true }).click();
 }
 
 /** Reste eines früheren Laufs entfernen: feste Leitungen, Geräte, Racks (je Profil eigene Namen). */

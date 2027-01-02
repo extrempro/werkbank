@@ -360,7 +360,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Wie du Listen sortierst und gruppierst, merkt sich die Werkbank an deinem Konto. Dasselbe gilt für Schalter wie „Fotos“ und „Namen“ bei den Racks, die Schalter im Grundriss und „Kompakt“ oder „Ausführlich“ im Standortbaum. An einem anderen Gerät siehst du alles so, wie du es zuletzt eingestellt hast; ist die Werkbank dort schon offen, lade sie einmal neu. Spaltenbreiten, die Größe der Racks und die Breite des Menüs bleiben in diesem Browser, weil sie zum Bildschirm passen müssen. Suche und Filter stehen in der Adresse der Seite; als Lesezeichen kannst du sie aufheben.",
+                text: "Wie du Listen sortierst und gruppierst, merkt sich die Werkbank an deinem Konto. Dasselbe gilt für Schalter wie „Fotos“ und „Namen“ bei den Racks, die Schalter im Grundriss und „Kompakt“ oder „Ausführlich“ im Standortbaum, und für die Abteilungen, die du zuletzt gewählt hast. An einem anderen Gerät siehst du alles so, wie du es zuletzt eingestellt hast; ist die Werkbank dort schon offen, lade sie einmal neu. Spaltenbreiten, die Größe der Racks und die Breite des Menüs bleiben in diesem Browser, weil sie zum Bildschirm passen müssen. Suche und Filter stehen in der Adresse der Seite; als Lesezeichen kannst du sie aufheben.",
               },
               {
                 kind: "text",
@@ -2552,7 +2552,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Der Bereich regelt, wer pflegt. Lesen dürfen alle mit dem passenden Recht, ändern nur, wem der Bereich freigegeben ist.",
-                  "Die zuständige Abteilung ist nur eine Angabe: Sie sagt, wen man fragt, und gibt keine Rechte. Du erkennst sie überall an ihrer Farbe und ihrem Kürzel, in Listen gleich hinter dem Namen, und filterst dort unter „Weitere Filter“ nach ihr. Alles zu einer Abteilung zusammen zeigt „Abteilungen“.",
+                  "Die zuständige Abteilung ist nur eine Angabe: Sie sagt, wen man fragt, und gibt keine Rechte. Du erkennst sie überall an ihrer Farbe und ihrem Kürzel, in Listen gleich hinter dem Namen, und filterst dort unter „Weitere Filter“ nach ihr. In der Auswahl stehen ab fünf Abteilungen deine drei zuletzt verwendeten oben. Alles zu einer Abteilung zusammen zeigt „Abteilungen“.",
                   "Die Werkbank beschreibt, sie steuert nicht. An Switches, Firewalls und DNS-Servern ändert sie nichts.",
                 ],
               },

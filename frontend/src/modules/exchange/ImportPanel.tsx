@@ -5,6 +5,7 @@ import type { FeedbackMessage } from "../../components/Feedback";
 import { FileDrop } from "../../components/FileDrop";
 import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
+import { DepartmentChoice } from "../../components/DepartmentChoice";
 import { ListChoice } from "../../components/ListChoice";
 import { areaOptions, departmentNote } from "../network/ownArea";
 import {
@@ -467,7 +468,7 @@ export function ImportPanel({
           />
         )}
         {data.departments.length > 0 && files.length > 0 && (
-          <ListChoice
+          <DepartmentChoice
             label="Zuständige Abteilung für neue Einträge"
             id="import-abteilung"
             required={defaults.department !== "" || noDepartment > 0}
@@ -480,10 +481,9 @@ export function ImportPanel({
               departmentNote(defaults, choices) ??
               "Gilt für alle neuen Netze, VLANs, DNS-Zonen, öffentlichen Blöcke, Racks und Geräte. Was schon in der Werkbank steht, behält seine Abteilung."
             }
-            options={data.departments.map((entry) => ({ id: entry.id, label: entry.name }))}
+            departments={data.departments}
             value={defaults.department}
             onChange={(value) => choose({ department: value, ownDepartment: value !== "" })}
-            unit="Abteilungen"
           />
         )}
       </div>

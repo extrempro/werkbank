@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { BULK_CLEAR, bulkValueOf, type BulkDone } from "../../components/Bulk";
+import type { BulkDone } from "../../components/Bulk";
+import { DepartmentChoice } from "../../components/DepartmentChoice";
 import { Field } from "../../components/Field";
 import { BulkDialog } from "../../components/BulkDialog";
 import type { FeedbackMessage } from "../../components/Feedback";
@@ -30,6 +31,9 @@ const NEEDS_VALUE: readonly string[] = [
   "department_id",
 ];
 
+/** Entfernen steht als eigenes Feld da: In der Suche nach einer Abteilung ginge es unter. */
+const DEPARTMENT_CLEAR = "department_clear";
+
 /** Ein Feld für mehrere Stellen setzen, in einem Fenster mit der Vorschau vom Server. */
 export function PositionBulkDialog({
   ids,
@@ -48,7 +52,7 @@ export function PositionBulkDialog({
   onMessage: (message: FeedbackMessage) => void;
   onExport: () => void;
 }) {
-  const [field, setField] = useState<PositionBulkField | "">("");
+  const [field, setField] = useState<PositionBulkField | typeof DEPARTMENT_CLEAR | "">("");
   const [value, setValue] = useState("");
   const left: DeviceSource | null = field === "person_clear" ? { area: "lizenz", ids } : null;
   const leaving = useLeavingDevices(left);
@@ -61,8 +65,8 @@ export function PositionBulkDialog({
       : {
           ids,
           action: "setzen",
-          field,
-          value: bulkValueOf(value),
+          field: field === DEPARTMENT_CLEAR ? "department_id" : field,
+          value,
           ...devicesPart(leaving.places, leaving.choices),
         };
   return (
@@ -89,7 +93,7 @@ export function PositionBulkDialog({
             {...control}
             value={field}
             onChange={(event) => {
-              setField(event.target.value as PositionBulkField | "");
+              setField(event.target.value as typeof field);
               setValue("");
             }}
           >
@@ -98,6 +102,7 @@ export function PositionBulkDialog({
             <option value="package_remove">Paket entfernen</option>
             <option value="package_clear">Keine Lizenz</option>
             <option value="department_id">Abteilung</option>
+            <option value={DEPARTMENT_CLEAR}>Abteilung entfernen</option>
             <option value="group_label">Gruppe</option>
             <option value="staff_group">Beschäftigungsgruppe</option>
             <option value="person_clear">Person entfernen</option>
@@ -129,22 +134,16 @@ export function PositionBulkDialog({
           )}
         </Field>
       ) : field === "department_id" ? (
-        <Field label="Welche Abteilung">
-          {(control) => (
-            <select {...control} value={value} onChange={(event) => setValue(event.target.value)}>
-              <option value="">bitte wählen</option>
-              <option value={BULK_CLEAR}>keine Abteilung</option>
-              {departments.map((dept) => (
-                <option key={dept.id} value={dept.id}>
-                  {dept.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+        <DepartmentChoice
+          label="Welche Abteilung"
+          departments={departments}
+          value={value}
+          onChange={setValue}
+        />
       ) : (
         field &&
         field !== "package_clear" &&
+        field !== DEPARTMENT_CLEAR &&
         field !== "person_clear" && (
           <Field label="Neuer Wert">
             {(control) => (

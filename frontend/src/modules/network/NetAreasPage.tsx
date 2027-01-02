@@ -16,7 +16,7 @@ import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
-import { ListChoice } from "../../components/ListChoice";
+import { DepartmentChoice } from "../../components/DepartmentChoice";
 import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { rowLink } from "../../components/rowLink";
@@ -255,7 +255,7 @@ function AreaForm({
         )}
       </Field>
       {data.departments.length > 0 && (
-        <ListChoice
+        <DepartmentChoice
           id="bereich-abteilung"
           label="Zuständige Abteilung (freiwillig)"
           none="keine Abteilung"
@@ -264,9 +264,7 @@ function AreaForm({
               ? "Gilt für neue Einträge. Was schon im Bereich steht, behält seine Abteilung."
               : "Ist unter „Zuständig“ vorausgewählt, wenn jemand in diesem Bereich etwas anlegt oder importiert. Rechte entstehen daraus nicht."
           }
-          unit="Abteilungen"
-          placeholder="Name der Abteilung …"
-          options={data.departments.map((entry) => ({ id: entry.id, label: entry.name }))}
+          departments={data.departments}
           value={department}
           onChange={setDepartment}
         />

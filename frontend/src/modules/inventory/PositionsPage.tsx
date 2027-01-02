@@ -10,7 +10,8 @@ import {
   RequiredNote,
   type Problem,
 } from "../../components/Field";
-import { ListChoice } from "../../components/ListChoice";
+import { DepartmentChoice } from "../../components/DepartmentChoice";
+import { FixedChoice } from "../../components/ListChoice";
 import { EmptyList } from "../../components/EmptyList";
 import { MenuButton } from "../../components/MenuButton";
 import { ReasonNote, TodoGroups, type TodoGroupItem } from "../../components/TodoGroups";
@@ -214,11 +215,9 @@ export function PositionForm({
             />
           )}
         </Field>
-        <ListChoice
+        <DepartmentChoice
           label="Abteilung"
           none="Keine Abteilung"
-          unit="Abteilungen"
-          placeholder="Name der Abteilung …"
           hint={
             departments.length === 0 ? (
               <>
@@ -228,7 +227,7 @@ export function PositionForm({
               "freiwillig"
             )
           }
-          options={departments.map((entry) => ({ id: entry.id, label: entry.name }))}
+          departments={departments}
           value={departmentId}
           onChange={setDepartmentId}
         />
@@ -496,6 +495,7 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkDepartment, setBulkDepartment] = useState("");
+  const bulkClears = bulkDepartment === BULK_CLEAR;
   const [ask, confirmDialog] = useConfirm();
   const [showHidden, setShowHidden] = useState(false);
   const [listFilter, setListFilter] = useState("");
@@ -1032,23 +1032,23 @@ export function PositionsPage({ roles }: { roles: readonly string[] }) {
             verb="geändert"
             onClose={closeBulk}
           >
-            <Field label="Neue Abteilung">
-              {(control) => (
-                <select
-                  {...control}
-                  value={bulkDepartment}
-                  onChange={(event) => setBulkDepartment(event.target.value)}
-                >
-                  <option value="">bitte wählen</option>
-                  <option value={BULK_CLEAR}>keine Abteilung</option>
-                  {(departments ?? []).map((entry) => (
-                    <option key={entry.id} value={String(entry.id)}>
-                      {entry.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
+            <FixedChoice
+              label="Was ändern"
+              value={bulkClears ? "entfernen" : "setzen"}
+              options={[
+                { value: "setzen", label: "Abteilung setzen" },
+                { value: "entfernen", label: "Abteilung entfernen" },
+              ]}
+              onChange={(next) => setBulkDepartment(next === "entfernen" ? BULK_CLEAR : "")}
+            />
+            {!bulkClears && (
+              <DepartmentChoice
+                label="Neue Abteilung"
+                departments={departments ?? []}
+                value={bulkDepartment}
+                onChange={setBulkDepartment}
+              />
+            )}
           </BulkDialog>
         )}
       </section>

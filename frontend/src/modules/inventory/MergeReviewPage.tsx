@@ -8,6 +8,7 @@ import { errorText, formatDateTime } from "../../api";
 import { SelectionBar, useSelection } from "../../components/Bulk";
 import { BulkDialog } from "../../components/BulkDialog";
 import { ConfirmButton } from "../../components/ConfirmDialog";
+import { DepartmentChoice } from "../../components/DepartmentChoice";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import { Field } from "../../components/Field";
 import { FilterBar } from "../../components/FilterBar";
@@ -525,22 +526,14 @@ export function MergeReviewPage({
           action="{n} zuordnen"
           verb="zugeordnet"
         >
-          <Field label="Abteilung" required hint="Nur für Vorgänge „Kostenstelle ohne Abteilung“.">
-            {(control) => (
-              <select
-                {...control}
-                value={bulkDept}
-                onChange={(event) => setBulkDept(event.target.value)}
-              >
-                <option value="">bitte wählen</option>
-                {departments.map((dept) => (
-                  <option key={dept.id} value={dept.id}>
-                    {dept.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
+          <DepartmentChoice
+            label="Abteilung"
+            required
+            hint="Nur für Vorgänge „Kostenstelle ohne Abteilung“."
+            departments={departments}
+            value={bulkDept}
+            onChange={setBulkDept}
+          />
           <p className="form-effect">
             Stellen ohne Abteilung bekommen diese Abteilung. Die Werkbank merkt sich die
             Kostenstellen für den nächsten Abgleich mit der Personalliste.
@@ -858,22 +851,13 @@ function DepartmentAction({
             : `${others} weitere offene Vorgänge haben dieselbe Kostenstelle und werden mitentschieden.`}
         </p>
       )}
-      <Field label="Abteilung" hint={`Kostenstelle in der früheren Liste: „${cost}“`}>
-        {(control) => (
-          <select
-            {...control}
-            value={department}
-            onChange={(event) => setDepartment(event.target.value)}
-          >
-            <option value="">bitte wählen</option>
-            {departments.map((dept) => (
-              <option key={dept.id} value={dept.id}>
-                {dept.name}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
+      <DepartmentChoice
+        label="Abteilung"
+        hint={`Kostenstelle in der früheren Liste: „${cost}“`}
+        departments={departments}
+        value={department}
+        onChange={setDepartment}
+      />
       <label className="check-label">
         <input
           type="checkbox"

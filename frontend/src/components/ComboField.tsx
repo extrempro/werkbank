@@ -8,6 +8,8 @@ export interface ComboItem {
   label: string;
   /** eine Zeile Zusatz, z. B. Hersteller oder Gebäude und Etage */
   detail: string;
+  /** Überschrift über aufeinanderfolgenden Treffern, z. B. „Zuletzt verwendet“ */
+  heading?: string;
 }
 
 export interface ComboResult<T extends ComboItem = ComboItem> {
@@ -54,6 +56,20 @@ export interface ComboFieldProps<T extends ComboItem> {
   renderItem?: (item: T) => ReactNode;
   /** Steht am Ende der Treffer, solange keiner genau so heißt, z. B. „„X“ anlegen“ */
   create?: { label: (query: string) => string; onCreate: (query: string) => void };
+}
+
+/** Aufeinanderfolgende Treffer mit derselben Überschrift, mit ihrer Stelle in der ganzen Liste */
+function groupsOf<T extends ComboItem>(items: readonly T[]) {
+  const groups: { name?: string; items: { item: T; index: number }[] }[] = [];
+  items.forEach((item, index) => {
+    const last = groups.at(-1);
+    if (last && last.name === item.heading) {
+      last.items.push({ item, index });
+    } else {
+      groups.push({ name: item.heading, items: [{ item, index }] });
+    }
+  });
+  return groups;
 }
 
 /**
@@ -212,6 +228,8 @@ export function ComboField<T extends ComboItem>({
             aria-label={`${label} ändern: ${value.label}`}
             onClick={() => {
               onChange(null);
+              // Sonst wäre markiert, was zuvor an dieser Stelle stand, vielleicht außer Sicht
+              setActive(start);
               setOpen(true);
               window.setTimeout(() => document.getElementById(inputId)?.focus(), 0);
             }}
@@ -253,6 +271,27 @@ export function ComboField<T extends ComboItem>({
                 : result.total === 1
                   ? "1 Treffer"
                   : `${result.total} Treffer`;
+
+  const option = (item: T, index: number) => (
+    <li
+      key={item.id}
+      id={optionId(index)}
+      data-value={String(item.id)}
+      role="option"
+      aria-selected={index === selected}
+      onMouseEnter={() => setActive(index)}
+      onClick={() => choose(item)}
+    >
+      {renderItem ? (
+        renderItem(item)
+      ) : (
+        <>
+          <span className="floating-main">{item.label}</span>
+          {item.detail && <span className="small">{item.detail}</span>}
+        </>
+      )}
+    </li>
+  );
 
   return (
     <div className="field combo">
@@ -300,26 +339,20 @@ export function ComboField<T extends ComboItem>({
           {status}
         </p>
         <ul id={listId} role="listbox" aria-label={label} className="floating-list">
-          {items.map((item, index) => (
-            <li
-              key={item.id}
-              id={optionId(index)}
-              data-value={String(item.id)}
-              role="option"
-              aria-selected={index === selected}
-              onMouseEnter={() => setActive(index)}
-              onClick={() => choose(item)}
-            >
-              {renderItem ? (
-                renderItem(item)
-              ) : (
-                <>
-                  <span className="floating-main">{item.label}</span>
-                  {item.detail && <span className="small">{item.detail}</span>}
-                </>
-              )}
-            </li>
-          ))}
+          {groupsOf(items).map((group) =>
+            group.name ? (
+              <li key={group.name} role="group" aria-label={group.name} className="floating-group">
+                <p className="floating-group-head small" aria-hidden="true">
+                  {group.name}
+                </p>
+                <ul role="presentation">
+                  {group.items.map(({ item, index }) => option(item, index))}
+                </ul>
+              </li>
+            ) : (
+              group.items.map(({ item, index }) => option(item, index))
+            ),
+          )}
           {offer && (
             <li
               id={optionId(items.length)}
