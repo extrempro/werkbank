@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.498.0] – 2027-01-02
+
+### Neu
+
+- **Zuletzt verwendete Abteilungen:** Im Suchfeld für Abteilungen stehen die drei zuletzt von Hand gewählten oben, je Person am Konto (`components/DepartmentChoice.tsx`, `components/recentChoice.ts`, gespeichert als Ansicht), ohne Migration. Trefferlisten können dafür Überschriften haben (`heading` in `ComboField`).
+
+### Geändert
+
+- Abteilung bei Lizenz-Stellen, Kontingenten, mehreren Stellen und in der Zusammenführung über `DepartmentChoice` statt Ausklappliste; „Abteilung entfernen“ ist bei mehreren Stellen eine eigene Wahl.
+- Nach „Ändern“ ist im Suchfeld wieder der erste Treffer markiert.
+
 ## [0.496.0] – 2027-01-02
 
 ### Neu

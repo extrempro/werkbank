@@ -11,6 +11,7 @@ import {
   Segmented,
   type Problem,
 } from "../../components/Field";
+import { DepartmentChoice } from "../../components/DepartmentChoice";
 import { ListChoice } from "../../components/ListChoice";
 import { errorText } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
@@ -423,13 +424,11 @@ export function WorkplaceForm({
             onChange={setPurposeId}
             error={problemFor(problems, "arbeitsplatz-zweck")}
           />
-          <ListChoice
+          <DepartmentChoice
             label="Verantwortliche Abteilung"
             none="Keine"
-            unit="Abteilungen"
-            placeholder="Name der Abteilung …"
             hint="freiwillig"
-            options={choices.departments.map((entry) => ({ id: entry.id, label: entry.name }))}
+            departments={choices.departments}
             value={departmentId}
             onChange={setDepartmentId}
           />

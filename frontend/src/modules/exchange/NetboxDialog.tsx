@@ -4,6 +4,7 @@ import { ComboField } from "../../components/ComboField";
 import { CheckChips, ChoiceCards } from "../../components/Field";
 import { FormDialog } from "../../components/FormDialog";
 import { IconButton } from "../../components/IconButton";
+import { DepartmentChoice } from "../../components/DepartmentChoice";
 import { ListChoice } from "../../components/ListChoice";
 import { areaOptions, departmentNote, type OwnArea } from "../network/ownArea";
 import {
@@ -492,7 +493,7 @@ export function NetboxDialog({
         />
       )}
       {needsDepartment && (
-        <ListChoice
+        <DepartmentChoice
           label="Zuständige Abteilung für neue Einträge"
           id="netbox-abteilung"
           required
@@ -505,10 +506,9 @@ export function NetboxDialog({
             departmentNote(defaults, { areas, departments }) ??
             "Gilt für alles Neue. Was schon in der Werkbank steht, behält seine."
           }
-          options={departments.map((entry) => ({ id: entry.id, label: entry.name }))}
+          departments={departments}
           value={defaults.department}
           onChange={(value) => choose({ department: value, ownDepartment: value !== "" })}
-          unit="Abteilungen"
         />
       )}
       <TenantFilter

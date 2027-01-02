@@ -159,8 +159,7 @@ describe("Stellen: Liste", () => {
     expect(within(bar).getByText("2 Stellen ausgewählt")).toBeTruthy();
     fireEvent.click(within(bar).getByRole("button", { name: "Bearbeiten" }));
     const panel = screen.getByRole("dialog", { name: "2 Stellen bearbeiten" });
-    await waitFor(() => expect(within(panel).getAllByRole("option")).toHaveLength(3));
-    fireEvent.change(within(panel).getByLabelText("Neue Abteilung"), { target: { value: "7" } });
+    fireEvent.click(await within(panel).findByRole("radio", { name: "Einkauf" }));
     expect(await within(panel).findByText("ST-001 Anna")).toBeTruthy();
     fireEvent.click(within(panel).getByRole("button", { name: "2 Stellen ändern" }));
     expect(await screen.findByText("2 Stellen geändert.")).toBeTruthy();

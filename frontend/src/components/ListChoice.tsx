@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ComboField, type ComboItem, type ComboResult } from "./ComboField";
 import { ChoiceCards, Segmented } from "./Field";
+import { RECENT_SHOWN, recentChoices, rememberChoice } from "./recentChoice";
 
 /**
  * Bis zu so vielen Möglichkeiten zeigt `ListChoice` Auswahlkarten und `FixedChoice` eine
@@ -22,28 +23,51 @@ export interface ChoiceOption {
   detail?: string;
 }
 
+/** Zuletzt Gewähltes nach vorn, jeder Eintrag nur einmal; ohne Gemerktes bleibt die Liste ohne Gruppen. */
+function recentFirst(options: readonly ChoiceOption[], key: string, unit: string) {
+  const recent = recentChoices(key)
+    .flatMap((id) => options.find((option) => option.id === id) ?? [])
+    .slice(0, RECENT_SHOWN);
+  return recent.length === 0
+    ? options
+    : [
+        ...recent.map((option) => ({ ...option, heading: "Zuletzt verwendet" })),
+        ...options
+          .filter((option) => !recent.includes(option))
+          .map((option) => ({ ...option, heading: `Weitere ${unit}` })),
+      ];
+}
+
 /**
  * Suche über eine schon geladene Liste für `ComboField`: Die Funktion bleibt dieselbe, auch
  * wenn die Liste bei jedem Rendern neu entsteht; sonst sucht die Auswahl in einer Schleife.
+ * Mit `recent` steht ohne Eingabe zuerst, was die Person zuletzt gewählt hat.
  */
 export function useListSearch(
   options: readonly ChoiceOption[],
+  recent?: { key: string; unit: string },
 ): (query: string) => Promise<ComboResult<ListItem>> {
-  const latest = useRef(options);
+  const latest = useRef({ options, recent });
   useEffect(() => {
-    latest.current = options;
+    latest.current = { options, recent };
   });
   return useCallback((query: string) => {
     const needle = query.trim().toLocaleLowerCase("de");
-    const hits = latest.current.filter(
+    const { options: all, recent: last } = latest.current;
+    const ordered: readonly (ChoiceOption & { heading?: string })[] =
+      last && !needle ? recentFirst(all, last.key, last.unit) : all;
+    const hits = ordered.filter(
       (option) =>
         !needle ||
         `${option.label} ${option.detail ?? ""}`.toLocaleLowerCase("de").includes(needle),
     );
     return Promise.resolve({
-      items: hits
-        .slice(0, LIST_HITS)
-        .map((option) => ({ id: option.id, label: option.label, detail: option.detail ?? "" })),
+      items: hits.slice(0, LIST_HITS).map((option) => ({
+        id: option.id,
+        label: option.label,
+        detail: option.detail ?? "",
+        heading: option.heading,
+      })),
       total: hits.length,
     });
   }, []);
@@ -68,6 +92,7 @@ export function ListChoice({
   unit,
   none,
   compact = false,
+  recent,
 }: {
   label: string;
   options: readonly ChoiceOption[];
@@ -84,8 +109,13 @@ export function ListChoice({
   none?: string;
   /** Immer als Suchfeld, z. B. in einem kleinen Fenster an der Schreibmarke */
   compact?: boolean;
+  /** Ansicht am Konto, die zuletzt Gewähltes merkt: steht im Suchfeld ohne Eingabe oben */
+  recent?: string;
 }) {
-  const search = useListSearch(options);
+  const search = useListSearch(
+    options,
+    recent ? { key: recent, unit: unit ?? "Einträge" } : undefined,
+  );
   if (!compact && options.length <= CARDS_MAX) {
     const cards = options.map((option) => ({
       value: String(option.id),
@@ -118,7 +148,12 @@ export function ListChoice({
         unit={unit}
         search={search}
         value={chosen ? { id: chosen.id, label: chosen.label, detail: chosen.detail ?? "" } : null}
-        onChange={(item) => onChange(item ? String(item.id) : "")}
+        onChange={(item) => {
+          if (item && recent) {
+            rememberChoice(recent, item.id);
+          }
+          onChange(item ? String(item.id) : "");
+        }}
       />
     </div>
   );

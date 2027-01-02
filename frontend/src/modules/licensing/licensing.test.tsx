@@ -549,9 +549,7 @@ describe("Stelle mit mehreren Paketen", () => {
     fireEvent.change(document.getElementById("lz-stelle") as HTMLInputElement, {
       target: { value: "Verwaltung" },
     });
-    fireEvent.change(document.getElementById("lz-abteilung") as HTMLSelectElement, {
-      target: { value: "1" },
-    });
+    fireEvent.click(screen.getByRole("radio", { name: "Fachgruppe A" }));
     const basis = screen.getByLabelText("Basispaket") as HTMLSelectElement;
     // Nur Basispakete in der Auswahl, Zusatzpakete als Kästchen
     expect([...basis.options].map((option) => option.value)).toEqual(["", "1", "2"]);

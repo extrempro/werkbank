@@ -8,6 +8,7 @@ import {
   loginAs,
   chooseView,
 } from "./helpers";
+import { chooseDepartment } from "./raeume";
 
 const ORIGIN = new URL(BASE_URL).origin;
 
@@ -158,7 +159,7 @@ test("Stelle anlegen, finden, bearbeiten und löschen, auch im IT-Bestand", asyn
   await detail
     .getByRole("textbox", { name: "Stelle", exact: true })
     .fill(title);
-  await detail.getByLabel("Abteilung").selectOption({ label: deptA });
+  await chooseDepartment(detail, deptA);
   await detail
     .getByRole("textbox", { name: "Gruppe", exact: true })
     .fill("Gruppe 1");
@@ -211,7 +212,7 @@ test("Stelle anlegen, finden, bearbeiten und löschen, auch im IT-Bestand", asyn
     .click();
   await edit.getByRole("button", { name: "Stelle bearbeiten" }).click();
   const form = page.getByRole("dialog", { name: /bearbeiten$/ });
-  await form.getByLabel("Abteilung").selectOption({ label: deptB });
+  await chooseDepartment(form, deptB);
   // Ungespeichertes geht nicht still verloren
   await page.keyboard.press("Escape");
   await expect(page.getByRole("alertdialog")).toContainText(
@@ -287,7 +288,7 @@ test("Mehrere Stellen bearbeiten, exportieren und löschen", async ({
   await expect(edit).toBeVisible();
   await expectNoA11yViolations(page);
   await page.getByLabel("Feld").selectOption("department_id");
-  await page.getByLabel("Welche Abteilung").selectOption({ label: deptName });
+  await chooseDepartment(edit, deptName);
   await expect(edit).toContainText("2 werden geändert");
   await expectNoA11yViolations(page);
   await edit.getByRole("button", { name: "2 Stellen ändern" }).click();
@@ -401,7 +402,12 @@ test("Kontingent je Abteilung anlegen, bearbeiten und löschen", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Kontingent anlegen" }).click();
   const form = page.getByRole("dialog", { name: "Kontingent anlegen" });
-  await expect(form.getByLabel(/^Abteilung/)).toHaveValue(String(deptId));
+  // Vorausgewählt aus dem Filter: wenige Abteilungen als Karten, viele im Suchfeld
+  await expect(
+    form
+      .getByRole("radio", { name: deptName, exact: true, checked: true })
+      .or(form.getByRole("button", { name: `Abteilung ändern: ${deptName}` })),
+  ).toBeVisible();
   await expectNoA11yViolations(page);
   await form.getByRole("textbox", { name: "Bereich" }).fill("Bereich A");
   await form.getByRole("textbox", { name: /Menge/ }).fill("5");

@@ -1,7 +1,7 @@
 import { DeptTag } from "../../components/DeptTag";
 import type { Problem } from "../../components/Field";
 import { Link } from "../../components/Link";
-import { ListChoice } from "../../components/ListChoice";
+import { DepartmentChoice } from "../../components/DepartmentChoice";
 import { PersonName } from "../../components/PersonName";
 import type { Ref, SubnetResponsible } from "./subnetsApi";
 
@@ -103,7 +103,7 @@ export function DepartmentField({
   }
   const position = former && !former.department ? former.position : "";
   return (
-    <ListChoice
+    <DepartmentChoice
       id={id}
       label="Zuständige Abteilung"
       required
@@ -113,9 +113,7 @@ export function DepartmentField({
           ? `Bisher ist die Stelle ${position} eingetragen. Eine Abteilung löst sie ab.`
           : (note ?? "Nur eine Angabe: Rechte entstehen daraus nicht.")
       }
-      unit="Abteilungen"
-      placeholder="Name der Abteilung …"
-      options={departments.map((entry) => ({ id: entry.id, label: entry.name }))}
+      departments={departments}
       value={value}
       onChange={onChange}
     />

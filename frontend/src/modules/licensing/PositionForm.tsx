@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { errorText } from "../../api";
+import { DepartmentChoice } from "../../components/DepartmentChoice";
 import {
   CheckChips,
   ErrorSummary,
@@ -200,9 +201,10 @@ export function PositionForm({
         <section aria-labelledby="lz-teil-stelle">
           <h3 id="lz-teil-stelle">Stelle</h3>
           {input("title", "Stelle", "lz-stelle", 120, { required: true })}
-          <Field
+          <DepartmentChoice
             label="Abteilung"
             id="lz-abteilung"
+            none="keine Abteilung"
             hint={
               departments.length === 0 ? (
                 <>
@@ -211,24 +213,10 @@ export function PositionForm({
                 </>
               ) : undefined
             }
-          >
-            {(control) => (
-              <select
-                {...control}
-                value={form.department_id ?? ""}
-                onChange={(event) =>
-                  set("department_id", event.target.value ? Number(event.target.value) : null)
-                }
-              >
-                <option value="">keine Abteilung</option>
-                {departments.map((dept) => (
-                  <option key={dept.id} value={dept.id}>
-                    {dept.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
+            departments={departments}
+            value={String(form.department_id ?? "")}
+            onChange={(value) => set("department_id", value ? Number(value) : null)}
+          />
           {input("group_label", "Gruppe", "lz-gruppe-text", 40, { hint: "z. B. Gruppe 1" })}
           {input("staff_group", "Beschäftigungsgruppe", "lz-beschaeftigung", 120)}
         </section>

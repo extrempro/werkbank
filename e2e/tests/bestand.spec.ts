@@ -14,6 +14,7 @@ import {
   chooseView,
   expectSelectionBarBelowList,
 } from "./helpers";
+import { chooseDepartment } from "./raeume";
 
 test("IT-Bestand: Gerät erfassen, Inventurnummer setzen, ausmustern", async ({
   page,
@@ -272,7 +273,7 @@ test("IT-Bestand: Stellen sortieren, gruppieren, mehrfach ändern und löschen",
   await expectSelectionBarBelowList(page);
   await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "2 Stellen bearbeiten" });
-  await edit.getByLabel("Neue Abteilung").selectOption(String(department.id));
+  await chooseDepartment(edit, department.name);
   await edit.getByRole("button", { name: "2 Stellen ändern" }).click();
   await expect(page.getByText("2 Stellen geändert.")).toBeVisible();
 

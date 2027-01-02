@@ -40,6 +40,39 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.498.0",
+    date: "2027-01-02",
+    summary: "Deine zuletzt verwendeten Abteilungen stehen in der Auswahl oben.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu: Wählst du eine Abteilung, stehen die drei zuletzt von dir gewählten oben, die neueste zuerst. Das gilt in allen Masken, zum Beispiel bei Netzen, VLANs, Racks, Infrastruktur, DNS-Zonen und Stellen, und auf allen deinen Geräten.",
+          "Bis vier Abteilungen bleibt es bei den Karten, auf denen du alle auf einmal siehst.",
+          "Geändert: Bei mehreren Stellen wählst du zuerst „Abteilung setzen“ oder „Abteilung entfernen“.",
+        ],
+        images: [
+          {
+            file: "0.498.0-abteilung-vorher.webp",
+            label: "Vorher",
+            alt: "Auswahl der Abteilung mit allen Abteilungen nach dem Alphabet",
+          },
+          {
+            file: "0.498.0-abteilung-nachher.webp",
+            label: "Nachher",
+            alt: "Auswahl der Abteilung, oben „Zuletzt verwendet“ mit drei Abteilungen, darunter „Weitere Abteilungen“",
+          },
+        ],
+      },
+      {
+        area: "Lizenzverwaltung",
+        entries: [
+          "Geändert: Die Abteilung wählst du bei Stellen, Kontingenten und in der Zusammenführung jetzt wie im IT-Bestand, mit Karten oder Suche statt mit einer Ausklappliste. Bei mehreren Stellen ist „Abteilung entfernen“ ein eigener Punkt.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.496.0",
     date: "2027-01-02",
     summary:

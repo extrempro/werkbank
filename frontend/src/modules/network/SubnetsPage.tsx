@@ -26,6 +26,7 @@ import { IconButton } from "../../components/IconButton";
 import { InfoTip } from "../../components/InfoTip";
 import { MenuButton } from "../../components/MenuButton";
 import { Link } from "../../components/Link";
+import { DepartmentChoice } from "../../components/DepartmentChoice";
 import { ListChoice } from "../../components/ListChoice";
 import { rowLink } from "../../components/rowLink";
 import { ShowMore, useShowMore } from "../../components/ShowMore";
@@ -1145,10 +1146,9 @@ export function SubnetsPage() {
             />
           )}
           {bulkField === "abteilung" && (
-            <ListChoice
+            <DepartmentChoice
               label="Neue zuständige Abteilung"
-              unit="Abteilungen"
-              options={data.departments.map((entry) => ({ id: entry.id, label: entry.name }))}
+              departments={data.departments}
               value={bulkValue}
               onChange={setBulkValue}
             />

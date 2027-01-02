@@ -1,6 +1,6 @@
 /**
  * Gewählte Ansichten am Konto (`/api/ansichten`): Sortierung und Gruppierung der Listen und die
- * Schalter für Racks, Standorte und Grundrisse. So sehen Listen auf jedem Gerät gleich aus.
+ * Schalter für Racks, Standorte und Grundrisse, dazu die zuletzt gewählten Abteilungen. So sehen Listen auf jedem Gerät gleich aus.
  *
  * Gelesen wird immer aus dem Browser (sofort da, auch ohne Netz); nach der Anmeldung holt
  * `loadViews` den Stand des Kontos dorthin. Was sich nicht senden ließ, bleibt vorgemerkt und geht
@@ -28,6 +28,8 @@ const SWITCH_KEYS: readonly string[] = [
   "werkbank-grundriss-plaetze",
   "werkbank-grundriss-nummern",
   "werkbank-grundriss-access-points",
+  // Zuletzt gewählte Abteilungen (components/recentChoice.ts)
+  "werkbank-abteilung-zuletzt",
 ];
 
 export const isViewKey = (key: string) =>

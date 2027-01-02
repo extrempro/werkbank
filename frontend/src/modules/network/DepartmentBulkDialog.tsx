@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { useState } from "react";
 import { BulkDialog } from "../../components/BulkDialog";
-import { ListChoice } from "../../components/ListChoice";
+import { DepartmentChoice } from "../../components/DepartmentChoice";
 import type { DepartmentBulk } from "./api";
 import type { DepartmentRef } from "./subnetsApi";
 
@@ -29,11 +29,9 @@ export function DepartmentBulkDialog({
       verb="geändert"
     >
       {children}
-      <ListChoice
+      <DepartmentChoice
         label="Neue zuständige Abteilung"
-        unit="Abteilungen"
-        placeholder="Name der Abteilung …"
-        options={departments.map((entry) => ({ id: entry.id, label: entry.name }))}
+        departments={departments}
         value={value}
         onChange={setValue}
       />
