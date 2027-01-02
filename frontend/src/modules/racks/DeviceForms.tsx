@@ -39,11 +39,11 @@ import {
 import {
   countOf,
   heOf,
+  DeviceOwnerFields,
+  deviceOwnerInput,
+  deviceOwnerProblems,
   NoteField,
-  OwnerFields,
-  ownerInput,
   ownerOf,
-  ownerProblems,
   TextField,
 } from "./parts";
 import { portInput, portProblems, PortRows, portRows } from "./PortRows";
@@ -65,6 +65,7 @@ import { hasVlans } from "./portVlans";
 import { isOne, lostText } from "./rackReturn";
 import { onlyInRack, portsOf, proposedPort, useSeat, type Seat } from "./seat";
 import { SeatFields } from "./SeatFields";
+import { LockNote } from "./Shared";
 
 /** Prüfen, speichern, Fehler zeigen: gleich für alle Fenster zu einem Gerät */
 export function useSave(onSaved: () => void) {
@@ -235,7 +236,7 @@ export function DeviceForm({
     found.push(
       ...modelChangeProblems(model, preview),
       ...roleProblems(role, catalog.roles),
-      ...ownerProblems(owner, racks),
+      ...deviceOwnerProblems(owner, racks, kind, passive),
     );
     state.save(found, () =>
       updateDevice(device.id, {
@@ -248,7 +249,7 @@ export function DeviceForm({
         hardware_id: hardware?.id ?? null,
         ...roleInput(role),
         serial: hardware ? "" : serial.trim(),
-        ...ownerInput(owner),
+        ...deviceOwnerInput(owner, kind, passive),
       }),
     );
   };
@@ -263,13 +264,20 @@ export function DeviceForm({
         <button
           type="button"
           className="button button-secondary button-danger"
-          disabled={state.busy}
+          disabled={state.busy || device.locked}
           onClick={onDelete}
         >
           Gerät löschen
         </button>
       }
     >
+      {device.locked && (
+        <LockNote
+          cables={cableCount(detail)}
+          text="Löschen darf"
+          more="Auch Art und Anschlüsse bleiben so lange, wie sie sind."
+        />
+      )}
       <RequiredNote />
       <div className="form-grid">
         <TextField
@@ -340,7 +348,15 @@ export function DeviceForm({
           onChange={setSerial}
         />
       )}
-      <OwnerFields owner={owner} rights={racks} problems={state.problems} onChange={setOwner} />
+      <DeviceOwnerFields
+        kind={kind}
+        passive={passive}
+        current={device}
+        owner={owner}
+        rights={racks}
+        problems={state.problems}
+        onChange={setOwner}
+      />
     </EditDialog>
   );
 }
@@ -457,12 +473,22 @@ export function MoveForm({
     );
   };
   const leaves = view.way === "offen";
+  // Im selben Raum bleiben die Kabel stecken; alles andere kann sie lösen
+  const target =
+    view.way === "rack"
+      ? racks.racks.find((rack) => String(rack.id) === view.mount.rack)?.room.id
+      : Number(seat.room) || undefined;
+  const stays =
+    !leaves &&
+    (target === undefined ||
+      (target === (place ?? standing)?.room.id && (view.way === "rack") === (place !== null)));
+  const locked = device.locked && !stays;
   return (
     <EditDialog
       title={`${device.name}: Platz ändern`}
       dirty={dirty}
       state={state}
-      action={leaves ? "Ausbauen" : "Speichern"}
+      action={locked ? null : leaves ? "Ausbauen" : "Speichern"}
       onSubmit={() =>
         leaves
           ? remove()
@@ -497,7 +523,14 @@ export function MoveForm({
         open={place !== null || standing !== null}
         onChange={setSeat}
       />
-      <CableNote cables={cables} seat={{ ...seat, way: view.way }} standing={standing !== null} />
+      {locked ? (
+        <LockNote
+          cables={cables}
+          text={leaves ? "Ausbauen darf" : "In einen anderen Raum bringen darf"}
+        />
+      ) : (
+        <CableNote cables={cables} seat={{ ...seat, way: view.way }} standing={standing !== null} />
+      )}
       {confirmDialog}
     </EditDialog>
   );

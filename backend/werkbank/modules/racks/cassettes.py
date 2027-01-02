@@ -23,8 +23,8 @@ from werkbank.modules.racks.cables import (
     NOT_MOUNTED,
     FreeDevice,
     PortRef,
-    any_own,
     cable_ends,
+    can_cut,
     free_devices,
     log_ends,
     port_refs,
@@ -44,6 +44,8 @@ from werkbank.modules.racks.common import (
     invalid,
     log,
     maintainer,
+    may_care,
+    none_own,
     rack_access,
     request_ip,
     room_refs,
@@ -148,10 +150,14 @@ def _own_cassette(
     found = db.scalar(select(RackCassette.device_id).where(RackCassette.id == cassette_id))
     if found is None:
         raise HTTPException(status_code=404, detail=GONE)
-    frame, _ = _own_frame(db, user, found)
+    frame, access = _own_frame(db, user, found)
     row = db.get(RackCassette, cassette_id, populate_existing=True)
     if row is None:
         raise HTTPException(status_code=404, detail=GONE)
+    # Mit der Kassette ändert sich die Nummer am Kabel: Das darf, wer das Kabel ändern darf
+    ends = cable_ends(db, [row.cable_id]).get(row.cable_id, []) if row.cable_id else []
+    if frame.shared and ends and not can_cut(db, access, ends):
+        raise none_own("Geräte")
     return row, frame
 
 
@@ -170,7 +176,7 @@ def read_frame(device_id: DbId, user: Reader, db: DbDep) -> FrameView:
                     EndOut(port_id=ref.id, device_id=ref.device_id, title=ref.title)
                     for ref in ends.get(row.cable_id or 0, [])
                 ],
-                can_unplug=any_own(access, ends.get(row.cable_id or 0, [])),
+                can_unplug=can_cut(db, access, ends.get(row.cable_id or 0, [])),
             )
             for row in rows
         ],
@@ -186,7 +192,7 @@ def read_frame(device_id: DbId, user: Reader, db: DbDep) -> FrameView:
         numbers={kind: cable_numbers.next_number(db, kind) for kind in ("kupfer", "lwl")},
         loose=len(_loose(db, frame, access)),
         mounted=frame.rack_id is not None,
-        can_edit=access.may_edit(frame.area_id),
+        can_edit=may_care(access, frame),
         can_connect=access.any,
     )
 
@@ -388,7 +394,7 @@ def _loose(db: Session, frame: RackDevice, access: NetAccess) -> list[list[PortR
     pairs: dict[int, list[PortRef]] = {}
     for ref in refs:
         pairs.setdefault(ref.cable_id or 0, []).append(ref)
-    return [ends for ends in pairs.values() if len(ends) == 2 and any_own(access, ends)]
+    return [ends for ends in pairs.values() if len(ends) == 2 and can_cut(db, access, ends)]
 
 
 @router.get("/geraete/{device_id}/kassetten/kabel")

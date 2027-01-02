@@ -272,6 +272,10 @@ class RackDevice(Base):
             "(point_x IS NULL) = (point_y IS NULL) AND (point_x IS NULL OR room_id IS NOT NULL)",
             name="point_in_room",
         ),
+        CheckConstraint(
+            "NOT shared OR (area_id IS NULL AND department_id IS NULL AND position_id IS NULL)",
+            name="shared_unowned",
+        ),
         CheckConstraint("edge IN ('', 'links', 'rechts')", name="edge_known"),
         CheckConstraint(f"units BETWEEN 0.5 AND {UNITS_MAX}", name="units_range"),
         CheckConstraint("units * 2 = trunc(units * 2)", name="units_half"),
@@ -298,6 +302,8 @@ class RackDevice(Base):
     kind: Mapped[str] = mapped_column(String(20), index=True)
     # Nur bei „Sonstiges“ von Bedeutung: ohne eigene Technik (activity.py)
     passive: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))
+    # Gemeinsam genutzt: niemand ist zuständig, pflegen darf es jeder mit einem Bereich (shared.py)
+    shared: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"))
     # Bezeichnung des Modells; bei verknüpften Geräten steht zusätzlich das aus dem Bestand
     model: Mapped[str] = mapped_column(String(120), default="", server_default="")
     # Das Modell hat seither andere Anschlüsse bekommen, das Gerät noch nicht (model_devices.py)

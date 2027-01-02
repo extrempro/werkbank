@@ -11,6 +11,7 @@ import { roomLabel } from "./parts";
 import { placeText } from "./placeText";
 import { mainPorts, portCount } from "./portVlans";
 import { RoleTag } from "./RoleTag";
+import { SharedTag } from "./Shared";
 import { STATE_NAMES, type SwitchVlansDetail } from "./vlanCheckApi";
 
 /** „23 belegt, 25 frei“ */
@@ -128,8 +129,8 @@ export function DeviceHead({
             </>
           )
         }
-        owner={<Responsible value={device.responsible} links />}
-        area={device.area}
+        owner={device.shared ? <SharedTag /> : <Responsible value={device.responsible} links />}
+        area={device.shared ? undefined : device.area}
         areaInfo="racks.bereich"
         facts={[
           device.role && {

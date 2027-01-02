@@ -4499,6 +4499,7 @@ export const AREAS: readonly Area[] = [
                   "Bist du in genau einem Bereich Mitglied, ist er schon gewählt, auch beim Import. Bei mehreren stehen deine oben. Bei einem neuen Gerät ist der Bereich seines Racks vorgeschlagen.",
                   "Die zuständige Abteilung folgt dem Bereich, bis du sie selbst wählst. Änderst du sie am Bereich, bleibt sie bei vorhandenen Einträgen, wie sie ist.",
                   "Die zuständige Abteilung ist bei Netzen, VLANs, DNS-Zonen, öffentlichen IP-Blöcken, Racks und Infrastruktur Pflicht, sobald in den Stammdaten welche stehen. Trag sie am Bereich ein, dann ist sie bei jedem neuen Eintrag darin schon gewählt.",
+                  "Gemeinsam genutzte Geräte, zum Beispiel Blenden, haben weder Bereich noch Abteilung. Ändern darf sie, wer irgendeinen Bereich pflegt.",
                   "Ältere Einträge ohne Abteilung bleiben, bis jemand ihre Angaben bearbeitet. Du findest sie in den Listen mit dem Filter „Ohne Abteilung“.",
                   "Aus einem Bereich herausnehmen kannst du nichts, nur in einen anderen verschieben. Löschen lässt er sich erst, wenn nichts mehr dazugehört.",
                 ],
@@ -5186,7 +5187,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Seriennummer, Rolle, Bereich und zuständige Abteilung stehen unter „Weitere Angaben“. Die Abteilung ist Pflicht: Steht am Bereich eine, ist sie schon gewählt, sonst ist „Weitere Angaben“ gleich offen. Dort legst du das Gerät auf Wunsch auch in der Hardware-Liste an. Was nicht mehr ins Rack passt, ist gesperrt und gekennzeichnet.",
+                text: "Seriennummer, Rolle, Bereich und zuständige Abteilung stehen unter „Weitere Angaben“. Die Abteilung ist Pflicht: Steht am Bereich eine, ist sie schon gewählt, sonst ist „Weitere Angaben“ gleich offen. Bei gemeinsam genutzten Geräten entfallen Bereich und Abteilung. Dort legst du das Gerät auf Wunsch auch in der Hardware-Liste an. Was nicht mehr ins Rack passt, ist gesperrt und gekennzeichnet.",
               },
               { kind: "heading", text: "Über die Liste „Infrastruktur“" },
               {
@@ -5220,6 +5221,21 @@ export const AREAS: readonly Area[] = [
                     "passiv, bis sie einen Netzwerkanschluss (Kupfer oder LWL) hat, z. B. für die Fernsteuerung",
                   ],
                   ["Sonstiges", "hier wählst du selbst. Das Modell schlägt es für neue Geräte vor"],
+                ],
+              },
+              { kind: "heading", text: "Gemeinsam genutzte Geräte" },
+              {
+                kind: "text",
+                text: "Für Blenden, Kabelführungen oder Patchfelder ist oft niemand eigens zuständig. Wähl beim Anlegen unter „Wer pflegt das Gerät?“ „gemeinsam genutzt“. Bei Blenden, Kabelführungen und Fachböden ist das schon gewählt.",
+              },
+              {
+                kind: "list",
+                items: [
+                  "Jeder, der einen Bereich pflegt, darf ein gemeinsames Gerät einbauen, umsetzen, beschriften und ausbauen. Statt der Abteilung steht dort „Gemeinsam“.",
+                  "Steckt noch ein Kabel oder liegt eine feste Leitung auf, baut es nur aus, wer „Racks & Kabel: Verwalten“ hat. So trennt niemand aus Versehen die Kabel anderer.",
+                  "Ein Kabel an einem gemeinsamen Patchfeld steckst und löst du, wenn du das Gerät am anderen Ende pflegst.",
+                  "Vorhandene Geräte stellst du beim Bearbeiten um, mehrere auf einmal in der Liste: ankreuzen, „Bearbeiten“, „Gemeinsam nutzen“. Zurück in einen Bereich holt sie nur, wer „Verwalten“ hat.",
+                  "Aktive Geräte und Steckdosenleisten haben immer eine zuständige Abteilung.",
                 ],
               },
               { kind: "heading", text: "Senkrechte Steckdosenleisten" },

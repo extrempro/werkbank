@@ -38,6 +38,7 @@ import {
 } from "../network/Responsible";
 import { roomLabel, roomName, roomPlace } from "./parts";
 import { RoleTag } from "./RoleTag";
+import { SharedTag } from "./Shared";
 import { placeText, whereText } from "./placeText";
 import { portCount } from "./portVlans";
 import { fetchVlanUplinks, type DefaultVlanMark } from "./vlanCheckApi";
@@ -146,12 +147,16 @@ const GROUPS: GroupDef<Device, Group>[] = [
           ? "Im Raum, ohne Rack"
           : "Nicht eingebaut",
   },
-  { key: "bereich", label: "nach Bereich", of: (device) => device.area?.name ?? "Ohne Bereich" },
+  {
+    key: "bereich",
+    label: "nach Bereich",
+    of: (device) => (device.shared ? "Gemeinsam" : (device.area?.name ?? "Ohne Bereich")),
+  },
   {
     key: "zustaendig",
     label: "nach Abteilung",
-    of: (device) => responsibleGroup(device.responsible),
-    head: (device) => responsibleHead(device.responsible),
+    of: (device) => (device.shared ? "Gemeinsam" : responsibleGroup(device.responsible)),
+    head: (device) => (device.shared ? <SharedTag /> : responsibleHead(device.responsible)),
   },
 ];
 
@@ -291,7 +296,7 @@ export function DevicesPage() {
       {data && data.areas.length > 0 && !data.can_manage && (
         <p className="small">
           {data.own_areas.length > 0
-            ? `Du pflegst: ${data.own_areas.map((area) => area.name).join(", ")}.`
+            ? `Du pflegst: ${data.own_areas.map((area) => area.name).join(", ")} und alle gemeinsamen Geräte.`
             : "Du siehst alle Geräte. Pflegen kannst du sie, wenn dir ein Bereich freigegeben ist."}{" "}
           <InfoTip term="racks.bereich" />
         </p>
@@ -321,6 +326,7 @@ export function DevicesPage() {
               device.place && `rack ${device.place.rack}`,
               ...searchRoom(device),
               device.area?.name,
+              device.shared ? "gemeinsam" : null,
               ...responsibleWords(device.responsible),
             ]}
             split={{
@@ -336,6 +342,12 @@ export function DevicesPage() {
               ...(own
                 ? [{ value: "meine", label: "Pflege ich", test: (row: Device) => row.can_edit }]
                 : []),
+              {
+                value: "gemeinsam",
+                label: "Gemeinsam",
+                test: (device) => device.shared,
+                ifAny: true,
+              },
               { value: "rack", label: "Im Rack", test: (device) => device.place !== null },
               {
                 value: "raum",
@@ -413,7 +425,7 @@ export function DevicesPage() {
                     {
                       value: "ohne-bereich",
                       label: "Ohne Bereich",
-                      test: (row: Device) => !row.area,
+                      test: (row: Device) => !row.area && !row.shared,
                       ifAny: true,
                     },
                   ]
@@ -423,7 +435,7 @@ export function DevicesPage() {
                     {
                       value: "ohne-abteilung",
                       label: "Ohne Abteilung",
-                      test: (row: Device) => lacksDepartment(row.responsible),
+                      test: (row: Device) => !row.shared && lacksDepartment(row.responsible),
                       ifAny: true,
                     },
                   ]
@@ -504,7 +516,8 @@ export function DevicesPage() {
               {
                 label: "Zuständig",
                 notBy: "zustaendig",
-                cell: (device) => <Responsible value={device.responsible} />,
+                cell: (device) =>
+                  device.shared ? <SharedTag /> : <Responsible value={device.responsible} />,
               },
               ...(data.roles.length > 0
                 ? [

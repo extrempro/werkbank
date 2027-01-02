@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 02.01.2027 | 0.497.0 | Gemeinsam genutzte Geräte: Rechte ohne Bereich | `backend/migrations/versions/0225_gemeinsam_genutzt.py`, Versionsangaben | unabhängiger Prüfer (Rechte je Rolle und Bereich, Kabel, Mehrfachbearbeitung, Import); `tests/test_racks_shared.py`, `tests/test_exchange.py`, `tests/test_migration_0225.py` |
 | 02.01.2027 | 0.496.0 | HA-Cluster und Stacks in der Infrastruktur-Liste und bei genutzten IP-Adressen | nur Versionsdateien | unabhängiger Prüfer (Rollen, Ansichten, Exporte); `tests/test_network_used.py`, `tests/test_topology_ha.py` |
 | 02.01.2027 | 0.495.2 | Gemeinsame Rechteprüfung für Hosts aus Zabbix in Infrastruktur und Netz | nur Versionsdateien | unabhängiger Prüfer (Rollen, Freigaben direkt und über Profile, Ansichten, Exporte und Schreibwege); `tests/test_vlan_check.py`, `tests/test_network_used.py` |
 | 02.01.2027 | 0.495.1 | Rechteprüfung beim Speichern und im Verlauf einer IP-Adresse | nur Versionsangaben | unabhängiger Prüfer (Rechte je Rolle, ungewöhnliche Angaben, Erhalt der Zuordnung); `tests/test_rack_addresses.py`, `tests/test_network_subnets.py` |

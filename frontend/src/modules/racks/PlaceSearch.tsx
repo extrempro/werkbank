@@ -187,11 +187,24 @@ function hitsFor(query: string, devices: Device[], catalog: Catalog, view: RackV
   }
   const loose = devices
     .filter((entry) => !entry.place && !entry.standing && entry.can_edit)
-    .filter((entry) => match(entry.name, entry.kind_text, entry.model, entry.serial))
+    .filter((entry) =>
+      match(
+        entry.name,
+        entry.kind_text,
+        entry.model,
+        entry.serial,
+        entry.shared ? "gemeinsam" : "",
+      ),
+    )
     .map((device): Hit => ({
       key: `geraet-${device.id}`,
       label: device.name,
-      detail: [sizeText(device), device.model, device.serial && `Seriennummer ${device.serial}`]
+      detail: [
+        device.shared && "gemeinsam",
+        sizeText(device),
+        device.model,
+        device.serial && `Seriennummer ${device.serial}`,
+      ]
         .filter(Boolean)
         .join(" · "),
       fits: fitsIn(view, device),

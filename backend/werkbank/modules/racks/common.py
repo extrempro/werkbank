@@ -99,6 +99,21 @@ def rack_access(db: Session, user: CurrentUser) -> NetAccess:
     return access_of(db, user, admin=Role.RACKS_ADMIN, editor=Role.RACKS_EDITOR)
 
 
+class Cared(Protocol):
+    """Gerät oder Anschluss daran"""
+
+    @property
+    def area_id(self) -> int | None: ...
+    @property
+    def shared(self) -> bool: ...
+
+
+def may_care(access: NetAccess, item: Cared) -> bool:
+    """Darf die Person dieses Gerät ändern? Gemeinsam genutzte jeder, der irgendeinen Bereich
+    pflegt. Was Kabel anderer löst, prüft zusätzlich `check_unplugged` (shared.py)."""
+    return access.may_edit(item.area_id) or (item.shared and access.any)
+
+
 def maintainer(db: Session, user: CurrentUser) -> NetAccess:
     access = rack_access(db, user)
     if not access.any:

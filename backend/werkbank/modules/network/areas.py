@@ -223,6 +223,8 @@ def _overview(db: Session) -> AreasOut:
     vlans = _counts(db, NetVlan.area_id)
     racks = _counts(db, Rack.area_id)
     devices = _counts(db, RackDevice.area_id)
+    # Gemeinsam genutzte haben absichtlich keinen Bereich
+    common = db.scalar(select(func.count()).where(RackDevice.shared)) or 0
     access_points = _counts(db, PlanPlace.area_id)
     users = {row.id: row for row in db.scalars(select(User).order_by(User.display_name))}
     profiles = {
@@ -270,7 +272,7 @@ def _overview(db: Session) -> AreasOut:
         unassigned_parents=parents.get(None, 0),
         unassigned_vlans=vlans.get(None, 0),
         unassigned_racks=racks.get(None, 0),
-        unassigned_devices=devices.get(None, 0),
+        unassigned_devices=devices.get(None, 0) - common,
         people=[
             PersonOut(id=row.id, oid=row.entra_oid.lower(), name=row.display_name)
             for row in users.values()

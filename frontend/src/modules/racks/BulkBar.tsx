@@ -18,11 +18,13 @@ import {
 import type { Ref } from "../network/subnetsApi";
 import { KindField, type KindChoice } from "./KindField";
 import { geraete, racks } from "./parts";
+import { SharedNote } from "./Shared";
 
 /** Entfernen ist eine eigene Möglichkeit, damit ein leeres Feld nie etwas löscht. */
 type BulkField =
   | ""
   | "bereich"
+  | "gemeinsam"
   | "abteilung"
   | "rolle"
   | "wartung"
@@ -114,6 +116,7 @@ export function BulkBar({
   const bodies: Record<BulkField, DeviceBulk | null> = {
     "": null,
     bereich: area ? { ids, action: "bereich", value: Number(area) } : null,
+    gemeinsam: { ids, action: "gemeinsam" },
     abteilung: department ? { ids, action: "abteilung", value: Number(department) } : null,
     rolle: role ? { ids, action: "rolle", value: Number(role) } : null,
     wartung: until ? { ids, action: "wartung", until } : null,
@@ -185,6 +188,7 @@ export function BulkBar({
               >
                 <option value="">bitte wählen</option>
                 {hasAreas && <option value="bereich">Bereich</option>}
+                {kind === "geraet" && <option value="gemeinsam">Gemeinsam nutzen</option>}
                 {rights.departments.length > 0 && (
                   <option value="abteilung">Zuständige Abteilung</option>
                 )}
@@ -200,6 +204,7 @@ export function BulkBar({
               </select>
             )}
           </Field>
+          {field === "gemeinsam" && <SharedNote manage={rights.can_manage} />}
           {field === "bereich" && (
             <ListChoice
               label="Neuer Bereich"

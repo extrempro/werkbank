@@ -43,6 +43,7 @@ from werkbank.modules.racks.common import (
     DbId,
     Reader,
     conflict,
+    may_care,
     rack_access,
 )
 from werkbank.modules.racks.devices import (
@@ -157,7 +158,7 @@ def _standing_devices(
             model=row.model,
             room_id=row.room_id or 0,
             spot=row.spot,
-            can_edit=access.may_edit(row.area_id),
+            can_edit=may_care(access, row),
             **_on_floor(rooms[row.room_id or 0], row.point_x, row.point_y),
         )
         for row in db.scalars(select(RackDevice).where(RackDevice.room_id.in_(rooms)))

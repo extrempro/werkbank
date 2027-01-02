@@ -37,7 +37,15 @@ import {
   roleProblems,
 } from "./ModelFields";
 import { mountFor } from "./MountFields";
-import { heOf, OwnerFields, ownerIn, ownerInput, ownerOf, ownerProblems, TextField } from "./parts";
+import {
+  DeviceOwnerFields,
+  deviceOwnerInput,
+  deviceOwnerProblems,
+  heOf,
+  ownerIn,
+  ownerOf,
+  TextField,
+} from "./parts";
 import { heText } from "./layout";
 import { portInput } from "./PortRows";
 import { modelPorts, useSeat, type Seat } from "./seat";
@@ -139,6 +147,7 @@ function LoadedForm({
   const [owner, setOwner] = useState(() => ownerOf(null, data));
   const chosen = catalog.models.find((entry) => String(entry.id) === model);
   const deviceKind = fresh ? draft.kind : (chosen?.kind ?? "");
+  const passive = fresh ? draft.passive : !!chosen?.passive;
   const seat = { ...wanted, mount: mountFor(wanted.mount, deviceKind) };
   const height = heOf(draft.units, 0.5);
   const size = fresh
@@ -199,7 +208,7 @@ function LoadedForm({
       found.push({ id: "geraet-name", label: "Name", text: "Gib dem Gerät einen Namen." });
     }
     found.push(...roleProblems(role, catalog.roles));
-    found.push(...view.problems, ...ownerProblems(placed, data));
+    found.push(...view.problems, ...deviceOwnerProblems(placed, data, deviceKind, passive));
     setProblems(found);
     if (found.length > 0) {
       return;
@@ -217,7 +226,7 @@ function LoadedForm({
       serial: source === "vorhanden" ? "" : serial.trim(),
       place: view.place,
       link: view.linkInput,
-      ...ownerInput(placed),
+      ...deviceOwnerInput(placed, deviceKind, passive),
     }).then(
       ({ id }) => {
         setLeaveGuard(null);
@@ -374,7 +383,9 @@ function LoadedForm({
         problems={problems}
         onChange={setSeat}
       />
-      <OwnerFields
+      <DeviceOwnerFields
+        kind={deviceKind}
+        passive={passive}
         owner={placed}
         rights={data}
         problems={problems}

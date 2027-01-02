@@ -220,6 +220,7 @@ Die zuständige Abteilung, die Abteilung einer Stelle, eines Arbeitsplatzes und 
 - **Im Kopf eines Eintrags** (DNS-Zone, öffentlicher Block) steht sie neben den übrigen Angaben. Fehlt sie am Block, steht dort für Pflegende „Abteilung wählen“.
 - **Nach Abteilung gruppiert** steht die Marke nur im Kopf der Gruppe, nicht noch einmal an jeder Zeile.
 - **Auch hier (seit 0.479):** Kosten je Abteilung und Personen an Kontingenten einer Software, Eintritte und Austritte, Übersicht, Vorgänge und Abgleich der Lizenzverwaltung, Stelle des Melders am Ticket und Gerätekarte in der Dokumentation.
+- **Gemeinsam genutzte Geräte (seit 0.497):** An der Stelle der Abteilung steht die graue Marke „Gemeinsam“ mit dem Personen-Zeichen (`racks/Shared.tsx`, `SharedTag`), ohne Farbe einer Abteilung.
 - **Zur Abteilung führen:** An der Stelle und in der Liste der Abteilungen ist die Marke ein Link auf deren Seite (`.dept-link`), in klickbaren Zeilen anderer Listen nicht. Die Seite (`DepartmentDetailPage.tsx`) nutzt die volle Breite mit Reitern; der Überblick hat je Thema eine Zeile mit Zahl (`.dept-topics`), die zum Reiter führt.
 - **Bewusst als Text:** Auswahlfelder, Sätze, Verläufe, Statistik, globale Suche, Excel und die Abteilung aus Entra an Personen; sie ist nicht die aus den Stammdaten.
 

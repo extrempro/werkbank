@@ -331,7 +331,7 @@ def test_everything_at_once(ex: Exchange) -> None:
     assert zones[2].endswith(";intern.example;intern;keine;;;")
     device = next(line for line in ex.lines("geraete") if ";SW-1;" in line)
     assert (
-        ";A1;Standort A, RACKTEST > Gebäude A > UG > Server;40;vorn;;;;31.12.2030;;;;;Hallo"
+        ";A1;Standort A, RACKTEST > Gebäude A > UG > Server;40;vorn;;;;31.12.2030;;;;nein;;Hallo"
         in device
     )
     ports = ex.lines("anschluesse")
@@ -364,7 +364,7 @@ def test_change_by_ident(ex: Exchange) -> None:
     # Leere Zelle leert, fehlende Spalte lässt stehen; ausbauen über das leere Rack
     ex.apply("Gerät;Wartung bis\nSW-1;\n")
     row = next(line for line in ex.lines("geraete") if ";SW-1;" in line)
-    assert row.endswith(";40;vorn;;;;;;;;;Hallo;")
+    assert row.endswith(";40;vorn;;;;;;;;nein;;Hallo;")
 
 
 @pytest.mark.db
@@ -941,3 +941,43 @@ def test_fiber_columns(ex: Exchange) -> None:
     assert copper[0]["status"] == "fehler"
     ex.apply(f"{run}\n{ends};\n")
     assert not ex.lines("strecken")[1].endswith("OS2")
+
+
+@pytest.mark.db
+def test_shared_devices(ex: Exchange) -> None:
+    """Gemeinsam genutzt geht hin und zurück; zurück in einen Bereich nur mit „Verwalten“"""
+    a, _ = ex.areas()
+    ex.login(ALL)
+    ex.apply(MODELS, "Rack;Raum;Höhe (HE);Bereich\nA1;Server;42;A\n")
+    ex.login(["Racks.Reader", "Netz.Reader"], "rack-a")
+    head = "Gerät;Modell;Rack;Unterste HE;Gemeinsam genutzt;Bereich\n"
+    feld, switch = f"{PREFIX} Feld", f"{PREFIX} Switch"
+    text = (
+        f"PF-1;{feld};A1;5;ja;\n"
+        f"PF-2;{feld};A1;6;ja;A\n"
+        f"PF-3;{feld};A1;7;nein;\n"
+        f"SW-1;{switch};A1;8;ja;\n"
+        f"PF-4;{feld};A1;9;nein;A\n"
+    )
+    rows = ex.preview(head + text)["rows"]
+    assert [row["status"] for row in rows] == ["neu", "fehler", "fehler", "fehler", "neu"]
+    assert "nicht zugleich" in rows[1]["reason"] and "nur passive" in rows[3]["reason"]
+    ex.apply(head + text)
+    # Was der Export schreibt, ändert beim Einlesen nichts
+    assert ex.preview(ex.export("geraete"))["rows"] == []
+    # Andere Spalten ändern, ohne dass ein Bereich fehlt
+    ex.apply("Gerät;Notiz;Unterste HE\nPF-1;neu;15\n")
+    ex.apply("Gerät;Gemeinsam genutzt\nPF-4;ja\n")
+    ex.db.rollback()
+    found = {row.name: row for row in ex.db.scalars(select(RackDevice))}
+    assert {name: (row.shared, row.area_id, row.unit) for name, row in found.items()} == {
+        "PF-1": (True, None, 15),
+        "PF-4": (True, None, 9),
+    }
+    take = "Gerät;Bereich\nPF-1;A\n"
+    assert ex.preview(take)["rows"][0]["status"] == "fehler"
+    ex.login(ALL)
+    ex.apply(take)
+    ex.db.rollback()
+    row = ex.db.scalars(select(RackDevice).where(RackDevice.name == "PF-1")).one()
+    assert (row.shared, row.area_id) == (False, a)
