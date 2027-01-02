@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
-## [0.491.0] – 2027-01-01
+## [0.491.0] – 2027-01-02
 
 ### Geändert
 
@@ -13,7 +13,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **Software:** Kopf als Karte mit vergebenen Lizenzen, Bezahlung, Zuständigen und Notiz. Was dort steht, entfällt unter „Angaben“.
 - Löschen steht bei Partner und Software hinter „…“.
 
-## [0.490.0] – 2027-01-01
+## [0.490.0] – 2027-01-02
 
 ### Geändert
 

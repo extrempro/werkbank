@@ -41,7 +41,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.491.0",
-    date: "2027-01-01",
+    date: "2027-01-02",
     summary:
       "Software, Partner und die übrigen Einzelheiten haben jetzt denselben Kopf: das Wichtigste steht oben auf einen Blick.",
     sections: [
@@ -86,7 +86,7 @@ export const RELEASES: readonly Release[] = [
   },
   {
     version: "0.490.0",
-    date: "2027-01-01",
+    date: "2027-01-02",
     summary:
       "Peers, Hosts, FortiGate und Rack-Modelle öffnen Einzelheiten rechts über der Liste, die Tabelle bleibt dabei breit.",
     sections: [
