@@ -573,7 +573,9 @@ describe("Standorte: Aufbau", () => {
     const { container } = render(
       <LocationsPage floorId={4} roomId={null} roles={["Bestand.Reader"]} />,
     );
-    const toggle = await screen.findByRole("button", { name: "Bauteil A zuklappen" });
+    // Erst die Etage abwarten: Ihr Laden zeichnet den Baum neu, ein Klick davor ginge verloren
+    await screen.findByRole("heading", { name: "Erdgeschoss" });
+    const toggle = screen.getByRole("button", { name: "Bauteil A zuklappen" });
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("link", { name: /Erdgeschoss/ })).toHaveAttribute(
       "aria-current",

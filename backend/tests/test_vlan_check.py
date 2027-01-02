@@ -641,7 +641,7 @@ def test_area_grant_needs_the_role(net: World) -> None:
     """Die Freigabe für einen Monitoring-Bereich zählt nur mit dem Recht „IT-Monitoring“"""
     device, _ = linked(net)
     other, _ = _switch(net, "SW-2", 2)
-    host(net, "9902", "sw-2.example.com")
+    host(net, "9902", "sw-2.intern")
     read(net, "9901", [port("1", 30)])
     read(net, "9902", [port("1", 30)])
     sync(net)
@@ -654,11 +654,11 @@ def test_area_grant_needs_the_role(net: World) -> None:
     net.db.add(ZbxAreaGrant(area_id=area.id, user_id=user, role="lesen"))
     net.db.commit()
     try:
-        assert "example.com" in str(check(net))
+        assert "sw-2.intern" in str(check(net))
         assert net.send("get", f"{CHECK}/geraete/{other}/quellen")
         # Recht entzogen, die Freigabe steht noch
         net.login([*ADMIN, *NETZ], "monitoring-weg")
-        assert "example.com" not in str(check(net))
+        assert "sw-2.intern" not in str(check(net))
         assert net.send("get", f"{CHECK}/geraete/{other}/quellen") == []
         choice = {"choice": "quelle", "reading_id": reading}
         net.send("put", f"{CHECK}/geraete/{other}/quelle", choice, 403)
