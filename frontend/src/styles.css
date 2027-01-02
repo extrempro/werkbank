@@ -33123,6 +33123,129 @@ button.net-tile:hover {
   min-width: 0;
 }
 
+/* Genutzte Adressen übernehmen (network/UsedAddresses.tsx) */
+.used-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--abstand-3) var(--abstand-5);
+}
+
+.used-box > div {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.used-box p {
+  margin: 0;
+}
+
+.used-box summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.used-levels {
+  display: grid;
+  gap: var(--abstand-4);
+}
+
+.used-levels > section {
+  margin: 0;
+  padding: 0;
+}
+
+.used-head,
+.used-list li {
+  display: grid;
+  gap: var(--abstand-1) var(--abstand-3);
+  padding: var(--abstand-3);
+}
+
+.used-head {
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: start;
+}
+
+.used-head h3,
+.used-head p {
+  margin: 0;
+}
+
+.used-list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--farbe-rand);
+  border-radius: 10px;
+  list-style: none;
+}
+
+.used-list li {
+  grid-template-columns: 24px 136px minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: center;
+}
+
+.used-list li + li {
+  border-top: 1px solid var(--farbe-rand);
+}
+
+.used-address {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
+  margin: 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.used-list .cell-sub {
+  display: block;
+  color: var(--farbe-text-leise);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.used-name,
+.used-device {
+  display: grid;
+  gap: var(--abstand-1);
+  min-width: 0;
+}
+
+.used-name input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 760px) {
+  .used-box .button-primary {
+    width: 100%;
+  }
+
+  .used-head {
+    padding-inline: 0;
+  }
+
+  .used-list li {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+
+  .used-list li > .check {
+    align-self: start;
+    margin-top: var(--abstand-2);
+  }
+
+  .used-name,
+  .used-device {
+    grid-column: 2;
+  }
+}
+
 /* Übergeordnete Netze: Stufen in der Liste, Weg, Aufteilung */
 .net-tree {
   display: flex;

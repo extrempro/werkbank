@@ -2645,7 +2645,7 @@ export const AREAS: readonly Area[] = [
                   {
                     title: "IP-Adressen",
                     right: "Netz: Pflegen, dazu Racks & Kabel: Lesen",
-                    text: "Öffne das Netz und wähl „Adresse vergeben“. Unter „Rack-Gerät“ ordnest du sie gleich dem Gerät zu. Die Verwaltungsadresse kennzeichnest du am Gerät; das darf, wer das Gerät pflegt.",
+                    text: "Was schon genutzt wird, übernimmst du gesammelt mit „Ansehen und übernehmen“. Sonst öffne das Netz und wähl „Adresse vergeben“. Unter „Rack-Gerät“ ordnest du sie gleich dem Gerät zu. Die Verwaltungsadresse kennzeichnest du am Gerät; das darf, wer das Gerät pflegt.",
                     required: "Adresse und Name",
                     topic: ["it-bestand", "ip-adressen"],
                   },
@@ -3980,7 +3980,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "zu klären",
-                    "etwas passt nicht zusammen, z. B. steht eine Adresse im DNS oder im Monitoring, ist aber nicht eingetragen",
+                    "etwas passt nicht zusammen, z. B. steht eine Adresse im DNS, in Zabbix oder auf der FortiGate, ist aber nicht eingetragen",
                   ],
                   [
                     "fast voll",
@@ -4015,11 +4015,30 @@ export const AREAS: readonly Area[] = [
                   "„Vergeben und nächste eintragen“ lässt das Fenster offen. Viele auf einmal nimmt „Liste einfügen“ (hinter „…“) mit Adresse, Name und Notiz.",
                 ],
               },
+              { kind: "heading", text: "Genutzte Adressen übernehmen" },
+              {
+                kind: "text",
+                text: "Viele Adressen kennt die Werkbank schon aus Zabbix, von den FortiGates und aus dem DNS. Du musst sie nicht abtippen: Der Kasten „… genutzt, aber nicht eingetragen“ steht an jedem Netz und über allen Netzen.",
+              },
+              {
+                kind: "steps",
+                items: [
+                  "Wähl „Ansehen und übernehmen“. Zu jeder Adresse steht ein Name, das Gerät und der Grund dafür.",
+                  "Unter „Gerät sicher erkannt“ ist alles schon ausgewählt: Seriennummer, Zuordnung im IT-Monitoring oder FortiGate passen.",
+                  "Bei „Gerät vermutet“ gibt es nur einen Hinweis, zum Beispiel den gleichen Namen. Prüf es und hak es selbst an. Kommen mehrere Geräte infrage, wählst du das richtige.",
+                  "Ohne Gerät bleibt der Name, zum Beispiel bei virtuellen Servern. Du kannst jeden Namen ändern.",
+                  "„… Adressen übernehmen“ trägt alles auf einmal ein. Ist eine Adresse schon eingetragen und nur ihr Gerät fehlt, kommt nur das Gerät dazu.",
+                ],
+              },
+              {
+                kind: "hint",
+                text: "Namen und Geräte siehst du nur, soweit du IT-Monitoring, FortiGate, „Racks & Kabel“ oder den IT-Bestand lesen darfst. Adressen aus dem DHCP-Bereich bietet die Werkbank nie an.",
+              },
               { kind: "heading", text: "Suchen, ändern und freigeben" },
               {
                 kind: "list",
                 items: [
-                  "Oben steht unter „Punkte zu klären“, was nicht zusammenpasst, mit einem Knopf direkt zur Adresse.",
+                  "Was sonst nicht zusammenpasst, steht oben unter „Punkte zu klären“, mit einem Knopf direkt zur Adresse.",
                   "Das Suchfeld findet Netze und einzelne Adressen, auch nach dem Namen im DNS. Dazu filterst du nach „Zu klären“ und „Fast voll“.",
                   "Über der Liste stehen die Standorte mit der Zahl ihrer Netze. Ein Klick zeigt nur diesen Standort, ein zweiter wieder alle. Auf dem Handy und bei vielen Standorten ist es eine Auswahl.",
                   "Über die Kästchen änderst du Bereich, Standort, VLAN oder Abteilung mehrerer Netze oder Art und Zweck mehrerer Adressen. „Excel-Export“ enthält Netze und Adressen.",
@@ -4040,6 +4059,10 @@ export const AREAS: readonly Area[] = [
                   [
                     "Wer darf ein Netz ändern?",
                     "Das regelt sein Bereich. Gibt es noch keinen, pflegt jede Person mit „Pflegen“ alle Netze. Die zuständige Abteilung ist nur eine Angabe.",
+                  ],
+                  [
+                    "Warum erkennt die Werkbank mein Gerät nicht sicher?",
+                    "Meist fehlt die Seriennummer, in Zabbix oder am Gerät in der Werkbank. Trag sie nach, dann ist die Zuordnung beim nächsten Abruf sicher.",
                   ],
                   [
                     "Warum steht an einem älteren Netz eine Stelle statt einer Abteilung?",

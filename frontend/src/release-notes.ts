@@ -40,6 +40,35 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.492.0",
+    date: "2027-01-02",
+    summary:
+      "Genutzte IP-Adressen trägst du jetzt mit ihrem Gerät gesammelt ein, statt alles abzutippen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Nennt Zabbix, eine FortiGate oder das DNS eine Adresse, die nicht eingetragen ist, sucht die Werkbank Name und Gerät dazu. „Ansehen und übernehmen“ am Netz oder über allen Netzen trägt alles auf einmal ein.",
+          "Zu jeder Adresse steht, warum es dieses Gerät ist. Ist es sicher erkannt, ist die Adresse schon ausgewählt. Bei gleichen Namen entscheidest du selbst.",
+          "Ist eine Adresse schon eingetragen und nur ihr Gerät fehlt, kommt das Gerät dazu.",
+          "Auch „Adresse vergeben“ füllt Name und Gerät vor, wenn die Werkbank sie kennt.",
+        ],
+        images: [
+          {
+            file: "0.492.0-genutzt-vorher.webp",
+            label: "Vorher",
+            alt: "Ein Netz mit dem Kasten „Nicht eingetragen, aber genutzt“: nur die Adressen, dahinter überall „im Monitoring“, ohne Gerät.",
+          },
+          {
+            file: "0.492.0-genutzt-nachher.webp",
+            label: "Nachher",
+            alt: "Das Fenster „Genutzte Adressen übernehmen“: je Adresse ein Name, das Gerät mit Ort und der Grund; sicher erkannte sind schon angehakt.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.491.0",
     date: "2027-01-02",
     summary:
