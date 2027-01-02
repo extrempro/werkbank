@@ -217,7 +217,7 @@ describe("Blatt eines Access Points", () => {
     expect(box.getByRole("heading", { level: 2, name: "AP-2" })).toHaveFocus();
     expect(title).toHaveAttribute("aria-current", "true");
     expect(await box.findByText("Hinter der Säule")).toBeInTheDocument();
-    expect(box.getByText("Standort A, Erdgeschoss, Raum 0.01")).toBeInTheDocument();
+    expect(box.getByText("Erdgeschoss, Raum 0.01")).toBeInTheDocument();
     expect(box.getByText("BSP-2")).toBeInTheDocument();
     expect(box.getByText("fortiap-2")).toBeInTheDocument();
     expect(box.getByRole("link", { name: "HW-70" })).toBeInTheDocument();
@@ -242,7 +242,7 @@ describe("Blatt eines Access Points", () => {
     fireEvent.click(box.getByRole("button", { name: "Nächste" }));
     fireEvent.keyDown(await sheet("AP-3"), { key: "ArrowDown" });
     box = within(await sheet("neu-7"));
-    expect(box.getByText(/Noch nicht eingezeichnet/)).toBeInTheDocument();
+    expect(box.getByText(/^noch nicht eingezeichnet$/)).toBeInTheDocument();
     expect(box.queryByRole("link", { name: "Im Grundriss zeigen" })).toBeNull();
     // Ohne Platz gibt es nur nachzuladen, was die FortiGate meldet
     expect(calls.filter((call) => call.includes("-7"))).toEqual([
@@ -319,7 +319,7 @@ describe("SSIDs und VLANs im Blatt", () => {
   it("zeigt je SSID den Weg ins Netz und was am Anschluss fehlt", async () => {
     wlan = REPORTED;
     const box = await open({ vlans: { state: "fehlt", missing: ["30 Geräte", "40"], reason: "" } });
-    expect(box.getByText("VLAN 30, 40 fehlen am Switch-Anschluss")).toBeInTheDocument();
+    expect(box.getByText("VLAN 30, 40 fehlen am Switch-Anschluss.")).toBeInTheDocument();
     const ssids = within(await box.findByRole("region", { name: /^WLANs/ }));
     expect(ssids.getByText("2,4 GHz und 5 GHz · Bridge, VLAN 30 Geräte")).toBeInTheDocument();
     expect(ssids.getByText("In der FortiGate: wlan-geraete")).toBeInTheDocument();

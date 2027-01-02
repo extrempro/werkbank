@@ -1,8 +1,9 @@
 import { DeptTag } from "../../components/DeptTag";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useState } from "react";
 import { errorText, formatDateTime } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { DetailSheet, type SheetPaging } from "../../components/DetailSheet";
+import { EntrySheet } from "../../components/EntrySheet";
 import type { FeedbackMessage } from "../../components/Feedback";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
@@ -43,8 +44,6 @@ export function PositionSheet({
   const [detail, setDetail] = useState<PositionDetail | null>(null);
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const loaded = detail !== null;
 
   useEffect(() => {
     let active = true;
@@ -62,13 +61,6 @@ export function PositionSheet({
       active = false;
     };
   }, [id, revision]);
-  // Beim Öffnen und Blättern auf die Überschrift, damit Vorleseprogramme den Wechsel melden
-  useEffect(() => {
-    if (loaded) {
-      heading.current?.focus();
-    }
-  }, [loaded]);
-
   // Vor dem Bearbeiten neu lesen, damit niemand auf einem alten Stand weiterarbeitet
   const edit = () => {
     if (opening) {
@@ -90,13 +82,31 @@ export function PositionSheet({
       .finally(() => setOpening(false));
   };
 
+  // Beim Blättern bleibt die vorige Stelle stehen, bis die nächste geladen ist
+  if (!detail || failed) {
+    return (
+      <DetailSheet label="Detail der Stelle" onClose={onClose} paging={paging}>
+        <div className="detail-body">
+          {failed ? (
+            <p role="alert" className="hint-box hint-bad">
+              {failed}
+            </p>
+          ) : (
+            <Loading />
+          )}
+        </div>
+      </DetailSheet>
+    );
+  }
+  const onList = LIST_STATUS_LABELS[detail.list_status ?? ""];
   return (
-    <DetailSheet
+    <EntrySheet
+      id={detail.id}
       label="Detail der Stelle"
       onClose={onClose}
       paging={paging}
       foot={
-        canEdit && detail ? (
+        canEdit && (
           <>
             <button
               type="button"
@@ -128,77 +138,52 @@ export function PositionSheet({
               Stelle löschen
             </ConfirmButton>
           </>
-        ) : undefined
+        )
       }
+      icon="stellen"
+      title={detail.title}
+      sub={detail.number}
+      facts={{
+        department: <DeptTag department={detail.department_ref} none="ohne Abteilung" />,
+        facts: [
+          detail.group_label ? { label: "Gruppe", value: detail.group_label } : null,
+          detail.staff_group ? { label: "Beschäftigungsgruppe", value: detail.staff_group } : null,
+          onList ? { label: "Personalliste", value: onList } : null,
+        ],
+        note: detail.note,
+      }}
+      hints={detail.deviation_details.map((text, index) => {
+        const key = detail.deviation_keys[index];
+        return {
+          key: key ?? text,
+          text: (
+            <>
+              {text}
+              {canEdit && key && (
+                <>
+                  {" "}
+                  <Link to={`${LICENSING_DEVIATIONS_PATH}?auswahl=${encodeURIComponent(key)}`}>
+                    Klären
+                  </Link>
+                </>
+              )}
+            </>
+          ),
+        };
+      })}
     >
-      <div className="lz-sheet">
-        {failed && (
-          <p role="alert" className="hint-box hint-bad">
-            {failed}
-          </p>
-        )}
-        {!detail && !failed && <Loading />}
-        {detail && <PositionBody detail={detail} canEdit={canEdit} heading={heading} />}
-      </div>
-    </DetailSheet>
+      <PositionBody detail={detail} />
+    </EntrySheet>
   );
 }
 
-function PositionBody({
-  detail,
-  canEdit,
-  heading,
-}: {
-  detail: PositionDetail;
-  canEdit: boolean;
-  heading: RefObject<HTMLHeadingElement | null>;
-}) {
+function PositionBody({ detail }: { detail: PositionDetail }) {
   const person = personLabel(detail);
   const basis = detail.packages.filter((pack) => pack.kind === "basis");
   const extra = detail.packages.filter((pack) => pack.kind === "zusatz");
-  const facts: [string, ReactNode][] = [
-    ["Abteilung", detail.department_ref && <DeptTag department={detail.department_ref} />],
-    ["Gruppe", detail.group_label],
-    ["Beschäftigungsgruppe", detail.staff_group],
-    ["Personalliste", LIST_STATUS_LABELS[detail.list_status ?? ""] ?? ""],
-    ["Notiz", detail.note],
-  ];
-  const shown = facts.filter(([, value]) => value);
   const { hardware, workplaces } = detail.inventory;
   return (
     <>
-      <header>
-        <h2 ref={heading} tabIndex={-1}>
-          {detail.title}
-        </h2>
-        <p className="small">
-          {detail.number} ·{" "}
-          <DeptTag department={detail.department_ref} none="ohne Abteilung" small />
-        </p>
-      </header>
-      {detail.deviation_details.length > 0 && (
-        <div className="hint-box hint-bad">
-          <strong>Abgleich mit Entra</strong>
-          <ul>
-            {detail.deviation_details.map((text, index) => {
-              const key = detail.deviation_keys[index];
-              return (
-                <li key={key ?? text}>
-                  {text}
-                  {canEdit && key && (
-                    <>
-                      {" "}
-                      <Link to={`${LICENSING_DEVIATIONS_PATH}?auswahl=${encodeURIComponent(key)}`}>
-                        Klären
-                      </Link>
-                    </>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
       <section aria-labelledby="lz-stelle-person">
         <h3 id="lz-stelle-person">Person</h3>
         {person ? (
@@ -223,19 +208,6 @@ function PositionBody({
           <dd>{extra.map((pack) => pack.name).join(", ") || "keine"}</dd>
         </dl>
       </section>
-      {shown.length > 0 && (
-        <section aria-labelledby="lz-stelle-einordnung">
-          <h3 id="lz-stelle-einordnung">Einordnung</h3>
-          <dl className="lz-lines">
-            {shown.map(([label, value]) => (
-              <div key={label} className="lz-line">
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      )}
       <section aria-labelledby="lz-stelle-bestand">
         <h3 id="lz-stelle-bestand">
           Im IT-Bestand <InfoTip term="stellenplan.gemeinsam" />

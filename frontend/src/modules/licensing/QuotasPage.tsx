@@ -1,11 +1,12 @@
 import { DeptTag } from "../../components/DeptTag";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Loading } from "../../components/Loading";
 import { PersonName } from "../../components/PersonName";
 import { errorText } from "../../api";
 import { BULK_TYPE_LIMIT, BulkSummary, SelectionBar, useSelection } from "../../components/Bulk";
 import { ConfirmButton, useConfirm } from "../../components/ConfirmDialog";
-import { DetailSheet, type SheetPaging } from "../../components/DetailSheet";
+import type { SheetPaging } from "../../components/DetailSheet";
+import { EntrySheet } from "../../components/EntrySheet";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
 import {
   ErrorSummary,
@@ -338,9 +339,6 @@ function QuotaSheet({
   const [target, setTarget] = useState("");
   const [ask, confirmDialog] = useConfirm();
   const assigned = quota.members.length;
-  const heading = useRef<HTMLHeadingElement>(null);
-  // Beim Öffnen und Blättern auf die Überschrift, damit Vorleseprogramme den Wechsel melden
-  useEffect(() => heading.current?.focus(), [quota.id]);
   const memberIds = quota.members.map((member) => member.id);
   const selection = useSelection(memberIds, memberIds);
 
@@ -420,7 +418,8 @@ function QuotaSheet({
   };
 
   return (
-    <DetailSheet
+    <EntrySheet
+      id={quota.id}
       label={`Kontingent ${quota.name}`}
       onClose={onClose}
       paging={paging}
@@ -452,211 +451,210 @@ function QuotaSheet({
           </>
         ) : undefined
       }
+      icon="lizenzen"
+      title={quota.name}
+      sub={
+        <>
+          Kontingent <QuotaState quota={quota} /> <IssuesPill quota={quota} />
+        </>
+      }
+      figures={[
+        {
+          label: "Vergeben",
+          value: (
+            <span className="head-bar">
+              {assigned} von {quota.amount}
+              <UsageBar assigned={assigned} quantity={quota.amount} warnFrom={OVERBOOKED_PERCENT} />
+            </span>
+          ),
+        },
+      ]}
+      facts={{
+        department: <DeptTag department={quota.department_ref} />,
+        facts: [{ label: "Paket", value: quota.package_name ?? "keins" }],
+        note: quota.note,
+      }}
     >
-      <div className="lz-sheet">
-        <header>
-          <h2 ref={heading} tabIndex={-1}>
-            {quota.name}
-          </h2>
-          <p className="small">
-            <DeptTag department={quota.department_ref} small /> ·{" "}
-            {quota.package_name ? `Paket ${quota.package_name}` : "kein Paket"}
-          </p>
-          {quota.note && <p>{quota.note}</p>}
-        </header>
-        <div className="lz-quota-use">
-          <strong>
-            {assigned} von {quota.amount} vergeben
-          </strong>
-          <UsageBar assigned={assigned} quantity={quota.amount} warnFrom={OVERBOOKED_PERCENT} />
-          <span className="badges">
-            <QuotaState quota={quota} />
-            <IssuesPill quota={quota} />
-          </span>
-        </div>
-        {canEdit && (
-          <section aria-label="Person zuordnen">
-            <div className="lz-quota-add">
-              <PersonPicker
-                id={`lz-kontingent-person-${quota.id}`}
-                label="Person zuordnen"
-                hint="Person aus Entra"
-                find={searchLicensePeople}
-                value={person}
-                onChange={setPerson}
-              />
-              <button
-                type="button"
-                className="button button-primary"
-                disabled={!person || busy}
-                onClick={add}
-              >
-                Zuordnen
-              </button>
-            </div>
-            <PlacesHint person={person} quotaId={quota.id} />
-          </section>
-        )}
-        <section aria-labelledby="lz-kontingent-personen">
-          <h3 id="lz-kontingent-personen">Personen</h3>
-          {canEdit && quota.members.length > 1 && (
-            <p>
-              {/* Auf Tablet und Handy fehlt der Tabellenkopf mit dem Kästchen für alle */}
-              <button
-                type="button"
-                className="button button-ghost"
-                aria-label={`${selection.allVisible ? "Auswahl aufheben" : "Alle Personen wählen"} in ${quota.name}`}
-                onClick={() => selection.toggleVisible(!selection.allVisible)}
-              >
-                {selection.allVisible ? "Auswahl aufheben" : "Alle Personen wählen"}
-              </button>
-            </p>
-          )}
-          {quota.members.length === 0 ? (
-            <p className="small">Noch niemand zugeordnet.</p>
-          ) : (
-            <div
-              className="table-wrap table-sticky card-wrap"
-              tabIndex={0}
-              role="region"
-              aria-label={`Personen in ${quota.name}`}
+      {canEdit && (
+        <section aria-label="Person zuordnen">
+          <div className="lz-quota-add">
+            <PersonPicker
+              id={`lz-kontingent-person-${quota.id}`}
+              label="Person zuordnen"
+              hint="Person aus Entra"
+              find={searchLicensePeople}
+              value={person}
+              onChange={setPerson}
+            />
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={!person || busy}
+              onClick={add}
             >
-              <table className="table-cards">
-                <caption className="visually-hidden">Personen im Kontingent {quota.name}</caption>
-                <thead>
-                  <tr>
-                    {canEdit && (
-                      <th scope="col">
-                        <input
-                          type="checkbox"
-                          className="check"
-                          aria-label={`Alle Personen in ${quota.name} auswählen`}
-                          checked={selection.allVisible}
-                          onChange={(event) => selection.toggleVisible(event.target.checked)}
-                        />
-                      </th>
-                    )}
-                    <th scope="col">Person</th>
-                    <th scope="col">Abgleich</th>
-                    {canEdit && <th scope="col">Aktion</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {quota.members.map((member) => {
-                    const state = memberState(member);
-                    return (
-                      <tr key={member.oid}>
-                        {canEdit && (
-                          <td data-label="Auswahl">
-                            <input
-                              type="checkbox"
-                              className="check"
-                              aria-label={`${member.name || member.upn} auswählen`}
-                              checked={selection.has(member.id)}
-                              onChange={(event) =>
-                                selection.toggle(member.id, event.target.checked)
-                              }
-                            />
-                          </td>
-                        )}
-                        <th scope="row">
-                          <PersonName oid={member.oid} name={member.name || member.upn} />
-                          <span className="fg-sub">{member.upn}</span>
-                        </th>
-                        <td data-label="Abgleich">
-                          <span className={state.className}>{state.text}</span>
-                          {member.hints.map((hint) => (
-                            <span key={hint} className="fg-sub">
-                              {hint}
-                            </span>
-                          ))}
-                        </td>
-                        {canEdit && (
-                          <td>
-                            <ConfirmButton
-                              className="button button-secondary"
-                              aria-label={`${member.name} aus ${quota.name} entfernen`}
-                              confirm={{
-                                title: `${member.name} aus ${quota.name} entfernen?`,
-                                text: "Die Person zählt dann nicht mehr zu diesem Kontingent. In Entra ändert sich nichts.",
-                                action: "Entfernen",
-                              }}
-                              onConfirm={() =>
-                                removeQuotaMember(quota.id, member.oid).then(
-                                  (next) => {
-                                    onChanged(next);
-                                    onMessage({
-                                      kind: "status",
-                                      text: `${member.name} ist entfernt.`,
-                                    });
-                                  },
-                                  (problem: unknown) =>
-                                    onMessage({
-                                      kind: "alert",
-                                      text: errorText(
-                                        problem,
-                                        "Die Person ließ sich nicht entfernen.",
-                                      ),
-                                    }),
-                                )
-                              }
-                            >
-                              Entfernen
-                            </ConfirmButton>
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {canEdit && (
-            <SelectionBar selection={selection} total={assigned} noun={["Person", "Personen"]}>
-              {others.length > 0 && (
-                <>
-                  <label className="filter-field">
-                    Verschieben nach
-                    <select value={target} onChange={(event) => setTarget(event.target.value)}>
-                      <option value="">bitte wählen</option>
-                      {others.map((row) => (
-                        <option key={row.id} value={row.id}>
-                          {row.department_name} · {row.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    className="button button-secondary"
-                    disabled={target === "" || busy}
-                    onClick={() =>
-                      runBulk({
-                        ids: selection.ids,
-                        action: "verschieben",
-                        target_quota_id: Number(target),
-                      })
-                    }
-                  >
-                    Vorschau und verschieben
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                className="button button-secondary button-danger"
-                disabled={busy}
-                onClick={() => runBulk({ ids: selection.ids, action: "entfernen" })}
-              >
-                Entfernen
-              </button>
-            </SelectionBar>
-          )}
+              Zuordnen
+            </button>
+          </div>
+          <PlacesHint person={person} quotaId={quota.id} />
         </section>
-      </div>
+      )}
+      <section aria-labelledby="lz-kontingent-personen">
+        <h3 id="lz-kontingent-personen">Personen</h3>
+        {canEdit && quota.members.length > 1 && (
+          <p>
+            {/* Auf Tablet und Handy fehlt der Tabellenkopf mit dem Kästchen für alle */}
+            <button
+              type="button"
+              className="button button-ghost"
+              aria-label={`${selection.allVisible ? "Auswahl aufheben" : "Alle Personen wählen"} in ${quota.name}`}
+              onClick={() => selection.toggleVisible(!selection.allVisible)}
+            >
+              {selection.allVisible ? "Auswahl aufheben" : "Alle Personen wählen"}
+            </button>
+          </p>
+        )}
+        {quota.members.length === 0 ? (
+          <p className="small">Noch niemand zugeordnet.</p>
+        ) : (
+          <div
+            className="table-wrap table-sticky card-wrap"
+            tabIndex={0}
+            role="region"
+            aria-label={`Personen in ${quota.name}`}
+          >
+            <table className="table-cards">
+              <caption className="visually-hidden">Personen im Kontingent {quota.name}</caption>
+              <thead>
+                <tr>
+                  {canEdit && (
+                    <th scope="col">
+                      <input
+                        type="checkbox"
+                        className="check"
+                        aria-label={`Alle Personen in ${quota.name} auswählen`}
+                        checked={selection.allVisible}
+                        onChange={(event) => selection.toggleVisible(event.target.checked)}
+                      />
+                    </th>
+                  )}
+                  <th scope="col">Person</th>
+                  <th scope="col">Abgleich</th>
+                  {canEdit && <th scope="col">Aktion</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {quota.members.map((member) => {
+                  const state = memberState(member);
+                  return (
+                    <tr key={member.oid}>
+                      {canEdit && (
+                        <td data-label="Auswahl">
+                          <input
+                            type="checkbox"
+                            className="check"
+                            aria-label={`${member.name || member.upn} auswählen`}
+                            checked={selection.has(member.id)}
+                            onChange={(event) => selection.toggle(member.id, event.target.checked)}
+                          />
+                        </td>
+                      )}
+                      <th scope="row">
+                        <PersonName oid={member.oid} name={member.name || member.upn} />
+                        <span className="fg-sub">{member.upn}</span>
+                      </th>
+                      <td data-label="Abgleich">
+                        <span className={state.className}>{state.text}</span>
+                        {member.hints.map((hint) => (
+                          <span key={hint} className="fg-sub">
+                            {hint}
+                          </span>
+                        ))}
+                      </td>
+                      {canEdit && (
+                        <td>
+                          <ConfirmButton
+                            className="button button-secondary"
+                            aria-label={`${member.name} aus ${quota.name} entfernen`}
+                            confirm={{
+                              title: `${member.name} aus ${quota.name} entfernen?`,
+                              text: "Die Person zählt dann nicht mehr zu diesem Kontingent. In Entra ändert sich nichts.",
+                              action: "Entfernen",
+                            }}
+                            onConfirm={() =>
+                              removeQuotaMember(quota.id, member.oid).then(
+                                (next) => {
+                                  onChanged(next);
+                                  onMessage({
+                                    kind: "status",
+                                    text: `${member.name} ist entfernt.`,
+                                  });
+                                },
+                                (problem: unknown) =>
+                                  onMessage({
+                                    kind: "alert",
+                                    text: errorText(
+                                      problem,
+                                      "Die Person ließ sich nicht entfernen.",
+                                    ),
+                                  }),
+                              )
+                            }
+                          >
+                            Entfernen
+                          </ConfirmButton>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {canEdit && (
+          <SelectionBar selection={selection} total={assigned} noun={["Person", "Personen"]}>
+            {others.length > 0 && (
+              <>
+                <label className="filter-field">
+                  Verschieben nach
+                  <select value={target} onChange={(event) => setTarget(event.target.value)}>
+                    <option value="">bitte wählen</option>
+                    {others.map((row) => (
+                      <option key={row.id} value={row.id}>
+                        {row.department_name} · {row.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  disabled={target === "" || busy}
+                  onClick={() =>
+                    runBulk({
+                      ids: selection.ids,
+                      action: "verschieben",
+                      target_quota_id: Number(target),
+                    })
+                  }
+                >
+                  Vorschau und verschieben
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="button button-secondary button-danger"
+              disabled={busy}
+              onClick={() => runBulk({ ids: selection.ids, action: "entfernen" })}
+            >
+              Entfernen
+            </button>
+          </SelectionBar>
+        )}
+      </section>
       {confirmDialog}
-    </DetailSheet>
+    </EntrySheet>
   );
 }
 

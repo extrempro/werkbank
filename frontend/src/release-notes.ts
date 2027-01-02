@@ -69,6 +69,51 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    version: "0.491.0",
+    date: "2027-01-02",
+    summary:
+      "Software, Partner und die übrigen Einzelheiten haben jetzt denselben Kopf: das Wichtigste steht oben auf einen Blick.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Auf der Seite einer Software stehen vergebene Lizenzen, Bezahlung, Zuständige, Kundennummer und Notiz gleich oben. „Software löschen“ findest du hinter „…“.",
+          "Access Points, DNS-Einträge, Verbindungen und Patchkabel zeigen oben Ort, Stand und Notiz. Endet ein Weg im Leeren oder fehlt ein VLAN, steht das unter „Zu klären“.",
+        ],
+        images: [
+          {
+            file: "0.491.0-software-vorher.webp",
+            label: "Vorher",
+            alt: "Seite einer Software mit Name, Status und Knöpfen, darunter die Reiter.",
+          },
+          {
+            file: "0.491.0-software-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Software mit Kopf als Karte: Lizenzen, Bezahlung, Zuständige, Kundennummer und Notiz.",
+          },
+        ],
+      },
+      {
+        area: "IT-Budget",
+        entries: [
+          "Ein Partner zeigt oben, wie viele Verträge und Rechnungen es gibt und was die laufenden Verträge im Jahr kosten. Die Kundennummer kopierst du mit einem Klick, „Partner löschen“ steht hinter „…“.",
+        ],
+        images: [
+          {
+            file: "0.491.0-partner.webp",
+            alt: "Kopf eines Partners mit Zahl der Verträge, laufenden Kosten im Jahr, Rolle, Kundennummer und Notiz.",
+          },
+        ],
+      },
+      {
+        area: "Microsoft 365",
+        entries: [
+          "Stellen, Kontingente und Pakete der Lizenzverwaltung zeigen Abteilung, Belegung und Notiz oben im Blatt. Was zu klären ist, steht direkt darunter.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.490.0",
     date: "2027-01-02",
     summary:

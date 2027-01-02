@@ -419,14 +419,14 @@ test("Kontingent je Abteilung anlegen, bearbeiten und löschen", async ({
   await table.getByRole("button", { name: "Bereich A" }).click();
   await expect(page).toHaveURL(/auswahl=\d+/);
   const sheet = page.getByRole("dialog", { name: "Kontingent Bereich A" });
-  await expect(sheet.getByText("0 von 5 vergeben")).toBeVisible();
+  await expect(sheet.getByText("0 von 5", { exact: true })).toBeVisible();
   await expectNoA11yViolations(page);
   await sheet.getByRole("button", { name: "Kontingent bearbeiten" }).click();
   const edit = page.getByRole("dialog", { name: "Bereich A bearbeiten" });
   await edit.getByRole("textbox", { name: /Menge/ }).fill("7");
   await expect(edit.getByText("7 frei")).toBeVisible();
   await edit.getByRole("button", { name: "Änderungen speichern" }).click();
-  await expect(sheet.getByText("0 von 7 vergeben")).toBeVisible();
+  await expect(sheet.getByText("0 von 7", { exact: true })).toBeVisible();
 
   await sheet.getByRole("button", { name: "Kontingent löschen" }).click();
   await confirmDialog(page, "Löschen");
@@ -534,7 +534,9 @@ test("Mehrere Personen eines Kontingents verschieben und exportieren", async ({
   await page.goto(`/m365/lizenzverwaltung/kontingente?abteilung=${deptId}`);
   const table = page.getByRole("table", { name: "Kontingente" });
   await table.getByRole("button", { name: "Bereich A" }).click();
-  await expect(page.getByText("2 von 5 vergeben")).toBeVisible();
+  await expect(
+    page.getByRole("dialog").getByText("2 von 5", { exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Alle Personen wählen in Bereich A" })
     .click();
@@ -550,7 +552,9 @@ test("Mehrere Personen eines Kontingents verschieben und exportieren", async ({
       .getByRole("status")
       .filter({ hasText: "2 Personen nach Bereich B verschoben" }),
   ).toBeVisible();
-  await expect(page.getByText("0 von 5 vergeben")).toBeVisible();
+  await expect(
+    page.getByRole("dialog").getByText("0 von 5", { exact: true }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(
     table.getByRole("row").filter({ hasText: "Bereich B" }),

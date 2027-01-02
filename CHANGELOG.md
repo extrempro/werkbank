@@ -15,6 +15,15 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 - **„Adresse vergeben“** füllt bei einer genutzten Adresse Name, Art und Gerät vor und sagt, woher die Angaben kommen.
 - **„Nicht eingetragen, aber genutzt“** berücksichtigt auch die Interfaces der FortiGates; „Nächste freie“ überspringt sie. In Netzen, die man pflegt, stehen diese Adressen im neuen Kasten statt unter „Punkte zu klären“.
 
+## [0.491.0] – 2027-01-02
+
+### Geändert
+
+- **Blätter mit Kopf als Karte** auch bei Access Points, DNS-Einträgen, Verbindungen, Patchkabeln und in der Lizenzverwaltung bei Stellen, Kontingenten und Paketen. Notiz, letzte Änderung und Zugehörigkeit stehen im Kopf statt in eigenen Abschnitten, Offenes unter „Zu klären“.
+- **Partner im IT-Budget:** Kopf als Karte mit Zahl der Verträge, laufenden Kosten im Jahr und Rechnungen; Kundennummer zum Kopieren.
+- **Software:** Kopf als Karte mit vergebenen Lizenzen, Bezahlung, Zuständigen und Notiz. Was dort steht, entfällt unter „Angaben“.
+- Löschen steht bei Partner und Software hinter „…“.
+
 ## [0.490.0] – 2027-01-02
 
 ### Geändert

@@ -1,5 +1,5 @@
 import { BackLink } from "../../components/BackLink";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { errorText } from "../../api";
 import { ConfirmButton } from "../../components/ConfirmDialog";
 import { Feedback, type FeedbackMessage } from "../../components/Feedback";
@@ -12,6 +12,9 @@ import {
   RequiredNote,
   type Problem,
 } from "../../components/Field";
+import { CopyButton } from "../../components/CopyButton";
+import { HeadCard, HeadFacts, HeadFigure, HeadFigures } from "../../components/HeadCard";
+import { PersonName } from "../../components/PersonName";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { Loading } from "../../components/Loading";
@@ -359,20 +362,6 @@ function DetailsPanel({
         <div className="detail-body">
           <dl className="facts">
             <div>
-              <dt>Hersteller oder Anbieter</dt>
-              <dd>{software.partner?.name ?? "–"}</dd>
-            </div>
-            <div>
-              <dt>Art</dt>
-              <dd>{KIND_LABELS[software.kind]}</dd>
-            </div>
-            {software.version && (
-              <div>
-                <dt>Version</dt>
-                <dd>{software.version}</dd>
-              </div>
-            )}
-            <div>
               <dt>Stichwörter für Tickets</dt>
               <dd>
                 <KeywordPills words={software.keywords} />
@@ -391,22 +380,10 @@ function DetailsPanel({
                 )}
               </dd>
             </div>
-            {software.customer_number && (
-              <div>
-                <dt>Kundennummer</dt>
-                <dd className="mono">{software.customer_number}</dd>
-              </div>
-            )}
             {software.entra_app_id && (
               <div>
                 <dt>App-ID in Entra</dt>
                 <dd className="mono">{software.entra_app_id}</dd>
-              </div>
-            )}
-            {software.note && (
-              <div>
-                <dt>Notiz</dt>
-                <dd className="pre-line">{software.note}</dd>
               </div>
             )}
           </dl>
@@ -1410,6 +1387,70 @@ function OverviewTab({
   );
 }
 
+/** Kopf als Karte; steht über allen Reitern */
+function SoftwareHead({ software, actions }: { software: Software; actions: ReactNode }) {
+  const responsible = software.contacts.filter((contact) => contact.role === "verantwortlich");
+  const { quotas } = software;
+  const [quota] = quotas;
+  // Mehrere Kontingente lassen sich nur zusammenzählen, wenn jedes Personen und eine Menge hat
+  const sum = quotas.every((entry) => !entry.by_number && entry.quantity !== null)
+    ? `${quotas.reduce((all, entry) => all + entry.assigned, 0)} von ${quotas.reduce((all, entry) => all + (entry.quantity ?? 0), 0)}`
+    : `${quotas.length} Kontingente`;
+  return (
+    <HeadCard
+      icon="software"
+      title={<h1>{software.name}</h1>}
+      sub={
+        <>
+          {software.is_package ? "Software-Paket" : "Software"}{" "}
+          <span className={STATUS_PILLS[software.status]}>{STATUS_LABELS[software.status]}</span>
+        </>
+      }
+      more={software.description && <p className="small budget-muted">{software.description}</p>}
+      actions={software.can_manage && actions}
+    >
+      <HeadFigures>
+        <HeadFigure label={quota?.by_number ? "In Benutzung" : "Vergeben"}>
+          {!quota ? "kein Kontingent" : quotas.length > 1 ? sum : quotaUsage(quota)}
+        </HeadFigure>
+        <HeadFigure label="Bezahlt aus">
+          {software.budget.contract?.title ??
+            software.budget.item?.name ??
+            (software.budget.link ? "keinem Budget" : "nicht verknüpft")}
+        </HeadFigure>
+      </HeadFigures>
+      <HeadFacts
+        owner={
+          responsible.length > 0 ? (
+            responsible.map((contact) => (
+              <PersonName key={contact.id} name={contact.name} oid={contact.oid} />
+            ))
+          ) : (
+            <span className="pill pill-todo">fehlt</span>
+          )
+        }
+        facts={[
+          { label: "Art", value: KIND_LABELS[software.kind] },
+          software.version ? { label: "Version", value: software.version } : null,
+          software.partner ? { label: "Anbieter", value: software.partner.name } : null,
+          software.customer_number
+            ? {
+                label: "Kundennummer",
+                value: (
+                  <>
+                    <span className="mono">{software.customer_number}</span>
+                    <CopyButton value={software.customer_number} label="Kundennummer kopieren" />
+                  </>
+                ),
+              }
+            : null,
+        ]}
+        note={software.note}
+      />
+    </HeadCard>
+  );
+}
+
 /** IT-Bestand › Software › eine Software: Übersicht mit Lizenzen, IT-Budget und Kontakten. */
 export function SoftwareDetailPage({
   softwareId,
@@ -1451,24 +1492,16 @@ export function SoftwareDetailPage({
       {!failed && !software && <Loading page />}
       {software && (
         <>
-          <header className="page-head">
-            <p className="module-label">{software.is_package ? "Software-Paket" : "Software"}</p>
-            <h1>{software.name}</h1>
-            <p className="page-sub">
-              <span className={STATUS_PILLS[software.status]}>
-                {STATUS_LABELS[software.status]}
-              </span>{" "}
-              {[
-                software.partner?.name,
-                KIND_LABELS[software.kind],
-                software.version && `Version ${software.version}`,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-            {software.description && <p>{software.description}</p>}
-            <LifecycleActions software={software} onChange={setSoftware} setMessage={setMessage} />
-          </header>
+          <SoftwareHead
+            software={software}
+            actions={
+              <LifecycleActions
+                software={software}
+                onChange={setSoftware}
+                setMessage={setMessage}
+              />
+            }
+          />
           <RetiredBanner software={software} onChange={setSoftware} setMessage={setMessage} />
           <nav className="project-tabs" aria-label="Bereiche der Software">
             {SOFTWARE_TABS.map((entry) => (

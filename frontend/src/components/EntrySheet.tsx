@@ -25,6 +25,8 @@ interface EntryCardProps extends CardProps {
   title: string;
   /** Der Name ist eine Adresse, ein Pfad oder Ähnliches: mit Kopieren */
   copy?: string;
+  /** Technischer Name in fester Breite, z. B. im DNS */
+  mono?: boolean;
   /** Kennzahlen; leere entfallen */
   figures?: readonly ({ label: string; value: ReactNode } | null | false)[];
   /** Angaben im grauen Band */
@@ -36,6 +38,7 @@ function EntryCard({
   heading,
   title,
   copy,
+  mono = false,
   figures = [],
   facts,
   ...card
@@ -46,7 +49,7 @@ function EntryCard({
       {...card}
       title={
         <>
-          <h2 ref={heading} tabIndex={-1} className="dns-wrap">
+          <h2 ref={heading} tabIndex={-1} className={mono ? "mono dns-wrap" : "dns-wrap"}>
             {title}
           </h2>
           {copy && <CopyButton value={copy} label="Kopieren" />}
