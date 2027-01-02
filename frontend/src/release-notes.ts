@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.495.2",
+    date: "2027-01-02",
+    summary: "Rechte für Hosts aus Zabbix gelten jetzt überall gleich.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Verbessert: Bei VLANs an Switches, im Netzplan und bei genutzten IP-Adressen gelten für Hosts aus Zabbix dieselben Rechte wie im IT-Monitoring.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.495.0",
     date: "2027-01-02",
     summary: "Geräte lassen sich frei auf dem Grundriss platzieren, in Räumen und auf Fluren.",

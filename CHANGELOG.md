@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ## [Unveröffentlicht]
 
+## [0.495.2] – 2027-01-02
+
+### Sicherheit
+
+- **Hosts aus Zabbix außerhalb des IT-Monitorings:** Eine gemeinsame Prüfung (`monitoring/zabbix/visible.py`) regelt für VLANs an Switches, Netzplan und genutzte Adressen, welche Hosts eine Person sieht, nach denselben Rechten wie im IT-Monitoring.
+
 ## [0.495.0] – 2027-01-02
 
 ### Neu

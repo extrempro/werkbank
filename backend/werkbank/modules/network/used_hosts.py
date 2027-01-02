@@ -12,11 +12,9 @@ auch kein Gerät; es verhindert nur, dass eine Zuordnung als sicher gilt.
 import ipaddress
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable
-from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
-from fastapi import HTTPException
 from pydantic import BaseModel
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -41,7 +39,6 @@ NAME_MAX = 120
 HIDDEN = "Im IT-Monitoring, der Name ist für dich nicht sichtbar"
 # Passen mehr Geräte, hilft die Auswahl nicht weiter
 CHOICES_MAX = 10
-MONITORING_ROLES = (Role.MONITORING_READER, Role.MONITORING_ADMIN)
 FORTIGATE_ROLES = (Role.FORTIGATE_READER, Role.FORTIGATE_EDITOR)
 
 # Gerät sicher, nur gleicher Name o. Ä., mehrere möglich, keins gefunden
@@ -284,14 +281,10 @@ def _host_trace(
 def _zabbix_traces(
     db: Session, user: CurrentUser, known: Catalog, wanted: Collection[str]
 ) -> dict[str, list[Trace]]:
-    from werkbank.modules.monitoring.zabbix.areas import ROLE_READ, scope_for
     from werkbank.modules.monitoring.zabbix.models import ZbxHost, ZbxHostLink
+    from werkbank.modules.monitoring.zabbix.visible import visible_hosts
 
-    scope = None
-    # Freigaben für Bereiche zählen nur zusammen mit dem Recht
-    if user.has_any_role(*MONITORING_ROLES):
-        with suppress(HTTPException):
-            scope = scope_for(db, user, "", ROLE_READ)
+    scope = visible_hosts(db, user)
     hosts = list(db.scalars(select(ZbxHost).order_by(ZbxHost.hostid)))
     serials = Counter(_serial(host.serial) for host in hosts)
     active = set(
