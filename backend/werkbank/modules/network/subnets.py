@@ -44,6 +44,7 @@ from werkbank.modules.network.behind import (
     suggested,
 )
 from werkbank.modules.network.device_links import (
+    LINK_FIELD,
     PURPOSE_MAX,
     DeviceRef,
     LinkIn,
@@ -1579,7 +1580,7 @@ def _host_values(db: Session, host: NetHost) -> dict[str, str]:
         "Art": KIND_TEXT.get(host.kind, host.kind),
         # Vor dem ersten Speichern noch leer
         "Zweck": host.purpose or "",
-        "Rack-Gerät": link_text(db, host),
+        LINK_FIELD: link_text(db, host),
         # Den Namen des Geräts sieht nur, wer im IT-Bestand liest; der Verlauf nennt ihn nicht
         "Gerät": f"Gerät Nr. {device.id}" if device else "",
         "Notiz": host.note[:200],

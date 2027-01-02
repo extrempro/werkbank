@@ -367,7 +367,7 @@ function Tabs({
 function missingRights(data: DepartmentPageData, tickets: boolean): string[] {
   return [
     ...(data.duty_keys.includes("netze") ? [] : ["Netze, VLANs, DNS-Zonen und öffentliche IPs"]),
-    ...(data.duty_keys.includes("racks") ? [] : ["Racks und Rack-Geräte"]),
+    ...(data.duty_keys.includes("racks") ? [] : ["Racks und Infrastruktur"]),
     ...(data.software ? [] : ["Software mit Kosten"]),
     ...(data.quotas ? [] : ["Kontingente"]),
     ...(tickets ? [] : ["Tickets"]),

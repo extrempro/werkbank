@@ -325,7 +325,7 @@ export function RacksPage() {
           <h1>Racks</h1>
           <p className="page-sub">
             Racks in Serverräumen und Etagenverteilern. Was darin steckt, findest du auch unter{" "}
-            <Link to={RACK_DEVICES_PATH}>Rack-Geräte</Link>.
+            <Link to={RACK_DEVICES_PATH}>Infrastruktur</Link>.
           </p>
         </div>
         {canCreate && (

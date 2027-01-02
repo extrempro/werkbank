@@ -350,12 +350,12 @@ describe("Zurück", () => {
   it("führt sonst zur Liste, auch ohne Platz im Rack", async () => {
     serve(detailOf([]));
     show("/bestand/racks/geraete/21");
-    expect(await screen.findByRole("link", { name: "Zurück: Rack-Geräte" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Zurück: Infrastruktur" })).toBeVisible();
     cleanup();
     serve(detailOf([], { ...device, place: null }));
     show("/bestand/racks/geraete/21?von=rack");
     await screen.findByText("nicht eingebaut");
-    expect(screen.getByRole("link", { name: "Zurück: Rack-Geräte" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Zurück: Infrastruktur" })).toBeVisible();
   });
 
   it.each([

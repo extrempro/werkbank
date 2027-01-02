@@ -468,4 +468,12 @@ describe("Anheften und Suche nach Seiten", () => {
     expect(labels("")).toEqual([]);
     expect(labels("dns")).toEqual([]);
   });
+
+  it("findet eine umbenannte Seite auch unter ihrem früheren Namen", () => {
+    const labels = (query: string) =>
+      searchPages(areasFor(["Racks.Reader"]), query).map((entry) => entry.item.label);
+    expect(labels("infrastr")).toEqual(["Infrastruktur"]);
+    expect(labels("Rack-Geräte")).toEqual(["Infrastruktur"]);
+    expect(labels("rack-geraet")).toEqual(["Infrastruktur"]);
+  });
 });

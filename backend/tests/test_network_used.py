@@ -293,8 +293,8 @@ def test_take(used: Used) -> None:
     assert used.db.scalar(select(func.count(AuditLog.id))) == (before or 0) + 1
     last = used.db.scalars(select(AuditLog).order_by(AuditLog.id.desc())).first()
     assert last is not None and last.action == "netz_adresse.genutzte_uebernommen"
-    assert f"(neu, Rack-Gerät Nr. {device})" in str(last.details)
-    assert f"(nur das Gerät, Rack-Gerät Nr. {other})" in str(last.details)
+    assert f"(neu, Infrastruktur-Gerät Nr. {device})" in str(last.details)
+    assert f"(nur das Gerät, Infrastruktur-Gerät Nr. {other})" in str(last.details)
     assert "eingetragen" in used.history("10.0.0.20")
     assert "sw-01" in str(used.shown(device)) or "10.0.0.20" in used.shown(device)
     assert used.rows() == {}

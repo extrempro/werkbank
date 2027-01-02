@@ -767,8 +767,8 @@ class Translator:
         if unsure:
             (inside if inside.rows else outside).notes.append(
                 f"{unsure} {'Adresse kommt' if unsure == 1 else 'Adressen kommen'} ohne Gerät: Ob "
-                "es ein Rack-Gerät ist, zeigen erst die Schnittstellen. Lies sie zusammen mit den "
-                f"Adressen ein. {ALL_DATA}"
+                "es ein Infrastruktur-Gerät ist, zeigen erst die Schnittstellen. Lies sie "
+                f"zusammen mit den Adressen ein. {ALL_DATA}"
             )
         if self.bare_owners:
             (inside if inside.rows else outside).notes.append(

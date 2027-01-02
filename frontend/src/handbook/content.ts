@@ -2505,7 +2505,7 @@ export const AREAS: readonly Area[] = [
                     ["it-bestand", "racks"],
                   ],
                   [
-                    "Rack-Gerät",
+                    "Infrastruktur-Gerät",
                     "Server, Switch, Patchfeld, Fachboden und so weiter, aktiv oder passiv. Größe und Anschlüsse bringt das Modell mit. Kleine Switches und Ähnliches dürfen auch ohne Rack in einem Raum sein.",
                     ["it-bestand", "rack-geraete"],
                   ],
@@ -2645,7 +2645,7 @@ export const AREAS: readonly Area[] = [
                   {
                     title: "IP-Adressen",
                     right: "Netz: Pflegen, dazu Racks & Kabel: Lesen",
-                    text: "Was schon genutzt wird, übernimmst du gesammelt mit „Ansehen und übernehmen“. Sonst öffne das Netz und wähl „Adresse vergeben“. Unter „Rack-Gerät“ ordnest du sie gleich dem Gerät zu. Die Verwaltungsadresse kennzeichnest du am Gerät; das darf, wer das Gerät pflegt.",
+                    text: "Was schon genutzt wird, übernimmst du gesammelt mit „Ansehen und übernehmen“. Sonst öffne das Netz und wähl „Adresse vergeben“. Unter „Infrastruktur-Gerät“ ordnest du sie gleich dem Gerät zu. Die Verwaltungsadresse kennzeichnest du am Gerät; das darf, wer das Gerät pflegt.",
                     required: "Adresse und Name",
                     topic: ["it-bestand", "ip-adressen"],
                   },
@@ -2769,7 +2769,7 @@ export const AREAS: readonly Area[] = [
               { kind: "heading", text: "5. Adressen und VLANs an den Anschlüssen" },
               {
                 kind: "text",
-                text: "Im Netz „Verwaltung“ werden zwei Adressen vergeben und unter „Rack-Gerät“ zugeordnet. An den Switches werden sie als Verwaltungsadresse gekennzeichnet.",
+                text: "Im Netz „Verwaltung“ werden zwei Adressen vergeben und unter „Infrastruktur-Gerät“ zugeordnet. An den Switches werden sie als Verwaltungsadresse gekennzeichnet.",
               },
               {
                 kind: "table",
@@ -3261,7 +3261,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Unter „Abteilungen“ siehst du je Abteilung, was sie nutzt und wofür sie zuständig ist: Stellen, Arbeitsplätze und die Arten ihrer Geräte, dazu Netze, VLANs, DNS-Zonen, öffentliche IP-Blöcke, Racks, Rack-Geräte, Software, Laufwerke, Teams, Konten ohne Stelle und M365-Einstellungen, soweit du sie sehen darfst. Unter der Liste steht, was keiner Abteilung zugeordnet ist; ein Klick darauf öffnet die passende Liste.",
+                text: "Unter „Abteilungen“ siehst du je Abteilung, was sie nutzt und wofür sie zuständig ist: Stellen, Arbeitsplätze und die Arten ihrer Geräte, dazu Netze, VLANs, DNS-Zonen, öffentliche IP-Blöcke, Racks, Infrastruktur, Software, Laufwerke, Teams, Konten ohne Stelle und M365-Einstellungen, soweit du sie sehen darfst. Unter der Liste steht, was keiner Abteilung zugeordnet ist; ein Klick darauf öffnet die passende Liste.",
               },
               {
                 kind: "text",
@@ -3269,7 +3269,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "Eintragen musst du hier nichts. Die Abteilung steht an der Stelle, am Pool-Arbeitsplatz, am Netz, an der DNS-Zone, am öffentlichen IP-Block, am Rack oder am Rack-Gerät; die Seite stellt das nur zusammen. Nutzen zwei Abteilungen einen Arbeitsplatz gemeinsam, zählen er und seine Geräte bei beiden. Software, Laufwerke und Teams stehen dort, wenn unter „Zuständigkeiten“ eine Stelle der Abteilung eingetragen ist, Konten ohne Stelle und M365-Einstellungen, wenn dort eine ihrer Stellen gewählt ist. Ist nur eine Person direkt eingetragen, gehört sie zu keiner Abteilung und der Eintrag fehlt.",
+                text: "Eintragen musst du hier nichts. Die Abteilung steht an der Stelle, am Pool-Arbeitsplatz, am Netz, an der DNS-Zone, am öffentlichen IP-Block, am Rack oder am Infrastruktur-Gerät; die Seite stellt das nur zusammen. Nutzen zwei Abteilungen einen Arbeitsplatz gemeinsam, zählen er und seine Geräte bei beiden. Software, Laufwerke und Teams stehen dort, wenn unter „Zuständigkeiten“ eine Stelle der Abteilung eingetragen ist, Konten ohne Stelle und M365-Einstellungen, wenn dort eine ihrer Stellen gewählt ist. Ist nur eine Person direkt eingetragen, gehört sie zu keiner Abteilung und der Eintrag fehlt.",
               },
               {
                 kind: "text",
@@ -3448,7 +3448,7 @@ export const AREAS: readonly Area[] = [
                   "Räume rasten an ihren Nachbarn ein; „Einrasten“ schaltet das aus. Jede Änderung ist sofort gespeichert, „Rückgängig“ nimmt sie zurück, solange du die Räume bearbeitest.",
                   "Verschiebst du einen Raum, wandern seine Arbeitsplätze mit. Änderst du nur die Größe, bleiben sie stehen, und ein Hinweis sagt dir, wenn einer danach außerhalb liegt.",
                   "Nutzung und Art änderst du am Raum neben dem Grundriss, Name und Reihenfolge der Etage unter „Etage bearbeiten“. Stadt, Standort und Abschnitt benennst du dort um, wo du sie geöffnet hast.",
-                  "Jeder Standort hat eine Farbe. An ihr erkennst du ihn im Baum der Standorte, bei Hardware, Arbeitsplätzen, Racks, Rack-Geräten, Access Points, IP-Adressen, VLANs und Öffentlichen IPs. Die Werkbank sucht sie aus; ändern kannst du sie am Standort unter „Name und Farbe ändern“.",
+                  "Jeder Standort hat eine Farbe. An ihr erkennst du ihn im Baum der Standorte, bei Hardware, Arbeitsplätzen, Racks, Infrastruktur, Access Points, IP-Adressen, VLANs und Öffentlichen IPs. Die Werkbank sucht sie aus; ändern kannst du sie am Standort unter „Name und Farbe ändern“.",
                   "Löschen lässt sich nur, was leer ist: ein Raum ohne Geräte, eine Etage ohne Räume und so weiter.",
                 ],
               },
@@ -3638,9 +3638,9 @@ export const AREAS: readonly Area[] = [
                   "Hardware-Arten: zum Beispiel Notebook, PC, Monitor. Bei jeder Art legst du fest, ob sie einen Datenträger hat und wie lange sie genutzt wird (Nutzungsdauer in Jahren, für den Erneuerungsbedarf in der Statistik).",
                   "Hersteller und Modelle: je Hersteller beliebig viele Modelle.",
                   "Gründe fürs Ausmustern: zum Beispiel defekt, veraltet, verloren oder gestohlen, Garantietausch.",
-                  "Abteilungen: Auswahl bei der Stelle, als verantwortliche Abteilung beim Pool-Arbeitsplatz und als zuständige Abteilung bei Netzen, VLANs, DNS-Zonen, öffentlichen IP-Blöcken, Racks und Rack-Geräten. Jede hat eine Farbe und ein Kürzel aus höchstens drei Zeichen; daran erkennst du sie in allen Listen. Die Werkbank schlägt beides vor, mit „Bearbeiten“ änderst du es. Ein Kürzel gibt es nur einmal.",
+                  "Abteilungen: Auswahl bei der Stelle, als verantwortliche Abteilung beim Pool-Arbeitsplatz und als zuständige Abteilung bei Netzen, VLANs, DNS-Zonen, öffentlichen IP-Blöcken, Racks und Infrastruktur. Jede hat eine Farbe und ein Kürzel aus höchstens drei Zeichen; daran erkennst du sie in allen Listen. Die Werkbank schlägt beides vor, mit „Bearbeiten“ änderst du es. Ein Kürzel gibt es nur einmal.",
                   "Zwecke für Pool-Arbeitsplätze: Auswahl beim Pool-Arbeitsplatz, zum Beispiel Desk-Sharing, Gast oder Schulung.",
-                  "Rollen für Rack-Geräte: welche Aufgabe ein Gerät im Rack hat, zum Beispiel Core-Switch, Access-Switch oder Backup-Server. Jede hat eine Farbe, die du mit „Bearbeiten“ änderst. Du wählst die Rolle am Rack-Gerät. Bereiche legen unter „Rack-Modelle“ selbst Rollen an.",
+                  "Rollen für Infrastruktur: welche Aufgabe ein Gerät im Betrieb hat, zum Beispiel Core-Switch, Access-Switch oder Backup-Server. Jede hat eine Farbe, die du mit „Bearbeiten“ änderst. Du wählst die Rolle am Gerät unter „Infrastruktur“. Bereiche legen unter „Rack-Modelle“ selbst Rollen an.",
                   "Ausstattung Arbeitsplatz: Vorlagen mit Zeilen, zum Beispiel „1 Rechner (Notebook oder PC)“ und „2 Monitore“.",
                   "Nummernkreise: Präfix für die Nummern von Stellen, Arbeitsplätzen, Vorgängen, Verleihen, Ausgaben und Rückgaben und für vorgeschlagene Racknamen. Ein neues Präfix gilt für neue Einträge, die Zahl läuft weiter. Bei Stellen und Arbeitsplätzen fragt die Werkbank beim Speichern, ob auch die vorhandenen es bekommen sollen.",
                   "Ausgabe: Zubehör je Hardware-Art (zum Ankreuzen bei der Ausgabe), Vorlagen der Checkliste je Anlass und je Hardware-Art sowie der Text der Nutzungsregeln.",
@@ -4011,7 +4011,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "In der Liste steht an jedem Netz die nächste freie Adresse, daneben „Vergeben“. Oder du öffnest das Netz und wählst „Adresse vergeben“. In kleinen Netzen (bis 256 Adressen) tippst du auch direkt auf eine freie Kachel.",
                   "Trag den Namen ein und auf Wunsch den Zweck, z. B. „Verwaltung“ oder „Backup“.",
-                  "Unter „Rack-Gerät“ ordnest du sie einem Gerät im Rack zu, auf Wunsch mit Anschluss. Dafür brauchst du „Racks & Kabel“. Ein Gerät aus der Hardware verknüpfst du, wenn du den IT-Bestand lesen darfst.",
+                  "Unter „Infrastruktur-Gerät“ ordnest du sie einem Gerät aus „Infrastruktur“ zu, auf Wunsch mit Anschluss. Dafür brauchst du „Racks & Kabel“. Ein Gerät aus der Hardware verknüpfst du, wenn du den IT-Bestand lesen darfst.",
                   "„Vergeben und nächste eintragen“ lässt das Fenster offen. Viele auf einmal nimmt „Liste einfügen“ (hinter „…“) mit Adresse, Name und Notiz.",
                 ],
               },
@@ -4177,7 +4177,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Öffne den Switch unter Racks & Kabel › Rack-Geräte. Andere Geräte haben diese Angabe nicht.",
+                  "Öffne den Switch unter Racks & Kabel › Infrastruktur. Andere Geräte haben diese Angabe nicht.",
                   "Klick auf einen Anschluss und wähl „VLANs eintragen“. Für mehrere zuerst „Mehrere wählen“, dann alle anklicken, die dasselbe bekommen sollen.",
                   "Untagged und Tagged wählen und speichern. Zur Wahl steht, was am Standort des Switches oder überall gilt.",
                 ],
@@ -4218,7 +4218,7 @@ export const AREAS: readonly Area[] = [
             ],
             links: [
               { to: "/bestand/netz/vlans", label: "Zu den VLANs" },
-              { to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" },
+              { to: "/bestand/racks/geraete", label: "Zur Infrastruktur" },
             ],
             topics: [
               ["it-bestand", "vlan-abgleich"],
@@ -4297,7 +4297,7 @@ export const AREAS: readonly Area[] = [
             ],
             links: [
               { to: "/bestand/netz/vlans/abgleich", label: "Zum VLAN-Abgleich" },
-              { to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" },
+              { to: "/bestand/racks/geraete", label: "Zur Infrastruktur" },
             ],
             topics: [["it-bestand", "vlans-automatisch"]],
           },
@@ -4356,7 +4356,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   [
                     "VLAN am Switch noch nicht eingestellt",
-                    "Der Hinweis steht oben auf der Seite des Switches und nennt den Uplink und die betroffenen Anschlüsse. Unter „Rack-Geräte“ findest du alle solchen Switches mit dem Filter „VLAN noch nicht eingestellt“. Stellst du am Switch das richtige VLAN ein, verschwindet alles beim nächsten Lesen.",
+                    "Der Hinweis steht oben auf der Seite des Switches und nennt den Uplink und die betroffenen Anschlüsse. Unter „Infrastruktur“ findest du alle solchen Switches mit dem Filter „VLAN noch nicht eingestellt“. Stellst du am Switch das richtige VLAN ein, verschwindet alles beim nächsten Lesen.",
                   ],
                   [
                     "Uplink unklar",
@@ -4442,7 +4442,7 @@ export const AREAS: readonly Area[] = [
                   "Öffne IT-Bestand › Verwaltung › Pflegebereiche und wähl „Bereich anlegen“. Die Seite siehst du nur mit „Netz: Verwalten“; vorher bestätigst du deine Anmeldung.",
                   "Gib dem Bereich einen Namen, meist den der Abteilung, und füg Personen oder Profile hinzu.",
                   "Wähl auf Wunsch die zuständige Abteilung. Sie ist dann bei allem, was in diesem Bereich neu dazukommt, schon ausgewählt.",
-                  "Ordne zu, was schon da ist: unter IP-Adressen, VLANs, Racks und Rack-Geräte ankreuzen, „Bearbeiten“, „Bereich“. Wie viele Einträge noch keinen haben, steht auf der Seite der Bereiche; ein Klick auf die Zahl zeigt sie.",
+                  "Ordne zu, was schon da ist: unter IP-Adressen, VLANs, Racks und Infrastruktur ankreuzen, „Bearbeiten“, „Bereich“. Wie viele Einträge noch keinen haben, steht auf der Seite der Bereiche; ein Klick auf die Zahl zeigt sie.",
                 ],
               },
               { kind: "heading", text: "Im Alltag" },
@@ -4452,7 +4452,7 @@ export const AREAS: readonly Area[] = [
                   "Sobald es einen Bereich gibt, ist er Pflicht, auch wenn du ältere Einträge bearbeitest. DNS-Zonen und öffentliche IPs haben keinen Bereich, aber eine zuständige Abteilung.",
                   "Bist du in genau einem Bereich Mitglied, ist er schon gewählt, auch beim Import. Bei mehreren stehen deine oben. Bei einem neuen Gerät ist der Bereich seines Racks vorgeschlagen.",
                   "Die zuständige Abteilung folgt dem Bereich, bis du sie selbst wählst. Änderst du sie am Bereich, bleibt sie bei vorhandenen Einträgen, wie sie ist.",
-                  "Die zuständige Abteilung ist bei Netzen, VLANs, DNS-Zonen, öffentlichen IP-Blöcken, Racks und Rack-Geräten Pflicht, sobald in den Stammdaten welche stehen. Trag sie am Bereich ein, dann ist sie bei jedem neuen Eintrag darin schon gewählt.",
+                  "Die zuständige Abteilung ist bei Netzen, VLANs, DNS-Zonen, öffentlichen IP-Blöcken, Racks und Infrastruktur Pflicht, sobald in den Stammdaten welche stehen. Trag sie am Bereich ein, dann ist sie bei jedem neuen Eintrag darin schon gewählt.",
                   "Ältere Einträge ohne Abteilung bleiben, bis jemand ihre Angaben bearbeitet. Du findest sie in den Listen mit dem Filter „Ohne Abteilung“.",
                   "Aus einem Bereich herausnehmen kannst du nichts, nur in einen anderen verschieben. Löschen lässt er sich erst, wenn nichts mehr dazugehört.",
                 ],
@@ -4737,7 +4737,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "list",
                 items: [
-                  "Von selbst erkannt: Die Firewall steht als Rack-Gerät in einem Rack an diesem Standort, oder dort ist schon ein Access Point von ihr eingezeichnet.",
+                  "Von selbst erkannt: Die Firewall steht in einem Rack an diesem Standort, oder dort ist schon ein Access Point von ihr eingezeichnet.",
                   "Sonst öffnest du unter „Access Points“ den Knopf „Standorte der Firewalls“ und kreuzt die Standorte an. Dafür brauchst du auch das Recht „FortiGate“ und einen eigenen Bereich.",
                   "Was du ankreuzt, gilt statt des Erkannten. Nimmst du alle Kreuze weg, gilt wieder, was die Werkbank erkennt.",
                   "Versorgt eine Firewall mehrere Standorte, stehen ihre Access Points an jedem davon zur Wahl, bis sie eingezeichnet sind.",
@@ -4910,7 +4910,7 @@ export const AREAS: readonly Area[] = [
               { kind: "heading", text: "Zwei Firewalls im HA-Verbund" },
               {
                 kind: "text",
-                text: "Ersetzen sich zwei FortiGates gegenseitig, erkennt die Werkbank das aus dem IT-Monitoring. Beide müssen mit ihrer Seriennummer als Rack-Gerät angelegt sein, mehr ist nicht einzutragen.",
+                text: "Ersetzen sich zwei FortiGates gegenseitig, erkennt die Werkbank das aus dem IT-Monitoring. Beide müssen mit ihrer Seriennummer unter „Infrastruktur“ angelegt sein, mehr ist nicht einzutragen.",
               },
               {
                 kind: "list",
@@ -5018,7 +5018,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   [
                     "Ein Switch fehlt im Plan. Warum?",
-                    "Meist steht am Gerät eine andere Art, zum Beispiel „Server“. Öffne es unter „Rack-Geräte“ und stell unter „Bearbeiten“ die Art auf „Switch“. Steht auch am Modell die falsche Art, lass sie dort ändern, sonst gilt sie wieder für das nächste Gerät.",
+                    "Meist steht am Gerät eine andere Art, zum Beispiel „Server“. Öffne es unter „Infrastruktur“ und stell unter „Bearbeiten“ die Art auf „Switch“. Steht auch am Modell die falsche Art, lass sie dort ändern, sonst gilt sie wieder für das nächste Gerät.",
                   ],
                   [
                     "Ein Switch steht ohne Verbindung da. Warum?",
@@ -5034,7 +5034,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Meine Firewalls laufen im HA-Verbund, stehen aber einzeln im Plan. Warum?",
-                    "Prüf, ob beide als Rack-Gerät mit ihrer Seriennummer angelegt sind und ob keine Nummer doppelt vorkommt. Die Werkbank braucht außerdem einen Abruf der FortiGate, bei dem beide Mitglieder erreichbar waren.",
+                    "Prüf, ob beide mit ihrer Seriennummer unter „Infrastruktur“ angelegt sind und ob keine Nummer doppelt vorkommt. Die Werkbank braucht außerdem einen Abruf der FortiGate, bei dem beide Mitglieder erreichbar waren.",
                   ],
                   [
                     "Eine Firewall des Verbunds hat keine Leitungen. Stimmt das?",
@@ -5056,7 +5056,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "FortiGates und die Switches, die an ihnen hängen, kennt die Werkbank schon aus dem IT-Monitoring. Du musst sie deshalb nicht einzeln abtippen: „Gefundene Geräte“ zeigt alle, die noch kein Rack-Gerät sind.",
+                text: "FortiGates und die Switches, die an ihnen hängen, kennt die Werkbank schon aus dem IT-Monitoring. Du musst sie deshalb nicht einzeln abtippen: „Gefundene Geräte“ zeigt alle, die noch nicht unter „Infrastruktur“ stehen.",
               },
               { kind: "heading", text: "Vorher nötig" },
               {
@@ -5070,7 +5070,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Öffne „Rack-Geräte“ und wähl oben bei den gefundenen Geräten „Ansehen“. Auch die Topologie weist darauf hin, wenn etwas fehlt.",
+                  "Öffne „Infrastruktur“ und wähl oben bei den gefundenen Geräten „Ansehen“. Auch die Topologie weist darauf hin, wenn etwas fehlt.",
                   "Kreuz an, was zusammen angelegt werden soll, am besten alles aus einem Rack. Dann „Anlegen“.",
                   "Wähl je Typ ein Modell. Die FortiGate nennt bei Switches nur die Seriennummer; ihre ersten sechs Zeichen sind je Modell gleich. Deshalb wählst du es einmal, beim nächsten Mal ist es vorgewählt.",
                   "Gibt es das Modell noch nicht, nimm „neues Modell“. Die Anschlüsse sind schon ausgefüllt, prüf Höhe und Zahl der LWL-Anschlüsse.",
@@ -5092,7 +5092,7 @@ export const AREAS: readonly Area[] = [
                   ],
                   [
                     "Warum steht eine FortiGate zweimal da?",
-                    "Arbeiten zwei FortiGates als Verbund, ist jede ein eigenes Rack-Gerät.",
+                    "Arbeiten zwei FortiGates als Verbund, ist jede ein eigenes Gerät.",
                   ],
                   [
                     "Warum fehlt ein Switch?",
@@ -5110,12 +5110,12 @@ export const AREAS: readonly Area[] = [
           },
           {
             id: "rack-geraete",
-            title: "Rack-Gerät anlegen und einbauen",
+            title: "Infrastruktur-Gerät anlegen und einbauen",
             roles: RACKS,
             blocks: [
               {
                 kind: "text",
-                text: "Ein Rack-Gerät ist alles, was in einem Rack sitzt oder sitzen soll: Server, Switches, Speicher, Patchfelder, Steckdosenleisten, auch Kabelführungen, Fachböden und Blenden.",
+                text: "Unter „Infrastruktur“ stehen alle Geräte, die den Betrieb tragen, im Rack oder frei im Raum: Server, Switches, Speicher, Patchfelder, Steckdosenleisten, auch Kabelführungen, Fachböden und Blenden. Was Menschen nutzen, zum Beispiel Notebooks, steht unter „Hardware“. Früher hieß die Seite „Rack-Geräte“.",
               },
               { kind: "heading", text: "Vorher nötig" },
               {
@@ -5131,7 +5131,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   "Tipp im Rack auf den freien Platz. Rack, Höheneinheit und Seite stehen damit schon fest.",
                   "Such unter „Was kommt hier rein?“ nach Name, Modell, Art oder Seriennummer. Enter nimmt den ersten Treffer, sobald die Suche fertig ist.",
-                  "Blauer Kasten „Vorhandenes Gerät einbauen“: Rack-Geräte, die noch nirgends eingebaut sind und die du bearbeiten darfst. Ab zwei Zeichen findest du dort auch Geräte aus dem IT-Bestand.",
+                  "Blauer Kasten „Vorhandenes Gerät einbauen“: Geräte, die noch nirgends eingebaut sind und die du bearbeiten darfst. Ab zwei Zeichen findest du dort auch Geräte aus dem IT-Bestand.",
                   "Türkiser Kasten „Neues Gerät anlegen“: Wähl das Modell, die häufigsten stehen oben. Fehlt es, leg es mit „Neues Modell“ gleich mit an.",
                   "Prüf bei einem neuen Gerät den Namen. Gibt es schon ähnliche Geräte, zählt der Vorschlag deren Namen weiter.",
                   "Prüf den Platz im Rack daneben, am Handy darunter, und klick bei Bedarf auf einen anderen. Ist es am angetippten Platz zu eng, ist der nächste passende gewählt.",
@@ -5142,11 +5142,11 @@ export const AREAS: readonly Area[] = [
                 kind: "text",
                 text: "Seriennummer, Rolle, Bereich und zuständige Abteilung stehen unter „Weitere Angaben“. Die Abteilung ist Pflicht: Steht am Bereich eine, ist sie schon gewählt, sonst ist „Weitere Angaben“ gleich offen. Dort legst du das Gerät auf Wunsch auch in der Hardware-Liste an. Was nicht mehr ins Rack passt, ist gesperrt und gekennzeichnet.",
               },
-              { kind: "heading", text: "Über die Liste der Rack-Geräte" },
+              { kind: "heading", text: "Über die Liste „Infrastruktur“" },
               {
                 kind: "steps",
                 items: [
-                  "Wähl unter „Rack-Geräte“ „Gerät anlegen“. So legst du auch Geräte an, die noch in kein Rack kommen.",
+                  "Wähl unter „Infrastruktur“ „Gerät anlegen“. So legst du auch Geräte an, die noch in kein Rack kommen.",
                   "Entscheide, ob das Gerät nur hier geführt wird, schon im IT-Bestand steht oder dort auch angelegt werden soll. Für Patchfelder, Steckdosenleisten, Fachböden und Blenden genügt „nur hier“.",
                   "Wähl ein Modell oder leg ein neues an. Von ihm kommen Art, Größe und Anschlüsse. Achte bei einem neuen auf die Art: Nur Switches, Router und Firewalls stehen in der Topologie.",
                   "Gib dem Gerät einen Namen, meist den Hostnamen.",
@@ -5200,7 +5200,7 @@ export const AREAS: readonly Area[] = [
                 items: [
                   [
                     "Warum finde ich mein Gerät aus dem IT-Bestand nicht?",
-                    "Zur Wahl stehen nur aktive Geräte, die niemandem zugeordnet und noch kein Rack-Gerät sind. Ist es schon eins, such es im Rack über einen freien Platz.",
+                    "Zur Wahl stehen nur aktive Geräte, die niemandem zugeordnet sind und noch nicht unter „Infrastruktur“ stehen. Steht es dort schon, such es im Rack über einen freien Platz.",
                   ],
                   [
                     "Was heißt „Raum weicht vom Rack ab“?",
@@ -5221,7 +5221,7 @@ export const AREAS: readonly Area[] = [
                 ],
               },
             ],
-            links: [{ to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" }],
+            links: [{ to: "/bestand/racks/geraete", label: "Zur Infrastruktur" }],
             topics: [
               ["it-bestand", "rack-geraet-pflegen"],
               ["it-bestand", "rack-modelle"],
@@ -5248,7 +5248,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Neues Gerät: unter „Rack-Geräte“ „Gerät anlegen“. Vorhandenes Gerät: öffnen und „Einbauen“ oder „Platz ändern“.",
+                  "Neues Gerät: unter „Infrastruktur“ „Gerät anlegen“. Vorhandenes Gerät: öffnen und „Einbauen“ oder „Platz ändern“.",
                   "Wähl bei „Platz“ „Im Raum, ohne Rack“ und dann den Raum. Büros erscheinen nur mit ihrer Nummer.",
                   "Schreib bei „Wo im Raum“ dazu, wo man es findet, z. B. „Regal links neben der Tür“. Bitte keine Namen von Personen.",
                   "Der Uplink ist freiwillig: Vorgewählt ist „Später eintragen“, und wenn schon etwas steckt, „Bleibt, wie es ist“. Weißt du schon, womit es am Netz hängt, wähl den Weg. „Über ein Patchfeld“: Die Leitung aus dem Raum endet hinten am Patchfeld im Technikraum, wähl dort den Anschluss. „Direkt an ein Gerät“: Das Kabel geht ohne Patchfeld dorthin.",
@@ -5271,7 +5271,7 @@ export const AREAS: readonly Area[] = [
               },
               {
                 kind: "text",
-                text: "In der Liste der Rack-Geräte findest du beides mit dem Filter „Uplink fehlt“, alle Geräte in Räumen mit „Im Raum, ohne Rack“.",
+                text: "In der Liste „Infrastruktur“ findest du beides mit dem Filter „Uplink fehlt“, alle Geräte in Räumen mit „Im Raum, ohne Rack“.",
               },
               { kind: "heading", text: "Häufige Fragen" },
               {
@@ -5304,7 +5304,7 @@ export const AREAS: readonly Area[] = [
                 ],
               },
             ],
-            links: [{ to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" }],
+            links: [{ to: "/bestand/racks/geraete", label: "Zur Infrastruktur" }],
             topics: [
               ["it-bestand", "rack-kabel"],
               ["it-bestand", "topologie"],
@@ -5312,7 +5312,7 @@ export const AREAS: readonly Area[] = [
           },
           {
             id: "rack-geraet-pflegen",
-            title: "Rack-Gerät pflegen",
+            title: "Infrastruktur-Gerät pflegen",
             roles: RACKS,
             blocks: [
               {
@@ -5403,7 +5403,7 @@ export const AREAS: readonly Area[] = [
                 ],
               },
             ],
-            links: [{ to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" }],
+            links: [{ to: "/bestand/racks/geraete", label: "Zur Infrastruktur" }],
             topics: [
               ["it-bestand", "rack-kabel"],
               ["it-bestand", "vlans"],
@@ -5718,7 +5718,7 @@ export const AREAS: readonly Area[] = [
                 ],
               },
             ],
-            links: [{ to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" }],
+            links: [{ to: "/bestand/racks/geraete", label: "Zur Infrastruktur" }],
             topics: [
               ["it-bestand", "rack-kabel"],
               ["it-bestand", "rack-geraete"],
@@ -5754,7 +5754,7 @@ export const AREAS: readonly Area[] = [
                 ],
               },
             ],
-            links: [{ to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" }],
+            links: [{ to: "/bestand/racks/geraete", label: "Zur Infrastruktur" }],
           },
           {
             id: "rack-modelle",
@@ -5855,7 +5855,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Rollen wie „Core-Switch“ stehen in einer Liste für alle Bereiche. Pflegst du mehrere Bereiche, wählst du beim Anlegen, zu welchem die Rolle gehört.",
-                  "Jede Rolle hat eine Farbe, die in der Liste der Rack-Geräte zu sehen ist. Du änderst sie bei Rollen, die dein Bereich angelegt hat; sie gilt dann für alle.",
+                  "Jede Rolle hat eine Farbe, die in der Liste „Infrastruktur“ zu sehen ist. Du änderst sie bei Rollen, die dein Bereich angelegt hat; sie gilt dann für alle.",
                   "Löschen kannst du Rollen, die dein Bereich angelegt hat und die kein Gerät mehr hat.",
                 ],
               },

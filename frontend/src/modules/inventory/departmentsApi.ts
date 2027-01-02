@@ -90,11 +90,11 @@ export const DUTIES: Record<
     query: "&ansicht=racks",
   },
   geraete: {
-    one: "Rack-Gerät",
-    many: "Rack-Geräte",
+    one: "Infrastruktur-Gerät",
+    many: "Infrastruktur-Geräte",
     icon: "rack-switch",
     path: RACK_DEVICES_PATH,
-    list: "Rack-Geräte",
+    list: "Infrastruktur",
   },
   software: {
     one: "Software",

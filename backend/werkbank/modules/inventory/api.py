@@ -2262,7 +2262,7 @@ def delete_rack_role(request: Request, role_id: ObjectId, user: Editor, db: DbDe
         raise _not_found()
     column = _rack_role_column()
     if db.scalar(select(func.count()).select_from(column.class_).where(column == row.id)):
-        raise _conflict("Diese Rolle ist noch bei Rack-Geräten eingetragen.")
+        raise _conflict("Diese Rolle ist noch bei Geräten unter „Infrastruktur“ eingetragen.")
     name = row.name
     db.delete(row)
     _audit(db, request, user, "rackrolle_geloescht", "rackrolle", role_id, {"name": name})

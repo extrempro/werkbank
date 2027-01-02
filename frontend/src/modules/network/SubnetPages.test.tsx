@@ -680,7 +680,7 @@ describe("Ein Netz", () => {
     fireEvent.focus(purpose);
     fireEvent.change(purpose, { target: { value: "back" } });
     fireEvent.click(await within(dialog).findByRole("option", { name: /Backup/ }));
-    const device = within(dialog).getByRole("combobox", { name: /^Rack-Gerät/ });
+    const device = within(dialog).getByRole("combobox", { name: /^Infrastruktur-Gerät/ });
     fireEvent.focus(device);
     fireEvent.change(device, { target: { value: "server" } });
     fireEvent.click(await within(dialog).findByRole("option", { name: /server-01/ }));

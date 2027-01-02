@@ -1219,7 +1219,7 @@ def delete_room(request: Request, room_id: ObjectId, user: Keeper, db: DbDep) ->
     if _racks_in(db, row.id):
         raise _conflict("In diesem Raum stehen noch Racks.")
     if _loose_devices_in(db, row.id):
-        raise _conflict("In diesem Raum stehen noch Rack-Geräte ohne Rack.")
+        raise _conflict("In diesem Raum stehen noch Geräte ohne Rack.")
     floor_id = row.floor_id
     details = {
         "name": row.name,

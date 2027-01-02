@@ -103,7 +103,7 @@ export interface TunnelRow {
   interface: string;
   /** leer: Einwahl */
   remote: string;
-  /** fehlt: erkannt, aber nicht unter „Rack-Geräte“ */
+  /** fehlt: erkannt, aber nicht unter „Infrastruktur“ */
   state: "erkannt" | "zugeordnet" | "fehlt" | "fremd" | "offen";
   peer_id: number | null;
   peer: string;
@@ -592,7 +592,9 @@ export function directText(unit: NetUnit): string {
   const parts = [
     unit.end_devices ? counted(unit.end_devices, "Endgerät", "Endgeräte") : "",
     unit.access_points ? counted(unit.access_points, "Access Point", "Access Points") : "",
-    unit.devices ? counted(unit.devices, "weiteres Rack-Gerät", "weitere Rack-Geräte") : "",
+    unit.devices
+      ? counted(unit.devices, "weiteres Infrastruktur-Gerät", "weitere Infrastruktur-Geräte")
+      : "",
   ].filter(Boolean);
   const last = parts.pop();
   return parts.length > 0 ? `${parts.join(", ")} und ${last}` : (last ?? "");

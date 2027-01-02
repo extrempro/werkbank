@@ -7,6 +7,8 @@ export interface NavItem {
   icon: IconName;
   /** Kurzer Zusatz klein hinter dem Namen, z. B. „pausiert“ bei einem Projekt. */
   detail?: string;
+  /** Früherer Name: Nur die Schnellsuche kennt ihn, damit man die Seite weiter findet. */
+  formerly?: string;
   /**
    * Weitere Seiten, die zu diesem Menüpunkt gehören, aber nicht im Menü stehen. Sie sind über
    * Schnellsuche, Anheften und Links erreichbar; der Menüpunkt bleibt auf ihnen hervorgehoben
@@ -114,7 +116,7 @@ export const RACKS_PATH = "/bestand/racks";
 export const RACK_TOPOLOGY_PATH = "/bestand/racks/topologie";
 export const RACK_ROOMS_PATH = "/bestand/racks/raum";
 export const RACK_DEVICES_PATH = "/bestand/racks/geraete";
-/** Teil der Seite „Rack-Geräte“, ohne eigenen Punkt im Menü */
+/** Teil der Seite „Infrastruktur“, ohne eigenen Punkt im Menü */
 export const RACK_FOUND_PATH = "/bestand/racks/geraete/gefunden";
 export const RACK_CABLES_PATH = "/bestand/racks/kabel";
 /** Reiter „Feste Leitungen“ der Seite „Kabel“ */
@@ -409,7 +411,12 @@ function inventoryArea(roles: readonly string[], personItems: NavItem[]): NavAre
       items: [
         { path: RACK_TOPOLOGY_PATH, label: "Topologie", icon: "netzwerk" },
         { path: RACKS_PATH, label: "Racks", icon: "rack" },
-        { path: RACK_DEVICES_PATH, label: "Rack-Geräte", icon: "geraet" },
+        {
+          path: RACK_DEVICES_PATH,
+          label: "Infrastruktur",
+          icon: "geraet",
+          formerly: "Rack-Geräte",
+        },
         { path: RACK_CABLES_PATH, label: "Kabel", icon: "link" },
         { path: RACK_ACCESS_POINTS_PATH, label: "Access Points", icon: "wlan" },
       ],
@@ -954,7 +961,8 @@ function fold(text: string): string {
 }
 
 /**
- * Schnellsuche über die Seiten, die die Person sehen darf: nach Name, Gruppe und Bereich.
+ * Schnellsuche über die Seiten, die die Person sehen darf: nach Name (auch dem früheren), Gruppe
+ * und Bereich.
  * Jedes Wort muss irgendwo vorkommen; Treffer im Namen stehen vorn.
  */
 export function searchPages(areas: readonly NavArea[], query: string, limit = 12): NavEntry[] {
@@ -966,7 +974,7 @@ export function searchPages(areas: readonly NavArea[], query: string, limit = 12
   navEntries(areas).forEach((entry, index) => {
     const label = fold(entry.item.label);
     const context = fold(
-      `${entry.item.tab ?? ""} ${entry.group ?? ""} ${entry.area.label} ${entry.area.short}`,
+      `${entry.item.tab ?? ""} ${entry.item.formerly ?? ""} ${entry.group ?? ""} ${entry.area.label} ${entry.area.short}`,
     );
     let score = 0;
     for (const word of words) {

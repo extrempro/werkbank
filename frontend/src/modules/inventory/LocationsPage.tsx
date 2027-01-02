@@ -708,7 +708,7 @@ function RenameDelete({
               value={colorValue}
               options={PALETTE_OPTIONS}
               onChange={setColorValue}
-              hint="An der Farbe findest du den Standort in den Listen wieder, z. B. bei Hardware, Rack-Geräten und IP-Adressen."
+              hint="An der Farbe findest du den Standort in den Listen wieder, z. B. bei Hardware, Infrastruktur und IP-Adressen."
             />
           )}
           <button type="submit" className="button button-primary">
@@ -835,7 +835,7 @@ function LooseDevices({ devices }: { devices: Device[] }) {
   }
   return (
     <>
-      <h4>Rack-Geräte ohne Rack</h4>
+      <h4>Geräte ohne Rack</h4>
       <ul className="room-racks">
         {devices.map((device) => (
           <li key={device.id}>

@@ -132,7 +132,7 @@ def test_link_from_the_device(nets: Nets) -> None:
     # Verlauf am Gerät und an der Adresse
     changes = str(nets.send("get", f"/geraete/{device}/verlauf"))
     assert "10.0.0.6 (Verwaltungsadresse)" in changes
-    assert f"Rack-Gerät Nr. {device}" in nets.history("10.0.0.5")
+    assert f"Infrastruktur-Gerät Nr. {device}" in nets.history("10.0.0.5")
     # Dasselbe noch einmal schreibt nichts
     count = len(nets.send("get", f"/geraete/{device}/verlauf"))
     nets.link(device, 6, management=True)
@@ -298,10 +298,14 @@ def test_history_when_the_device_goes(nets: Nets) -> None:
         return dict(entry["changes"][0])
 
     nets.send("put", f"/geraete/{device}/anschluesse", {"groups": []})
-    assert newest("10.0.0.5")["nachher"] == f"Rack-Gerät Nr. {device}"
+    assert newest("10.0.0.5")["nachher"] == f"Infrastruktur-Gerät Nr. {device}"
     nets.send("delete", f"/geraete/{device}")
     for address in ("10.0.0.5", "192.0.2.5"):
-        gone = {"feld": "Rack-Gerät", "vorher": f"Rack-Gerät Nr. {device}", "nachher": ""}
+        gone = {
+            "feld": "Infrastruktur-Gerät",
+            "vorher": f"Infrastruktur-Gerät Nr. {device}",
+            "nachher": "",
+        }
         assert newest(address) == gone
     device = nets.device("SRV-2")
     nets.link(device, 6, management=True)
@@ -321,7 +325,7 @@ def test_history_hides_the_device(nets: Nets) -> None:
     entries = nets.send("get", "/api/netz/ip-verlauf?adresse=10.0.0.5")
     # Der Anschluss allein ergibt keinen Eintrag
     assert [entry["changes"] for entry in entries] == [
-        [{"feld": "Rack-Gerät", "vorher": "", "nachher": "Rack-Gerät"}]
+        [{"feld": "Infrastruktur-Gerät", "vorher": "", "nachher": "Infrastruktur-Gerät"}]
     ]
 
 

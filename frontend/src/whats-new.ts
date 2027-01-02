@@ -76,9 +76,9 @@ const KABEL: WhatsNewRelease = {
     {
       area: "IT-Bestand",
       title: "Sieh, wohin ein Anschluss führt",
-      text: "Klick an einem Rack-Gerät einen Anschluss an. Du siehst den ganzen Weg mit allen Geräten, Kabeln und Räumen und verbindest dort auch.",
+      text: "Klick an einem Gerät einen Anschluss an. Du siehst den ganzen Weg mit allen Geräten, Kabeln und Räumen und verbindest dort auch.",
       art: "abgleich",
-      link: { to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" },
+      link: { to: "/bestand/racks/geraete", label: "Zur Infrastruktur" },
       roles: ["Racks."],
     },
     {
@@ -109,7 +109,7 @@ const RACKS: WhatsNewRelease = {
       title: "Jedes Gerät mit seinen Anschlüssen",
       text: "Server, Switches und Patchfelder haben nummerierte Anschlüsse, die du beschriften kannst. Firmware, Wartung und eigene Felder stehen daneben.",
       art: "inhalt",
-      link: { to: "/bestand/racks/geraete", label: "Zu den Rack-Geräten" },
+      link: { to: "/bestand/racks/geraete", label: "Zur Infrastruktur" },
       roles: ["Racks."],
     },
     {

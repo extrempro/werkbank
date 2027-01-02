@@ -285,7 +285,7 @@ function LoadedForm({
             placeholder="Hostname, Modell oder Seriennummer …"
             hint="Zur Wahl stehen aktive Geräte, die niemandem zugeordnet sind."
             nothingFound={() =>
-              "Kein freies Gerät gefunden. Was schon ein Rack-Gerät ist, steht hier nicht."
+              "Kein freies Gerät gefunden. Was schon unter „Infrastruktur“ steht, fehlt hier."
             }
           />
         </div>

@@ -145,7 +145,7 @@ def test_racks_and_cables(net: Net) -> None:
     racks = numbers(cards["racks"])
     assert cards["racks"]["total"] == 2 and cards["racks"]["unit"] == "Racks in 2 Räumen"
     assert racks["Höheneinheiten belegt"] + racks["Höheneinheiten frei"] == 84
-    assert racks["Rack-Geräte"] == 5 and racks["Switches"] == 2 and racks["Server"] == 1
+    assert racks["Infrastruktur"] == 5 and racks["Switches"] == 2 and racks["Server"] == 1
     assert racks["Wartung abgelaufen"] == 1
     cables = numbers(cards["kabel"])
     # SW-2 hat kein einziges Kabel: nicht gepflegt, also nicht „frei“
@@ -195,7 +195,7 @@ def test_site_and_area(net: Net) -> None:
         } == numbers(data["cards"]["netz"])
         places = {row["name"]: row["cells"] for row in data["by_site"]["rows"]}
         assert data["by_site"]["columns"] == [
-            "Geräte", "Arbeitsplätze", "Netze", "Racks", "Rack-Geräte", "Access Points",
+            "Geräte", "Arbeitsplätze", "Netze", "Racks", "Infrastruktur", "Access Points",
         ]  # fmt: skip
         assert [cell["count"] for cell in places[f"Standort A, {PREFIX}"]] == [0, 1, 1, 2, 5, 0]
         assert places["Ohne Standort"][2]["count"] == 1

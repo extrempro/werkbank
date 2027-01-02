@@ -101,7 +101,7 @@ test("Suche findet Rack-Geräte und die Doku-Seiten, die sie einbinden, je nach 
 
   // Die Reihenfolge der Wörter ist egal
   await page.goto(`/suche?q=${encodeURIComponent(`switch ${word}`)}`);
-  const found = page.getByRole("region", { name: /Rack-Gerät/ });
+  const found = page.getByRole("region", { name: /Infrastruktur-Gerät/ });
   await expect(
     found.getByRole("link", { name: `${word} Switch` }),
   ).toBeVisible();

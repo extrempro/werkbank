@@ -211,7 +211,7 @@ export function PointDialog({
   const create = (
     <>
       <p className="form-effect">
-        Das Gerät entsteht unter „Rack-Geräte“
+        Das Gerät entsteht unter „Infrastruktur“
         {issue.found && `, der Name „${issue.found}“ ist schon eingetragen`}. Heißt es wie gemeldet
         und ist es ein Switch, Router oder eine Firewall, steht es danach im Plan.
       </p>
