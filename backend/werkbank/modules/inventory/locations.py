@@ -44,6 +44,7 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplacePosition,
 )
 from werkbank.modules.inventory.plans import inspect_plan
+from werkbank.modules.inventory.room_kinds import is_tech
 from werkbank.modules.inventory.room_shape import (
     MAX_CORNERS,
     Rect,
@@ -120,7 +121,7 @@ class RoomIn(NameIn):
     w: float = Field(ge=ROOM_MIN, le=100)
     h: float = Field(ge=ROOM_MIN, le=100)
     # Technikraum: Serverraum oder Etagenverteiler, dort stehen Racks. None: Art bleibt
-    kind: Literal["", "serverraum", "verteiler"] | None = None
+    kind: Literal["", "flur", "serverraum", "verteiler"] | None = None
     # None: Form bleibt (Ecken wandern mit dem Rechteck); leer: Rechteck; sonst Ecken der Reihe
     # nach, x bis h ergeben sich dann daraus
     corners: list[Corner] | None = Field(default=None, max_length=MAX_CORNERS)
@@ -149,7 +150,7 @@ class RoomBrief(BaseModel):
     name: str
     # Nutzung, damit die Suche im Baum sie findet
     description: str
-    # serverraum, verteiler oder leer
+    # serverraum, verteiler, flur oder leer
     kind: str
 
 
@@ -202,7 +203,7 @@ class RoomOut(BaseModel):
     id: int
     name: str
     description: str
-    # serverraum, verteiler oder leer
+    # serverraum, verteiler, flur oder leer
     kind: str
     x: float
     y: float
@@ -1152,7 +1153,7 @@ def update_room(
     if body.description is not None:
         row.description = body.description
     if body.kind is not None and body.kind != row.kind:
-        if not body.kind and _racks_in(db, row.id):
+        if not is_tech(body.kind) and _racks_in(db, row.id):
             raise _conflict("In diesem Raum stehen noch Racks. Räum sie zuerst um.")
         row.kind = body.kind
     for key, value in _rect(body).items():

@@ -44,6 +44,8 @@
   --farbe-primaer: #1f57c3;
   /* Technikräume im Grundriss; auf hellem Bild und dunkler Fläche über 3:1 */
   --farbe-technik: #12897a;
+  /* Flure im Grundriss, ebenfalls über 3:1 auf beiden; dazu gestrichelt, nicht nur die Farbe */
+  --farbe-flur: #a16207;
   --farbe-primaer-dunkel: #163f8f;
   --farbe-auf-primaer: #ffffff;
   --farbe-auf-kopf: #ffffff;
@@ -10595,7 +10597,8 @@ td > .budget-row-actions {
   max-width: none;
 }
 
-/* Räume nach Art: Technik ist zusätzlich schraffiert, damit es nicht nur an der Farbe hängt */
+/* Räume nach Art: Technik ist zusätzlich schraffiert und der Flur gestrichelt, damit es nicht nur
+   an der Farbe hängt */
 .plan-room-tech,
 .plan-room-tech:hover {
   border: 2px solid var(--farbe-technik);
@@ -10616,6 +10619,16 @@ td > .budget-row-actions {
 
 .plan-room-tech:hover {
   filter: brightness(0.88);
+}
+
+.plan-room-flur,
+.plan-room-flur:hover {
+  border: 1px dashed var(--farbe-flur);
+  background: rgb(202 138 4 / 16%);
+}
+
+.plan-room-flur:hover {
+  background: rgb(202 138 4 / 28%);
 }
 
 .plan-room-on:not(.plan-room-shape),
@@ -10640,6 +10653,18 @@ td > .budget-row-actions {
   fill-opacity: 0.12;
 }
 
+.plan-room-flur.plan-room-shape polygon {
+  fill: #ca8a04;
+  fill-opacity: 0.16;
+  stroke: var(--farbe-flur);
+  stroke-width: 1.5px;
+  stroke-dasharray: 6 4;
+}
+
+.plan-room-flur.plan-room-shape polygon:hover {
+  fill-opacity: 0.28;
+}
+
 .plan-room-tech.plan-room-shape polygon:hover,
 .plan-room-office.plan-room-shape polygon:hover {
   fill-opacity: 0.24;
@@ -10656,7 +10681,12 @@ td > .budget-row-actions {
   pointer-events: none;
 }
 
+.plan-room-flur.plan-room-shape.plan-room-on polygon {
+  stroke-dasharray: none;
+}
+
 .plan-room-tech.plan-room-shape.plan-room-on polygon,
+.plan-room-flur.plan-room-shape.plan-room-on polygon,
 .plan-room-office.plan-room-shape.plan-room-on polygon {
   fill: var(--farbe-akzent);
   fill-opacity: 0.3;
@@ -10795,13 +10825,18 @@ td > .budget-row-actions {
   color: var(--farbe-text);
 }
 
-.room-key.room-key-tech {
+.room-key.room-key-technik {
   border: 2px solid var(--farbe-technik);
   background: repeating-linear-gradient(
     45deg,
     rgb(18 137 122 / 36%) 0 3px,
     rgb(18 137 122 / 14%) 3px 9px
   );
+}
+
+.room-key.room-key-flur {
+  border: 1px dashed var(--farbe-flur);
+  background: rgb(202 138 4 / 16%);
 }
 
 .plan-kinds {
@@ -10931,6 +10966,13 @@ td > .budget-row-actions {
   stroke-width: 2px;
 }
 
+.plan-outline-flur polygon {
+  fill: #ca8a04;
+  fill-opacity: 0.18;
+  stroke: var(--farbe-flur);
+  stroke-dasharray: 6 4;
+}
+
 /* Farben fest: Der Grundriss ist in hell und dunkel weiß */
 .plan-outline text {
   fill: #14213d;
@@ -10949,8 +10991,34 @@ td > .budget-row-actions {
   stroke-width: 3px;
 }
 
-.plan-outline-open polygon {
+.plan-outline-flur.plan-outline-on polygon {
+  stroke-dasharray: none;
+}
+
+.plan-outline.plan-outline-open polygon {
   stroke-dasharray: 7 5;
+}
+
+/* Rechteck, das vom Raum wegfällt */
+.plan-outline.plan-outline-minus polygon {
+  fill: #c0352b;
+  fill-opacity: 0.25;
+  stroke: #c0352b;
+  stroke-dasharray: 7 5;
+}
+
+.plan-form-part {
+  display: grid;
+  gap: var(--abstand-2);
+}
+
+.plan-form-part h3,
+.plan-form-part p {
+  margin: 0;
+}
+
+.plan-form-part h3 {
+  font-size: 0.95rem;
 }
 
 .plan-outline polygon.plan-hatched {

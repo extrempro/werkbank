@@ -125,6 +125,7 @@ const drag = (from: [number, number], to: [number, number]) => {
   fireEvent.pointerUp(canvas(), at(...to));
 };
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const free = () => fireEvent.click(screen.getByRole("checkbox", { name: "Rechtwinklig" }));
 const last = () => calls.at(-1);
 
 describe("Räume einzeichnen", () => {
@@ -212,6 +213,7 @@ describe("Räume einzeichnen", () => {
 
   it("zeichnet einen schrägen Raum mit Ecken", async () => {
     render(<Editor />);
+    free();
     press("Ecken");
     for (const [x, y] of [
       [400, 500],
@@ -241,6 +243,7 @@ describe("Räume einzeichnen", () => {
 
   it("lehnt gekreuzte Seiten ab, ohne zu speichern", () => {
     render(<Editor />);
+    free();
     press("Ecken");
     for (const [x, y] of [
       [400, 500],
@@ -418,6 +421,7 @@ describe("Räume einzeichnen", () => {
       ],
     };
     render(<Editor />);
+    free();
     tap(200, 250);
     // Punkt mitten auf der oberen Seite
     tap(200, 100);
@@ -545,5 +549,117 @@ describe("Räume einzeichnen", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(last()?.body).toMatchObject({ x: 10.1 });
+  });
+});
+
+describe("Flure und freie Formen", () => {
+  it("legt einen Flur mit eigener Farbe an und schlägt seinen Namen vor", async () => {
+    floor = { ...floor, rooms: [...floor.rooms, room(3, "Flur", { kind: "flur", x: 40, y: 90 })] };
+    render(<Editor />);
+    press("Rechteck");
+    tap(100, 400);
+    tap(900, 460);
+    press("Flur");
+    expect(screen.getByLabelText(/Nummer oder Name/)).toHaveValue("Flur 2");
+    expect(document.querySelector(".plan-outline-on.plan-outline-flur")).toBeTruthy();
+    expect(document.querySelector(".plan-hatched")).toBeNull();
+    press("Raum anlegen");
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(last()?.body).toMatchObject({ name: "Flur 2", kind: "flur", corners: [] });
+    expect(await screen.findByText("Flur 2 ist angelegt.")).toBeTruthy();
+  });
+
+  it("lässt einen eigenen Namen stehen, wenn die Art wechselt", () => {
+    render(<Editor />);
+    press("Rechteck");
+    tap(100, 400);
+    tap(900, 460);
+    fireEvent.change(screen.getByLabelText(/Nummer oder Name/), { target: { value: "0.20" } });
+    press("Flur");
+    expect(screen.getByLabelText(/Nummer oder Name/)).toHaveValue("0.20");
+  });
+
+  it("wählt im Flur den Raum darin, nicht den Flur", () => {
+    floor = {
+      ...floor,
+      rooms: [room(1, "0.11"), room(3, "Flur", { kind: "flur", x: 0, y: 0, w: 100, h: 100 })],
+    };
+    render(<Editor />);
+    tap(200, 200);
+    expect(screen.getByLabelText("Raum")).toHaveValue("1");
+    tap(800, 800);
+    expect(screen.getByLabelText("Raum")).toHaveValue("3");
+  });
+
+  it("hält Seiten beim Zeichnen gerade und schließt rechtwinklig", async () => {
+    render(<Editor />);
+    press("Ecken");
+    // Ungenau getippt, es fehlt die letzte Ecke
+    for (const [x, y] of [
+      [400, 500],
+      [700, 512],
+      [690, 650],
+    ] as const) {
+      tap(x, y);
+    }
+    press("Raum schließen");
+    press("Raum anlegen");
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(last()?.body).toMatchObject({ x: 40, y: 50, w: 30, h: 15, corners: [] });
+  });
+
+  it("baut ein Rechteck an, daraus wird ein T", async () => {
+    render(<Editor />);
+    tap(200, 200);
+    press("Rechteck anbauen");
+    drag([160, 300], [240, 450]);
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(last()?.body?.corners).toHaveLength(8);
+    expect(last()?.body).toMatchObject({ x: 10, y: 10, w: 20, h: 35 });
+    // Der Raum bleibt gewählt, das Werkzeug ist fertig
+    expect(screen.getByLabelText("Raum")).toHaveValue("1");
+    press("Rückgängig");
+    await waitFor(() => expect(last()?.body?.corners).toEqual([]));
+  });
+
+  it("schneidet mit zwei Antippern aus und lehnt ein Loch mit Grund ab", async () => {
+    render(<Editor />);
+    tap(200, 200);
+    press("Rechteck ausschneiden");
+    tap(150, 150);
+    tap(250, 250);
+    expect(screen.getByRole("alert")).toHaveTextContent("Loch mitten im Raum");
+    expect(calls).toHaveLength(0);
+    // Noch im selben Schritt: diesmal bis über die Ecke hinaus
+    tap(200, 200);
+    tap(330, 330);
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(last()?.body?.corners).toEqual([
+      [10, 10],
+      [30, 10],
+      [30, 20],
+      [20, 20],
+      [20, 30],
+      [10, 30],
+    ]);
+  });
+
+  it("bricht das Anbauen mit Esc ab, ohne etwas zu ändern", () => {
+    render(<Editor />);
+    tap(200, 200);
+    press("Rechteck anbauen");
+    expect(screen.getByRole("heading", { name: "Rechteck anbauen" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("heading", { name: "Rechteck anbauen" })).toBeNull();
+    expect(screen.getByLabelText("Raum")).toHaveValue("1");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("verschiebt mit dem kleinen Punkt die ganze Wand", async () => {
+    render(<Editor />);
+    tap(200, 200);
+    drag([300, 200], [380, 215]);
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(last()?.body).toMatchObject({ x: 10, y: 10, w: 28, h: 20, corners: [] });
   });
 });

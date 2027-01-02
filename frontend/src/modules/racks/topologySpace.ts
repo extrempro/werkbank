@@ -2,6 +2,7 @@
  * Lage der Geräte für die 3D-Ansicht: Etagen übereinander, darauf die Räume mit ihren Switches.
  * Gerechnet ohne three.js. Die Lage auf der Etage ist schematisch, der Grundriss zählt nicht.
  */
+import { isTech } from "../inventory/roomKinds";
 import type { TechRoom } from "./api";
 import type { P3 } from "./scene/space";
 import type { HaPair, Net, NetLink, NetTunnel, NetUnit, Topology } from "./topology";
@@ -205,7 +206,7 @@ function placeZone(
           name: draft.room?.name ?? "Ohne Raum",
           zone,
           level: draft.room ? draft.level : null,
-          loose: draft.room?.kind === "",
+          loose: draft.room != null && !isTech(draft.room.kind),
           units: [],
           at,
           w: draft.w,

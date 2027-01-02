@@ -1,3 +1,4 @@
+import { isTech } from "../inventory/roomKinds";
 import { useEffect, useRef } from "react";
 import { Link } from "../../components/Link";
 import {
@@ -260,7 +261,7 @@ export function CableSide({
           portId={port}
           round={round}
           stopPath={(stop) =>
-            stop.room?.kind
+            stop.room && isTech(stop.room.kind)
               ? roomPath(stop.room.id, { from, solid, cables: { port: stop.port_id } })
               : devicePath(stop.device_id, stop.port_id)
           }

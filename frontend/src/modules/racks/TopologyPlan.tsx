@@ -1,3 +1,4 @@
+import { isTech } from "../inventory/roomKinds";
 import {
   useEffect,
   useEffectEvent,
@@ -461,7 +462,7 @@ function Legend({ net, drawing }: { net: Net; drawing: NetDrawing }) {
           <i data-stand="anders" /> anders als eingetragen
         </li>
       )}
-      {net.data.units.some((unit) => unit.room?.kind === "") && (
+      {net.data.units.some((unit) => unit.room && !isTech(unit.room.kind)) && (
         <li>
           <i data-stand="ohne-rack" /> Raum ohne Rack
         </li>

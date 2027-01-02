@@ -22,7 +22,8 @@ from werkbank.modules.inventory.models import (
     InventorySection,
     InventorySite,
 )
-from werkbank.modules.racks.room_names import open_name
+from werkbank.modules.inventory.room_kinds import is_tech
+from werkbank.modules.racks.room_names import shown_name
 
 LOCATION_ROLES = (Role.LOCATIONS_READER, Role.LOCATIONS_ADMIN)
 
@@ -32,7 +33,7 @@ class TreeRoomOut(BaseModel):
     name: str
     # Nur bei Technikräumen, sonst leer
     description: str
-    # serverraum, verteiler oder leer
+    # serverraum, verteiler, flur oder leer
     kind: str
 
 
@@ -100,8 +101,8 @@ def tree_room(
     room_id: int, name: str, description: str, kind: str, *, full: bool = False
 ) -> TreeRoomOut:
     """``full``: nur für „Standorte: Verwalten“, dort sind Name und Nutzung zu sehen."""
-    if not kind and not full:
-        name, description = open_name(name), ""
+    if not is_tech(kind) and not full:
+        name, description = shown_name(name, kind), ""
     return TreeRoomOut(id=room_id, name=name, description=description, kind=kind)
 
 

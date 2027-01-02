@@ -31,6 +31,7 @@ import { StopLink, Via } from "../racks/WayStations";
 import { afterwards } from "./AccessPointForms";
 import { AccessPointKey, nudge, StateBadge } from "./AccessPointPins";
 import type { Floor } from "./api";
+import { roomTitle } from "./roomKinds";
 
 const HINTS: Partial<Record<ReturnType<typeof stateOf>, string>> = {
   online: "Online",
@@ -172,7 +173,7 @@ export function MovePanel({
       </h3>
       <p>Zieh das Symbol oder tipp auf die neue Stelle. Für kleine Schritte gibt es die Pfeile.</p>
       <p className="small" role="status">
-        Jetzt: {room ? `Raum ${room.name}` : "außerhalb der Räume"}
+        Jetzt: {room ? roomTitle(room.name) : "außerhalb der Räume"}
       </p>
       <div className="ap-steps" role="group" aria-label="In kleinen Schritten verschieben">
         <IconButton icon="zurueck" label="Nach links" onClick={step("ArrowLeft")} />
@@ -313,7 +314,7 @@ export function AccessPointPanel({
           point.x === null
             ? "noch ohne Lage im Grundriss"
             : point.room
-              ? `Raum ${point.room.name}`
+              ? roomTitle(point.room.name)
               : "außerhalb der Räume",
           point.area && `Bereich ${point.area.name}`,
         ]
@@ -460,7 +461,7 @@ export function AccessPointList({
                     {[
                       withFloor && `${point.site} › ${point.floor}`,
                       point.room
-                        ? `Raum ${point.room.name}`
+                        ? roomTitle(point.room.name)
                         : point.x === null
                           ? ""
                           : "außerhalb der Räume",

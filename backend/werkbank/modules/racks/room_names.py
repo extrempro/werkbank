@@ -2,6 +2,8 @@
 
 import re
 
+from werkbank.modules.inventory.room_kinds import HALLWAY, is_tech
+
 # „2.14“, „U.02“, „A2.19“, „16a“: höchstens zwei Buchstaben davor, einer dahinter. Buchstaben nach
 # einem Bindestrich gehören zu einem Wort („Anna-Li-907“), lange Ziffernfolgen und Daten sind keine
 # Raumnummer; von ihnen geht auch kein Teil hinaus.
@@ -23,8 +25,13 @@ def open_name(name: str) -> str:
 
 
 def shown_name(name: str, kind: str) -> str:
-    """Technikräume mit ihrem Namen, alle anderen nur mit der Nummer"""
-    return name if kind else open_name(name)
+    """Technikräume mit ihrem Namen, alle anderen nur mit der Nummer, Flure als „Flur 2“"""
+    if is_tech(kind):
+        return name
+    number = open_name(name)
+    if kind != HALLWAY:
+        return number
+    return "Flur" if number == NO_NUMBER else f"Flur {number}"
 
 
 def room_title(shown: str) -> str:

@@ -24,6 +24,7 @@ import { AccessPointList, AccessPointPanel, MovePanel } from "./AccessPointPanel
 import { AccessPointLegend, AccessPointPins } from "./AccessPointPins";
 import { locationPath, type Floor, type FloorHit, type Locations } from "./api";
 import { DRAW_ANY, DRAW_PARAM, DrawBox, DrawPanel, hasOpen } from "./DrawAccessPoints";
+import { roomTitle } from "./roomKinds";
 
 type Open =
   | { kind: "neu"; position: Position | null }
@@ -65,7 +66,7 @@ export function accessPointHits(places: AccessPoint[], query: string): FloorHit[
         .map((place) => ({
           kind: "Access Point",
           name: place.name,
-          path: [place.room && `Raum ${place.room.name}`, place.site, place.floor]
+          path: [place.room && roomTitle(place.room.name), place.site, place.floor]
             .filter(Boolean)
             .join(", "),
           href: accessPointPath(place),
@@ -235,7 +236,7 @@ export function useFloorPoints({
     const name = nameFrom(chosen, data);
     const room = at && roomAt(floor, at);
     const where = [
-      room ? `Raum ${room.name}` : at && "außerhalb der Räume",
+      room ? roomTitle(room.name) : at && "außerhalb der Räume",
       floor.site,
       floor.name,
     ].filter(Boolean);

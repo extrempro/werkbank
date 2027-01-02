@@ -608,6 +608,8 @@ test("IT-Bestand: Grundriss mit Raumnummern und anklickbaren Arbeitsplätzen", a
   await expect(editor).toBeVisible();
   await expectNoA11yViolations(page);
   await editor.getByRole("button", { name: "Ecken", exact: true }).click();
+  // Schräge Wände
+  await editor.getByRole("checkbox", { name: "Rechtwinklig" }).uncheck();
   // Der Grundriss ist mit 12 px Rand eingepasst; ohne Bild gilt 4:3
   const stage = await editor.locator(".plan-stage").boundingBox();
   if (!stage) {

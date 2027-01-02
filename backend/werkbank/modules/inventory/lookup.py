@@ -28,6 +28,7 @@ from werkbank.modules.inventory.models import (
     InventoryWorkplace,
     InventoryWorkplacePosition,
 )
+from werkbank.modules.inventory.room_kinds import room_label
 
 router = APIRouter(prefix="/api/inventory")
 
@@ -154,7 +155,7 @@ def lookup(
                 (
                     LookupItem(
                         id=room_id,
-                        label=f"Raum {name}",
+                        label=room_label(name),
                         detail=f"{description} · {path}" if description else path,
                         floor_id=floor_id,
                     ),
@@ -183,7 +184,7 @@ def lookup(
         def workplace_item(row: InventoryWorkplace) -> tuple[LookupItem, tuple[str, ...]]:
             room, description, path, _floor = rooms.get(row.room_id or 0, ("", "", "", 0))
             holders = ", ".join(people.get(row.id, [])) or "frei"
-            label = f"{row.number} · Raum {room}" if room else row.number
+            label = f"{row.number} · {room_label(room)}" if room else row.number
             return (
                 LookupItem(
                     id=row.id, label=label, detail=f"{holders} · {path}" if path else holders

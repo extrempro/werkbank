@@ -34,6 +34,7 @@ import {
   type RoomBody,
   type RoomKind,
 } from "./api";
+import { isHallway, isTech, roomTitle } from "./roomKinds";
 import {
   boxOf,
   clampPoint,
@@ -55,6 +56,18 @@ import {
   tagSpot,
   type Pt,
 } from "./planGeometry";
+import {
+  closeSquare,
+  combine,
+  dragSquare,
+  isRectangle,
+  isStraight,
+  simplify,
+  slideSide,
+  snapToWalls,
+  squarePoint,
+  type Combine,
+} from "./shapeMath";
 
 type Tool = "auswahl" | "rechteck" | "ecken";
 
@@ -107,7 +120,7 @@ type Gesture =
   | (Grab & { kind: "raum" })
   | (Grab & { kind: "ecke" });
 
-const MAX_CORNERS = 24;
+const MAX_CORNERS = 60;
 const MAX_ZOOM = 24;
 /** Kürzere Seite auf dem Bildschirm, unter der sich Punkte nicht mehr sicher greifen lassen */
 const GRIPPABLE = 90;
@@ -201,6 +214,10 @@ export function PlanEditor({
   // Art des neuen Raums: färbt ihn schon vor dem Anlegen
   const [freshKind, setFreshKind] = useState<RoomKind>("");
   const [snapping, setSnapping] = useState(true);
+  // Nur waagerechte und senkrechte Seiten
+  const [square, setSquare] = useState(true);
+  // Am gewählten Raum ein Rechteck anbauen oder ausschneiden
+  const [form, setForm] = useState<Combine | null>(null);
   // Die Schritte selbst liegen im Ref: Nur die Warteschlange ändert sie, der Reihe nach
   const [steps, setSteps] = useState({ undo: 0, redo: 0 });
   const [message, setMessage] = useState<FeedbackMessage | null>(null);
@@ -266,6 +283,11 @@ export function PlanEditor({
       (size.width * 0.45) / (box.right - box.left),
       (size.height * 0.45) / (box.bottom - box.top),
     );
+    // Lange Flure: nie weiter weg als der ganze Grundriss
+    if (scale <= fitScale) {
+      setCustom(null);
+      return;
+    }
     const at = middle(shape.points);
     setCustom({ scale, x: size.width / 2 - at[0] * scale, y: size.height / 2 - at[1] * scale });
   };
@@ -486,7 +508,9 @@ export function PlanEditor({
       const to = clampPoint([old[0] + by[0], old[1] + by[1]], height);
       points = base.rect
         ? moveRectCorner(base.points, corner, to)
-        : base.points.map((point, index) => (index === corner ? to : point));
+        : square
+          ? dragSquare(base.points, corner, to)
+          : base.points.map((point, index) => (index === corner ? to : point));
     }
     const now = { points, rect: base.rect };
     const problem = problemOf(now);
@@ -579,10 +603,19 @@ export function PlanEditor({
     flushNudge();
     dropDraft();
     setTool(next);
+    setForm(null);
     setCorner(null);
     if (next !== "auswahl") {
       setSelected(null);
     }
+  };
+  const startForm = (how: Combine) => {
+    flushNudge();
+    dropDraft();
+    setMessage(null);
+    setTool("rechteck");
+    setForm(how);
+    setCorner(null);
   };
   /** ``bring``: ohne Antippen gewählt (Auswahlfeld), dann muss der Raum auch zu sehen sein */
   const pickRoom = (id: number | null, bring = false) => {
@@ -596,8 +629,32 @@ export function PlanEditor({
       zoomIfSmall(shape);
     }
   };
-  const finish = (shape: Shape) => {
+  const finish = (drawn: Shape) => {
     dropDraft();
+    if (form) {
+      // Den Raum kann „Rückgängig“ inzwischen entfernt haben
+      if (!current) {
+        pickTool("auswahl");
+        return;
+      }
+      const joined = combine(current.shape.points, drawn.points, form);
+      if ("problem" in joined || joined.points.length > MAX_CORNERS) {
+        setMessage({
+          kind: "alert",
+          text: "problem" in joined ? joined.problem : `Mehr als ${MAX_CORNERS} Ecken gehen nicht.`,
+        });
+        return;
+      }
+      change(current.room, current.shape, {
+        points: joined.points,
+        rect: isRectangle(joined.points),
+      });
+      setTool("auswahl");
+      setForm(null);
+      return;
+    }
+    const closed = !drawn.rect && square ? closeSquare(drawn.points) : drawn.points;
+    const shape: Shape = { points: closed, rect: drawn.rect || (square && isRectangle(closed)) };
     const problem = problemOf(shape);
     if (problem) {
       setMessage({ kind: "alert", text: problem });
@@ -610,6 +667,9 @@ export function PlanEditor({
   const snapped = (at: Pt, skip: number | null, axis: boolean, from?: Pt) => {
     const inside = clampPoint(at, height);
     if (!snapping) {
+      if (tool === "ecken" && square && from) {
+        return squarePoint(inside, from, [], [], 0);
+      }
       return { point: inside, guide: NO_GUIDE };
     }
     const others = rooms
@@ -622,7 +682,15 @@ export function PlanEditor({
         : axis
           ? Math.min(dx, dy)
           : Math.hypot(dx, dy);
-    return snapPoint(inside, others, Math.min(SNAP_PX / view.scale, drawn * 0.45), axis);
+    const limit = Math.min(SNAP_PX / view.scale, drawn * 0.45);
+    if (tool === "ecken" && square && from) {
+      return squarePoint(inside, from, others, draft, limit);
+    }
+    const near = snapPoint(inside, others, limit, axis);
+    if (form && current && near.guide === NO_GUIDE) {
+      return snapToWalls(inside, current.shape.points, limit);
+    }
+    return near;
   };
   // Technikräume, in die ihre Nummer nicht passt, bekommen ein Fähnchen, auch zum Antippen
   const onScreen = rooms.map((entry) => {
@@ -635,7 +703,7 @@ export function PlanEditor({
     };
   });
   const tiny = onScreen.filter(
-    (entry) => entry.kind && entry.id !== selected && needsFlag(entry.box, entry.text),
+    (entry) => isTech(entry.kind) && entry.id !== selected && needsFlag(entry.box, entry.text),
   );
   const flags = flagsFor(
     tiny,
@@ -650,7 +718,10 @@ export function PlanEditor({
   const roomAt = (at: Pt) =>
     current && contains(current.shape.points, at)
       ? current
-      : ([...rooms].reverse().find((entry) => contains(entry.shape.points, at)) ?? null);
+      : ([...rooms]
+          .reverse()
+          .sort((a, b) => Number(isHallway(a.room.kind)) - Number(isHallway(b.room.kind)))
+          .find((entry) => contains(entry.shape.points, at)) ?? null);
 
   const lastCorner = draft.at(-1);
 
@@ -698,7 +769,7 @@ export function PlanEditor({
   const handles = current
     ? [
         ...current.shape.points.map((point, index) => ({ point, index, insert: false })),
-        ...(current.shape.rect || current.shape.points.length >= MAX_CORNERS
+        ...((current.shape.rect && !square) || current.shape.points.length >= MAX_CORNERS
           ? []
           : sidesOf(current.shape.points).map(([a, b], index) => ({
               point: mix(a, b, 0.5),
@@ -708,6 +779,11 @@ export function PlanEditor({
       ]
     : [];
 
+  /** Rechtwinklig: Der Punkt auf einer geraden Wand verschiebt die ganze Wand */
+  const slides = (shape: Shape, index: number) => {
+    const wall = sidesOf(shape.points)[index];
+    return square && wall !== undefined && isStraight(wall[0], wall[1]);
+  };
   /** Neue Ecke mitten auf der Seite nach der Ecke ``after``. */
   const insertCorner = (after: number) => {
     const side = current ? sidesOf(current.shape.points)[after] : undefined;
@@ -870,8 +946,16 @@ export function PlanEditor({
       const next = snapped(point, running.id, running.from.rect);
       showLens(running.touch, at, next.point);
       setGuide(next.guide);
-      if (running.from.rect) {
+      if (running.insert && slides(running.from, running.corner)) {
+        points = slideSide(
+          running.from.points,
+          running.corner,
+          snapped(point, running.id, true).point,
+        );
+      } else if (running.from.rect) {
         points = dragRectCorner(running.from.points, running.corner, next.point);
+      } else if (square && !running.insert) {
+        points = dragSquare(running.from.points, running.corner, next.point);
       } else if (running.insert) {
         points = [
           ...running.from.points.slice(0, running.corner + 1),
@@ -911,6 +995,9 @@ export function PlanEditor({
     gesture.current = null;
     setGuide(NO_GUIDE);
     if (!running.moved) {
+      if (running.kind === "ecke" && running.insert && slides(running.from, running.corner)) {
+        return;
+      }
       if (running.kind === "ecke" && running.insert) {
         insertCorner(running.corner);
       } else if (running.kind === "ecke") {
@@ -934,7 +1021,18 @@ export function PlanEditor({
     } else if (running.kind === "raum" || running.kind === "ecke") {
       const room = floor.rooms.find((entry) => entry.id === running.id);
       if (room) {
-        change(room, running.from, running.now);
+        const points =
+          running.now.rect || !square || running.kind === "raum"
+            ? running.now.points
+            : simplify(running.now.points);
+        // Die Nummern der Ecken stimmen dann nicht mehr
+        if (points.length !== running.from.points.length) {
+          setCorner(null);
+        }
+        change(room, running.from, {
+          points,
+          rect: running.now.rect || (square && isRectangle(points)),
+        });
       }
     }
   };
@@ -1012,25 +1110,37 @@ export function PlanEditor({
     : tool === "rechteck"
       ? draft.length > 0
         ? "Tippe die gegenüberliegende Ecke an."
-        : "Tippe die erste Ecke an oder zieh das Rechteck auf."
+        : form
+          ? form === "plus"
+            ? `Zieh ein Rechteck auf oder tippe zwei Ecken an. Es muss ${current?.number ?? "den Raum"} berühren und wird Teil des Raums.`
+            : `Zieh ein Rechteck über den Teil von ${current?.number ?? "dem Raum"}, der wegfällt, oder tippe zwei Ecken an.`
+          : "Tippe die erste Ecke an oder zieh das Rechteck auf."
       : tool === "ecken"
         ? draft.length < 3
           ? `Tippe die Ecken der Reihe nach an (${draft.length} gesetzt).`
           : "Tippe die nächste Ecke an oder zum Schließen die erste."
         : current
-          ? "Zieh den Raum oder seine Punkte."
+          ? square
+            ? "Zieh eine Ecke, eine Wand (kleiner Punkt) oder den ganzen Raum."
+            : "Zieh den Raum oder seine Punkte."
           : "Tippe einen Raum an. Mit zwei Fingern zoomst und verschiebst du den Grundriss.";
 
   // --- Anzeige ---
+  // Angebautes sieht gleich aus wie der Raum, zu dem es gehört
+  const drawnKind = form ? (current?.room.kind ?? "") : freshKind;
   const outline =
     fresh?.points ??
     (draft[0] && tool === "rechteck" && hover
       ? quad(draft[0], hover)
       : hover && draft.length > 0
-        ? [...draft, hover]
+        ? square && draft.length > 1
+          ? closeSquare([...draft, hover])
+          : [...draft, hover]
         : draft);
   const ordered = [...rooms].sort(
-    (a, b) => Number(a.room.id === selected) - Number(b.room.id === selected),
+    (a, b) =>
+      Number(a.room.id === selected) - Number(b.room.id === selected) ||
+      Number(isHallway(b.room.kind)) - Number(isHallway(a.room.kind)),
   );
   const image = floor.plan
     ? {
@@ -1048,6 +1158,7 @@ export function PlanEditor({
         rooms.map((entry) => ({ number: entry.number, points: entry.shape.points })),
       )}
       place={narrow ? null : formPlace(fresh.points.map(toScreen), size)}
+      flur={freeName("Flur", floor)}
       kind={freshKind}
       onKind={setFreshKind}
       onCancel={dropDraft}
@@ -1062,7 +1173,7 @@ export function PlanEditor({
           remember({ id, before: null, after: body });
           setSelected(id);
         }
-        setMessage({ kind: "status", text: `Raum ${name} ist angelegt.` });
+        setMessage({ kind: "status", text: `${roomTitle(name)} ist angelegt.` });
       }}
     />
   ) : null;
@@ -1078,7 +1189,12 @@ export function PlanEditor({
     >
       <div className="plan-editor-bar">
         <h2 id={titleId}>Räume bearbeiten: {floor.name}</h2>
-        <Segmented label="Werkzeug" value={tool} options={TOOLS} onChange={pickTool} />
+        <Segmented
+          label="Werkzeug"
+          value={form ? "auswahl" : tool}
+          options={TOOLS}
+          onChange={pickTool}
+        />
         <div className="row-actions">
           <IconButton
             icon="rueckgaengig"
@@ -1105,6 +1221,15 @@ export function PlanEditor({
             Einrasten
           </label>
           <InfoTip term="bestand.einrasten" />
+          <label className="check-label">
+            <input
+              type="checkbox"
+              checked={square}
+              onChange={(event) => setSquare(event.target.checked)}
+            />
+            Rechtwinklig
+          </label>
+          <InfoTip term="bestand.rechtwinklig" />
         </div>
         <button
           type="button"
@@ -1166,7 +1291,11 @@ export function PlanEditor({
                   key={room.id}
                   className={[
                     "plan-outline",
-                    room.kind ? "plan-outline-tech" : "",
+                    isTech(room.kind)
+                      ? "plan-outline-tech"
+                      : isHallway(room.kind)
+                        ? "plan-outline-flur"
+                        : "",
                     on ? "plan-outline-on" : "",
                   ]
                     .filter(Boolean)
@@ -1174,7 +1303,7 @@ export function PlanEditor({
                 >
                   <RoomArea
                     points={path(shape.points.map(toScreen))}
-                    hatch={room.kind ? hatchId : null}
+                    hatch={isTech(room.kind) ? hatchId : null}
                   />
                   {!flagged && (
                     <text
@@ -1224,13 +1353,22 @@ export function PlanEditor({
               <g
                 className={[
                   "plan-outline plan-outline-on",
-                  freshKind ? "plan-outline-tech" : "",
+                  form === "minus"
+                    ? "plan-outline-minus"
+                    : isTech(drawnKind)
+                      ? "plan-outline-tech"
+                      : isHallway(drawnKind)
+                        ? "plan-outline-flur"
+                        : "",
                   fresh ? "" : "plan-outline-open",
                 ]
                   .filter(Boolean)
                   .join(" ")}
               >
-                <RoomArea points={path(outline.map(toScreen))} hatch={freshKind ? hatchId : null} />
+                <RoomArea
+                  points={path(outline.map(toScreen))}
+                  hatch={isTech(drawnKind) ? hatchId : null}
+                />
               </g>
             )}
             {!fresh &&
@@ -1276,7 +1414,7 @@ export function PlanEditor({
               rooms={rooms.map(({ room, shape }) => ({
                 id: room.id,
                 points: shape.points,
-                tech: Boolean(room.kind),
+                tech: isTech(room.kind),
                 on: room.id === selected,
               }))}
               outline={outline}
@@ -1299,7 +1437,24 @@ export function PlanEditor({
         </div>
         <section className="plan-editor-side" aria-label="Raum und Feinschritte">
           {narrow && newRoom}
-          {tool === "rechteck" && !(narrow && fresh) && (
+          {form && (
+            <div className="plan-form-part">
+              <h3>{form === "plus" ? "Rechteck anbauen" : "Rechteck ausschneiden"}</h3>
+              <p className="small">
+                {form === "plus"
+                  ? "So wird aus einem geraden Flur ein T oder ein L. Mehrmals anbauen geht auch."
+                  : "So entstehen Nischen und Ecken. Das Rechteck muss bis an eine Wand reichen."}
+              </p>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => pickTool("auswahl")}
+              >
+                Abbrechen
+              </button>
+            </div>
+          )}
+          {tool === "rechteck" && !form && !(narrow && fresh) && (
             <button
               type="button"
               className="button button-secondary"
@@ -1350,6 +1505,25 @@ export function PlanEditor({
               </Field>
               {current && (
                 <>
+                  <div className="plan-form-part">
+                    <h3>Form ändern</h3>
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        className="button button-secondary"
+                        onClick={() => startForm("plus")}
+                      >
+                        Rechteck anbauen
+                      </button>
+                      <button
+                        type="button"
+                        className="button button-secondary"
+                        onClick={() => startForm("minus")}
+                      >
+                        Rechteck ausschneiden
+                      </button>
+                    </div>
+                  </div>
                   <Field label="Feinschritte für" hint="Geht auch mit den Pfeiltasten.">
                     {(control) => (
                       <select
@@ -1397,6 +1571,7 @@ export function PlanEditor({
                         className="button button-secondary"
                         onClick={() => {
                           flushNudge();
+                          setSquare(false);
                           change(current.room, current.shape, {
                             points: current.shape.points,
                             rect: false,
@@ -1435,7 +1610,7 @@ export function PlanEditor({
                           : undefined
                       }
                       confirm={{
-                        title: `Raum ${current.room.name} löschen?`,
+                        title: `${roomTitle(current.room.name)} löschen?`,
                         text: "Der Raum verschwindet aus dem Grundriss. „Rückgängig“ holt ihn zurück, solange du hier bleibst.",
                         action: "Raum löschen",
                       }}
@@ -1458,7 +1633,7 @@ export function PlanEditor({
                               });
                               setMessage({
                                 kind: "status",
-                                text: `Raum ${room.name} ist gelöscht.`,
+                                text: `${roomTitle(room.name)} ist gelöscht.`,
                               });
                             },
                             (problem: unknown) =>
@@ -1480,6 +1655,15 @@ export function PlanEditor({
     </div>,
     document.body,
   );
+}
+
+/** „Flur“, sonst „Flur 2“ und so weiter: Namen gibt es je Etage nur einmal */
+function freeName(base: string, floor: Floor): string {
+  const used = new Set(floor.rooms.map((room) => room.name));
+  for (let n = 1; ; n += 1) {
+    const name = n === 1 ? base : `${base} ${n}`;
+    if (!used.has(name)) return name;
+  }
 }
 
 const smallSide = (points: readonly Pt[]) => {
@@ -1516,6 +1700,7 @@ function formPlace(points: readonly Pt[], size: { width: number; height: number 
 /** Nummer und Nutzung direkt am neuen Raum. */
 function NewRoomForm({
   suggestion,
+  flur,
   place,
   kind,
   onKind,
@@ -1523,6 +1708,8 @@ function NewRoomForm({
   onCancel,
 }: {
   suggestion: string;
+  /** Vorschlag, sobald die Art „Flur“ gewählt ist */
+  flur: string;
   /** Stelle im Grundriss; null: im Bereich darunter */
   place: { left: number; top?: number; bottom?: number } | null;
   kind: RoomKind;
@@ -1581,7 +1768,12 @@ function NewRoomForm({
         info={<InfoTip term="racks.raumart" />}
         value={kind}
         options={ROOM_KIND_OPTIONS}
-        onChange={onKind}
+        onChange={(next) => {
+          if (name === suggestion || name === flur) {
+            setName(isHallway(next) ? flur : suggestion);
+          }
+          onKind(next);
+        }}
       />
       <Field label="Nutzung oder Beschreibung">
         {(control) => (

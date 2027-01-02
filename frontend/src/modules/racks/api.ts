@@ -1,3 +1,4 @@
+import { isTech } from "../inventory/roomKinds";
 import type { SiteOption } from "../../components/SiteTag";
 import type { PaletteColor } from "../../palette";
 import { ApiError, deleteJson, downloadFile, getJson, postJson, putJson } from "../../api";
@@ -20,10 +21,12 @@ const BASE = "/api/racks";
 export type Side = "vorn" | "hinten";
 /** Senkrecht neben den Höheneinheiten: links oder rechts, wie man vor der Seite des Racks steht */
 export type Edge = "links" | "rechts";
-export type RoomKind = "serverraum" | "verteiler";
+export type TechKind = "serverraum" | "verteiler";
+export type RoomKind = TechKind | "flur";
 export const ROOM_KINDS: Record<RoomKind, string> = {
   serverraum: "Serverraum",
   verteiler: "Etagenverteiler",
+  flur: "Flur",
 };
 export const PORT_KINDS: Record<string, string> = {
   kupfer: "Kupfer",
@@ -53,10 +56,10 @@ export const GROUPS_MAX = 12;
 
 export interface TechRoom {
   id: number;
-  /** Bei Büros nur die Nummer oder „Raum ohne Nummer“; fertiger Text: `roomLabel` */
+  /** Bei Büros nur die Nummer oder „Raum ohne Nummer“, bei Fluren „Flur 2“; fertiger Text: `roomLabel` */
   name: string;
   description: string;
-  /** leer: kein Technikraum, dort gibt es keine Racks */
+  /** Racks gibt es nur in Technikräumen (`isTech`); leer: Büro und übrige */
   kind: RoomKind | "";
   floor_id: number;
   floor: string;
@@ -1281,7 +1284,7 @@ export function roomPath(
 
 /** Raum: Technikräume bei den Racks, alle anderen bei den Standorten */
 export const anyRoomPath = (room: TechRoom, focus?: Parameters<typeof roomPath>[1]) =>
-  room.kind
+  isTech(room.kind)
     ? roomPath(room.id, focus)
     : `${INVENTORY_LOCATIONS_PATH}/etage/${room.floor_id}/raum/${room.id}`;
 
