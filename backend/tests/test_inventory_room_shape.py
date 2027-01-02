@@ -27,7 +27,7 @@ def test_simple_outline_is_accepted() -> None:
 @pytest.mark.parametrize(
     ("corners", "message"),
     [
-        ([(0, 0), (10, 0)], "3 bis 24"),
+        ([(0, 0), (10, 0)], "3 bis 60"),
         ([(0, 0), (10, 0), (10, 0), (0, 10)], "aufeinander"),
         ([(0, 0), (10, 10), (10, 0), (0, 10)], "kreuzen"),
         ([(0, 0), (10, 0), (20, 0)], "zu klein"),
@@ -52,6 +52,16 @@ def test_small_rooms_have_a_lower_limit() -> None:
     check_corners([(10, 10), (10.3, 10), (10.3, 10.3), (10, 10.3)])
     with pytest.raises(ValueError, match="zu klein"):
         check_corners([(10, 10), (10.1, 10), (10.1, 10.1), (10, 10.1)])
+
+
+def test_winding_hallway_keeps_all_corners() -> None:
+    """Ein Flur mit vielen Nischen hat mehr Ecken als ein Büro."""
+    top = [(x, 10 + 2 * (index // 2 % 2)) for index, x in enumerate(range(0, 58))]
+    comb = [*top, (57, 20), (0, 20)]
+    assert len(comb) == 60
+    check_corners(comb)
+    with pytest.raises(ValueError, match="3 bis 60"):
+        check_corners([*comb, (0, 15)])
 
 
 def test_fit_and_keep_spot() -> None:
@@ -101,7 +111,7 @@ def test_room_with_corners(db_session: Session) -> None:
             [[0, 0], [10, 0]],
             [[0, 0, 0], [10, 0, 0], [10, 10, 0]],
             [["a", 0], [10, 0], [10, 10]],
-            [[index, index % 2 * 50] for index in range(25)],
+            [[index, index % 2 * 50] for index in range(61)],
         ):
             answer = editor.put(room_url, json={**body, "corners": broken}, headers=HEADERS)
             assert answer.status_code == 422

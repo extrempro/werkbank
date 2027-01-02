@@ -40,6 +40,7 @@ import {
 import { NoteField, TextField } from "../racks/parts";
 import { POE_WAY_OUT } from "../racks/poe";
 import type { Floor } from "./api";
+import { roomTitle } from "./roomKinds";
 
 const newOption = (device: NewDevice) => ({
   id: device.id,
@@ -380,7 +381,7 @@ export function AccessPointForm({
   };
 
   const room = position && roomAt(floor, position);
-  const where = position ? (room ? `Raum ${room.name}` : "außerhalb der Räume") : "ohne Grundriss";
+  const where = position ? (room ? roomTitle(room.name) : "außerhalb der Räume") : "ohne Grundriss";
   const sources: { value: Source; label: string }[] = [
     ...(data.new_devices.length > 0
       ? [{ value: "fortigate" as const, label: "Aus der FortiGate" }]

@@ -40,6 +40,47 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.493.0",
+    date: "2027-01-02",
+    summary: "Flure haben im Grundriss eine eigene Farbe, und Räume lassen sich freier zeichnen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Unter „Standorte“ gibt es die neue Art „Flur“. Flure sind gelbbraun mit gestricheltem Rand und stehen in der Raumliste in einem eigenen Abschnitt.",
+          "Einen Gang, den du schon eingezeichnet hast, stellst du am Raum unter „Art des Raums“ auf „Flur“ um. Das geht, wenn du Standorte verwalten darfst.",
+        ],
+        images: [
+          {
+            file: "0.493.0-flur-vorher.webp",
+            label: "Vorher",
+            alt: "Grundriss mit einem Serverraum, fünf Büros und einem Gang in T-Form: Der Gang ist blau wie die Büros.",
+          },
+          {
+            file: "0.493.0-flur-nachher.webp",
+            label: "Nachher",
+            alt: "Derselbe Grundriss: Der Flur ist gelbbraun mit gestricheltem Rand, und die Legende nennt ihn.",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Beim Bearbeiten der Räume macht „Rechteck anbauen“ aus einem geraden Raum ein T oder L. „Rechteck ausschneiden“ nimmt ein Stück weg, etwa für eine Nische.",
+          "„Rechtwinklig“ hält beim Zeichnen alle Seiten gerade. Der kleine Punkt auf einer Wand verschiebt dann die ganze Wand. Für schräge Wände schaltest du es aus.",
+          "Ein Raum darf bis zu 60 Ecken haben, bisher waren es 24.",
+          "Behoben: Bei langen, schmalen Räumen wurde der Grundriss beim Auswählen kleiner statt größer.",
+        ],
+        images: [
+          {
+            file: "0.493.0-anbauen.webp",
+            alt: "Räume bearbeiten: An den Flur wird unten ein Rechteck angebaut, es rastet an den Wänden der Büros ein.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.492.0",
     date: "2027-01-02",
     summary:

@@ -23,6 +23,7 @@ import {
   type Room,
   type RoomRect,
 } from "./api";
+import { hallwaysFirst, isHallway, isTech, roomTitle } from "./roomKinds";
 import { tagSpot } from "./planGeometry";
 import { NARROW, needsFlag, placeFlags, rememberLast, type Flag, type Px } from "./planFlags";
 import { roomPlaces } from "./RoomList";
@@ -116,7 +117,7 @@ export function PlanView({
   byKind = false,
   flagsAround,
   label,
-  roomText = (room) => roomPlaces(room) || "Keine Arbeitsplätze",
+  roomText = (room) => (isHallway(room.kind) ? "Flur" : roomPlaces(room) || "Keine Arbeitsplätze"),
   onSelect,
   onPlace,
   children,
@@ -252,7 +253,7 @@ export function PlanView({
       ? flagsFor(
           floor.rooms.map((room) => ({
             id: room.id,
-            tech: Boolean(room.kind),
+            tech: isTech(room.kind),
             text: numbers ? numberOf(room) : "",
             box: inPixels(viewOf(room)),
           })),
@@ -295,7 +296,7 @@ export function PlanView({
       ) : (
         <span className="plan-empty small">Noch kein Grundriss</span>
       )}
-      {floor.rooms.map((room) => {
+      {hallwaysFirst(floor.rooms).map((room) => {
         const rect = viewOf(room);
         const shape = room.corners?.map((corner) => {
           const shown = pointToView({ x: corner[0], y: corner[1] }, rotation);
@@ -318,7 +319,7 @@ export function PlanView({
               inRoom.map((spot) => [spot.x, spot.y * tall] as const),
             )
           : null;
-        const tech = byKind && Boolean(room.kind);
+        const tech = byKind && isTech(room.kind);
         const selected = room.id === selectedId || highlighted.includes(room.id);
         const flag = flags.get(room.id);
         const corner = inPixels(rect);
@@ -329,7 +330,13 @@ export function PlanView({
             key={room.id}
             className={[
               "plan-room",
-              byKind ? (tech ? "plan-room-tech" : "plan-room-office") : "",
+              byKind
+                ? tech
+                  ? "plan-room-tech"
+                  : isHallway(room.kind)
+                    ? "plan-room-flur"
+                    : "plan-room-office"
+                : "",
               selected || room.id === pointedId ? "plan-room-on" : "",
               shape ? "plan-room-shape" : "",
               flag ? "plan-room-flagged" : "",
@@ -343,7 +350,11 @@ export function PlanView({
             <button
               type="button"
               className="plan-room-button"
-              aria-label={tech ? `${room.name}, ${roomKindText(room.kind)}` : room.name}
+              aria-label={
+                tech || (byKind && isHallway(room.kind) && roomTitle(room.name) !== room.name)
+                  ? `${room.name}, ${roomKindText(room.kind)}`
+                  : room.name
+              }
               aria-pressed={selected}
               tabIndex={placing ? -1 : undefined}
               onClick={() => onSelect?.(room)}

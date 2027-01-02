@@ -187,6 +187,21 @@ describe("Raumliste: Technik und Büro", () => {
     expect(within(tech).getByRole("button").textContent).toBe("0.04Serverraum2 Racks");
   });
 
+  it("stellt Flure in einen eigenen Abschnitt am Ende, ohne Racks", () => {
+    render(
+      <RoomList
+        rooms={[...rooms, room(3, "Flur 2", { kind: "flur" })]}
+        rackCounts={new Map([[2, 2]])}
+        emptyText="leer"
+        onOpen={() => undefined}
+      />,
+    );
+    const heads = screen.getAllByRole("heading").map((head) => head.textContent);
+    expect(heads).toEqual(["Technik1 Raum", "Büro & übrige1 Raum", "Flure1 Raum"]);
+    const hallways = screen.getByRole("region", { name: /Flure/ });
+    expect(within(hallways).getByRole("button").textContent).toBe("Flur 2");
+  });
+
   it("nennt am Technikraum neben den Racks auch freie Plätze", () => {
     render(
       <RoomList

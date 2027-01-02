@@ -575,7 +575,7 @@ export const HELP = {
   },
   "racks.raumart": {
     term: "Art des Raums",
-    text: "Nur in einem Serverraum oder Etagenverteiler lassen sich Racks anlegen, und solange eins dort steht, bleibt es dabei. Name und Nutzung solcher Räume sehen alle, die „Standorte“ lesen dürfen.",
+    text: "Nur in einem Serverraum oder Etagenverteiler lassen sich Racks anlegen, und solange eins dort steht, bleibt es dabei. Name und Nutzung solcher Räume sehen alle, die „Standorte“ lesen dürfen, von Fluren und Büros nur die Nummer.",
     topic: ["it-bestand", "raeume-einzeichnen"],
   },
   "racks.ohneRack": {
@@ -931,7 +931,7 @@ export const HELP = {
   },
   "bestand.raeume_zeigen": {
     term: "Technik und Büro",
-    text: "„Technik“ sind Serverräume und Etagenverteiler, alles andere ist „Büro & übrige“. Die Auswahl gilt für Grundriss, Liste und die Zahlen im Baum.",
+    text: "„Technik“ sind Serverräume und Etagenverteiler, alles andere ist „Büro & übrige“, auch die Flure. Die Auswahl gilt für Grundriss, Liste und die Zahlen im Baum.",
     topic: ["it-bestand", "standorte"],
   },
   "bestand.grundriss_ausrichtung": {
@@ -942,6 +942,11 @@ export const HELP = {
   "bestand.einrasten": {
     term: "Einrasten",
     text: "Ecken und Seiten eines Raums springen an die Räume daneben, wenn sie nah genug sind. Schalte es aus, wenn du etwas ganz frei setzen willst.",
+    topic: ["it-bestand", "raeume-einzeichnen"],
+  },
+  "bestand.rechtwinklig": {
+    term: "Rechtwinklig",
+    text: "Alle Seiten bleiben waagerecht oder senkrecht, und der kleine Punkt auf einer Wand verschiebt die ganze Wand. Schalte es aus, wenn du schräge Wände brauchst.",
     topic: ["it-bestand", "raeume-einzeichnen"],
   },
   "bestand.vorgang-ticket": {

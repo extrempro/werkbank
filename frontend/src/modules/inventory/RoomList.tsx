@@ -4,7 +4,8 @@ import { PersonName } from "../../components/PersonName";
 import { SearchField } from "../../components/SearchField";
 import { racks } from "../racks/parts";
 import { roomKindText, type PersonRef, type Room } from "./api";
-import { RoomKey } from "./RoomKey";
+import { RoomKey, type RoomPart } from "./RoomKey";
+import { isHallway, isTech, roomTitle } from "./roomKinds";
 
 /** Ab so vielen Räumen gruppiert die Liste nach dem Anfang der Raumnummer. */
 export const GROUP_FROM = 13;
@@ -96,7 +97,9 @@ export function shownPeople(people: readonly PersonRef[], query: string): Person
 
 /** Art und Nutzung; steht in der Beschreibung nur die Art, einmal. */
 function roomUse(room: Room): string {
-  const kind = roomKindText(room.kind);
+  // „Flur 2“ sagt es schon
+  const kind =
+    isHallway(room.kind) && roomTitle(room.name) === room.name ? "" : roomKindText(room.kind);
   return [kind, room.description === kind ? "" : room.description].filter(Boolean).join(" · ");
 }
 
@@ -141,8 +144,9 @@ export function RoomList({
   const found = rooms.filter((room) => matches(room, query));
   const test = FILTERS.find((entry) => entry.id === filter)?.test ?? (() => true);
   const shown = found.filter(test).sort((left, right) => collator.compare(left.name, right.name));
-  const tech = shown.filter((room) => room.kind);
+  const tech = shown.filter((room) => isTech(room.kind));
   const office = shown.filter((room) => !room.kind);
+  const hallways = shown.filter((room) => isHallway(room.kind));
   const grouped = rooms.filter((room) => !room.kind).length >= GROUP_FROM;
   const groups: { key: string; label: string; rooms: Room[] }[] = [];
   for (const room of office) {
@@ -181,7 +185,7 @@ export function RoomList({
             end={
               filter === "geraete" ? (
                 devices(room.hardware)
-              ) : room.kind && rackCounts ? (
+              ) : isTech(room.kind) && rackCounts ? (
                 <>
                   <FreePlaces room={room} />
                   {racks(rackCounts.get(room.id) ?? 0)}
@@ -250,13 +254,13 @@ export function RoomList({
       )}
       {tech.length > 0 && (
         <section aria-labelledby={`${id}-technik`}>
-          <PartHead id={`${id}-technik`} tech count={tech.length} />
+          <PartHead id={`${id}-technik`} part="technik" count={tech.length} />
           {rows(tech)}
         </section>
       )}
       {office.length > 0 && (
         <section aria-labelledby={`${id}-buero`}>
-          <PartHead id={`${id}-buero`} count={office.length} />
+          <PartHead id={`${id}-buero`} part="buero" count={office.length} />
           {grouped && groups.length > 1
             ? groups.map((group) => {
                 const open = !closed.has(group.key);
@@ -287,6 +291,12 @@ export function RoomList({
                 );
               })
             : rows(office)}
+        </section>
+      )}
+      {hallways.length > 0 && (
+        <section aria-labelledby={`${id}-flur`}>
+          <PartHead id={`${id}-flur`} part="flur" count={hallways.length} />
+          {rows(hallways)}
         </section>
       )}
     </div>
@@ -380,11 +390,17 @@ function Places({ room }: { room: Room }) {
   );
 }
 
-function PartHead({ id, tech = false, count }: { id: string; tech?: boolean; count: number }) {
+const PART_TITLES: Record<RoomPart, string> = {
+  technik: "Technik",
+  buero: "Büro & übrige",
+  flur: "Flure",
+};
+
+function PartHead({ id, part, count }: { id: string; part: RoomPart; count: number }) {
   return (
     <h3 id={id} className="room-part">
-      <RoomKey tech={tech} />
-      {tech ? "Technik" : "Büro & übrige"}
+      <RoomKey part={part} />
+      {PART_TITLES[part]}
       <span className="small">
         {count}
         <span className="visually-hidden">{count === 1 ? " Raum" : " Räume"}</span>

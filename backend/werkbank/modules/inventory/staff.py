@@ -94,6 +94,7 @@ from werkbank.modules.inventory.position_usage import (
     position_uses,
     todo_summary,
 )
+from werkbank.modules.inventory.room_kinds import room_label
 from werkbank.modules.inventory.successions import running
 from werkbank.modules.inventory.workplace_usage import (
     KindCount,
@@ -1283,7 +1284,7 @@ def filtered_positions(rows: list[PositionSummary], q: str) -> list[PositionSumm
                 *(
                     text
                     for seat in entry.seats
-                    for text in (seat.number, seat.place, seat.room and f"Raum {seat.room}")
+                    for text in (seat.number, seat.place, seat.room and room_label(seat.room))
                 ),
             ],
         )
