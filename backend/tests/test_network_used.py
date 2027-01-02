@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from tests.test_admin_settings import settings_with_key
@@ -428,7 +428,9 @@ def _cluster(used: Used, address: str = "10.0.0.1/24", *, both: bool = True) -> 
 def test_addresses_of_a_cluster(used: Used) -> None:
     """Interfaces gehören dem Cluster, die eigene Adresse eines Knotens bleibt an ihm"""
     first, second = _cluster(used)
-    used.zabbix("1", "fw-b", 1, 27, serial="FGT0000000002")
+    used.zabbix("1", "fw-zentrale", 1, serial="FGT0000000002")
+    used.zabbix("2", "fw-b", 27)
+    used.dns("fw-a", 1)
     used.dns("fw-b", 1)
     rows = used.rows()
     shared, own = rows["1"], rows["27"]
@@ -436,7 +438,7 @@ def test_addresses_of_a_cluster(used: Used) -> None:
     assert shared["reason"] == "Interface port1 dieses Clusters" and shared["choices"] == []
     assert shared["device"]["id"] == first
     assert shared["device"]["group"] == {"kind": "cluster", "name": "fw-a / fw-b", "shared": True}
-    assert (own["level"], own["name"], own["device"]["id"]) == ("sicher", "fw-b", second)
+    assert (own["level"], own["name"], own["device"]["id"]) == ("vermutet", "fw-b", second)
     assert own["device"]["group"]["shared"] is False
     used.take(
         {"address": 1, "name": "fw", "kind": "gateway", "device": rack(first)},
@@ -444,7 +446,7 @@ def test_addresses_of_a_cluster(used: Used) -> None:
     )
     # Danach steht es an der Adresse genauso
     hosts = used.send("get", f"/api/netz/netze/{used.subnet}")["hosts"]
-    devices = {row["address"]: (row["behind"] or {}).get("device") for row in hosts}
+    devices: dict[str, Any] = {row["address"]: (row["behind"] or {}).get("device") for row in hosts}
     assert devices["10.0.0.1"]["group"]["shared"] is True
     assert devices["10.0.0.27"]["group"]["shared"] is False
     # Ohne „FortiGate lesen“ bleibt offen, ob die Adresse gemeinsam ist
@@ -541,3 +543,75 @@ def test_hidden_devices_are_only_something(used: Used) -> None:
     rows = used.rows()
     assert (rows["20"]["level"], rows["20"]["choices"]) == ("vermutet", [])
     assert rows["20"]["reason"] == rows["21"]["reason"] == "Noch etwas anderes meldet diese Adresse"
+
+
+@pytest.mark.db
+def test_a_member_by_its_own_name(used: Used) -> None:
+    """Nennen Zabbix oder DNS genau einen Knoten, kann es seine eigene Adresse sein"""
+    _, second = _cluster(used)
+    ids = _stack(used)
+    used.dns("fw-b", 1)
+    used.zabbix("1", "sw-1", 20, serial="SN-sw-1")
+    rows = used.rows()
+    for last, device in (("1", second), ("20", ids["sw-1"])):
+        assert (rows[last]["level"], rows[last]["device"]["id"]) == ("vermutet", device)
+        assert "passt nur zu diesem Gerät" in rows[last]["reason"]
+        assert rows[last]["name"] == rows[last]["device"]["name"]
+
+
+@pytest.mark.db
+def test_only_the_own_cluster_counts(used: Used) -> None:
+    """Was eine andere, abgeschaltete FortiGate über dieselben Geräte sagt, zählt nicht"""
+    _, second = _cluster(used, "10.0.1.1/24")
+    used.db.execute(update(FgDevice).values(enabled=False))
+    used.gate("Solo", "FGT0000000002", "10.0.0.2/24")
+    row = used.rows()["2"]
+    assert (row["level"], row["device"]["id"]) == ("sicher", second)
+    used.take({"address": 2, "name": "solo", "device": rack(second)})
+    hosts = used.send("get", f"/api/netz/netze/{used.subnet}")["hosts"]
+    found = next(row for row in hosts if row["address"] == "10.0.0.2")
+    assert found["behind"]["device"]["group"]["shared"] is False
+
+
+@pytest.mark.db
+def test_a_missing_third_node(used: Used) -> None:
+    nodes = _cluster(used, "10.0.1.1/24")
+    used.db.execute(delete(FgSnapshot))
+    used.db.execute(delete(FgDevice))
+    serials = [f"FGT000000000{number}" for number in (1, 2, 3)]
+    used.gate("Zentrale", serials[0], "10.0.0.1/24", *serials)
+    row = used.rows()["1"]
+    assert (row["level"], row["device"]["id"]) == ("vermutet", nodes[0])
+    assert "nicht alle Knoten sind eingetragen" in row["reason"]
+
+
+@pytest.mark.db
+def test_retired_devices_share_nothing(used: Used) -> None:
+    ids = _stack(used)
+    gone = used.hardware("alt", serial="SN-sw-2")
+    gone.status = "ausgemustert"
+    used.db.get_one(RackDevice, ids["sw-2"]).hardware_id = gone.id
+    used.db.commit()
+    used.zabbix("1", "x", 20, serial="SN-sw-1")
+    used.zabbix("2", "Etage 1", 21)
+    rows = used.rows()
+    assert (rows["20"]["level"], rows["20"]["device"]["id"]) == ("sicher", ids["sw-1"])
+    assert rows["21"]["device"] is None
+
+
+@pytest.mark.db
+def test_hidden_hosts_of_a_stack_change_nothing(used: Used) -> None:
+    """Wer nur einen Teil der Hosts sieht, merkt nicht, ob es zum Stack noch einen gibt"""
+    _stack(used)
+    used.zabbix("1", "x", 20, serial="SN-sw-1", groups=[{"id": "7", "name": "Offen"}])
+    area = ZbxArea(name="Offen", groups=[{"id": "7", "name": "Offen"}])
+    used.db.add(area)
+    used.db.flush()
+    used.login([*ADMIN, *NETZ, "Monitoring.Reader"], "monitoring-teil")
+    user = uuid.UUID(used.user("monitoring-teil"))
+    used.db.add(ZbxAreaGrant(area_id=area.id, user_id=user, role="lesen"))
+    used.db.commit()
+    before = used.rows()["20"]
+    assert before["level"] == "sicher" and not before["device"]["group"]["shared"]
+    used.zabbix("2", "y", 40, serial="SN-sw-2")
+    assert used.rows()["20"] == before
