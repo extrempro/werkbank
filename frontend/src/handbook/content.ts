@@ -1415,7 +1415,7 @@ export const AREAS: readonly Area[] = [
                 kind: "list",
                 items: [
                   "Übersicht: oben eine farbige Karte mit dem Gesamtstand (grün: alles in Ordnung, gelb: Probleme ohne schwere, rot: schwere Probleme), daneben wie viele Hosts erreichbar sind und was zu erledigen ist. Darunter die offenen Probleme als Balken nach Schweregrad und je Standort eine Kachel mit einem Kästchen je Host: Die Farbe zeigt den schlimmsten offenen Zustand, schwarz umrandet heißt nicht erreichbar, grau in Wartung. Ein Klick auf einen Schweregrad oder eine Kachel filtert die Liste „Aktuelle Probleme“; „Filter zurücksetzen“ zeigt wieder alles. Rechts daneben stehen die offenen Probleme der letzten 24 Stunden, die nicht erreichbaren Hosts und die Wartungen, ganz unten „Zu erledigen“.",
-                  "Hosts: Tabelle mit Suche nach Name, Gruppe oder Seriennummer und den Filtern Alle, Mit Problemen, Nicht erreichbar, In Wartung, Ohne Bestandseintrag, Seriennummer fehlt, Nicht überwacht und In Zabbix abgeschaltet. Die Spalte IT-Bestand zeigt das verknüpfte Gerät. Ein Klick öffnet den Host rechts daneben mit offenen Problemen, Schnittstellen, Hostgruppen, Templates und Seriennummer. Unter „Sortieren“ und „Gruppieren“ ordnest du die Hosts nach Standort, Gruppe, Zustand oder Problemen.",
+                  "Hosts: Tabelle mit Suche nach Name, Gruppe oder Seriennummer und den Filtern Alle, Mit Problemen, Nicht erreichbar, In Wartung, Ohne Bestandseintrag, Seriennummer fehlt, Nicht überwacht und In Zabbix abgeschaltet. Die Spalte IT-Bestand zeigt das verknüpfte Gerät. Ein Klick öffnet den Host rechts: oben Adresse und Zustand, unter „Zu klären“ die offenen Probleme, darunter die Angaben aus Zabbix. Mit „Vorige“ und „Nächste“ blätterst du durch die Liste. „Gerät zuordnen“ öffnet ein Fenster. Unter „Sortieren“ und „Gruppieren“ ordnest du die Hosts nach Standort, Gruppe, Zustand oder Problemen.",
                   "Wartungen: laufend, kommend und in den letzten 30 Tagen abgelaufen, mit Zeitraum und Zahl der Hosts.",
                   "„In Zabbix öffnen“ führt in einem neuen Tab zum Host oder zum Problem in Zabbix. Dort meldest du dich mit deinem eigenen Zabbix-Konto an.",
                 ],
@@ -1657,6 +1657,8 @@ export const AREAS: readonly Area[] = [
                   "Suche nach einer Zahl: als Port (auch in Dienstgruppen) und als Policy-ID. „tcp/443“ sucht nur TCP, „#12“ nur die Policy-ID.",
                   "Sonst sucht das Feld in Namen, Gruppen, Kommentaren, Interfaces, Adressen und Diensten.",
                   "„Zeigen“ filtert schnell: mit Befunden, deaktiviert, ohne Treffer oder mit „all“ in Quelle, Ziel oder Dienst. Unter „Weitere Filter“ stehen Aktion und Status. „Excel-Export“ lädt die gefilterte Liste des Geräts als Excel-Datei herunter.",
+                  "„Filter einklappen“ neben den Geräten blendet Suche und Filter aus. Die Werkbank merkt sich das an deinem Konto.",
+                  "Ein Klick auf eine Policy zeigt rechts ihren Weg von der Quelle über Dienst und NAT zum Ziel, dazu Befunde, Schutz und Treffer. Mit „Vorige“ und „Nächste“ blätterst du durch die Liste.",
                 ],
               },
               {
@@ -1680,7 +1682,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Hier stehen Adressen, Adressgruppen, Dienste, Dienstgruppen und VIPs aller Geräte, nach Namen zusammengefasst. Gibt es ein Objekt auf mehreren Geräten mit unterschiedlichem Inhalt, steht „unterschiedlich je Gerät“ da; rechts siehst du die Werte je Gerät und bei Gruppen die Mitglieder je Gerät (am Handy darunter). Mit dem Kreuz („Detail schließen“) oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite.",
+                text: "Hier stehen Adressen, Adressgruppen, Dienste, Dienstgruppen und VIPs aller Geräte, nach Namen zusammengefasst. Gibt es ein Objekt auf mehreren Geräten mit unterschiedlichem Inhalt, steht „unterschiedlich je Gerät“ da; ein Klick zeigt rechts die Werte je Gerät und bei Gruppen die Mitglieder je Gerät. Mit „Vorige“ und „Nächste“ blätterst du durch die Liste. Mit dem Kreuz oder der Esc-Taste schließt du die Angaben wieder.",
               },
               {
                 kind: "terms",
@@ -2001,7 +2003,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "„Peers“ listet alle Geräte mit Person, Status, NetBird-IP, System und Version. Filtere nach Status, Gruppe, Betriebssystem oder nur Geräten mit Hinweis; die Suche findet Name, Person und IP. Ein Klick in eine Zeile zeigt alle Angaben rechts, am Handy darunter. Mit dem Kreuz („Detail schließen“) oder der Esc-Taste schließt du die Angaben wieder, die Tabelle nutzt dann die ganze Breite. Neben dem Filter sortierst du nach Name, Person, Status, IP, System oder „Zuletzt gesehen“ und gruppierst nach Status, Betriebssystem oder Person.",
+                text: "„Peers“ listet alle Geräte mit Person, Status, NetBird-IP, System und Version. Filtere nach Status, Gruppe, Betriebssystem oder nur Geräten mit Hinweis; die Suche findet Name, Person und IP. Ein Klick in eine Zeile zeigt alle Angaben rechts, zuerst, was das Gerät erreicht. Mit „Vorige“ und „Nächste“ blätterst du durch die Liste. Mit dem Kreuz oder der Esc-Taste schließt du die Angaben wieder. Neben dem Filter sortierst du nach Name, Person, Status, IP, System oder „Zuletzt gesehen“ und gruppierst nach Status, Betriebssystem oder Person.",
               },
               {
                 kind: "list",
@@ -5045,7 +5047,7 @@ export const AREAS: readonly Area[] = [
               {
                 kind: "steps",
                 items: [
-                  "Öffne „Rack-Geräte“ und wähl oben „Gefundene Geräte“. Auch die Topologie weist darauf hin, wenn etwas fehlt.",
+                  "Öffne „Rack-Geräte“ und wähl oben bei den gefundenen Geräten „Ansehen“. Auch die Topologie weist darauf hin, wenn etwas fehlt.",
                   "Kreuz an, was zusammen angelegt werden soll, am besten alles aus einem Rack. Dann „Anlegen“.",
                   "Wähl je Typ ein Modell. Die FortiGate nennt bei Switches nur die Seriennummer; ihre ersten sechs Zeichen sind je Modell gleich. Deshalb wählst du es einmal, beim nächsten Mal ist es vorgewählt.",
                   "Gibt es das Modell noch nicht, nimm „neues Modell“. Die Anschlüsse sind schon ausgefüllt, prüf Höhe und Zahl der LWL-Anschlüsse.",
@@ -5738,7 +5740,7 @@ export const AREAS: readonly Area[] = [
             blocks: [
               {
                 kind: "text",
-                text: "Ein Modell ist die Vorlage für neue Geräte: Art, Höhe, Tiefe und Anschlüsse. Einige allgemeine sind schon da. Du findest alles unter IT-Bestand › Verwaltung › Rack-Modelle.",
+                text: "Ein Modell ist die Vorlage für neue Geräte: Art, Höhe, Tiefe und Anschlüsse. Einige allgemeine sind schon da. Du findest alles unter IT-Bestand › Verwaltung › Rack-Modelle. Ein Klick auf ein Modell zeigt rechts Größe, Anschlüsse und wie viele Geräte es nutzen; „Bearbeiten“ öffnet das Fenster zum Ändern.",
               },
               { kind: "heading", text: "Vorher nötig" },
               {

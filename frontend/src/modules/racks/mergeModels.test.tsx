@@ -192,6 +192,7 @@ describe("Rack-Modelle zusammenlegen", () => {
     const former = [{ id: 5, name: "Panel alt", ports_text: "24-mal Kupfer", devices: 2 }];
     window.history.replaceState(null, "", "/bestand/racks/modelle?auswahl=modell-2");
     const sent = show(catalogOf([{ ...B, former }]));
+    fireEvent.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     fireEvent.click(await screen.findByRole("button", { name: "Panel alt wieder trennen" }));
     press("Trennen");
     await waitFor(() =>

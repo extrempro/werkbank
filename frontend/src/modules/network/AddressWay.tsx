@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { Icon, type IconName } from "../../components/Icon";
+import type { IconName } from "../../components/Icon";
+import { WayStop } from "../../components/WayStop";
 import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { kindSign } from "../inventory/devices";
@@ -19,39 +20,6 @@ export const signOf = (device: BehindDevice): IconName =>
   device.source === "rack" ? deviceIcon(device.kind) : kindSign(device.kind);
 
 const joined = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" · ");
-
-export function WayStop({
-  icon,
-  label,
-  info,
-  open = false,
-  here = false,
-  children,
-}: {
-  icon: IconName;
-  label: string;
-  info?: ReactNode;
-  /** Nichts eingetragen oder gefunden */
-  open?: boolean;
-  /** Die Adresse, um die es im Blatt geht */
-  here?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <li data-leer={open ? "" : undefined} data-hier={here ? "" : undefined}>
-      <span className="kind-tile">
-        <Icon name={icon} />
-      </span>
-      <div>
-        <div className="addr-way-label">
-          {label}
-          {info}
-        </div>
-        {children}
-      </div>
-    </li>
-  );
-}
 
 export function NamesStop({ dns }: { dns: IpDns }) {
   const [all, setAll] = useState(false);

@@ -40,6 +40,47 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.490.0",
+    date: "2027-01-02",
+    summary:
+      "Peers, Hosts, FortiGate und Rack-Modelle öffnen Einzelheiten rechts über der Liste, die Tabelle bleibt dabei breit.",
+    sections: [
+      {
+        area: "IT-Monitoring",
+        entries: [
+          "Ein Klick auf einen Peer, einen Host, ein Objekt oder eine Policy öffnet die Einzelheiten rechts. Mit „Vorige“ und „Nächste“ gehst du zum nächsten Eintrag, ohne zurück zur Liste zu müssen.",
+          "Was zu klären ist, steht oben: offene Probleme eines Hosts, Hinweise zu einem Peer, Befunde einer Policy.",
+          "Eine Policy zeigt ihren Weg von der Quelle über Dienst und NAT zum Ziel. Suche und Filter über den Policies kannst du einklappen.",
+        ],
+        images: [
+          {
+            file: "0.490.0-policy-vorher.webp",
+            label: "Vorher",
+            alt: "Einzelheiten einer Policy mit Quelle und Ziel nebeneinander und einer Liste der Einstellungen.",
+          },
+          {
+            file: "0.490.0-policy-nachher.webp",
+            label: "Nachher",
+            alt: "Dieselbe Policy mit Kopf als Karte, Befunden unter „Zu klären“ und dem Weg als drei Stationen.",
+          },
+        ],
+      },
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Ein Klick auf ein Rack-Modell zeigt es erst einmal an: Größe, Anschlüsse als kleine Zeichnung und wie viele Geräte es nutzen. Geändert wird es mit „Bearbeiten“.",
+          "Rack-Geräte erkennst du an Symbol und Farbe ihrer Art. Suche und Filter kannst du einklappen.",
+        ],
+        images: [
+          {
+            file: "0.490.0-modell.webp",
+            alt: "Blatt zu einem Switch-Modell mit Höhe, Zahl der Anschlüsse und gezeichneten Buchsen je Seite.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.489.0",
     date: "2027-01-01",
     summary:
