@@ -4069,6 +4069,7 @@ export const AREAS: readonly Area[] = [
                 kind: "steps",
                 items: [
                   "Wähl „Ansehen und übernehmen“. Zu jeder Adresse steht ein Name, das Gerät und der Grund dafür.",
+                  "Adressen, die sich ein Cluster oder Stack teilt, stehen unter seinem Namen mit „gemeinsame Adresse“. Die eigene Adresse eines Knotens bleibt an ihm, sein Name steht dabei.",
                   "Unter „Gerät sicher erkannt“ ist alles schon ausgewählt: Seriennummer, Zuordnung im IT-Monitoring oder FortiGate passen.",
                   "Bei „Gerät vermutet“ gibt es nur einen Hinweis, zum Beispiel den gleichen Namen. Prüf es und hak es selbst an. Kommen mehrere Geräte infrage, wählst du das richtige.",
                   "Ohne Gerät bleibt der Name, zum Beispiel bei virtuellen Servern. Du kannst jeden Namen ändern.",
@@ -5425,12 +5426,21 @@ export const AREAS: readonly Area[] = [
                   "Gehören Switches zu anderen Bereichen, änderst du nur deine eigenen. Umbenennen und auflösen kann den Stack, wer alle pflegt.",
                 ],
               },
+              { kind: "heading", text: "HA-Cluster" },
+              {
+                kind: "list",
+                items: [
+                  "FortiGates, die sich gegenseitig ersetzen, erkennt die Werkbank von selbst. Dafür muss bei jedem Knoten die Seriennummer eingetragen sein, und die FortiGate muss im IT-Monitoring stehen.",
+                  "Fehlt ein Knoten, oder fehlt seine Seriennummer, bleiben es einzelne Geräte. Firewalls anderer Hersteller stehen immer einzeln da.",
+                  "Oben am Gerät stehen alle Knoten, ein Klick wechselt zum anderen. Gemeinsame Adressen hängen immer am ersten Knoten, auch wenn gerade ein anderer arbeitet.",
+                ],
+              },
               { kind: "heading", text: "In der Liste" },
               {
                 kind: "list",
                 items: [
-                  "Du filterst und gruppierst nach Rolle, PoE, Stack und nach aktiv oder passiv. Mehrere Geräte hakst du an und änderst sie mit „Bearbeiten“ zusammen, auch ihre Art.",
-                  "Switches eines Stacks stehen als Block zusammen. „Stacks zusammen zeigen“ schaltet das aus, „Ganzen Stack zeigen“ holt Mitglieder dazu, die die Suche nicht getroffen hat.",
+                  "Du filterst und gruppierst nach Rolle, PoE, Stack oder Cluster und nach aktiv oder passiv. Mehrere Geräte hakst du an und änderst sie mit „Bearbeiten“ zusammen, auch ihre Art.",
+                  "Switches eines Stacks und die Firewalls eines Clusters stehen als Block zusammen. „Stacks und Cluster zusammen zeigen“ schaltet das aus, „Ganzen Stack zeigen“ oder „Ganzen Cluster zeigen“ holt Mitglieder dazu, die die Suche nicht getroffen hat.",
                 ],
               },
               { kind: "heading", text: "Häufige Fragen" },

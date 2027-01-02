@@ -143,6 +143,33 @@ describe("Fenster", () => {
     ]);
   });
 
+  it("nennt Cluster und Stack, bei einer eigenen Adresse auch den Knoten", () => {
+    const wall = (kind: "stack" | "cluster", shared: boolean | null) => ({
+      ...rackServer,
+      name: "fw-a",
+      group: { kind, name: "fw-a / fw-b", shared },
+    });
+    show({
+      rows: [
+        row(10, { level: "sicher", device: wall("cluster", true) }),
+        row(11, { level: "sicher", device: wall("cluster", false) }),
+        row(12, { level: "sicher", device: wall("cluster", null) }),
+        row(13, { level: "sicher", device: wall("stack", false) }),
+      ],
+    });
+    const dialog = openDialog();
+    const subs = dialog
+      .getAllByText("fw-a / fw-b")
+      .map((name) => name.parentElement?.querySelector(".cell-sub")?.textContent);
+    // Eine gemeinsame Adresse hat keinen einzelnen Ort
+    expect(subs).toEqual([
+      "Cluster, gemeinsame Adresse",
+      "Cluster, Knoten fw-a · Serverraum · Rack A1",
+      "Cluster · Serverraum · Rack A1",
+      "Stack, Mitglied fw-a · Serverraum · Rack A1",
+    ]);
+  });
+
   it("wählt das Gerät unter mehreren und die ganze Gruppe", () => {
     show();
     const dialog = openDialog();

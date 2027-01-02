@@ -316,7 +316,8 @@ export function DevicesPage() {
               device.role?.name,
               hasPoe(device) ? "PoE" : null,
               device.stack && `stack ${device.stack.name}`,
-              device.cluster && `cluster ${device.cluster.name}`,
+              // Ohne den Namen: Er nennt alle Knoten, die Suche nach einem fände sonst jeden
+              device.cluster && "cluster",
               device.place && `rack ${device.place.rack}`,
               ...searchRoom(device),
               device.area?.name,

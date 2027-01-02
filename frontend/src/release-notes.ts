@@ -40,6 +40,38 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.496.0",
+    date: "2027-01-02",
+    summary:
+      "Cluster und Stacks stehen zusammen, in der Liste „Infrastruktur“ und bei den IP-Adressen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Neu: In der Liste „Infrastruktur“ stehen die FortiGates eines HA-Clusters als Block zusammen, wie die Switches eines Stacks. Mit „Im Cluster“ filterst du danach. Am Gerät wechselst du oben zum anderen Knoten.",
+          "Geändert: Bei genutzten IP-Adressen steht eine gemeinsame Adresse jetzt am Cluster oder Stack und ist schon ausgewählt, wenn er sicher erkannt ist. Hat ein Knoten eine eigene Adresse, bleibt sie an ihm.",
+          "Damit ein Cluster erkannt wird, muss bei jedem Knoten die Seriennummer eingetragen sein.",
+        ],
+        images: [
+          {
+            file: "0.496.0-cluster-vorher.webp",
+            label: "Vorher",
+            alt: "Liste „Infrastruktur“, in der die zwei Firewalls eines Clusters als einzelne Zeilen stehen",
+          },
+          {
+            file: "0.496.0-cluster-nachher.webp",
+            label: "Nachher",
+            alt: "Liste „Infrastruktur“ mit einem Block „fw-01 / fw-02“, darunter die zwei Firewalls des Clusters",
+          },
+          {
+            file: "0.496.0-adressen-nachher.webp",
+            alt: "Fenster „Genutzte Adressen übernehmen“ mit dem Cluster als Gerät und dem Zusatz „gemeinsame Adresse“",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.495.2",
     date: "2027-01-02",
     summary: "Rechte für Hosts aus Zabbix gelten jetzt überall gleich.",

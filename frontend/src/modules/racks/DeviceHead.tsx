@@ -102,7 +102,7 @@ export function DeviceHead({
           </HeadFigure>
         )}
         {cluster && (
-          <HeadFigure label="HA-Cluster">
+          <HeadFigure label="HA-Cluster" info="racks.cluster">
             {cluster.nodes.map((node) => (
               <Link
                 key={node.device_id}
