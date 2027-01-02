@@ -8,7 +8,7 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 ### Geändert
 
-- **„Rack-Geräte“ heißt „Infrastruktur“**, der einzelne Eintrag „Infrastruktur-Gerät“: im Menü, auf allen Seiten, in Meldungen, Excel-Dateien, Statistik, globaler Suche und Handbuch. Adressen, Rechte, Schnittstellen und gespeicherte Daten bleiben. Im Verlauf der IP-Adressen bleibt der frühere Name gespeichert und wird beim Ausgeben übersetzt (`network/ips.py`).
+- **„Rack-Geräte“ heißt „Infrastruktur“**, der einzelne Eintrag „Infrastruktur-Gerät“: im Menü, auf allen Seiten, in Meldungen, Excel-Dateien, Statistik, globaler Suche und Handbuch. Adressen, Rechte, Schnittstellen und gespeicherte Daten bleiben. Im Verlauf der IP-Adressen bleibt der frühere Name gespeichert und wird beim Ausgeben übersetzt (`network/ips.py`); im Audit-Log heißt es weiter „Rack-Gerät“, damit die Suche dort alles findet.
 - **Schnellsuche** findet die Seite auch unter dem früheren Namen (`formerly` in `navigation.ts`).
 
 ## [0.493.0] – 2027-01-02

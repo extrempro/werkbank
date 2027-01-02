@@ -869,7 +869,9 @@ test("IP-Adressen am Gerät: vergeben mit Zweck, zuordnen, lösen", async ({
   let dialog = page.getByRole("dialog", { name: "Adresse vergeben" });
   await dialog.getByRole("textbox", { name: /^Name/ }).fill(`backup-${tag}`);
   await dialog.getByRole("combobox", { name: /^Zweck/ }).fill(`Backup ${tag}`);
-  await dialog.getByRole("combobox", { name: /^Infrastruktur-Gerät/ }).fill(tag);
+  await dialog
+    .getByRole("combobox", { name: /^Infrastruktur-Gerät/ })
+    .fill(tag);
   await page.getByRole("option", { name: new RegExp(`switch-${tag}`) }).click();
   await dialog
     .getByRole("combobox", { name: /^Anschluss/ })

@@ -89,10 +89,10 @@ class TakenOut(BaseModel):
 
 
 def _line(host: NetHost, row: TakeIn, what: str) -> str:
-    """Zeile im Audit-Log; Geräte nur mit Nummer, wie im Verlauf"""
+    """Zeile im Audit-Log; Geräte nur mit Nummer und wie im gespeicherten Verlauf benannt"""
     device = ""
     if row.device:
-        kind = "Infrastruktur-Gerät" if row.device.source == "rack" else "Gerät"
+        kind = "Rack-Gerät" if row.device.source == "rack" else "Gerät"
         device = f", {kind} Nr. {row.device.id}"
     return f"{host.id}: {host.address} {host.name} ({what}{device})"
 

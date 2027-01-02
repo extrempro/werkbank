@@ -34,6 +34,7 @@ Eine Zeile je Pull Request, der sicherheitskritische Pfade ändert, neueste oben
 
 | Datum | Version | Thema | Berührte Pfade | Prüfung |
 |---|---|---|---|---|
+| 02.01.2027 | 0.494.0 | „Rack-Geräte“ heißt „Infrastruktur“ (nur Texte) | `backend/werkbank/modules/inventory/locations.py`, Versionsangaben | unabhängiger Prüfer an laufender Instanz (Raum löschen, Verlauf der IP-Adressen je Recht, Verknüpfen, Suche, Audit-Log, ungewöhnliche Eingaben); `tests/test_rack_room_devices.py`, `tests/test_rack_addresses.py`, `tests/test_search_areas.py` |
 | 01.01.2027 | 0.493.0 | Flur als Raumart, Räume mit mehr Ecken | `backend/werkbank/modules/inventory/locations.py`, Versionsangaben | unabhängiger Prüfer; `tests/test_hallways.py`, `tests/test_inventory_room_shape.py` |
 | 01.01.2027 | 0.492.0 | Genutzte Adressen mit ihrem Gerät übernehmen | nur Versionsdateien | unabhängiger Prüfer (Rechte je Rolle, Bereich und Objekt, was Namen, Geräte und Gründe je Recht verraten, ungewöhnliche Angaben, gleichzeitige Zugriffe, Audit-Log, Laufzeit); `tests/test_network_used.py`, `tests/test_network_subnets.py`, `UsedAddresses.test.tsx`, `ip-adressen.spec.ts` |
 | 01.01.2027 | 0.488.0 | Verweis auf eine Abteilung in der Dokumentation, Rückverweise auf der Seite der Abteilung | nur Versionsdateien | unabhängiger Prüfer (Rechte beim Auflösen, Suchen und bei Rückverweisen, ungewöhnliche Kennungen und Suchbegriffe); `tests/test_doku_abteilungen.py`, `departments.test.tsx`, `doku.spec.ts` |
