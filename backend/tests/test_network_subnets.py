@@ -784,6 +784,12 @@ def test_inventory_links(db: Session, client: TestClient) -> None:
     assert hidden["hosts"][0]["hardware"] is None and hidden["hosts"][0]["hardware_hidden"] is True
     assert "pc-geheim" not in str(hidden)
     assert "pc-geheim" not in str(send(client, "get", "/ip-verlauf?adresse=10.0.0.10"))
+    # Ohne das Recht nimmt der Server kein Gerät an
+    answers = [
+        send(client, "put", f"/netze/adressen/{host_id}", {**host, "hardware_id": number}, 403)
+        for number in (device.id, 999999)
+    ]
+    assert answers[0] == answers[1]
     # Ohne das Recht bleibt die Verknüpfung beim Ändern erhalten
     send(client, "put", f"/netze/adressen/{host_id}", {"address": "10.0.0.10", "name": "neu"})
     db.expire_all()

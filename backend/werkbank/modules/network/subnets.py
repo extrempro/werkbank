@@ -1608,9 +1608,10 @@ def _host_address(db: Session, subnet: NetSubnet, value: str, host_id: int | Non
 def _check_hardware(
     db: Session, user: CurrentUser, wanted: int | None, current: int | None
 ) -> int | None:
-    """Ohne Recht im IT-Bestand bleibt das Gerät, wie es ist."""
+    """Ohne Recht im IT-Bestand bleibt das Gerät, wie es ist; eine Angabe nimmt der Server dann
+    nicht an."""
     if not user.has_any_role(*INVENTORY_ROLES):
-        if wanted not in (None, current):
+        if wanted is not None:
             raise HTTPException(
                 status_code=403, detail="Ein Gerät wählen kann nur, wer im IT-Bestand lesen darf."
             )
