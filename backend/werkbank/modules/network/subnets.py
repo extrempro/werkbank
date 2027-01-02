@@ -44,6 +44,7 @@ from werkbank.modules.network.behind import (
     suggested,
 )
 from werkbank.modules.network.device_links import (
+    HARDWARE_FIELD,
     LINK_FIELD,
     PURPOSE_MAX,
     DeviceRef,
@@ -1582,7 +1583,7 @@ def _host_values(db: Session, host: NetHost) -> dict[str, str]:
         "Zweck": host.purpose or "",
         LINK_FIELD: link_text(db, host),
         # Den Namen des Geräts sieht nur, wer im IT-Bestand liest; der Verlauf nennt ihn nicht
-        "Gerät": f"Gerät Nr. {device.id}" if device else "",
+        HARDWARE_FIELD: f"Gerät Nr. {device.id}" if device else "",
         "Notiz": host.note[:200],
     }
 
@@ -1608,9 +1609,10 @@ def _host_address(db: Session, subnet: NetSubnet, value: str, host_id: int | Non
 def _check_hardware(
     db: Session, user: CurrentUser, wanted: int | None, current: int | None
 ) -> int | None:
-    """Ohne Recht im IT-Bestand bleibt das Gerät, wie es ist."""
+    """Ohne Recht im IT-Bestand bleibt das Gerät, wie es ist; eine Angabe nimmt der Server dann
+    nicht an."""
     if not user.has_any_role(*INVENTORY_ROLES):
-        if wanted not in (None, current):
+        if wanted is not None:
             raise HTTPException(
                 status_code=403, detail="Ein Gerät wählen kann nur, wer im IT-Bestand lesen darf."
             )

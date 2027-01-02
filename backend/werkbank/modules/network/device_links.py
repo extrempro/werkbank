@@ -36,6 +36,8 @@ HISTORY_FIELD = "IP-Adressen"
 # nicht umbenennen, angezeigt wird LINK_LABEL
 LINK_FIELD = "Rack-Gerät"
 LINK_LABEL = "Infrastruktur-Gerät"
+# Gerät aus dem IT-Bestand im Verlauf; steuert ebenso, was ohne das Recht verborgen bleibt
+HARDWARE_FIELD = "Gerät"
 
 
 class LinkIn(BaseModel):
@@ -136,7 +138,8 @@ def set_link(db: Session, user: CurrentUser, row: NetHost | NetIpAddress, body: 
     wanted = (body.rack_device_id, body.rack_port_id)
     current = (row.rack_device_id, row.rack_port_id)
     if not may_read_racks(user):
-        if wanted not in ((None, None), current):
+        # Ohne das Recht nimmt der Server keine Angabe an, die Zuordnung bleibt stehen
+        if wanted != (None, None):
             raise HTTPException(
                 status_code=403,
                 detail="Ein Infrastruktur-Gerät wählen kann nur, wer „Racks & Kabel“ lesen darf.",

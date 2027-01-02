@@ -40,6 +40,19 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.495.1",
+    date: "2027-01-02",
+    summary: "Kleine Verbesserung bei der Sicherheit der IP-Adressen.",
+    sections: [
+      {
+        area: "IT-Bestand",
+        entries: [
+          "Die Rechte beim Speichern einer IP-Adresse und in ihrem Verlauf werden einheitlicher geprüft. Für dich ändert sich an der Bedienung nichts.",
+        ],
+      },
+    ],
+  },
+  {
     version: "0.495.0",
     date: "2027-01-02",
     summary: "Geräte lassen sich frei auf dem Grundriss platzieren, in Räumen und auf Fluren.",
