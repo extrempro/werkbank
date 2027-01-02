@@ -172,7 +172,9 @@ function ListRow<T extends { id: number; name: string }, S extends string>({
     <>
       {member && (
         <span className={`stack-place${member.stack.master ? " stack-place-master" : ""}`}>
-          <span className="visually-hidden">Nummer im Stack: </span>
+          <span className="visually-hidden">
+            {member.stack.kind === "cluster" ? "Knoten im Cluster: " : "Nummer im Stack: "}
+          </span>
           {member.stack.number}
         </span>
       )}
@@ -372,6 +374,13 @@ export function GroupedList<
     head: groupHead,
     sum: groupSum,
   } = groups.find((entry) => entry.key === sortGroup.group) ?? {};
+  // „Stacks“, „Cluster“: was es in dieser Liste gibt
+  const kinds = new Set(
+    rows.flatMap((row) => {
+      const found = stacks?.of(row);
+      return found ? [found.kind === "cluster" ? "Cluster" : "Stacks"] : [];
+    }),
+  );
   const byStack = stacks !== undefined && together && sortGroup.group === stacks.group;
   const hits = rows.filter(
     (row) =>
@@ -456,8 +465,17 @@ export function GroupedList<
     return (
       <tbody key={openKey} className="stack-block">
         <StackHead
+          word={stack.kind === "cluster" ? "Cluster" : "Stack"}
           name={stack.name}
-          facts={[stackSize(members.length, inGroup, all.length), stacks?.facts(all)]}
+          facts={[
+            stackSize(
+              members.length,
+              inGroup,
+              all.length,
+              stack.kind === "cluster" ? ["Firewall", "Firewalls"] : undefined,
+            ),
+            stacks?.facts(all),
+          ]}
           span={span - (picks ? 1 : 0)}
           open={open}
           onToggle={() => groupsOpen.toggle(openKey)}
@@ -616,7 +634,7 @@ export function GroupedList<
               : `${rows.length} ${rows.length === 1 ? one : many}`}
           </p>
         )}
-        {stacks && rows.some((row) => stacks.of(row) !== null) && (
+        {stacks && kinds.size > 0 && (
           <label className="check-label">
             <input
               type="checkbox"
@@ -624,7 +642,7 @@ export function GroupedList<
               checked={together}
               onChange={(event) => setTogether(event.target.checked)}
             />
-            Stacks zusammen zeigen
+            {[...kinds].sort().reverse().join(" und ")} zusammen zeigen
           </label>
         )}
         <span className="list-head-actions">

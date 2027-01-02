@@ -5,7 +5,7 @@ import { InfoTip } from "../../components/InfoTip";
 import { Link } from "../../components/Link";
 import { kindSign } from "../inventory/devices";
 import { deviceIcon } from "../racks/kindIcons";
-import type { Behind, BehindDevice } from "./behindApi";
+import { deviceTitle, groupText, type Behind, type BehindDevice } from "./behindApi";
 import type { IpDns } from "./ipsApi";
 
 /* Weg einer Adresse vom Namen bis zum Gerät (docs/design.md, „Details im Blatt“): Stationen mit
@@ -106,7 +106,7 @@ export function DeviceText({ device, lead = "" }: { device: BehindDevice; lead?:
   return (
     <>
       <div className="small budget-muted">
-        {joined(lead, device.kind_text, device.model, device.place)}
+        {joined(lead, groupText(device), device.kind_text, device.model, device.place)}
       </div>
       {(port || management) && <div className="small budget-muted">{joined(port, management)}</div>}
     </>
@@ -144,7 +144,7 @@ export function DeviceStop({
     return (
       <WayStop icon={signOf(device)} label={label}>
         <strong>
-          <Link to={device.link}>{device.name}</Link>
+          <Link to={device.link}>{deviceTitle(device)}</Link>
         </strong>
         {place}
         <DeviceText device={device} />

@@ -139,6 +139,23 @@ export interface StackRef {
   master: boolean;
   /** Zahl der Mitglieder */
   count: number;
+  /** Fehlt beim Stack; `cluster`: HA-Cluster aus Firewalls, steht in der Liste genauso zusammen */
+  kind?: "cluster";
+}
+
+/** HA-Cluster an einer Firewall, erkannt an dem, was die FortiGate meldet */
+export interface ClusterRef {
+  id: number;
+  name: string;
+  /** Platz in der Liste der Knoten; sagt nicht, welcher gerade arbeitet */
+  number: number;
+  count: number;
+}
+
+export interface Cluster {
+  name: string;
+  /** Der erste trägt die gemeinsamen Adressen */
+  nodes: { device_id: number; name: string }[];
 }
 
 export interface StackMember {
@@ -433,6 +450,7 @@ export interface Device extends Entry {
   /** Switch, an dem noch kein einziges Kabel eingetragen ist */
   uncabled: boolean;
   stack: StackRef | null;
+  cluster?: ClusterRef | null;
 }
 
 /** Art der Geräte */
@@ -1025,6 +1043,7 @@ export interface DeviceDetail {
   has_vlans: boolean;
   photos: Photos;
   stack: Stack | null;
+  cluster?: Cluster | null;
   /** Nur Switches bilden einen Stack */
   stackable: boolean;
   /** Beim Einbauen zieht der Raum im IT-Bestand mit */

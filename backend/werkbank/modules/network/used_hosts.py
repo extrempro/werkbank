@@ -11,8 +11,8 @@ auch kein Gerät; es verhindert nur, dass eine Zuordnung als sicher gilt.
 
 import ipaddress
 from collections import Counter, defaultdict
-from collections.abc import Collection, Iterable
-from dataclasses import dataclass, field
+from collections.abc import Collection, Iterable, Mapping
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel
@@ -27,6 +27,7 @@ from werkbank.modules.network.behind import (
     BehindDevice,
     _hardware,
     _rack_devices,
+    with_shared,
 )
 from werkbank.modules.network.device_links import may_read_racks
 from werkbank.modules.network.service import plain_text
@@ -34,8 +35,11 @@ from werkbank.modules.racks.models import RackDevice
 
 if TYPE_CHECKING:
     from werkbank.modules.monitoring.zabbix.models import ZbxHost
+    from werkbank.modules.racks.bundles import Bundle
 
 NAME_MAX = 120
+OTHER = "Noch etwas anderes meldet diese Adresse"
+OTHER_IN_DNS = "Das DNS nennt ein anderes Gerät"
 HIDDEN = "Im IT-Monitoring, der Name ist für dich nicht sichtbar"
 # Passen mehr Geräte, hilft die Auswahl nicht weiter
 CHOICES_MAX = 10
@@ -101,6 +105,57 @@ def gate_addresses(db: Session) -> dict[str, list[GateAddress]]:
     return out
 
 
+def _gate_bundle(devices: Iterable[int], bundles: Mapping[int, Bundle]) -> Bundle | None:
+    """Der Cluster, aus dem alle diese Geräte sind"""
+    found = {id(one): one for key in devices if (one := bundles.get(key))}
+    if len(found) != 1:
+        return None
+    bundle = next(iter(found.values()))
+    return bundle if bundle.kind == "cluster" and bundle.ids >= set(devices) else None
+
+
+@dataclass(frozen=True)
+class SharedAddresses:
+    """Welche Adressen einem Stack oder Cluster gemeinsam gehören"""
+
+    bundles: Mapping[int, Bundle]
+    # Adresse → Cluster, deren FortiGate sie an einem Interface hat; None: ohne Leserecht
+    gates: dict[str, list[Bundle]] | None
+
+    @classmethod
+    def load(cls, db: Session, user: CurrentUser) -> SharedAddresses:
+        from werkbank.modules.racks.bundles import bundles
+        from werkbank.modules.racks.found_devices import firewall_devices
+
+        rows = bundles(db)
+        if not user.has_any_role(*FORTIGATE_ROLES):
+            return cls(rows, None)
+        found = {
+            gate_id: bundle
+            for gate_id, devices in firewall_devices(db).items()
+            if (bundle := _gate_bundle(devices, rows))
+        }
+        return cls(
+            rows,
+            {
+                address: [found[one.gate_id] for one in gates if one.gate_id in found]
+                for address, gates in gate_addresses(db).items()
+            }
+            if found
+            else {},
+        )
+
+    def holds(self, address: str, device_id: int) -> bool | None:
+        bundle = self.bundles.get(device_id)
+        if bundle is None:
+            return False
+        if bundle.kind == "stack":
+            return device_id == bundle.main
+        if self.gates is None:
+            return None
+        return any(device_id in one.ids for one in self.gates.get(address, ()))
+
+
 # --- Geräte der Werkbank ----------------------------------------------------------------------
 
 
@@ -162,7 +217,7 @@ class Catalog:
         return out
 
 
-def catalog(db: Session) -> Catalog:
+def catalog(db: Session, bundles: Mapping[int, Bundle]) -> Catalog:
     from werkbank.modules.racks.activity import is_passive
 
     out = Catalog()
@@ -201,6 +256,11 @@ def catalog(db: Session) -> Catalog:
         out.add(("rack", rack_id), name, own)
     for row in hardware.values():
         out.add(out.of_hardware(row.id), row.hostname or row.name, _serial(row.serial))
+    # Ein Stack heißt oft anders als seine Mitglieder; der Name eines Geräts geht vor
+    stacks = {one.main: one for one in bundles.values() if one.kind == "stack"}
+    for main, stack in stacks.items():
+        if _full(stack.name) not in out.names:
+            out.add(("rack", main), stack.name, "")
     return out
 
 
@@ -248,6 +308,8 @@ class Trace:
     # False: Die Person darf die Quelle nicht sehen
     visible: bool
     gateway: bool = False
+    # Stack oder Cluster, dem die Adresse gemeinsam gehört
+    bundle: Bundle | None = None
 
 
 def _host_trace(
@@ -279,7 +341,11 @@ def _host_trace(
 
 
 def _zabbix_traces(
-    db: Session, user: CurrentUser, known: Catalog, wanted: Collection[str]
+    db: Session,
+    user: CurrentUser,
+    known: Catalog,
+    wanted: Collection[str],
+    bundles: Mapping[int, Bundle],
 ) -> dict[str, list[Trace]]:
     from werkbank.modules.monitoring.zabbix.models import ZbxHost, ZbxHostLink
     from werkbank.modules.monitoring.zabbix.visible import visible_hosts
@@ -295,16 +361,54 @@ def _zabbix_traces(
         for row in db.scalars(select(ZbxHostLink))
         if row.hardware_id in active
     }
+    traces = {
+        host.hostid: _host_trace(
+            host, known, serials, manual, scope is not None and scope.has(host.hostid)
+        )
+        for host in hosts
+    }
+    stacks = {key: one for key, one in bundles.items() if one.kind == "stack"}
+    # Überwacht Zabbix einen Stack als einen Host, gehört dessen Adresse allen Mitgliedern. Gibt es
+    # mehrere Hosts dazu, überwacht es sie einzeln.
+    hosts_of = Counter(one.main for trace in traces.values() if (one := _inside(trace, stacks)))
     out: dict[str, list[Trace]] = defaultdict(list)
     for host in hosts:
-        found = host_addresses(host.interfaces) & set(wanted)
-        if not found:
-            continue
-        visible = scope is not None and scope.has(host.hostid)
-        trace = _host_trace(host, known, serials, manual, visible)
-        for address in found:
+        trace = traces[host.hostid]
+        stack = _inside(trace, stacks)
+        if stack is not None and hosts_of[stack.main] == 1:
+            trace = _shared(trace, stack)
+        for address in host_addresses(host.interfaces) & set(wanted):
             out[address].append(trace)
     return out
+
+
+def _inside(trace: Trace, bundles: Mapping[int, Bundle]) -> Bundle | None:
+    """Der Stack oder Cluster, aus dem alle Geräte einer Spur sind"""
+    found = [bundles.get(key) if source == "rack" else None for source, key in trace.keys]
+    if not found or found[0] is None or any(one is not found[0] for one in found):
+        return None
+    return found[0]
+
+
+def _shared(trace: Trace, bundle: Bundle) -> Trace:
+    return replace(trace, keys=frozenset({("rack", bundle.main)}), bundle=bundle)
+
+
+def _fold(traces: list[Trace], bundles: Mapping[int, Bundle]) -> list[Trace]:
+    """Melden mehrere Mitglieder oder eine FortiGate für ihren Cluster dieselbe Adresse, gehört sie
+    allen gemeinsam: Dann zählen sie als ein Gerät."""
+    inside = [_inside(trace, bundles) for trace in traces]
+    found = next((trace.bundle for trace in traces if trace.bundle), None)
+    if found is None:
+        several = {key for trace in traces for key in trace.keys}
+        first = next(iter(inside), None)
+        if first is None or len(several) < 2 or any(one is not first for one in inside):
+            return traces
+        found = first
+    return [
+        _shared(trace, found) if one is found else trace
+        for trace, one in zip(traces, inside, strict=True)
+    ]
 
 
 def host_addresses(interfaces: object) -> set[str]:
@@ -329,6 +433,7 @@ def _gate_traces(
     known: Catalog,
     gates: dict[str, list[GateAddress]],
     wanted: Collection[str],
+    bundles: Mapping[int, Bundle],
 ) -> dict[str, list[Trace]]:
     from werkbank.modules.racks.found_devices import all_firewalls, firewall_devices
 
@@ -337,7 +442,7 @@ def _gate_traces(
         return {}
     visible = user.has_any_role(*FORTIGATE_ROLES)
     devices = firewall_devices(db)
-    # Im HA-Verbund gehört die Adresse keinem Mitglied allein, auch wenn nur eins eingetragen ist
+    # Im Cluster gehört die Adresse keinem Knoten allein, auch wenn nur einer eingetragen ist
     members = Counter(row.gate_id for row, _ in all_firewalls(db))
     out = {}
     for address, found in rows.items():
@@ -347,6 +452,7 @@ def _gate_traces(
                 {("rack", key) for key in devices.get(one.gate_id, ())},
                 known,
                 cluster=members[one.gate_id] > 1,
+                bundle=_gate_bundle(devices.get(one.gate_id, ()), bundles),
                 visible=visible,
             )
             for one in found
@@ -355,17 +461,35 @@ def _gate_traces(
 
 
 def _gate_trace(
-    one: GateAddress, keys: set[Key], known: Catalog, *, cluster: bool, visible: bool
+    one: GateAddress,
+    keys: set[Key],
+    known: Catalog,
+    *,
+    cluster: bool,
+    bundle: Bundle | None,
+    visible: bool,
 ) -> Trace:
     where = f"Interface {one.interface}" if one.interface else "Interface"
+    plain = f"{where} der FortiGate {one.gate}"
+    if bundle is not None:
+        # Erkannt an den Seriennummern der Knoten (racks/clusters.py)
+        found = Trace(
+            frozenset(keys),
+            sure=True,
+            reason=f"{where} dieses Clusters",
+            plain=plain,
+            name=one.gate[:NAME_MAX],
+            visible=visible,
+            gateway=True,
+        )
+        return _shared(found, bundle)
     sure = not cluster and len(keys) == 1 and keys <= known.with_serial
     if sure:
         reason = f"{where} dieser FortiGate"
     elif cluster:
-        reason = f"{where} eines HA-Verbunds"
+        reason = f"{where} eines HA-Clusters, nicht alle Knoten sind eingetragen"
     else:
         reason = f"{where} der FortiGate {one.gate}, gleicher Name"
-    plain = f"{where} der FortiGate {one.gate}"
     return Trace(frozenset(keys), sure, reason, plain, one.gate[:NAME_MAX], visible, gateway=True)
 
 
@@ -379,10 +503,10 @@ def _decide(traces: list[Trace], hidden: bool, dns: set[Key]) -> tuple[Level, se
         return "mehrere", sure, "Mehrere Geräte melden diese Adresse"
     if sure:
         if dns and not sure <= dns:
-            return "vermutet", sure, "Das DNS nennt ein anderes Gerät"
+            return "vermutet", sure, OTHER_IN_DNS
         if not hidden and all(trace.keys == sure for trace in traces):
             return "sicher", sure, next(trace.reason for trace in traces if trace.sure)
-        return "vermutet", sure, "Noch etwas anderes meldet diese Adresse"
+        return "vermutet", sure, OTHER
     guessed = {key for trace in traces for key in trace.keys}
     if guessed:
         reason = next(trace.reason for trace in traces if trace.keys)
@@ -401,6 +525,20 @@ def _nothing(traces: list[Trace], names: list[str]) -> Finding:
     return Finding(level="ohne", name="", reason=HIDDEN)
 
 
+def _bundles(db: Session) -> dict[int, Bundle]:
+    from werkbank.modules.racks.bundles import bundles
+
+    return bundles(db)
+
+
+def _same(keys: set[Key], bundle: Bundle | None) -> set[Key]:
+    """Nennt das DNS ein anderes Mitglied desselben Verbunds, ist das kein Widerspruch"""
+    if bundle is None:
+        return keys
+    own: Key = ("rack", bundle.main)
+    return {own if key[0] == "rack" and key[1] in bundle.ids else key for key in keys}
+
+
 def find(
     db: Session,
     user: CurrentUser,
@@ -411,31 +549,47 @@ def find(
     """Adresse → Fund. `names`: Namen aus den DNS-Zonen je Adresse"""
     if not addresses:
         return {}
-    known = catalog(db)
-    traces = _zabbix_traces(db, user, known, addresses)
-    for address, rows in _gate_traces(db, user, known, gates, addresses).items():
+    # Ohne „Racks & Kabel“ sind Stacks und Cluster nicht zu sehen
+    groups = _bundles(db) if may_read_racks(user) else {}
+    known = catalog(db, groups)
+    traces = _zabbix_traces(db, user, known, addresses, groups)
+    for address, rows in _gate_traces(db, user, known, gates, addresses, groups).items():
         traces[address] = [*rows, *traces.get(address, [])]
     decided = {}
+    shared: dict[str, Bundle | None] = {}
     for address in addresses:
         rows = traces.get(address, [])
-        seen = [trace for trace in rows if trace.visible]
-        dns = known.named(names.get(address, []))
+        seen = _fold([trace for trace in rows if trace.visible], groups)
+        shared[address] = next((trace.bundle for trace in seen if trace.bundle), None)
+        dns = _same(known.named(names.get(address, [])), shared[address])
         level, keys, reason = _decide(seen, len(seen) < len(rows), dns)
         decided[address] = (
             seen,
             (level, keys, reason) if len(keys) <= CHOICES_MAX else ("ohne", set[Key](), ""),
+            dns if len(dns) <= CHOICES_MAX else set[Key](),
         )
-    wanted = {key for _, (_, keys, _) in decided.values() for key in keys}
+    wanted = {key for _, (_, keys, _), dns in decided.values() for key in keys | dns}
     shown = Shown(db, user, known, wanted)
     out = {}
-    for address, (seen, (level, keys, reason)) in decided.items():
+    for address, (seen, (level, keys, reason), dns) in decided.items():
         devices = [one for key in sorted(keys) if (one := shown.get(key))]
         found = _nothing(seen, names.get(address, []))
+        # Ein verborgenes Gerät macht die Zuordnung unsicher, genannt wird es nicht
+        if level == "mehrere" and len(devices) == 1:
+            level, reason = "vermutet", OTHER
+        if reason == OTHER_IN_DNS and not any(shown.get(key) for key in dns - keys):
+            reason = OTHER
         if devices and level == "mehrere":
             found = Finding(level=level, name=found.name, reason=reason, choices=devices)
         elif devices:
-            name = devices[0].name[:NAME_MAX]
-            found = Finding(level=level, name=name, reason=reason, device=devices[0])
+            device, name = devices[0], devices[0].name
+            bundle = shared[address]
+            if bundle is not None and keys == {("rack", bundle.main)}:
+                device = with_shared(device, True)
+                # Ein Cluster heißt wie die FortiGate im IT-Monitoring
+                gate = next((trace.name for trace in seen if trace.gateway), "")
+                name = gate or bundle.name
+            found = Finding(level=level, name=name[:NAME_MAX], reason=reason, device=device)
         found.gateway = any(trace.gateway for trace in seen)
         out[address] = found
     return out

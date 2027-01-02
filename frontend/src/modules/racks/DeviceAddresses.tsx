@@ -72,6 +72,8 @@ export function DeviceAddresses({
     );
   // Einen Stack erreicht man über eine Adresse; eingetragen ist sie am Master
   const master = detail.stack?.members.find((member) => member.master);
+  // Beim Cluster hängen sie am ersten Knoten, damit ein Failover nichts ändert
+  const shared = detail.cluster?.nodes[0];
   const editing = addresses.find((entry) => keyOf(entry) === selected) ?? null;
   return (
     <section aria-labelledby="geraet-adressen">
@@ -172,6 +174,19 @@ export function DeviceAddresses({
           Die gemeinsame Adresse des Stacks gehört an den Master{" "}
           <Link to={devicePath(master.device_id)}>{master.name}</Link>
           {master.address && `: ${master.address}`}.
+        </p>
+      )}
+      {shared && (
+        <p className="small">
+          Die gemeinsamen Adressen des Clusters {detail.cluster?.name} stehen{" "}
+          {shared.device_id === device.id ? (
+            "hier, auch wenn gerade der andere Knoten arbeitet"
+          ) : (
+            <>
+              an <Link to={devicePath(shared.device_id)}>{shared.name}</Link>
+            </>
+          )}
+          .
         </p>
       )}
       {addresses.length > 0 && (

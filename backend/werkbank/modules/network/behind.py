@@ -10,7 +10,7 @@ import ipaddress
 import re
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -34,6 +34,9 @@ from werkbank.modules.racks.activity import passive_ids
 from werkbank.modules.racks.models import KINDS, Rack, RackDevice
 from werkbank.modules.racks.room_names import room_title, shown_name
 
+if TYPE_CHECKING:
+    from werkbank.modules.network.used_hosts import SharedAddresses
+
 INVENTORY_ROLES = (Role.INVENTORY_READER, Role.INVENTORY_EDITOR)
 ADDRESS_TYPES = ("A", "AAAA")
 # So vielen Verweisen hintereinander folgt die Anzeige, auch im Kreis
@@ -43,6 +46,16 @@ _IPV4 = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w/]|\.\d)")
 # Verknüpft, verknüpft ohne Leserecht, eingetragen ohne Gerät, nicht eingetragen, fremde Adresse
 State = Literal["geraet", "verdeckt", "ohne", "frei", "fremd"]
 Source = Literal["rack", "bestand"]
+
+
+class DeviceGroup(BaseModel):
+    """Stack oder HA-Cluster, zu dem ein Gerät gehört (racks/bundles.py)"""
+
+    kind: Literal["stack", "cluster"]
+    name: str
+    # Die Adresse gehört allen gemeinsam, nicht nur diesem Gerät; None: Die Person darf nicht
+    # sehen, woran das zu erkennen ist
+    shared: bool | None = False
 
 
 class BehindDevice(BaseModel):
@@ -59,6 +72,7 @@ class BehindDevice(BaseModel):
     port: str = ""
     # Verwaltungsadresse des Geräts
     management: bool = False
+    group: DeviceGroup | None = None
 
 
 class BehindStep(BaseModel):
@@ -264,7 +278,16 @@ def _record_traces(
 # --- Angaben zu den Geräten -------------------------------------------------------------------
 
 
+def _groups(db: Session, rows: Collection[RackDevice]) -> dict[int, DeviceGroup]:
+    from werkbank.modules.racks.bundles import FIREWALL, bundles
+
+    if not any(row.stack_id is not None or row.kind == FIREWALL for row in rows):
+        return {}
+    return {key: DeviceGroup(kind=one.kind, name=one.name) for key, one in bundles(db).items()}
+
+
 def _rack_devices(db: Session, rows: Collection[RackDevice]) -> dict[int, BehindDevice]:
+    groups = _groups(db, rows)
     racks = {
         rack_id: f"{shown_name(room, kind)} · Rack {name}"
         for rack_id, name, room, kind in db.execute(
@@ -291,9 +314,15 @@ def _rack_devices(db: Session, rows: Collection[RackDevice]) -> dict[int, Behind
             model=row.model,
             place=racks.get(row.rack_id or 0) or rooms.get(row.room_id or 0) or "nicht eingebaut",
             link=f"/bestand/racks/geraete/{row.id}",
+            group=groups.get(row.id),
         )
         for row in rows
     }
+
+
+def with_shared(device: BehindDevice, shared: bool | None) -> BehindDevice:
+    group = device.group and device.group.model_copy(update={"shared": shared})
+    return device.model_copy(update={"group": group})
 
 
 def _hardware(db: Session, rows: Collection[InventoryHardware]) -> dict[int, BehindDevice]:
@@ -362,6 +391,8 @@ class Devices:
         # areas.py baut auf ips.py auf, und das auf diesem Modul
         from werkbank.modules.network.areas import access_of
 
+        self._db, self._user = db, user
+        self._sharing: SharedAddresses | None = None
         # Interne und öffentliche Adressen zählen ihre Kennungen getrennt
         hosts = {row.id: row for row in rows if isinstance(row, NetHost)}
         public = {row.id: row for row in rows if isinstance(row, NetIpAddress)}
@@ -403,10 +434,19 @@ class Devices:
             return None
         ref = self._refs.get(("host" if isinstance(row, NetHost) else "ip", row.id))
         if ref is not None and ref.id in self._racks:
-            return self._racks[ref.id].model_copy(
-                update={"port": ref.port, "management": ref.management}
-            )
+            found = self._racks[ref.id]
+            if found.group is not None:
+                found = with_shared(found, self._shared(row.address, found))
+            return found.model_copy(update={"port": ref.port, "management": ref.management})
         return self._hardware.get(row.hardware_id or 0) if isinstance(row, NetHost) else None
+
+    def _shared(self, address: str, device: BehindDevice) -> bool | None:
+        """Beim Stack hängt die gemeinsame Adresse am Master, beim Cluster sagt es die FortiGate"""
+        from werkbank.modules.network.used_hosts import SharedAddresses
+
+        if self._sharing is None:
+            self._sharing = SharedAddresses.load(self._db, self._user)
+        return self._sharing.holds(address, device.id)
 
     def hint(self, row: Row | None) -> BehindDevice | None:
         if not isinstance(row, NetHost) or not _may_hint(row):
@@ -496,4 +536,8 @@ def device_cells(behind: BehindOut | None) -> list[str | None]:
         hidden = behind is not None and behind.state == "verdeckt"
         return ["(kein Zugriff)" if hidden else None, None, None]
     device = behind.device
-    return [device.name, device.kind_text or None, device.place or None]
+    name = device.name
+    if device.group is not None:
+        kind = "Stack" if device.group.kind == "stack" else "Cluster"
+        name = f"{name} ({kind} {device.group.name})"
+    return [name, device.kind_text or None, device.place or None]

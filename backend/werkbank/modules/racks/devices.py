@@ -68,6 +68,7 @@ from werkbank.modules.racks.activity import (
     passive_ids,
 )
 from werkbank.modules.racks.address_view import AddressOut, addresses_out
+from werkbank.modules.racks.bundles import ClusterOut, ClusterRef, cluster_of, cluster_refs
 from werkbank.modules.racks.cables import (
     check_no_run,
     cut_devices,
@@ -263,6 +264,8 @@ class DeviceOut(BaseModel):
     uncabled: bool
     # Switch-Stack, zu dem es gehört
     stack: StackRef | None
+    # HA-Cluster, zu dem die Firewall gehört
+    cluster: ClusterRef | None
     can_edit: bool
     created_at: datetime
     updated_at: datetime
@@ -365,6 +368,7 @@ def _devices_out(
     view = _hardware_view(db, {row.hardware_id for row in rows if row.hardware_id})
     counts = _poe_counts(db, [row.id for row in rows])
     stacks = stack_refs(db, rows)
+    clusters = cluster_refs(db, rows)
     switches = port_use(db)
     roles = role_refs(db)
     passive = passive_ids(db, [row.id for row in rows])
@@ -411,6 +415,7 @@ def _devices_out(
                 free_ports=use.free if use and use.kept else None,
                 uncabled=use is not None and not use.kept,
                 stack=stacks.get(row.id),
+                cluster=clusters.get(row.id),
                 can_edit=labels.access.may_edit(row.area_id),
                 created_at=row.created_at,
                 updated_at=row.updated_at,
@@ -509,6 +514,8 @@ class DeviceDetailOut(BaseModel):
     photos: PhotosOut
     # Alle Mitglieder seines Stacks
     stack: StackOut | None
+    # Alle Knoten seines HA-Clusters
+    cluster: ClusterOut | None
     # Nur Switches bilden einen Stack
     stackable: bool
     # Beim Einbauen zieht der Raum im IT-Bestand mit (nur, wer dort bearbeiten darf)
@@ -597,6 +604,7 @@ def read_device(device_id: DbId, user: Reader, db: DbDep) -> DeviceDetailOut:
         has_vlans=has_vlans,
         photos=photos_of_device(db, row, ports),
         stack=stack_of(db, row.stack_id, labels.access, addresses=netz),
+        cluster=cluster_of(db, row),
         stackable=row.kind == STACKABLE,
         syncs_room=row.hardware_id is not None and user.has_any_role(Role.INVENTORY_EDITOR),
         outdated=_outdated(db, user, row),
@@ -1494,6 +1502,7 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
             "Stack",
             "Nummer im Stack",
             "Master des Stacks",
+            "HA-Cluster",
             "Bereich",
             "Zuständig",
             "Seriennummer",
@@ -1533,6 +1542,7 @@ def export_devices(request: Request, body: ExportIn, user: Reader, db: DbDep) ->
                 item.stack.name if item.stack else None,
                 item.stack.number if item.stack else None,
                 "ja" if item.stack and item.stack.master else None,
+                item.cluster.name if item.cluster else None,
                 item.area.name if item.area else None,
                 responsible_cell(item.responsible),
                 (hardware.serial if hardware else row.serial) or None,

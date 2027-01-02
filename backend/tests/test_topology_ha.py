@@ -324,3 +324,23 @@ def test_export(net: World, pair: dict[str, Any]) -> None:
     row = next(r for r in rows if r[0] == "fw-1 / fw-2")
     assert row[1] == "HA-Verbund, 2 Firewalls"
     assert "nur fw-2: SW-3; ganzer Verbund: SW-1, SW-2, SW-3" in row
+
+
+@pytest.mark.db
+def test_the_list_knows_the_cluster(net: World, pair: dict[str, Any]) -> None:
+    """Liste, Seite des Geräts und Excel erkennen den Cluster wie der Netzplan"""
+    ids = sorted((pair["fw-1-id"], pair["fw-2-id"]))
+    rows = {row["id"]: row["cluster"] for row in net.send("get", "/geraete")["devices"]}
+    name = "fw-1 / fw-2"
+    assert [rows.pop(key) for key in ids] == [
+        {"id": ids[0], "name": name, "number": number, "count": 2} for number in (1, 2)
+    ]
+    assert set(rows.values()) == {None}
+    # Ein Failover ändert daran nichts
+    failover(net, pair["gate"], "HA-2")
+    found = net.send("get", f"/geraete/{ids[1]}")["cluster"]
+    assert found["name"] == name and [node["device_id"] for node in found["nodes"]] == ids
+    # Meldet die FortiGate keine Mitglieder mehr, sind es einzelne Geräte
+    net.db.execute(delete(FgDevice))
+    net.db.commit()
+    assert net.send("get", f"/geraete/{ids[0]}")["cluster"] is None

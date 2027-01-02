@@ -1,6 +1,6 @@
 import type { StackRef } from "./api";
 
-/** Zeilen, die in der Liste zusammenstehen: ein Stack oder (ohne `stack`) einzelne Einträge */
+/** Zeilen, die in der Liste zusammenstehen: ein Stack oder Cluster oder (ohne `stack`) einzelne Einträge */
 export interface Block<T> {
   stack: StackRef | null;
   rows: T[];
@@ -61,12 +61,15 @@ export function cutWhole<T>(
  * Umfang im Kopf eines Stacks: „3 Switches“, „2 von 3 hier“ (die übrigen stehen in einer anderen
  * Gruppe), „1 von 3 passt“ (Suche oder Filter lassen welche weg) oder beides.
  */
-export function stackSize(shown: number, inGroup: number, count: number): string {
+export function stackSize(
+  shown: number,
+  inGroup: number,
+  count: number,
+  [one, many]: readonly [string, string] = ["Switch", "Switches"],
+): string {
   const parts = [
     inGroup < count && `${inGroup} von ${count} hier`,
     shown < inGroup && `${shown} von ${inGroup} ${shown === 1 ? "passt" : "passen"}`,
   ].filter(Boolean);
-  return parts.length > 0
-    ? parts.join(", davon ")
-    : `${count} ${count === 1 ? "Switch" : "Switches"}`;
+  return parts.length > 0 ? parts.join(", davon ") : `${count} ${count === 1 ? one : many}`;
 }

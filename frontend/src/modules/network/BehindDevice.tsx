@@ -3,7 +3,7 @@ import { Icon } from "../../components/Icon";
 import { Link } from "../../components/Link";
 import { kindSign } from "../inventory/devices";
 import { deviceIcon } from "../racks/kindIcons";
-import type { Behind, BehindDevice } from "./behindApi";
+import { deviceTitle, groupText, type Behind, type BehindDevice } from "./behindApi";
 
 /* Gerät hinter einer Adresse oder einem DNS-Eintrag, überall gleich (docs/design.md, „Geräte
    hinter Adressen“): Symbol der Art, Name, darunter Art und Ort. */
@@ -19,6 +19,14 @@ const EMPTY: Record<"verdeckt" | "ohne" | "frei" | "fremd", string> = {
 
 const joined = (...parts: (string | false)[]) => parts.filter(Boolean).join(" · ");
 
+/** Art und Ort. Bei einer gemeinsamen Adresse zählt kein einzelner Ort. */
+const whereOf = (device: BehindDevice) =>
+  joined(
+    groupText(device),
+    !device.group && device.kind_text,
+    !device.group?.shared && device.place,
+  );
+
 function Tile({ device }: { device: BehindDevice }) {
   return (
     <span className="kind-tile">
@@ -33,8 +41,8 @@ export function DeviceTag({ device }: { device: BehindDevice }) {
     <span className="device-mark">
       <Tile device={device} />
       <span className="device-mark-text">
-        <strong>{device.name}</strong>
-        <span className="cell-sub">{joined(device.kind_text, device.place)}</span>
+        <strong>{deviceTitle(device)}</strong>
+        <span className="cell-sub">{whereOf(device)}</span>
       </span>
     </span>
   );
@@ -82,9 +90,9 @@ export function DeviceMark({
         <Tile device={device} />
         <span className="device-mark-text">
           <Link to={device.link} className="link-title">
-            {device.name}
+            {deviceTitle(device)}
           </Link>
-          <span className="cell-sub">{sub ?? joined(device.kind_text, device.place)}</span>
+          <span className="cell-sub">{sub ?? whereOf(device)}</span>
           {behind.more > 0 && (
             <span className="cell-sub">
               und {behind.more} {behind.more === 1 ? "weiteres Gerät" : "weitere Geräte"}
@@ -168,11 +176,12 @@ export function DeviceCard({
           <div className="device-mark-text">
             {device ? (
               <Link to={device.link} className="link-title">
-                {device.name}
+                {deviceTitle(device)}
               </Link>
             ) : (
               <strong>{shown.name}?</strong>
             )}
+            {shown.group && <div className="small">{groupText(shown)}</div>}
             <div className="small">{joined(shown.kind_text, shown.model)}</div>
             {shown.place && <div className="small">{shown.place}</div>}
             {(shown.port || shown.management) && (

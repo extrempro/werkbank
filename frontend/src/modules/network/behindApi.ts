@@ -14,6 +14,31 @@ export interface BehindDevice {
   link: string;
   port: string;
   management: boolean;
+  /** Stack oder HA-Cluster, zu dem das Gerät gehört */
+  group?: DeviceGroup | null;
+}
+
+export interface DeviceGroup {
+  kind: "stack" | "cluster";
+  name: string;
+  /** Die Adresse gehört allen gemeinsam; null: für dich nicht zu erkennen */
+  shared: boolean | null;
+}
+
+/** Was vorn steht: der Stack oder Cluster, sonst das Gerät */
+export const deviceTitle = ({ group, name }: BehindDevice) => group?.name ?? name;
+
+/** „Cluster, gemeinsame Adresse“ oder „Cluster, Knoten fw-a“; ohne Verbund leer */
+export function groupText({ group, name }: BehindDevice): string {
+  if (!group) {
+    return "";
+  }
+  const [word, member] = group.kind === "stack" ? ["Stack", "Mitglied"] : ["Cluster", "Knoten"];
+  return group.shared
+    ? `${word}, gemeinsame Adresse`
+    : group.shared === false
+      ? `${word}, ${member} ${name}`
+      : word;
 }
 
 /** Was hinter einer Adresse steht, fertig vom Server. Geraten wird nie. */
@@ -46,8 +71,16 @@ export const isLinked = (behind: Behind) =>
 
 /** Überschrift beim Gruppieren nach Gerät */
 export const deviceGroup = (behind: Behind | null) =>
-  behind?.device?.name ?? (behind?.state === "verdeckt" ? "Gerät nicht sichtbar" : "ohne Gerät");
+  (behind?.device && deviceTitle(behind.device)) ??
+  (behind?.state === "verdeckt" ? "Gerät nicht sichtbar" : "ohne Gerät");
 
 /** Worin die Suche nachsieht */
 export const deviceWords = (behind: Behind | null) =>
-  behind?.device ? [behind.device.name, behind.device.kind_text, behind.device.place] : [];
+  behind?.device
+    ? [
+        behind.device.name,
+        behind.device.group?.name ?? "",
+        behind.device.kind_text,
+        behind.device.place,
+      ]
+    : [];
