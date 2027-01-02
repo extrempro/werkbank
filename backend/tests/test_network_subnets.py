@@ -779,11 +779,16 @@ def test_inventory_links(db: Session, client: TestClient) -> None:
     host_id = send(client, "post", add, host)["id"]
     shown = send(client, "get", f"/netze/{subnet}")["hosts"][0]
     assert shown["hardware"]["label"] == "pc-geheim"
+    assert f"Gerät Nr. {device.id}" in str(send(client, "get", "/ip-verlauf?adresse=10.0.0.10"))
     login_as(client, EDITOR, oid="ipam-pflege")
     hidden = send(client, "get", f"/netze/{subnet}")
     assert hidden["hosts"][0]["hardware"] is None and hidden["hosts"][0]["hardware_hidden"] is True
     assert "pc-geheim" not in str(hidden)
-    assert "pc-geheim" not in str(send(client, "get", "/ip-verlauf?adresse=10.0.0.10"))
+    history = send(client, "get", "/ip-verlauf?adresse=10.0.0.10")
+    assert "pc-geheim" not in str(history) and "Gerät Nr." not in str(history)
+    # Dass ein Gerät dazukam, bleibt sichtbar
+    linked = {"feld": "Gerät", "vorher": "", "nachher": "Gerät"}
+    assert linked in [change for entry in history for change in entry["changes"]]
     # Ohne das Recht nimmt der Server kein Gerät an
     answers = [
         send(client, "put", f"/netze/adressen/{host_id}", {**host, "hardware_id": number}, 403)

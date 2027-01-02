@@ -36,6 +36,8 @@ HISTORY_FIELD = "IP-Adressen"
 # nicht umbenennen, angezeigt wird LINK_LABEL
 LINK_FIELD = "Rack-Gerät"
 LINK_LABEL = "Infrastruktur-Gerät"
+# Gerät aus dem IT-Bestand im Verlauf; steuert ebenso, was ohne das Recht verborgen bleibt
+HARDWARE_FIELD = "Gerät"
 
 
 class LinkIn(BaseModel):

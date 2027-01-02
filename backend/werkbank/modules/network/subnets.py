@@ -44,6 +44,7 @@ from werkbank.modules.network.behind import (
     suggested,
 )
 from werkbank.modules.network.device_links import (
+    HARDWARE_FIELD,
     LINK_FIELD,
     PURPOSE_MAX,
     DeviceRef,
@@ -1582,7 +1583,7 @@ def _host_values(db: Session, host: NetHost) -> dict[str, str]:
         "Zweck": host.purpose or "",
         LINK_FIELD: link_text(db, host),
         # Den Namen des Geräts sieht nur, wer im IT-Bestand liest; der Verlauf nennt ihn nicht
-        "Gerät": f"Gerät Nr. {device.id}" if device else "",
+        HARDWARE_FIELD: f"Gerät Nr. {device.id}" if device else "",
         "Notiz": host.note[:200],
     }
 

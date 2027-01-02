@@ -47,7 +47,7 @@ export const RELEASES: readonly Release[] = [
       {
         area: "IT-Bestand",
         entries: [
-          "Die Rechte beim Speichern einer IP-Adresse werden einheitlicher geprüft. Für dich ändert sich an der Bedienung nichts.",
+          "Die Rechte beim Speichern einer IP-Adresse und in ihrem Verlauf werden einheitlicher geprüft. Für dich ändert sich an der Bedienung nichts.",
         ],
       },
     ],
