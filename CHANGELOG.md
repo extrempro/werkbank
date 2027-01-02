@@ -8,6 +8,13 @@ Alle nennenswerten Änderungen an der Werkbank. Format nach [Keep a Changelog](h
 
 - Test zu vielen VPN-Einwahltunneln im Netzplan misst Rechenzeit statt Uhrzeit; die Grenze von 5 Sekunden bleibt (nur Entwicklung).
 
+## [0.495.1] – 2027-01-02
+
+### Sicherheit
+
+- Rechteprüfung beim Speichern einer IP-Adresse vereinheitlicht: Ein Gerät angeben kann nur, wer es lesen darf. Ohne dieses Recht bleibt die Zuordnung wie bisher stehen.
+- Verlauf einer IP-Adresse: Angaben zu Geräten aus dem IT-Bestand richten sich nach dem Recht im IT-Bestand.
+
 ## [0.495.0] – 2027-01-02
 
 ### Neu
